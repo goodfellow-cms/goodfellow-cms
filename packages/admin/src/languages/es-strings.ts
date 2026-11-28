@@ -144,6 +144,15 @@ export const strings: Strings = {
   "publish.reloaded":
     "Esta es la página tal como la dejó la otra persona. Vuelve a hacer tus cambios o recupera los tuyos para publicarlos encima de los suyos.",
   "publish.putMineBack": "Recuperar mis cambios",
+  "live.newer": "Otra persona ha publicado cambios desde que abriste el sitio.",
+  "live.newerDraft": "Otra persona ha añadido cambios a este borrador desde que lo abriste.",
+  "live.load": "Ver sus cambios",
+  "live.editor":
+    "Otra persona ha publicado cambios en esto desde que lo abriste. Carga su versión para verlos. Tus cambios se guardan, así que puedes recuperarlos después.",
+  "live.editorDraft":
+    "Otra persona ha añadido cambios a esto en el borrador desde que lo abriste. Carga su versión para verlos. Tus cambios se guardan, así que puedes recuperarlos después.",
+  "live.loadTheirs": "Cargar su versión",
+  "live.keepEditing": "Seguir editando",
   "kept.found": "Tienes cambios aquí del {time} que no se publicaron.",
   "kept.theirs":
     "Otra persona ha publicado cambios aquí desde entonces. Si recuperas los tuyos, al publicarlos sustituirán a los suyos.",

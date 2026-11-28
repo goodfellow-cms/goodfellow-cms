@@ -310,6 +310,10 @@ export class GitLabBackend implements GitBackend {
     return this.pinned;
   }
 
+  latestRevision(): Promise<string> {
+    return this.head();
+  }
+
   /** The branch's latest commit, without moving the revision reads are pinned to. */
   private async head(): Promise<string> {
     const branch = await gitlabJson<{ commit: { id: string } }>(

@@ -45,6 +45,12 @@ export interface ContentStore extends ContentSource {
    * implement this, which lets `writeChanges` save over changes to unrelated files.
    */
   changedPaths?(from: string, to: string): Promise<string[]>;
+  /**
+   * The newest revision of the site's files, without moving the revision reads
+   * see, so the admin panel can tell an editor someone else has published since
+   * the site loaded. Stores where nobody else can publish leave it out.
+   */
+  latestRevision?(): Promise<string>;
 }
 
 /** Thrown when a save would overwrite changes someone else made in the meantime. */

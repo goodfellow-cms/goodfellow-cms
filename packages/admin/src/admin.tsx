@@ -47,6 +47,7 @@ import { EntryEditorScreen } from "./entry-editor.js";
 import type { FrameSource } from "./frame/host.js";
 import { ImportScreen } from "./import-screen.js";
 import { forgetKeptEdits } from "./kept-edits.js";
+import { useEditorTellsOfNewer } from "./live-changes.js";
 import { MediaScreen } from "./media-library.js";
 import { PagesScreen } from "./pages-screen.js";
 import { PluginScreenFrame } from "./plugin-frames.js";
@@ -321,6 +322,33 @@ function DemoBanner() {
  * The draft being worked in, on every screen, with what can be done with it;
  * or, without one, the drafts waiting to be published, which can be opened.
  */
+/** Says that someone else has published since the site loaded, on screens whose editor doesn't say it itself. */
+function NewerBanner() {
+  const t = useStrings();
+  const { newer, loadNewer, drafts } = useAdmin();
+  const editorTells = useEditorTellsOfNewer();
+  const [busy, setBusy] = useState(false);
+  if (!newer || editorTells) return null;
+  const load = async () => {
+    // Screens start again with what's loaded, which would lose what they haven't published.
+    if (hasUnsavedChanges() && !window.confirm(t("unsaved.confirm"))) return;
+    setBusy(true);
+    try {
+      await loadNewer();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="gfa-draft-banner gfa-newer-banner" role="status">
+      <span>{t(drafts.current ? "live.newerDraft" : "live.newer")}</span>
+      <Button variant="primary" disabled={busy} onClick={() => void load()}>
+        {t("live.load")}
+      </Button>
+    </section>
+  );
+}
+
 function DraftBanner() {
   const t = useStrings();
   const { drafts, state, limits } = useAdmin();
@@ -710,6 +738,7 @@ function Shell() {
       </header>
       <DemoBanner />
       <DraftBanner />
+      <NewerBanner />
       <main className="gfa-content">
         {state.status === "loading" && <p className="gfa-screen">{t("loading")}</p>}
         {state.status === "error" && <LoadError error={state.error} />}

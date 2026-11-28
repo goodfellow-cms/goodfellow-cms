@@ -1830,6 +1830,15 @@ Content files are the product's data format; treat changes to them like API chan
   publishing again never puts the old version back over someone else's. What the editor's frame hands back passes
   `checkPuckData()` (core's `content/edited-data.ts`: plain JSON, and only the site's blocks, in slots and drop zones
   too) before it's published, as editor plugins' passes `checkEditedData()`.
+- **Someone else's publishes:** `useNewerSite()` (`live-changes.ts`) asks the store open (the live site's, or the
+  draft's) for `latestRevision()` about once a minute while the tab is shown (`LATEST_CHECK_INTERVAL`), and as it's
+  shown again, never while this editor is publishing (`writing`), and `newerSite()` keeps of `changedPaths()` only what
+  `isEditablePath()` takes, so a nightly update says nothing; `useAdmin().newer` is what it found. `PuckEditor` says
+  when the files it publishes are among them (`changesAny()`, any where the store can't say which), with **Load their
+  version** (the conflict's own Reload) or **Keep editing**, and registers with `useTellsOfNewer()`, so `NewerBanner`
+  (`admin.tsx`) says it only on other screens, with **Show their changes** (`loadNewer()`, which starts screens again).
+  Stores where nobody else publishes, the development servers', and kept drafts' leave `latestRevision()` out, which
+  turns it off; the development servers' revision counts code a developer edits too.
 - **Kept changes:** `PuckEditor` keeps what's edited and unpublished in IndexedDB as typing stops (`kept-edits.ts`:
   `editKeeper()`, a `KeptEdit` by `keptEditKey()` of the site, what's edited and the draft, with what was published when
   it started), and offers it back when the same thing opens again, saying when someone has published since; what it puts
@@ -2462,7 +2471,8 @@ of it.
 ## Backends
 
 - **Reads are pinned:** a backend's reads see the revision its last `revision()` call returned, so loading the site is
-  consistent even if someone publishes meanwhile. Trees and blobs are cached by id, since they never change.
+  consistent even if someone publishes meanwhile. `latestRevision()` gives the branch's newest commit without moving it.
+  Trees and blobs are cached by id, since they never change.
 - **Saving:** the admin panel publishes through `writeChanges()` from `@goodfellow-cms/core`, and only the Domain screen
   writes outside the editable folders (the config's `admin` line), which GitLab's `write()` checks for with the files
   API, since its cached trees cover only the editable folders. It retries on top of other people's commits when they

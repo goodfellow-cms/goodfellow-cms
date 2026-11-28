@@ -138,6 +138,7 @@ export function FrameProviders({
       account: { user: { login: "" }, hostName: init.hostName, redirectAddressesListed: false },
       mediaPreviews,
       reload: async () => refused(),
+      loadNewer: async () => refused(),
       publish: async () => refused(),
       drafts: {
         kept: true,

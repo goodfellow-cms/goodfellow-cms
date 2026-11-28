@@ -89,6 +89,7 @@ const READS: Record<string, readonly ArgKind[]> = {
   readFiles: ["paths"],
   fileSizes: ["path"],
   changedPaths: ["revision", "revision"],
+  latestRevision: [],
 };
 
 /**

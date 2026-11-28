@@ -113,6 +113,18 @@ describe("demoStore", () => {
     ).rejects.toBeInstanceOf(ConflictError);
   });
 
+  it("says when another tab saved, keeping what this one loaded", async () => {
+    const storage = memoryDemoStorage();
+    const first = demoStore(await base(), storage);
+    const second = demoStore(await base(), storage);
+    const revision = await second.revision();
+    const before = await second.read("content/site.json");
+    expect(await second.latestRevision?.()).toBe(revision);
+    await first.write([{ path: "content/site.json", content: "first\n" }], { message: "", expectedRevision: revision });
+    expect(await second.latestRevision?.()).not.toBe(revision);
+    expect(await second.read("content/site.json")).toBe(before);
+  });
+
   it("starts over", async () => {
     const storage = memoryDemoStorage();
     const store = demoStore(await base(), storage);

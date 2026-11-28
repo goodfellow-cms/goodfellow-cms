@@ -57,6 +57,8 @@ export interface HistoryOptions {
 export interface GitBackend extends ContentStore {
   readonly user: GitUser;
   changedPaths(from: string, to: string): Promise<string[]>;
+  /** The live branch's newest commit, without moving the revision reads are pinned to. */
+  latestRevision(): Promise<string>;
   deployStatus(revision: string): Promise<DeployStatus>;
   /**
    * The published versions of a file, newest first, up to the revision reads

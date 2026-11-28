@@ -153,6 +153,10 @@ export function appServer(api: string) {
         user: session.user,
         ...(session.contentOnly && { contentOnly: true }),
         revision,
+        // The server answers the live branch's newest revision each time, pinning nothing.
+        async latestRevision() {
+          return ((await (await request("revision")).json()) as { revision: string }).revision;
+        },
         ...files(at),
         filesAt: (earlier) => files(() => Promise.resolve(earlier)),
         async write(changes, { message, expectedRevision }) {

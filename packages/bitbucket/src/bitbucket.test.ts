@@ -251,6 +251,18 @@ describe("publishing", () => {
     expect(fake.repo.files().get("goodfellow.config.tsx")).toBe("export default {};\n");
   });
 
+  it("says when someone has published since, without moving what reads see", async () => {
+    const { fake, backend } = await signedIn();
+    const revision = await backend.revision();
+    const before = await backend.read("content/pages/about.json");
+    expect(await backend.latestRevision()).toBe(revision);
+    fake.commit("content/pages/about.json", about("Theirs"));
+    const latest = await backend.latestRevision();
+    expect(latest).not.toBe(revision);
+    expect(await backend.changedPaths(revision, latest)).toEqual(["content/pages/about.json"]);
+    expect(await backend.read("content/pages/about.json")).toBe(before);
+  });
+
   it("refuses to save over someone else's commit", async () => {
     const { fake, backend } = await signedIn();
     const loaded = await backend.revision();
