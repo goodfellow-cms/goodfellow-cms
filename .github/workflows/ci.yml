@@ -15,6 +15,11 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Builds check every page's accessibility rather than keep what a site's live build found, so no job reads a live
+# site and every check is made with this commit's code.
+env:
+  GOODFELLOW_CHECK_ALL: "1"
+
 jobs:
   # Known security advisories in every package the workspace installs, from the lockfile, in a job of its own
   # so a new advisory doesn't hide the other checks' results. Fix one with an override in pnpm-workspace.yaml,

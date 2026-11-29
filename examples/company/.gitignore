@@ -3,8 +3,8 @@ node_modules/
 out/
 next-env.d.ts
 *.tsbuildinfo
-# A full-stack site's calendar files, feeds, content API, search index, fonts, admin text, and editor frames,
-# written by each build.
+# A full-stack site's calendar files, feeds, content API, search index, fonts, admin text, editor frames, and
+# record of its accessibility checks, written by each build.
 public/calendars/
 public/feeds/
 public/api/
@@ -13,6 +13,7 @@ public/minisearch/
 public/fonts/google/
 public/admin/text/
 public/admin/editor/frames/
+public/goodfellow-checks.json
 # Secrets, which never leave this computer: those for trying plugins, and a full-stack site's server's.
 .env
 .env.*

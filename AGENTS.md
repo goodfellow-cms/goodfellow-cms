@@ -932,8 +932,15 @@ Content files are the product's data format; treat changes to them like API chan
   without what each hides (`screenWidths()`, `hiddenAt()`), and keeps what those find, so blocks shown only on phones
   and their stand-ins on computers aren't counted as two of the same. The header's and footer's problems are listed
   once. `goodfellow-next finish` checks exported pages the same way (`exportedPages()`, `checkPages()` in
-  `@goodfellow-cms/next/export`), before writing redirects' pages; Next.js builds don't run the content checks yet.
-  Never say a site is accessible because nothing was found: automated checks find only some problems.
+  `@goodfellow-cms/next/export`), before writing redirects' pages; Next.js builds don't run the content checks yet. A
+  build keeps what the live site's last build found on pages whose HTML is the same (`checkBuiltPagesKept()`:
+  `goodfellow-checks.json`, `CHECKS_RECORD_PATH`, which each build writes beside its pages, and `goodfellow-next finish
+  --server` into `public/`, read from the Site address with `readChecksRecord()`, by `checkedHash()`, the HTML without
+  its scripts and `<link>`s, whose files' names change from build to build), where the same checks made it (`checker()`:
+  Goodfellow's release, axe-core's code, and the module's own), so a publish that changes one page checks one; the
+  record names no page or file, nor holds members-only pages (`BuiltPage.membersOnly`), and `GOODFELLOW_CHECK_ALL`
+  (`CHECK_ALL_VARIABLE`, which CI sets for every job) checks every page. Never say a site is accessible because nothing
+  was found: automated checks find only some problems.
 
 ## AI assistant
 
@@ -3064,7 +3071,9 @@ pnpm test:e2e
   streamed as they run (`--log-order=stream`), so a run stopped then still shows which test it was in. The release
   workflow installs an exact npm release, which Dependabot can't update, so move it on by hand.
 - **Environment:** Turborepo passes `NODE_EXTRA_CA_CERTS` through to tasks (`globalPassThroughEnv`), so builds behind a
-  proxy that inspects TLS can still read Google Fonts' stylesheet for `fontPreloads()`.
+  proxy that inspects TLS can still read Google Fonts' stylesheet for `fontPreloads()`, and `GOODFELLOW_CHECK_ALL` as
+  part of every task's hash (`globalEnv`), so the builds and tests CI runs through it check every page rather than read
+  a live site's record (see Site checks), and a build made without it is never used in its place.
 - **Overrides:** `pnpm-workspace.yaml`'s `overrides` leave out Puppeteer's browser downloader, which
   `@cloudflare/puppeteer` depends on but Workers never run, since it brings in packages with security advisories, and
   move packages with advisories to their fixed releases. Sites are installed with npm, which reads overrides only in
