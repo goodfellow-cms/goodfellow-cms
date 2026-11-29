@@ -80,8 +80,10 @@ const LOCKFILE_INSTALL_STEPS = `      - uses: actions/setup-node@v5
         with:
           node-version: 22
           check-latest: true
-          # Only with a lockfile: setup-node fails without one, before the check could say so.
+          # Only with a lockfile: setup-node fails without one, before the check could say so, and never
+          # because package.json names npm.
           cache: \${{ ${LOCKFILE_CACHE} }}
+          package-manager-cache: false
       - id: lockfile
         env:
           CHECK: '${LOCKFILE_CHECK}'

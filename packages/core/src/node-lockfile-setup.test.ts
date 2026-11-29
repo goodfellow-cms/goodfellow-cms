@@ -132,12 +132,17 @@ describe("the starters' workflows", () => {
     ] as const) {
       const deploy = await read(`${site}/.github/workflows/deploy.yml`);
       expect(deploy).toContain(githubLockfileJobs({ afterBuild: true }));
-      // The jobs that check the lockfile set up Node.js without npm's cache where there's no lockfile, since
+      // The jobs that check the lockfile set up Node.js without npm's cache where there's no lockfile, whatever package.json says, since
       // setup-node fails without one before the check could ask for it.
-      const steps = parse(deploy).jobs as Record<string, { steps: { uses?: string; with?: { cache?: string } }[] }>;
+      const steps = parse(deploy).jobs as Record<
+        string,
+        { steps: { uses?: string; with?: { cache?: string; "package-manager-cache"?: boolean } }[] }
+      >;
       for (const job of ["update", "build"]) {
         const setup = steps[job]?.steps.find((step) => step.uses?.startsWith("actions/setup-node@"));
         expect(setup?.with?.cache, `${site} ${job}`).toBe(`\${{ ${LOCKFILE_CACHE} }}`);
+        // Nor where package.json names npm, which turns setup-node's own caching on.
+        expect(setup?.with?.["package-manager-cache"], `${site} ${job}`).toBe(false);
       }
       expect(deploy).toContain(BUILD_LOCKFILE_STEP);
       type Step = { id?: string; if?: string; uses?: string; run?: string; with?: Record<string, string> };
