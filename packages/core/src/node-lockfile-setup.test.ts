@@ -7,6 +7,8 @@ import { parse } from "yaml";
 import { githubUpdateJobs } from "./github-workflows.js";
 import { gitlabPagesPipelineJobs } from "./gitlab-publish.js";
 import {
+  BUILD_LOCKFILE_JOB,
+  BUILD_LOCKFILE_STEP,
   GITLAB_LOCKFILE_VARIABLES,
   githubLockfileJobs,
   LOCKFILE_CHECK,
@@ -127,7 +129,30 @@ describe("the starters' workflows", () => {
       ["templates/next", "goodfellow-next"],
     ] as const) {
       const deploy = await read(`${site}/.github/workflows/deploy.yml`);
-      expect(deploy).toContain(githubLockfileJobs());
+      expect(deploy).toContain(githubLockfileJobs({ afterBuild: true }));
+      expect(deploy).toContain(BUILD_LOCKFILE_STEP);
+      type Step = { id?: string; if?: string; uses?: string; run?: string; with?: Record<string, string> };
+      const jobs = parse(deploy).jobs as Record<
+        string,
+        { needs?: string | string[]; if?: string; outputs?: Record<string, string>; steps: Step[] }
+      >;
+      // The build checks the lockfile first, before any of the site's code, and does nothing else where it's stale.
+      const build = jobs.build?.steps ?? [];
+      const at = build.findIndex((step) => step.id === "lockfile");
+      expect(build.slice(0, at).map((step) => step.uses?.split("@")[0])).toEqual([
+        "actions/checkout",
+        "actions/setup-node",
+      ]);
+      for (const step of build.slice(at + 1)) expect(step.if).toBe("steps.lockfile.outputs.stale != 'true'");
+      expect(jobs.build?.outputs?.stale).toBe(`\${{ steps.lockfile.outputs.stale }}`);
+      expect(jobs.build?.needs).not.toContain("lockfile");
+      // build-lockfile is the same build, with the lockfile publish-lockfile published.
+      const again = jobs[BUILD_LOCKFILE_JOB]?.steps ?? [];
+      const unchecked = (steps: Step[]) =>
+        steps.map(({ if: _, ...step }) => ({ ...step, with: { ...step.with, ref: undefined } }));
+      expect(unchecked(again)).toEqual(unchecked(build.filter((step) => step.id !== "lockfile")));
+      expect(again[0]?.with?.ref).toBe(`\${{ needs.publish-lockfile.outputs.sha }}`);
+      expect(jobs.deploy?.needs).toEqual(["build", BUILD_LOCKFILE_JOB]);
       expect(deploy).toContain(
         githubUpdateJobs({ update: `npx ${cli} update`, nightly: `npx ${cli} nightly`, lockfile: true }),
       );

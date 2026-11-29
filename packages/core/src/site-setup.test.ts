@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { BITBUCKET_PIPELINE_NAMES, BITBUCKET_PIPELINES } from "./bitbucket-setup.js";
+import { LOCKFILE_WAIT_STEP } from "./lockfile-check.js";
 import { TASK_BRANCH_PREFIX } from "./plugin-tasks.js";
 import {
   allowsAdminAddress,
@@ -190,7 +191,11 @@ describe("planSite", () => {
     expect(workflow.on.push.paths).toEqual(["package.json"]);
     expect(workflow.jobs.lockfile.permissions).toEqual({ contents: "read" });
     expect(workflow.jobs["publish-lockfile"].permissions).toEqual({ contents: "write" });
-    expect(workflow.jobs.update.needs).toEqual(["check", "lockfile"]);
+    // The update checks the lockfile itself, before installing anything, and waits for the next night where the
+    // lockfile job is writing it.
+    expect(workflow.jobs.update.needs).toBe("check");
+    const waits = workflow.jobs.update.steps.find((step: { name?: string }) => step.name === LOCKFILE_WAIT_STEP);
+    expect(waits.if).toBe("steps.lockfile.outputs.current != 'true'");
     // The update is built with a token that can only read, and published by a job that runs none of the site's code.
     const update = workflow.jobs.update.steps.find((step: { id?: string }) => step.id === "update");
     expect(update.run).toBe('npx goodfellow update --commit --to "$TO"');

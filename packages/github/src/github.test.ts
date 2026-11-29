@@ -509,6 +509,19 @@ describe("updates", () => {
     fake.runs.push(run("failure"));
     expect(await updates.lastRun()).toMatchObject({ state: "failed" });
 
+    // An update that waited for the lockfile to be written counts as no update, as a skipped one does.
+    fake.runs.push({
+      ...run("success"),
+      jobs: [
+        {
+          name: "update",
+          conclusion: "success",
+          steps: [{ name: "Wait for package-lock.json", conclusion: "success" }],
+        },
+      ],
+    });
+    expect(await updates.lastRun()).toMatchObject({ state: "failed" });
+
     // An update the site built with, which the job that publishes it couldn't publish.
     fake.runs.push({
       ...run("success"),
