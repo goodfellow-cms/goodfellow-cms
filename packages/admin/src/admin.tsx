@@ -318,10 +318,6 @@ function DemoBanner() {
   );
 }
 
-/**
- * The draft being worked in, on every screen, with what can be done with it;
- * or, without one, the drafts waiting to be published, which can be opened.
- */
 /** Says that someone else has published since the site loaded, on screens whose editor doesn't say it itself. */
 function NewerBanner() {
   const t = useStrings();
@@ -349,6 +345,10 @@ function NewerBanner() {
   );
 }
 
+/**
+ * The draft being worked in, on every screen, with what can be done with it;
+ * or, without one, the drafts waiting to be published, which can be opened.
+ */
 function DraftBanner() {
   const t = useStrings();
   const { drafts, state, limits } = useAdmin();
