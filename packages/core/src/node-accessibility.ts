@@ -381,7 +381,8 @@ function rawTextEnd(lower: string, from: number, name: string): number {
  * more, which would keep the last build's findings for a page that changed.
  */
 export function checkedHash(html: string): string {
-  const lower = html.toLowerCase();
+  // Only ASCII's letters, so every offset in `lower` is the same in `html`: Unicode's lower case can be longer.
+  const lower = html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
   const hash = createHash("sha256");
   let from = 0;
   let at = 0;
@@ -521,18 +522,23 @@ export async function checkBuiltPagesKept(pages: readonly BuiltPage[], previous?
   const reusable = previous?.checker === id ? previous.pages : {};
   const record: ChecksRecord = { version: 1, checker: id, pages: {} };
   const found = new Map<string, SiteProblem>();
-  // What this build found on each page's HTML, members' pages' too.
-  const seen = new Map<string, KeptProblem[]>();
+  // What each page's HTML has had found on it in this build, members' pages' too, and whether it was kept from the
+  // last build rather than checked in this one.
+  const seen = new Map<string, { problems: KeptProblem[]; kept: boolean }>();
   let checked = 0;
   let kept = 0;
   for (const page of pages) {
     const hash = checkedHash(page.html);
     let axe: SiteProblem[];
-    const same = seen.get(hash);
-    const before = same ?? (!page.membersOnly && Object.hasOwn(reusable, hash) ? reusable[hash] : undefined);
+    // A members' page never takes the last build's findings, even through a public page with the same HTML.
+    const seenHere = seen.get(hash);
+    const same = seenHere && !(page.membersOnly && seenHere.kept) ? seenHere : undefined;
+    const fromRecord = !same && !page.membersOnly && Object.hasOwn(reusable, hash) ? reusable[hash] : undefined;
+    const before = same?.problems ?? fromRecord;
+    const wasKept = same ? same.kept : fromRecord !== undefined;
     if (before) {
-      if (same) checked += 1;
-      else kept += 1;
+      if (wasKept) kept += 1;
+      else checked += 1;
       axe = before.map((problem) => ({
         kind: "accessibility",
         severity: "warning",
@@ -551,7 +557,7 @@ export async function checkBuiltPagesKept(pages: readonly BuiltPage[], previous?
         ? [{ rule: problem.rule, help: problem.help, count: problem.count, in: placeOf(problem.file) }]
         : [],
     );
-    seen.set(hash, problems);
+    seen.set(hash, { problems, kept: before !== undefined && wasKept });
     if (!page.membersOnly) record.pages[hash] = problems;
     for (const problem of [...renderedProblems(page), ...axe]) {
       const key = problemKey(problem);

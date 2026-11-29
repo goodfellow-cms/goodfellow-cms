@@ -85,6 +85,15 @@ describe("checkBuiltPagesKept", () => {
     expect(await checkBuiltPagesKept([broken, copy])).toMatchObject({ checked: 2, kept: 0 });
   }, 30_000);
 
+  it("counts pages that share kept findings as kept, and never gives a members' page the last build's", async () => {
+    const first = await checkBuiltPagesKept([broken]);
+    const copy = { ...broken, path: "/copy" };
+    expect(await checkBuiltPagesKept([broken, copy], first.record)).toMatchObject({ checked: 0, kept: 2 });
+    // A public page with the same HTML takes the last build's; the members' page after it is checked.
+    const members = { ...broken, path: "/members", membersOnly: true };
+    expect(await checkBuiltPagesKept([broken, members], first.record)).toMatchObject({ checked: 1, kept: 1 });
+  }, 30_000);
+
   it("checks members' pages every build, and leaves them out of the record anyone can read", async () => {
     const members = { ...page("/members", "content/pages/members.json", "<h1>Members</h1><h4>Hidden</h4>") };
     const first = await checkBuiltPagesKept([fine, { ...members, membersOnly: true }]);
@@ -143,6 +152,10 @@ describe("checkedHash", () => {
       expect(checkedHash(html.replace("One", "1")), before).not.toBe(checkedHash(html));
       expect(checkedHash(html.replace("Two", "2")), before).not.toBe(checkedHash(html));
     }
+    // Letters whose lower case is longer (İ) don't move where the script ends.
+    const dotted = "<p>İ</p><button><script>0</script>A</button>";
+    expect(checkedHash(dotted.replace(">A<", "> <"))).not.toBe(checkedHash(dotted));
+    expect(checkedHash(dotted)).toBe(checkedHash("<p>İ</p><button>A</button>"));
     // A real script after them is still left out.
     expect(checkedHash(`<!-- <script --><p>A</p><script>1</script>`)).toBe(checkedHash(`<!-- <script --><p>A</p>`));
   });

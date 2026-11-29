@@ -3056,7 +3056,8 @@ pnpm test:e2e
   streamed as they run (`--log-order=stream`), so a run stopped then still shows which test it was in. The release
   workflow installs an exact npm release, which Dependabot can't update, so move it on by hand.
 - **Environment:** Turborepo passes `NODE_EXTRA_CA_CERTS` through to tasks (`globalPassThroughEnv`), so builds behind a
-  proxy that inspects TLS can still read Google Fonts' stylesheet for `fontPreloads()`.
+  proxy that inspects TLS can still read Google Fonts' stylesheet for `fontPreloads()`, and `GOODFELLOW_CHECK_ALL`, so
+  the builds and tests CI runs through it check every page rather than read a live site's record (see Site checks).
 - **Overrides:** `pnpm-workspace.yaml`'s `overrides` leave out Puppeteer's browser downloader, which
   `@cloudflare/puppeteer` depends on but Workers never run, since it brings in packages with security advisories, and
   move packages with advisories to their fixed releases. Sites are installed with npm, which reads overrides only in
