@@ -54,6 +54,8 @@ export function localStore(apiBase = "/__goodfellow/api"): ContentStore & { task
     async revision() {
       return ((await (await request("revision")).json()) as { revision: string }).revision;
     },
+    // No `latestRevision()`: its revision counts the code a developer edits too, and it can't say which files changed,
+    // so every save of a component would look like someone else publishing.
     async write(changes, { message, expectedRevision }) {
       const response = await request("write", {
         method: "POST",

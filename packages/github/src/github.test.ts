@@ -135,6 +135,17 @@ describe("reading", () => {
     expect(await backend.read("content/site.json")).toBe('{"version":1,"title":"Changed"}');
   });
 
+  it("says when someone has published since, without moving what reads see", async () => {
+    const { fake, backend } = await signedIn();
+    const revision = await backend.revision();
+    expect(await backend.latestRevision()).toBe(revision);
+    fake.commit([{ path: "content/site.json", content: '{"version":1,"title":"Changed"}' }], "Theirs");
+    const latest = await backend.latestRevision();
+    expect(latest).not.toBe(revision);
+    expect(await backend.changedPaths(revision, latest)).toEqual(["content/site.json"]);
+    expect(await backend.read("content/site.json")).toBe(FILES["content/site.json"]);
+  });
+
   it("lists files under a folder and reports missing files", async () => {
     const { backend } = await signedIn();
     expect(await backend.list("content/pages")).toEqual(["content/pages/about.json", "content/pages/index.json"]);

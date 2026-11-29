@@ -40,7 +40,9 @@ On GitHub, seeing which step failed needs the token's **Actions** permission, wh
 
 ## Working with other editors
 
-Several people can edit the same site. If someone else published changes to other pages while you were editing, publishing still goes ahead. If they changed the same page or file, publishing stops and explains what happened, instead of overwriting their work; **Reload** shows their version in the editor, so you can make your change again on top of it, or choose **Put my changes back** to publish yours over theirs.
+Several people can edit the same site. While the admin panel is open, it checks about once a minute, and whenever you come back to its tab, whether someone else has published since you opened the site. If they changed what you're editing, the editor says so, with **Load their version** to see it (your own changes are kept, so you can put them back afterwards) or **Keep editing**. On other screens, a bar says someone else has published, with **Show their changes**. In a draft, the same happens when someone else adds to it. A demo can't say which files another tab changed, so its editor says so whenever another tab has saved anything. The development servers, `goodfellow dev` and `next dev`, don't check.
+
+If someone else published changes to other pages while you were editing, publishing still goes ahead. If they changed the same page or file, publishing stops and explains what happened, instead of overwriting their work; **Reload** shows their version in the editor, so you can make your change again on top of it, or choose **Put my changes back** to publish yours over theirs.
 
 ## Version history
 

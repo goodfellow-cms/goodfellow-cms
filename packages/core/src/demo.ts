@@ -149,6 +149,10 @@ export function demoStore(base: ContentStore, storage: DemoStorage): DemoStore {
       await base.revision();
       return revisionOf(await latest());
     },
+    // Another tab of the demo may have saved since; reads keep what this tab loaded.
+    async latestRevision() {
+      return revisionOf((await storage.load()) ?? EMPTY_CHANGES);
+    },
     async read(path) {
       if (!(path in current.files)) return base.read(path);
       const file = current.files[path];

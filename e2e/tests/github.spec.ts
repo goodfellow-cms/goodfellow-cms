@@ -95,6 +95,51 @@ test("publishes over someone else's change to a different page, but not to the s
   expect(fake.repo.files().get("content/pages/about.json")).toContain('"text": "Theirs too"');
 });
 
+test("says when someone else publishes while the site is open, and loads their changes", async ({ page }) => {
+  const fake = await setup(page);
+  await signIn(page);
+  // Coming back to the tab asks at once, as the minute's check would.
+  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  // Someone else changes another page: nothing changes in this editor.
+  await page.getByRole("link", { name: "About us", exact: true }).click();
+  const canvas = editor(page).locator(".gf-canvas").first();
+  await expect(canvas.getByRole("heading", { name: "About us" })).toBeVisible();
+  const home = String(fake.repo.files().get("content/pages/index.json") ?? "");
+  fake.commit([{ path: "content/pages/index.json", content: home.replace("Welcome to my site", "Theirs") }], "Theirs");
+  await comeBack();
+  const notice = page.getByText("Someone else has published changes to this since you opened it.");
+  await page.waitForTimeout(1000);
+  await expect(notice).toBeHidden();
+  await expect(page.getByText("Someone else has published changes since you opened the site.")).toBeHidden();
+
+  // Then this page: the editor says so, and loads their version.
+  const about = String(fake.repo.files().get("content/pages/about.json") ?? "");
+  fake.commit(
+    [{ path: "content/pages/about.json", content: about.replace('"text": "About us"', '"text": "Theirs"') }],
+    "Theirs",
+  );
+  // Asked again no sooner than five seconds after the last time.
+  await page.waitForTimeout(5000);
+  await comeBack();
+  await expect(notice).toBeVisible();
+  await page.getByRole("button", { name: "Load their version" }).click();
+  await expect(canvas.getByRole("heading", { name: "Theirs" })).toBeVisible();
+  await expect(notice).toBeHidden();
+
+  // Elsewhere, a banner says so.
+  await page.getByRole("link", { name: "Pages", exact: true }).click();
+  const menus = String(fake.repo.files().get("content/menus.json") ?? "{}");
+  fake.commit([{ path: "content/menus.json", content: menus.replace("About", "About ours") }], "Theirs");
+  // Asked again no sooner than five seconds after the last time.
+  await page.waitForTimeout(5000);
+  await comeBack();
+  const banner = page.getByText("Someone else has published changes since you opened the site.");
+  await expect(banner).toBeVisible();
+  await page.getByRole("button", { name: "Show their changes" }).click();
+  await expect(banner).toBeHidden();
+});
+
 test("stays signed in only when asked, and signs out", async ({ page, context }) => {
   await setup(page);
   await signIn(page);

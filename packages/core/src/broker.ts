@@ -424,7 +424,17 @@ interface Shape {
   arity?: number;
 }
 
-const STORE_METHODS = ["revision", "read", "readBytes", "list", "readFiles", "fileSizes", "write", "changedPaths"];
+const STORE_METHODS = [
+  "revision",
+  "read",
+  "readBytes",
+  "list",
+  "readFiles",
+  "fileSizes",
+  "write",
+  "changedPaths",
+  "latestRevision",
+];
 /** What `filesAt()` gives: the reads every `RevisionFiles` has. */
 const FILES_METHODS = ["read", "readBytes", "list"];
 const FILES: Shape = { methods: FILES_METHODS, arity: 1 };

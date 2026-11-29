@@ -148,6 +148,15 @@ export const defaultStrings = {
   "publish.reloaded":
     "This is the page as the other person left it. Make your changes again, or put yours back to publish them over theirs.",
   "publish.putMineBack": "Put my changes back",
+  "live.newer": "Someone else has published changes since you opened the site.",
+  "live.newerDraft": "Someone else has added changes to this draft since you opened it.",
+  "live.load": "Show their changes",
+  "live.editor":
+    "Someone else has published changes to this since you opened it. Load their version to see them. Your changes are kept, so you can put them back afterwards.",
+  "live.editorDraft":
+    "Someone else has added changes to this in the draft since you opened it. Load their version to see them. Your changes are kept, so you can put them back afterwards.",
+  "live.loadTheirs": "Load their version",
+  "live.keepEditing": "Keep editing",
   "kept.found": "You have changes here from {time} that weren't published.",
   "kept.theirs":
     "Someone has published changes here since then. If you put yours back, publishing them replaces theirs.",

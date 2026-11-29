@@ -145,6 +145,8 @@ export function localBackend(folder: string): GitBackend {
   return {
     ...store,
     revision: () => store.revision(),
+    // The folder's reads aren't pinned, so its revision is always the newest.
+    latestRevision: () => store.revision(),
     read: (path) => store.read(path),
     readBytes: (path) => store.readBytes(path),
     list: (dir) => store.list(dir),

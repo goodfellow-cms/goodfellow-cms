@@ -66,6 +66,7 @@ import {
   SiteCodeFrame,
 } from "./frame/host.js";
 import { LimitsDialog } from "./limits-dialog.js";
+import { type NewerSite, useNewerSite } from "./live-changes.js";
 import { allMedia, mediaUrl } from "./media.js";
 import { MediaPickerDialog } from "./media-library.js";
 import { createMediaPreviews, type MediaPreviews } from "./media-previews.js";
@@ -225,6 +226,13 @@ export interface AdminContextValue {
   /** Where to show media from in the admin panel, including files the live site doesn't have yet. */
   mediaPreviews: MediaPreviews;
   reload(): Promise<void>;
+  /**
+   * What someone else has published since the site loaded (into the draft, with one open), where the store can
+   * tell; `undefined` once the site has loaded it, or where nothing the admin panel shows has changed.
+   */
+  newer?: NewerSite;
+  /** Loads what someone else published, starting every screen again with it, as opening a draft does. */
+  loadNewer(): Promise<void>;
   /**
    * Saves changes as one commit, then reloads the site's content. The site
    * checks run first, unless `checks` is `false`: for publishes that can't
@@ -536,6 +544,14 @@ export function AdminProvider({
 
   const reload = useCallback(() => loadFrom(content), [loadFrom, content]);
 
+  // Someone else's publishes: asked about while this editor isn't publishing, whose own would look like theirs.
+  const writing = useRef(0);
+  const newer = useNewerSite(content, state.status === "ready" ? state.revision : undefined, writing);
+  const loadNewer = useCallback(async () => {
+    views.current += 1;
+    await loadFrom(content);
+  }, [loadFrom, content]);
+
   // The draft this browser was working in opens again, if it's still there.
   useEffect(() => {
     let cancelled = false;
@@ -670,6 +686,7 @@ export function AdminProvider({
       let target = draft;
       let started: Draft | undefined;
       let revision: string;
+      writing.current += 1;
       try {
         let expectedRevision = state.revision;
         if (!target && options?.draft) {
@@ -679,6 +696,7 @@ export function AdminProvider({
         }
         ({ revision } = await writeChanges(target?.store ?? store, changes, { message, expectedRevision }));
       } catch (error) {
+        writing.current -= 1;
         if (started) await started.discard().catch(() => undefined);
         if (error instanceof SignInError && error.problem === "invalid") onSignInError?.(error);
         return { ok: false, reason: error instanceof ConflictError ? "conflict" : "error", error };
@@ -689,7 +707,11 @@ export function AdminProvider({
       } else if (target) void refreshDrafts(target);
       // A draft isn't built, so there's nothing to follow.
       else if (isGitBackend(store)) setDeploy({ revision, previous: state.revision, state: "building" });
-      await loadFrom(target?.store ?? store);
+      try {
+        await loadFrom(target?.store ?? store);
+      } finally {
+        writing.current -= 1;
+      }
       return { ok: true };
     },
     [
@@ -939,6 +961,8 @@ export function AdminProvider({
       deploy,
       mediaPreviews,
       reload,
+      newer,
+      loadNewer,
       publish,
       drafts,
       readFile,
@@ -975,6 +999,8 @@ export function AdminProvider({
       deploy,
       mediaPreviews,
       reload,
+      newer,
+      loadNewer,
       publish,
       drafts,
       readFile,

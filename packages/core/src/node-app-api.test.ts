@@ -40,6 +40,7 @@ function fakeServerGit(repo: FakeRepo) {
     return {
       user: { login: author?.name ?? "site" },
       revision: async () => repo.head(),
+      latestRevision: async () => repo.head(),
       read: async (path) => text(path),
       readBytes: async (path) => {
         const file = repo.files(revision).get(path);

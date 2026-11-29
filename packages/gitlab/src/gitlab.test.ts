@@ -305,6 +305,25 @@ describe("the token", () => {
   });
 });
 
+describe("reading", () => {
+  async function signedIn() {
+    const context = setup();
+    return { ...context, backend: await context.host.signInWithToken("test-token", false) };
+  }
+
+  it("says when someone has published since, without moving what reads see", async () => {
+    const { fake, backend } = await signedIn();
+    const revision = await backend.revision();
+    const before = await backend.read("content/site.json");
+    expect(await backend.latestRevision()).toBe(revision);
+    fake.commit([{ path: "content/site.json", content: '{"version":1,"title":"Changed"}' }], "Theirs");
+    const latest = await backend.latestRevision();
+    expect(latest).not.toBe(revision);
+    expect(await backend.changedPaths(revision, latest)).toEqual(["content/site.json"]);
+    expect(await backend.read("content/site.json")).toBe(before);
+  });
+});
+
 describe("publishing", () => {
   async function signedIn(options?: Partial<Parameters<typeof fakeGitLab>[0]>) {
     const context = setup(options);

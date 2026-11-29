@@ -25,6 +25,7 @@ import { type FrameClient, useFrame, useFrameUpdates } from "./frame/host.js";
 import type { EditorChange, EditorOpen, EditorState } from "./frame/protocol.js";
 import { editKeeper, type KeptEdit, keptEditKey } from "./kept-edits.js";
 import { useMayChange } from "./limits.js";
+import { changesAny, useTellsOfNewer } from "./live-changes.js";
 import {
   type PluginEditorChange,
   PluginEditorFrame,
@@ -128,7 +129,7 @@ export function PuckEditor({
   language,
 }: PuckEditorProps) {
   const t = useStrings();
-  const { site, siteUrl, publish, reload, drafts, account } = useAdmin();
+  const { site, siteUrl, publish, reload, drafts, account, newer } = useAdmin();
   const editable = useMayChange(
     kind === "page"
       ? { kind, path }
@@ -311,6 +312,27 @@ export function PuckEditor({
     published.current !== undefined &&
     serializeContent(storedData(state.data)) !== published.current;
   useUnsavedChanges(dirty);
+
+  // Someone else publishing what's edited is said here, not in the admin panel's banner, with the editor's own
+  // changes kept to put back, as after a conflict. Once dismissed, it's said again only for a later publish.
+  useTellsOfNewer();
+  const [keptEditing, setKeptEditing] = useState<string>();
+  const theirsNewer = useMemo(
+    () =>
+      newer !== undefined &&
+      keptEditing !== newer.revision &&
+      changesAny(
+        newer,
+        toChanges(data, { draft: false }).changes.map((change) => change.path),
+      ),
+    [newer, keptEditing, toChanges, data],
+  );
+  const loadTheirs = async () => {
+    setStatus({ type: "idle" });
+    if (dirty) return reloadAfterConflict();
+    reopening.current = true;
+    await reload();
+  };
 
   // Keeps what's edited in this browser once typing stops, and forgets it once nothing is left to publish. Not while
   // changes from before are offered, or this editor's own are kept to put back after someone else's were loaded.
@@ -648,6 +670,19 @@ export function PuckEditor({
           {status.type === "done" && <PublishedNotice onHide={hidePublished} />}
         </div>
       </div>
+      {theirsNewer && (status.type === "idle" || status.type === "done") && (
+        <div className="gfa-editor-status">
+          <div className="gfa-notice" role="status">
+            <p>{t(drafts.current ? "live.editorDraft" : "live.editor")}</p>
+            <div className="gfa-dialog-actions">
+              <Button onClick={() => void loadTheirs()}>{t("live.loadTheirs")}</Button>
+              <Button variant="secondary" onClick={() => setKeptEditing(newer?.revision)}>
+                {t("live.keepEditing")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
       {status.type !== "idle" && status.type !== "done" && (
         <div className="gfa-editor-status">
           {status.type === "publishing" && <p className="gfa-notice">{t("publish.publishing")}</p>}
