@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { githubUpdateJobs } from "./github-workflows.js";
+import { githubUpdateJobs, LOCKFILE_CACHE } from "./github-workflows.js";
 import { gitlabPagesPipelineJobs } from "./gitlab-publish.js";
 import {
   BUILD_LOCKFILE_JOB,
@@ -132,6 +132,13 @@ describe("the starters' workflows", () => {
     ] as const) {
       const deploy = await read(`${site}/.github/workflows/deploy.yml`);
       expect(deploy).toContain(githubLockfileJobs({ afterBuild: true }));
+      // The jobs that check the lockfile set up Node.js without npm's cache where there's no lockfile, since
+      // setup-node fails without one before the check could ask for it.
+      const steps = parse(deploy).jobs as Record<string, { steps: { uses?: string; with?: { cache?: string } }[] }>;
+      for (const job of ["update", "build"]) {
+        const setup = steps[job]?.steps.find((step) => step.uses?.startsWith("actions/setup-node@"));
+        expect(setup?.with?.cache, `${site} ${job}`).toBe(`\${{ ${LOCKFILE_CACHE} }}`);
+      }
       expect(deploy).toContain(BUILD_LOCKFILE_STEP);
       type Step = { id?: string; if?: string; uses?: string; run?: string; with?: Record<string, string> };
       const jobs = parse(deploy).jobs as Record<

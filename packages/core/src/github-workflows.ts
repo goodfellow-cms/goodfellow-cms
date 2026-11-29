@@ -65,6 +65,13 @@ export const GITHUB_INSTALL_STEPS = `      - uses: actions/setup-node@v5
       - run: npm ci`;
 
 /**
+ * The expression for `setup-node`'s `cache` in jobs that check the lockfile:
+ * npm's cache only where there's a lockfile, since `setup-node` fails without
+ * one, which would stop the job before the check could ask for one.
+ */
+export const LOCKFILE_CACHE = "hashFiles('package-lock.json') != '' && 'npm' || ''";
+
+/**
  * `GITHUB_INSTALL_STEPS` with the lockfile checked first: where it's out of
  * date, nothing is installed and the update waits, in a step of its own
  * (`LOCKFILE_WAIT_STEP`).
@@ -73,7 +80,8 @@ const LOCKFILE_INSTALL_STEPS = `      - uses: actions/setup-node@v5
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          # Only with a lockfile: setup-node fails without one, before the check could say so.
+          cache: \${{ ${LOCKFILE_CACHE} }}
       - id: lockfile
         env:
           CHECK: '${LOCKFILE_CHECK}'

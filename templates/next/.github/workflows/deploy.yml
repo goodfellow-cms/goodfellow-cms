@@ -81,7 +81,8 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          # Only with a lockfile: setup-node fails without one, before the check could say so.
+          cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
       - id: lockfile
         env:
           CHECK: 'const fs = require("fs"); const read = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return undefined; } }; const site = read("package.json") || {}; const root = ((read("package-lock.json") || {}).packages || {})[""]; const same = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort()); process.exit(root && ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].every((key) => same(site[key], root[key])) ? 0 : 1);'
@@ -154,7 +155,8 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          # Only with a lockfile: setup-node fails without one, before the check could say so.
+          cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
       - id: lockfile
         # Before any of the site's code: whether package-lock.json has every package package.json names.
         # Where it doesn't, lockfile writes it, publish-lockfile publishes it, and build-lockfile builds the
@@ -266,7 +268,8 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          # Only with a lockfile: setup-node fails without one, before the check could say so.
+          cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
       - id: pages
         uses: actions/configure-pages@v5
       - run: npm ci
