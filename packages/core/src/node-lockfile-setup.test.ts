@@ -12,7 +12,9 @@ import {
   GITLAB_LOCKFILE_VARIABLES,
   githubLockfileJobs,
   LOCKFILE_CHECK,
+  LOCKFILE_JOB,
   LOCKFILE_REGISTRY_CHECK,
+  PUBLISH_LOCKFILE_JOB,
 } from "./lockfile-setup.js";
 
 const ROOT = join(import.meta.dirname, "../../..");
@@ -146,6 +148,14 @@ describe("the starters' workflows", () => {
       for (const step of build.slice(at + 1)) expect(step.if).toBe("steps.lockfile.outputs.stale != 'true'");
       expect(jobs.build?.outputs?.stale).toBe(`\${{ steps.lockfile.outputs.stale }}`);
       expect(jobs.build?.needs).not.toContain("lockfile");
+      // The lockfile is written for the commit the build found it out of date at, an update's where one was
+      // published, and published on top of it.
+      const checkedOut = (job: string) =>
+        jobs[job]?.steps.find((step) => step.uses?.startsWith("actions/checkout@"))?.with?.ref;
+      expect(jobs.build?.outputs?.ref).toBe(checkedOut("build"));
+      expect(checkedOut(LOCKFILE_JOB)).toBe(`\${{ needs.build.outputs.ref }}`);
+      expect(jobs[LOCKFILE_JOB]?.outputs?.ref).toBe(`\${{ needs.build.outputs.ref }}`);
+      expect(checkedOut(PUBLISH_LOCKFILE_JOB)).toBe(`\${{ needs.${LOCKFILE_JOB}.outputs.ref }}`);
       // build-lockfile is the same build, with the lockfile publish-lockfile published.
       const again = jobs[BUILD_LOCKFILE_JOB]?.steps ?? [];
       const unchecked = (steps: Step[]) =>

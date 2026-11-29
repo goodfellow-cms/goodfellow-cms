@@ -142,6 +142,8 @@ jobs:
       pages: read
     outputs:
       stale: ${{ steps.lockfile.outputs.stale }}
+      # The commit it checked out, which the lockfile is written for where it's out of date.
+      ref: ${{ needs.publish-update.outputs.sha || github.sha }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -185,9 +187,11 @@ jobs:
       contents: read
     outputs:
       changed: ${{ steps.lockfile.outputs.changed }}
+      ref: ${{ needs.build.outputs.ref }}
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: ${{ needs.build.outputs.ref }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
@@ -227,6 +231,8 @@ jobs:
       sha: ${{ steps.publish.outputs.sha }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.lockfile.outputs.ref }}
       - uses: actions/download-artifact@v4
         with:
           name: lockfile

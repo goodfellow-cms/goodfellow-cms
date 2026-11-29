@@ -78,7 +78,9 @@ export const BUILD_LOCKFILE_JOB = "build-lockfile";
  * Where it doesn't, the build's other steps don't run and it says `stale`, for
  * `githubLockfileJobs({ afterBuild: true })` to write the lockfile and
  * `build-lockfile` to build the site with it, so the publishes that don't
- * change the site's packages wait for no job of their own first.
+ * change the site's packages wait for no job of their own first. The build
+ * job also gives the commit it checked out as `ref`, which those jobs check
+ * out too.
  */
 export const BUILD_LOCKFILE_STEP = `      - id: lockfile
         # Before any of the site's code: whether package-lock.json has every package package.json names.
@@ -94,9 +96,13 @@ export const BUILD_LOCKFILE_STEP = `      - id: lockfile
  * then checks out. A push with the workflow's own token starts no other run.
  * With `afterBuild`, they run only once the build job has found the lockfile
  * out of date (`BUILD_LOCKFILE_STEP`), as the starters' GitHub Pages setups
- * do; without it, they run first, as setups whose host builds every push do.
+ * do, at the commit it found it out of date at (its `ref`, an update's where
+ * one was published), so the lockfile is written for that commit and
+ * published on top of it; without it, they run first, as setups whose host
+ * builds every push do.
  */
 export function githubLockfileJobs({ afterBuild = false }: { afterBuild?: boolean } = {}): string {
+  const checkoutAt = (job: string) => (afterBuild ? `          ref: \${{ needs.${job}.outputs.ref }}\n` : "");
   const when = afterBuild
     ? `    # When the build found that package.json names packages package-lock.json doesn't have, such as a plugin
     # installed from the admin panel: writes package-lock.json, installing nothing and running none of the
@@ -115,10 +121,10 @@ ${when}    runs-on: ubuntu-latest
       contents: read
     outputs:
       changed: \${{ steps.lockfile.outputs.changed }}
-    steps:
+${afterBuild ? `      ref: \${{ needs.build.outputs.ref }}\n` : ""}    steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: false
+${checkoutAt("build")}          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -157,7 +163,7 @@ ${when}    runs-on: ubuntu-latest
       sha: \${{ steps.publish.outputs.sha }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+${afterBuild ? `        with:\n${checkoutAt(LOCKFILE_JOB)}` : ""}      - uses: actions/download-artifact@v4
         with:
           name: lockfile
       - id: publish
