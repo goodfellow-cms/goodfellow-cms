@@ -1,7 +1,8 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "globalDependencies": ["tsconfig.base.json"],
-  "globalPassThroughEnv": ["NODE_EXTRA_CA_CERTS", "GOODFELLOW_CHECK_ALL"],
+  "globalEnv": ["GOODFELLOW_CHECK_ALL"],
+  "globalPassThroughEnv": ["NODE_EXTRA_CA_CERTS"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
