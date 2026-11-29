@@ -10,9 +10,9 @@
 # scheduled to be shown or hidden comes due, and the Updates screen's Rebuild
 # now when an owner asks.
 # When package.json names packages package-lock.json doesn't have, such as a
-# plugin installed from the admin panel, it writes package-lock.json first,
-# installing nothing and running none of their code, publishes it, and builds
-# the site with it.
+# plugin installed from the admin panel, the build stops before running any of
+# the site's code, and it writes package-lock.json, installing nothing and
+# running none of their code, publishes it, and builds the site with it.
 # Each job gets only the permissions it needs: the jobs that run the site's
 # code can only read the repository, and the jobs that publish run none of it.
 # In the repository's Settings → Pages, set "Source" to "GitHub Actions".
@@ -38,71 +38,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  lockfile:
-    # When package.json names packages package-lock.json doesn't have, such as a plugin installed from the
-    # admin panel: writes package-lock.json, installing nothing and running none of the packages' code, with
-    # releases at least 3 days old for what it adds. publish-lockfile publishes it.
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      changed: ${{ steps.lockfile.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          check-latest: true
-      - id: lockfile
-        env:
-          CHECK: 'const fs = require("fs"); const read = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return undefined; } }; const site = read("package.json") || {}; const root = ((read("package-lock.json") || {}).packages || {})[""]; const same = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort()); process.exit(root && ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].every((key) => same(site[key], root[key])) ? 0 : 1);'
-          EARLY: 'const fs = require("fs"); let record; try { record = JSON.parse(fs.readFileSync("plugins/installed/installed.json", "utf8")); } catch { process.exit(0); } process.exit(Object.values(record.plugins || {}).some((plugin) => plugin && plugin.early) ? 1 : 0);'
-        run: |
-          if node -e "$CHECK"; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          elif node -e "$EARLY"; then
-            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --before="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)"
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            # A plugin installed before it was 3 days old, which only its provenance allows:
-            # checked first, and if it doesn't check out the job fails, publishing nothing.
-            core=$(node -e 'const release = (require("./package.json").dependencies || {})["@goodfellow-cms/core"]; if (!/^[~^]?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(release || "")) { console.error("package.json names @goodfellow-cms/core as " + JSON.stringify(release) + ", which is not a release from npm."); process.exit(1); } console.log(release);') || exit 1; npm exec --yes --package="@goodfellow-cms/core@$core" -- goodfellow-early
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.lockfile.outputs.changed == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: lockfile
-          path: package-lock.json
-          retention-days: 1
-
-  publish-lockfile:
-    # Publishes the lockfile, without running any of the site's code.
-    needs: lockfile
-    if: needs.lockfile.outputs.changed == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      sha: ${{ steps.publish.outputs.sha }}
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          name: lockfile
-      - id: publish
-        env:
-          # The lockfile was written where the site's packages were read, so it's checked before it's published.
-          CHECK: 'const { execFileSync } = require("child_process"); const fs = require("fs"); const read = (text) => { try { return JSON.parse(text); } catch { return undefined; } }; const found = (value, into) => { if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) { if (key === "resolved") into.add(String(item)); else found(item, into); } return into; }; let before; try { before = read(execFileSync("git", ["show", "HEAD:package-lock.json"], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })); } catch {} const had = found(before, new Set()); const refused = [...found(read(fs.readFileSync("package-lock.json", "utf8")), new Set())].filter((address) => !had.has(address) && !address.startsWith("https://registry.npmjs.org/")); for (const address of refused) console.log("::error::package-lock.json takes a package from somewhere other than npm, so it was not published: " + address); process.exit(refused.length > 0 ? 1 : 0);'
-        run: |
-          node -e "$CHECK"
-          git add package-lock.json
-          git -c user.name="Goodfellow" -c user.email=lockfile@goodfellow.invalid commit -m "Write package-lock.json for the packages package.json names"
-          git push origin "HEAD:$GITHUB_REF_NAME"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
   check:
     # Each night, unless GOODFELLOW_NIGHTLY is "off": whether to build the site, and update Goodfellow first.
     if: github.event_name == 'schedule' && vars.GOODFELLOW_NIGHTLY != 'off'
@@ -130,9 +65,9 @@ jobs:
   update:
     # When the nightly check finds one, and when the admin panel's Updates screen asks. It installs
     # the update and builds the site with it, but can't publish it: publish-update does.
-    # Not while the lockfile is being written: the next night's runs it.
-    needs: [check, lockfile]
-    if: ${{ !cancelled() && needs.lockfile.outputs.changed != 'true' && ((github.event_name == 'schedule' && needs.check.outputs.update == 'true') || (github.event_name == 'workflow_dispatch' && inputs.update != '')) }}
+    # Not while package-lock.json is out of date: the next night's runs it, once it's written.
+    needs: check
+    if: ${{ !cancelled() && ((github.event_name == 'schedule' && needs.check.outputs.update == 'true') || (github.event_name == 'workflow_dispatch' && inputs.update != '')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -146,9 +81,21 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
-      - run: npm ci
+          # Only with a lockfile: setup-node fails without one, before the check could say so, and never
+          # because package.json names npm.
+          cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
+          package-manager-cache: false
+      - id: lockfile
+        env:
+          CHECK: 'const fs = require("fs"); const read = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return undefined; } }; const site = read("package.json") || {}; const root = ((read("package-lock.json") || {}).packages || {})[""]; const same = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort()); process.exit(root && ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].every((key) => same(site[key], root[key])) ? 0 : 1);'
+        run: if node -e "$CHECK"; then echo "current=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.lockfile.outputs.current != 'true'
+        name: Wait for package-lock.json
+        run: echo "::notice::package-lock.json doesn't have every package package.json names yet, so the update waits for the next night, once it's written."
+      - if: steps.lockfile.outputs.current == 'true'
+        run: npm ci
       - id: update
+        if: steps.lockfile.outputs.current == 'true'
         env:
           TO: ${{ inputs.update || 'automatic' }}
         run: npx goodfellow-next update --commit --to "$TO"
@@ -188,11 +135,130 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: [check, update, publish-update, lockfile, publish-lockfile]
+    needs: [check, update, publish-update]
     # At night only when the check says so, or couldn't tell; otherwise always, even when there was
     # no update to run, or it didn't work.
-    # Never after the lockfile job failed, such as when a plugin installed early didn't check out.
-    if: ${{ !cancelled() && needs.lockfile.result != 'failure' && (github.event_name != 'schedule' || needs.check.outputs.build == 'true' || needs.check.result == 'failure') }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.check.outputs.build == 'true' || needs.check.result == 'failure') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      stale: ${{ steps.lockfile.outputs.stale }}
+      # The commit it checked out, which the lockfile is written for where it's out of date.
+      ref: ${{ needs.publish-update.outputs.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The update's commit, when it published one.
+          ref: ${{ needs.publish-update.outputs.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          check-latest: true
+          # Only with a lockfile: setup-node fails without one, before the check could say so, and never
+          # because package.json names npm.
+          cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
+          package-manager-cache: false
+      - id: lockfile
+        # Before any of the site's code: whether package-lock.json has every package package.json names.
+        # Where it doesn't, lockfile writes it, publish-lockfile publishes it, and build-lockfile builds the
+        # site with it.
+        env:
+          CHECK: 'const fs = require("fs"); const read = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return undefined; } }; const site = read("package.json") || {}; const root = ((read("package-lock.json") || {}).packages || {})[""]; const same = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort()); process.exit(root && ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].every((key) => same(site[key], root[key])) ? 0 : 1);'
+        run: node -e "$CHECK" || echo "stale=true" >> "$GITHUB_OUTPUT"
+      - if: steps.lockfile.outputs.stale != 'true'
+        id: pages
+        uses: actions/configure-pages@v5
+      - if: steps.lockfile.outputs.stale != 'true'
+        run: npm ci
+      # Project sites live in a subfolder (/repository-name/); user and organization sites don't.
+      - if: steps.lockfile.outputs.stale != 'true'
+        run: npm run build
+        env:
+          GOODFELLOW_BASE: ${{ steps.pages.outputs.base_path }}/
+      - if: steps.lockfile.outputs.stale != 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: out
+
+  lockfile:
+    # When the build found that package.json names packages package-lock.json doesn't have, such as a plugin
+    # installed from the admin panel: writes package-lock.json, installing nothing and running none of the
+    # packages' code, with releases at least 3 days old for what it adds. publish-lockfile publishes it, and
+    # build-lockfile builds the site with it.
+    needs: build
+    if: needs.build.outputs.stale == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.lockfile.outputs.changed }}
+      ref: ${{ needs.build.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.build.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          check-latest: true
+      - id: lockfile
+        env:
+          CHECK: 'const fs = require("fs"); const read = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return undefined; } }; const site = read("package.json") || {}; const root = ((read("package-lock.json") || {}).packages || {})[""]; const same = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort()); process.exit(root && ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].every((key) => same(site[key], root[key])) ? 0 : 1);'
+          EARLY: 'const fs = require("fs"); let record; try { record = JSON.parse(fs.readFileSync("plugins/installed/installed.json", "utf8")); } catch { process.exit(0); } process.exit(Object.values(record.plugins || {}).some((plugin) => plugin && plugin.early) ? 1 : 0);'
+        run: |
+          if node -e "$CHECK"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          elif node -e "$EARLY"; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --before="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            # A plugin installed before it was 3 days old, which only its provenance allows:
+            # checked first, and if it doesn't check out the job fails, publishing nothing.
+            core=$(node -e 'const release = (require("./package.json").dependencies || {})["@goodfellow-cms/core"]; if (!/^[~^]?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(release || "")) { console.error("package.json names @goodfellow-cms/core as " + JSON.stringify(release) + ", which is not a release from npm."); process.exit(1); } console.log(release);') || exit 1; npm exec --yes --package="@goodfellow-cms/core@$core" -- goodfellow-early
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.lockfile.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: lockfile
+          path: package-lock.json
+          retention-days: 1
+
+  publish-lockfile:
+    # Publishes the lockfile, without running any of the site's code.
+    needs: lockfile
+    if: needs.lockfile.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.publish.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.lockfile.outputs.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: lockfile
+      - id: publish
+        env:
+          # The lockfile was written where the site's packages were read, so it's checked before it's published.
+          CHECK: 'const { execFileSync } = require("child_process"); const fs = require("fs"); const read = (text) => { try { return JSON.parse(text); } catch { return undefined; } }; const found = (value, into) => { if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) { if (key === "resolved") into.add(String(item)); else found(item, into); } return into; }; let before; try { before = read(execFileSync("git", ["show", "HEAD:package-lock.json"], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })); } catch {} const had = found(before, new Set()); const refused = [...found(read(fs.readFileSync("package-lock.json", "utf8")), new Set())].filter((address) => !had.has(address) && !address.startsWith("https://registry.npmjs.org/")); for (const address of refused) console.log("::error::package-lock.json takes a package from somewhere other than npm, so it was not published: " + address); process.exit(refused.length > 0 ? 1 : 0);'
+        run: |
+          node -e "$CHECK"
+          git add package-lock.json
+          git -c user.name="Goodfellow" -c user.email=lockfile@goodfellow.invalid commit -m "Write package-lock.json for the packages package.json names"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build-lockfile:
+    # The build, with the lockfile publish-lockfile published.
+    needs: publish-lockfile
+    if: needs.publish-lockfile.outputs.sha != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -200,14 +266,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          # The update's or the lockfile's commit, when it published one.
-          ref: ${{ needs.publish-update.outputs.sha || needs.publish-lockfile.outputs.sha || github.sha }}
+          ref: ${{ needs.publish-lockfile.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          # Only with a lockfile: setup-node fails without one, before the check could say so, and never
+          # because package.json names npm.
+          cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
+          package-manager-cache: false
       - id: pages
         uses: actions/configure-pages@v5
       - run: npm ci
@@ -220,8 +288,9 @@ jobs:
           path: out
 
   deploy:
-    needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    # The site the build built, or, where it found the lockfile out of date, the one built with it.
+    needs: [build, build-lockfile]
+    if: ${{ !cancelled() && ((needs.build.result == 'success' && needs.build.outputs.stale != 'true') || needs.build-lockfile.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       pages: write

@@ -7,19 +7,14 @@
  * workflows have them as written here, which a test checks.
  */
 import { UPDATE_REGISTRY } from "./github-workflows.js";
+import { LOCKFILE_CHECK } from "./lockfile-check.js";
 import { RELEASE_AGE_DAYS } from "./npm-packages.js";
+
+export { LOCKFILE_CHECK, LOCKFILE_WAIT_STEP } from "./lockfile-check.js";
 
 /** The job that writes the lockfile, and the job that publishes it without running any of the site's code. */
 export const LOCKFILE_JOB = "lockfile";
 export const PUBLISH_LOCKFILE_JOB = "publish-lockfile";
-
-/**
- * A Node.js script that exits with 1 when `package.json` names packages, or
- * ranges, that `package-lock.json` doesn't have, as `npm ci` would refuse:
- * read before anything's installed, on one line, with no single quotes.
- */
-export const LOCKFILE_CHECK =
-  'const fs = require("fs"); const read = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return undefined; } }; const site = read("package.json") || {}; const root = ((read("package-lock.json") || {}).packages || {})[""]; const same = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort()); process.exit(root && ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].every((key) => same(site[key], root[key])) ? 0 : 1);';
 
 /** Writes the lockfile, taking only releases at least `RELEASE_AGE_DAYS` old for the packages it adds. */
 export const LOCKFILE_COMMAND = `npm install --package-lock-only --ignore-scripts --no-audit --no-fund --before="$(date -u -d '${RELEASE_AGE_DAYS} days ago' +%Y-%m-%dT%H:%M:%SZ)"`;
@@ -74,25 +69,62 @@ export const LOCKFILE_REGISTRY_CHECK = [
 const COMMIT_AS = '-c user.name="Goodfellow" -c user.email=lockfile@goodfellow.invalid';
 const COMMIT_MESSAGE = "Write package-lock.json for the packages package.json names";
 
+/** The job that builds the site with the lockfile `publish-lockfile` published, where the build found it out of date. */
+export const BUILD_LOCKFILE_JOB = "build-lockfile";
+
+/**
+ * The build job's step after setting up Node.js, before any of the site's
+ * code runs: whether the lockfile has every package `package.json` names.
+ * Where it doesn't, the build's other steps don't run and it says `stale`, for
+ * `githubLockfileJobs({ afterBuild: true })` to write the lockfile and
+ * `build-lockfile` to build the site with it, so the publishes that don't
+ * change the site's packages wait for no job of their own first. The build
+ * job also gives the commit it checked out as `ref`, which those jobs check
+ * out too.
+ */
+export const BUILD_LOCKFILE_STEP = `      - id: lockfile
+        # Before any of the site's code: whether package-lock.json has every package package.json names.
+        # Where it doesn't, ${LOCKFILE_JOB} writes it, ${PUBLISH_LOCKFILE_JOB} publishes it, and ${BUILD_LOCKFILE_JOB} builds the
+        # site with it.
+        env:
+          CHECK: '${LOCKFILE_CHECK}'
+        run: node -e "$CHECK" || echo "stale=true" >> "$GITHUB_OUTPUT"`;
+
 /**
  * The GitHub jobs: `lockfile` writes it, with a token that can only read,
  * and `publish-lockfile` publishes it and gives its `sha`, which the build
  * then checks out. A push with the workflow's own token starts no other run.
+ * With `afterBuild`, they run only once the build job has found the lockfile
+ * out of date (`BUILD_LOCKFILE_STEP`), as the starters' GitHub Pages setups
+ * do, at the commit it found it out of date at (its `ref`, an update's where
+ * one was published), so the lockfile is written for that commit and
+ * published on top of it; without it, they run first, as setups whose host
+ * builds every push do.
  */
-export function githubLockfileJobs(): string {
-  return `  ${LOCKFILE_JOB}:
-    # When package.json names packages package-lock.json doesn't have, such as a plugin installed from the
+export function githubLockfileJobs({ afterBuild = false }: { afterBuild?: boolean } = {}): string {
+  const checkoutAt = (job: string) => (afterBuild ? `          ref: \${{ needs.${job}.outputs.ref }}\n` : "");
+  const when = afterBuild
+    ? `    # When the build found that package.json names packages package-lock.json doesn't have, such as a plugin
+    # installed from the admin panel: writes package-lock.json, installing nothing and running none of the
+    # packages' code, with releases at least ${RELEASE_AGE_DAYS} days old for what it adds. ${PUBLISH_LOCKFILE_JOB} publishes it, and
+    # ${BUILD_LOCKFILE_JOB} builds the site with it.
+    needs: build
+    if: needs.build.outputs.stale == 'true'
+`
+    : `    # When package.json names packages package-lock.json doesn't have, such as a plugin installed from the
     # admin panel: writes package-lock.json, installing nothing and running none of the packages' code, with
     # releases at least ${RELEASE_AGE_DAYS} days old for what it adds. ${PUBLISH_LOCKFILE_JOB} publishes it.
-    runs-on: ubuntu-latest
+`;
+  return `  ${LOCKFILE_JOB}:
+${when}    runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       changed: \${{ steps.lockfile.outputs.changed }}
-    steps:
+${afterBuild ? `      ref: \${{ needs.build.outputs.ref }}\n` : ""}    steps:
       - uses: actions/checkout@v5
         with:
-          persist-credentials: false
+${checkoutAt("build")}          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -131,7 +163,7 @@ export function githubLockfileJobs(): string {
       sha: \${{ steps.publish.outputs.sha }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
+${afterBuild ? `        with:\n${checkoutAt(LOCKFILE_JOB)}` : ""}      - uses: actions/download-artifact@v4
         with:
           name: lockfile
       - id: publish

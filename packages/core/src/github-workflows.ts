@@ -5,6 +5,7 @@
  * repository and keep no credentials in it, and the jobs that publish run none
  * of the site's code.
  */
+import { LOCKFILE_CHECK, LOCKFILE_WAIT_STEP } from "./lockfile-check.js";
 
 /** The job that publishes the update, which the job that builds the site with it can't. */
 export const PUBLISH_UPDATE_JOB = "publish-update";
@@ -63,6 +64,36 @@ export const GITHUB_INSTALL_STEPS = `      - uses: actions/setup-node@v5
           cache: npm
       - run: npm ci`;
 
+/**
+ * The expression for `setup-node`'s `cache` in jobs that check the lockfile:
+ * npm's cache only where there's a lockfile, since `setup-node` fails without
+ * one, which would stop the job before the check could ask for one.
+ */
+export const LOCKFILE_CACHE = "hashFiles('package-lock.json') != '' && 'npm' || ''";
+
+/**
+ * `GITHUB_INSTALL_STEPS` with the lockfile checked first: where it's out of
+ * date, nothing is installed and the update waits, in a step of its own
+ * (`LOCKFILE_WAIT_STEP`).
+ */
+const LOCKFILE_INSTALL_STEPS = `      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          check-latest: true
+          # Only with a lockfile: setup-node fails without one, before the check could say so, and never
+          # because package.json names npm.
+          cache: \${{ ${LOCKFILE_CACHE} }}
+          package-manager-cache: false
+      - id: lockfile
+        env:
+          CHECK: '${LOCKFILE_CHECK}'
+        run: if node -e "$CHECK"; then echo "current=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.lockfile.outputs.current != 'true'
+        name: ${LOCKFILE_WAIT_STEP}
+        run: echo "::notice::package-lock.json doesn't have every package package.json names yet, so the update waits for the next night, once it's written."
+      - if: steps.lockfile.outputs.current == 'true'
+        run: npm ci`;
+
 export interface UpdateJobsOptions {
   /** The update command, such as `npx goodfellow update`. */
   update: string;
@@ -76,8 +107,10 @@ export interface UpdateJobsOptions {
   /** Steps after installing its packages, such as copying its content in. */
   prepare?: string;
   /**
-   * Whether the workflow has the lockfile jobs (`githubLockfileJobs()`):
-   * the update then waits for them, and doesn't run while the lockfile is written.
+   * Whether the workflow has the lockfile jobs (`githubLockfileJobs()`): the
+   * update then checks the lockfile before installing anything, and where it's
+   * out of date, waits for the next night, once it's written
+   * (`LOCKFILE_WAIT_STEP`). Not with `prepare`.
    */
   lockfile?: boolean;
 }
@@ -111,16 +144,16 @@ ${prepare ? `${prepare}\n` : ""}      - id: nightly
 
 `
     : "";
+  if (lockfile && prepare) throw new Error("The update's lockfile check can't come with steps of a site's own.");
   const lockfileWait = lockfile
     ? `
-    # Not while the lockfile is being written: the next night's runs it.`
+    # Not while package-lock.json is out of date: the next night's runs it, once it's written.`
     : "";
-  const lockfileCondition = lockfile ? " && needs.lockfile.outputs.changed != 'true'" : "";
   const when = nightly
     ? `    # When the nightly check finds one, and when the admin panel's Updates screen asks. It installs
     # the update and builds the site with it, but can't publish it: ${PUBLISH_UPDATE_JOB} does.${lockfileWait}
-    needs: ${lockfile ? "[check, lockfile]" : "check"}
-    if: \${{ !cancelled()${lockfileCondition} && ((github.event_name == 'schedule' && needs.check.outputs.update == 'true') || (github.event_name == 'workflow_dispatch' && inputs.update != '')) }}`
+    needs: check
+    if: \${{ !cancelled() && ((github.event_name == 'schedule' && needs.check.outputs.update == 'true') || (github.event_name == 'workflow_dispatch' && inputs.update != '')) }}`
     : `    # Each night, and when the admin panel's Updates screen asks. It installs
     # the update and builds the site with it, but can't publish it: ${PUBLISH_UPDATE_JOB} does.
     if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.update != '')`;
@@ -135,9 +168,9 @@ ${when}
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-${checkout ? `${checkout}\n` : ""}${GITHUB_INSTALL_STEPS}
+${checkout ? `${checkout}\n` : ""}${lockfile ? LOCKFILE_INSTALL_STEPS : GITHUB_INSTALL_STEPS}
 ${prepare ? `${prepare}\n` : ""}      - id: update
-        env:
+${lockfile ? "        if: steps.lockfile.outputs.current == 'true'\n" : ""}        env:
           TO: \${{ inputs.update || 'automatic' }}
         run: ${update} --commit --to "$TO"
       - if: steps.update.outputs.commit == 'true'

@@ -3,6 +3,7 @@ import {
   compareReleases,
   GitApiError,
   type GitBackend,
+  LOCKFILE_WAIT_STEP,
   NIGHTLY_VARIABLE,
   type NightlyBuilds,
   type NightlyMode,
@@ -37,6 +38,7 @@ interface Run {
 interface Job {
   name: string;
   conclusion: string | null;
+  steps?: Array<{ name: string; conclusion: string | null }>;
 }
 
 interface Reads {
@@ -84,8 +86,10 @@ export function githubUpdates(
         if (run.status !== "completed") return { state: "running", ...base };
         const { jobs = [] } = await githubJson<{ jobs?: Job[] }>(read, `/repos/${repo}/actions/runs/${run.id}/jobs`);
         const job = jobs.find((candidate) => candidate.name === "update");
-        // A run dispatched only to build, which didn't update.
-        if (!job || job.conclusion === "skipped") continue;
+        // A run dispatched only to build, which didn't update, or one whose update waited for the lockfile to be
+        // written, as a skipped update job did before the starters' update checked it itself.
+        const waited = job?.steps?.some((step) => step.name === LOCKFILE_WAIT_STEP && step.conclusion === "success");
+        if (!job || job.conclusion === "skipped" || waited) continue;
         if (job.conclusion !== "success") return { state: "failed", ...base };
         // The job that publishes what the update job built, where the workflow keeps them apart.
         const publish = jobs.find((candidate) => candidate.name === PUBLISH_JOB);

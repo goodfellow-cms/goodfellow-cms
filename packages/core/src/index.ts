@@ -1101,6 +1101,8 @@ export {
   searchLanguagePacks,
 } from "./language-packs.js";
 export {
+  BUILD_LOCKFILE_JOB,
+  BUILD_LOCKFILE_STEP,
   EARLY_CHECK,
   EARLY_COMMAND,
   GITLAB_LOCKFILE_VARIABLES,
@@ -1110,6 +1112,7 @@ export {
   LOCKFILE_COMMAND,
   LOCKFILE_JOB,
   LOCKFILE_REGISTRY_CHECK,
+  LOCKFILE_WAIT_STEP,
   PUBLISH_LOCKFILE_JOB,
 } from "./lockfile-setup.js";
 export {
