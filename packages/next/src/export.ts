@@ -17,6 +17,7 @@ import {
   feedFiles,
   type GoodfellowConfig,
   hasLanguages,
+  isMembersOnly,
   loadSourcedContent,
   membersPages,
   type Page,
@@ -636,14 +637,14 @@ export async function exportedPages(outDir: string): Promise<BuiltPage[]> {
   return pages;
 }
 
-/** The content file a page comes from: its own, or, for pages blocks add such as a list's second page, its page's. */
-function contentFile(pages: readonly Page[], path: string): string | undefined {
+/** The page a built page comes from: its own, or, for pages blocks add such as a list's second page, its page. */
+function contentPage(pages: readonly Page[], path: string): Page | undefined {
   const own = pages.find((page) => page.path === path);
-  if (own) return own.file;
+  if (own) return own;
   const under = pages
     .filter((page) => page.path !== "/" && path.startsWith(`${page.path}/`))
     .sort((a, b) => b.path.length - a.path.length);
-  return under[0]?.file;
+  return under[0];
 }
 
 /**
@@ -671,8 +672,9 @@ export async function checkPagesKept(
   const known = allPages(site);
   const checked: CheckedPage[] = pages.flatMap((page) => {
     const path = page.url.replace(/(.)\/$/, "$1");
-    const file = contentFile(known, path);
-    return file ? [{ path, file, html: page.html }] : [];
+    const own = contentPage(known, path);
+    if (!own) return [];
+    return [{ path, file: own.file, html: page.html, membersOnly: isMembersOnly(own, site.collections) }];
   });
   // Only where the record will be published; a check made just to report keeps nothing.
   const previous = outDir ? await readChecksRecord(site.settings.url) : undefined;

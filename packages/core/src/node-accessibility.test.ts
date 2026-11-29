@@ -80,6 +80,23 @@ describe("checkBuiltPagesKept", () => {
     expect(second.problems.map((problem) => problem.kind)).toContain("skipped-heading");
   }, 30_000);
 
+  it("counts as kept only what the last build found, not pages of this build's with the same HTML", async () => {
+    const copy = { ...broken, path: "/copy" };
+    expect(await checkBuiltPagesKept([broken, copy])).toMatchObject({ checked: 2, kept: 0 });
+  }, 30_000);
+
+  it("checks members' pages every build, and leaves them out of the record anyone can read", async () => {
+    const members = { ...page("/members", "content/pages/members.json", "<h1>Members</h1><h4>Hidden</h4>") };
+    const first = await checkBuiltPagesKept([fine, { ...members, membersOnly: true }]);
+    expect(Object.keys(first.record.pages)).toEqual([checkedHash(fine.html)]);
+    // Even where a record holds its hash, as one made before it was for members would.
+    const earlier = (await checkBuiltPagesKept([fine, members])).record;
+    expect(await checkBuiltPagesKept([{ ...members, membersOnly: true }], earlier)).toMatchObject({
+      checked: 1,
+      kept: 0,
+    });
+  }, 30_000);
+
   it("checks everything again where the record was made by other checks", async () => {
     const first = await checkBuiltPagesKept([broken]);
     const other = { ...first.record, checker: "an older release" };
@@ -108,6 +125,26 @@ describe("checkedHash", () => {
     expect(checkedHash(html.replace("<p>Hi</p>", "<linkish>Hi</linkish>"))).not.toBe(
       checkedHash(html.replace("<p>Hi</p>", "")),
     );
+  });
+
+  it("never takes out text that only looks like a script, so a change after it changes the hash", () => {
+    const end = '<p>One</p><script src="/x.js"></script><p>Two</p>';
+    for (const before of [
+      "<!-- <script -->",
+      "<!--><script-->",
+      '<p title="<script">x</p>',
+      "<p title='a > <script'>x</p>",
+      "<textarea><script></textarea>",
+      "<style>a::after { content: '<script'; }</style>",
+      "<svg><![CDATA[<script]]></svg>",
+      "<!doctype html><?php <script ?>",
+    ]) {
+      const html = `${before}${end}`;
+      expect(checkedHash(html.replace("One", "1")), before).not.toBe(checkedHash(html));
+      expect(checkedHash(html.replace("Two", "2")), before).not.toBe(checkedHash(html));
+    }
+    // A real script after them is still left out.
+    expect(checkedHash(`<!-- <script --><p>A</p><script>1</script>`)).toBe(checkedHash(`<!-- <script --><p>A</p>`));
   });
 
   it("takes as long as the page is long, whatever it holds", () => {

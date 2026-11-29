@@ -31,6 +31,8 @@ export interface BuiltPage {
   path: string;
   file: string;
   html: string;
+  /** For members only: checked every build and left out of the record, which is published for anyone to read. */
+  membersOnly?: boolean;
 }
 
 /**
@@ -304,16 +306,65 @@ function checker(): Promise<string> {
   return checkerId;
 }
 
-/** The end of the element starting at `start` (`<script` or `<link`), found by searching on, never by a pattern. */
-function elementEnd(lower: string, start: number, name: string): number {
-  if (name === "script") {
-    const close = lower.indexOf("</script", start);
-    if (close === -1) return lower.length;
-    const end = lower.indexOf(">", close);
-    return end === -1 ? lower.length : end + 1;
+/** Elements whose text browsers read as text, not tags, to their own end tag. */
+const RAW_TEXT = new Set(["script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "noscript"]);
+
+const isLetter = (char: string) => (char >= "a" && char <= "z") || (char >= "A" && char <= "Z");
+const isSpace = (char: string) => char === " " || char === "\t" || char === "\n" || char === "\r" || char === "\f";
+
+/** Where a comment starting at `open` (`<!--`) ends, as browsers end it. */
+function commentEnd(text: string, open: number): number {
+  if (text.startsWith("<!-->", open)) return open + 5;
+  if (text.startsWith("<!--->", open)) return open + 6;
+  const ends = [text.indexOf("-->", open + 4), text.indexOf("--!>", open + 4)].filter((at) => at !== -1);
+  if (ends.length === 0) return text.length;
+  const at = Math.min(...ends);
+  return at + (text.startsWith("-->", at) ? 3 : 4);
+}
+
+/**
+ * Where the tag starting at `open` ends, reading its attributes as browsers do,
+ * so a `>` in a quoted value doesn't end it, and its name in lower case.
+ */
+function readTag(lower: string, open: number): { name: string; end: number } {
+  let at = open + (lower.charAt(open + 1) === "/" ? 2 : 1);
+  let name = "";
+  while (at < lower.length && !isSpace(lower.charAt(at)) && lower.charAt(at) !== "/" && lower.charAt(at) !== ">") {
+    name += lower.charAt(at);
+    at += 1;
   }
-  const end = lower.indexOf(">", start);
-  return end === -1 ? lower.length : end + 1;
+  while (at < lower.length) {
+    const char = lower.charAt(at);
+    if (char === ">") return { name, end: at + 1 };
+    if (isSpace(char) || char === "/") {
+      at += 1;
+      continue;
+    }
+    // An attribute's name, then its value where there's an "=".
+    at += 1;
+    while (at < lower.length && !isSpace(lower.charAt(at)) && !"/>=".includes(lower.charAt(at))) at += 1;
+    while (isSpace(lower.charAt(at))) at += 1;
+    if (lower.charAt(at) !== "=") continue;
+    at += 1;
+    while (isSpace(lower.charAt(at))) at += 1;
+    const quote = lower.charAt(at);
+    if (quote === '"' || quote === "'") {
+      const close = lower.indexOf(quote, at + 1);
+      at = close === -1 ? lower.length : close + 1;
+    } else {
+      while (at < lower.length && !isSpace(lower.charAt(at)) && lower.charAt(at) !== ">") at += 1;
+    }
+  }
+  return { name, end: lower.length };
+}
+
+/** Where the text of a raw text element `name` ends: at its end tag, or the page's end. */
+function rawTextEnd(lower: string, from: number, name: string): number {
+  for (let at = lower.indexOf(`</${name}`, from); at !== -1; at = lower.indexOf(`</${name}`, at + 1)) {
+    const next = lower.charAt(at + name.length + 2);
+    if (next === ">" || next === "/" || isSpace(next)) return at;
+  }
+  return lower.length;
 }
 
 /**
@@ -321,21 +372,56 @@ function elementEnd(lower: string, start: number, name: string): number {
  * which never run and differ from build to build (Next.js's payload), or its
  * `<link>`s, whose files' names carry their contents' hashes and which
  * happy-dom loads nothing for. Everything else axe-core checks is kept.
+ *
+ * It reads the HTML as browsers do (comments, quoted attributes, and elements
+ * whose text is text, such as `<textarea>`), searching on rather than with
+ * patterns, so `<script` written in any of those isn't taken for a script. It
+ * may take out less than browsers would, as in a script that `<!--` keeps
+ * open past its first end tag, which only checks a page again, but never
+ * more, which would keep the last build's findings for a page that changed.
  */
 export function checkedHash(html: string): string {
   const lower = html.toLowerCase();
   const hash = createHash("sha256");
   let from = 0;
   let at = 0;
-  while (at < lower.length) {
+  for (;;) {
     const open = lower.indexOf("<", at);
     if (open === -1) break;
-    const name = lower.startsWith("<script", open) ? "script" : lower.startsWith("<link", open) ? "link" : undefined;
-    const next = lower.charAt(open + (name?.length ?? 0) + 1);
-    if (name && (next === ">" || next === "/" || /\s/.test(next))) {
+    if (lower.startsWith("<!--", open)) {
+      at = commentEnd(lower, open);
+      continue;
+    }
+    if (lower.startsWith("<![cdata[", open)) {
+      const close = lower.indexOf("]]>", open);
+      at = close === -1 ? lower.length : close + 3;
+      continue;
+    }
+    const first = lower.charAt(open + 1);
+    const closing = first === "/" && isLetter(lower.charAt(open + 2));
+    if (!isLetter(first) && !closing) {
+      // A doctype, `<?…>`, or another bogus comment ends at the first ">"; a "<" alone is text.
+      const bogus = first === "!" || first === "?" || first === "/";
+      const close = bogus ? lower.indexOf(">", open) : -1;
+      at = bogus ? (close === -1 ? lower.length : close + 1) : open + 1;
+      continue;
+    }
+    const tag = readTag(lower, open);
+    if (closing || !RAW_TEXT.has(tag.name)) {
+      if (!closing && tag.name === "link") {
+        hash.update(html.slice(from, open));
+        from = tag.end;
+      }
+      at = tag.end;
+      continue;
+    }
+    const textEnd = rawTextEnd(lower, tag.end, tag.name);
+    const end = textEnd === lower.length ? textEnd : readTag(lower, textEnd).end;
+    if (tag.name === "script") {
       hash.update(html.slice(from, open));
-      from = at = elementEnd(lower, open, name);
-    } else at = open + 1;
+      from = end;
+    }
+    at = end;
   }
   hash.update(html.slice(from));
   return hash.digest("hex");
@@ -413,8 +499,9 @@ export async function writeChecksRecord(outDir: string, record: ChecksRecord): P
 export interface KeptChecks {
   problems: SiteProblem[];
   record: ChecksRecord;
-  /** The pages axe-core checked; the rest kept what `previous` found on the same HTML. */
+  /** The pages this build's checks found what's on: those axe-core checked, and others with the same HTML. */
   checked: number;
+  /** The pages that kept what `previous` found on the same HTML. */
   kept: number;
 }
 
@@ -425,21 +512,27 @@ const placeOf = (file: string): KeptProblem["in"] =>
  * `checkBuiltPages()`, keeping what `previous` (the live site's record) found
  * on pages whose HTML is the same as it was, where the same checks made it, so
  * a publish that changes one page checks one page. The site checks that need
- * rendered pages are quick, so they're always made again.
+ * rendered pages are quick, so they're always made again. Pages for members
+ * only are left out of the record, since it's published at the Site address
+ * for anyone, and a hash of a page tells whether a guess of it is right.
  */
 export async function checkBuiltPagesKept(pages: readonly BuiltPage[], previous?: ChecksRecord): Promise<KeptChecks> {
   const id = await checker();
   const reusable = previous?.checker === id ? previous.pages : {};
   const record: ChecksRecord = { version: 1, checker: id, pages: {} };
   const found = new Map<string, SiteProblem>();
+  // What this build found on each page's HTML, members' pages' too.
+  const seen = new Map<string, KeptProblem[]>();
   let checked = 0;
   let kept = 0;
   for (const page of pages) {
     const hash = checkedHash(page.html);
     let axe: SiteProblem[];
-    const before = record.pages[hash] ?? (Object.hasOwn(reusable, hash) ? reusable[hash] : undefined);
+    const same = seen.get(hash);
+    const before = same ?? (!page.membersOnly && Object.hasOwn(reusable, hash) ? reusable[hash] : undefined);
     if (before) {
-      kept += 1;
+      if (same) checked += 1;
+      else kept += 1;
       axe = before.map((problem) => ({
         kind: "accessibility",
         severity: "warning",
@@ -453,11 +546,13 @@ export async function checkBuiltPagesKept(pages: readonly BuiltPage[], previous?
       checked += 1;
       axe = await axeProblems(page);
     }
-    record.pages[hash] = axe.flatMap((problem) =>
+    const problems = axe.flatMap((problem) =>
       problem.kind === "accessibility"
         ? [{ rule: problem.rule, help: problem.help, count: problem.count, in: placeOf(problem.file) }]
         : [],
     );
+    seen.set(hash, problems);
+    if (!page.membersOnly) record.pages[hash] = problems;
     for (const problem of [...renderedProblems(page), ...axe]) {
       const key = problemKey(problem);
       if (!found.has(key)) found.set(key, problem);

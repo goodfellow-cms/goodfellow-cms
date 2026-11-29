@@ -938,8 +938,10 @@ Content files are the product's data format; treat changes to them like API chan
   --server` into `public/`, read from the Site address with `readChecksRecord()`, by `checkedHash()`, the HTML without
   its scripts and `<link>`s, whose files' names change from build to build), where the same checks made it (`checker()`:
   Goodfellow's release, axe-core's code, and the module's own), so a publish that changes one page checks one; the
-  record names no page or file, and `GOODFELLOW_CHECK_ALL` (`CHECK_ALL_VARIABLE`, which CI sets) checks every page.
-  Never say a site is accessible because nothing was found: automated checks find only some problems.
+  record names no page or file, nor holds members-only pages (`BuiltPage.membersOnly`), and `GOODFELLOW_CHECK_ALL`
+  (`CHECK_ALL_VARIABLE`, which CI sets for every job) checks every page. Never say a site is accessible because nothing
+  was found: automated checks find only some problems.
+
 ## AI assistant
 
 - **Split:** `@goodfellow-cms/ai` builds requests, checks answers, and talks to AI services, with no React. The panel

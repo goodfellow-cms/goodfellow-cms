@@ -17,6 +17,7 @@ import {
   feedFiles,
   framedPlugins,
   IMAGE_WIDTHS,
+  isMembersOnly,
   loadSourcedContent,
   MEDIA_DIR,
   membersPages,
@@ -361,7 +362,7 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
         await renderPage(content, page, { stylesheets, ...(islands && { islands }), base, root }, imageOptions),
         base,
       );
-      built.push({ path: page.path, file: page.file, html });
+      built.push({ path: page.path, file: page.file, html, membersOnly: isMembersOnly(page, content.collections) });
       const file = join(outDir, pageOutputFile(page.path));
       await mkdir(dirname(file), { recursive: true });
       await writeFile(file, html);
