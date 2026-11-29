@@ -1,5 +1,5 @@
 import { type ContentStore, isEditablePath } from "@goodfellow-cms/core";
-import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
 
 /** How often the admin panel asks whether someone else has published, while its tab is shown. */
 export const LATEST_CHECK_INTERVAL = 60_000;
@@ -38,10 +38,65 @@ export function changesAny(newer: NewerSite | undefined, paths: readonly string[
   return !newer.paths || newer.paths.some((path) => paths.includes(path));
 }
 
+/** What `watchNewerSite()` asks of, and tells, the page it's in. */
+export interface NewerSiteWatch {
+  /** Whether this editor is publishing, whose own commit would look like someone else's until the site has loaded it. */
+  busy(): boolean;
+  /** Whether the tab is shown; nothing is asked while it isn't. */
+  shown(): boolean;
+  /** What the latest check found. */
+  found(newer: NewerSite | undefined): void;
+}
+
 /**
- * Asks `store` whether someone else has published since `loaded`, about once a minute while the tab is shown, and as
- * soon as it's shown again. Never while `busy` says this editor is publishing, whose own commit would look like
- * someone else's until the site has loaded it.
+ * Asks `store` whether someone else has published since `loaded`, every `LATEST_CHECK_INTERVAL` while the tab is
+ * shown, and `shown()` asks as the tab is shown again, at once or `SOONEST_CHECK` after the last check. Only the latest
+ * check tells what it found, whichever finishes first, and each check waits for the next with the one timer.
+ */
+export function watchNewerSite(
+  store: ContentStore,
+  loaded: string,
+  watch: NewerSiteWatch,
+): { shown(): void; stop(): void } {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let asked = Number.NEGATIVE_INFINITY;
+  let checks = 0;
+  const later = (delay: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void check(), delay);
+  };
+  const check = async () => {
+    clearTimeout(timer);
+    timer = undefined;
+    if (stopped || !watch.shown()) return;
+    asked = Date.now();
+    const id = ++checks;
+    later(LATEST_CHECK_INTERVAL);
+    if (watch.busy()) return;
+    const found = await newerSite(store, loaded).catch(() => undefined);
+    // A publish that started meanwhile is this editor's own; a later check's answer is newer than this one's.
+    if (!stopped && id === checks && !watch.busy()) watch.found(found);
+  };
+  later(LATEST_CHECK_INTERVAL);
+  return {
+    shown() {
+      if (stopped || !watch.shown()) return;
+      const wait = asked + SOONEST_CHECK - Date.now();
+      if (wait <= 0) void check();
+      // Just after a check: the next comes when it may, not a minute later.
+      else later(wait);
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+    },
+  };
+}
+
+/**
+ * What someone else has published since `loaded`, asked about while the tab is shown (`watchNewerSite()`), never
+ * while `busy` counts a publish of this editor's own.
  */
 export function useNewerSite(
   store: ContentStore,
@@ -49,32 +104,18 @@ export function useNewerSite(
   busy: RefObject<number>,
 ): NewerSite | undefined {
   const [newer, setNewer] = useState<{ loaded: string; newer: NewerSite }>();
-  const asked = useRef(0);
   useEffect(() => {
     if (loaded === undefined || !store.latestRevision) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const check = async () => {
-      clearTimeout(timer);
-      timer = undefined;
-      if (document.visibilityState !== "visible") return;
-      asked.current = Date.now();
-      if (busy.current === 0) {
-        const found = await newerSite(store, loaded).catch(() => undefined);
-        // A publish that started meanwhile is this editor's own.
-        if (!cancelled && busy.current === 0) setNewer(found && { loaded, newer: found });
-      }
-      if (!cancelled) timer = setTimeout(() => void check(), LATEST_CHECK_INTERVAL);
-    };
-    const onShown = () => {
-      if (document.visibilityState === "visible" && Date.now() - asked.current >= SOONEST_CHECK) void check();
-    };
-    timer = setTimeout(() => void check(), LATEST_CHECK_INTERVAL);
+    const watcher = watchNewerSite(store, loaded, {
+      busy: () => busy.current > 0,
+      shown: () => document.visibilityState === "visible",
+      found: (found) => setNewer(found && { loaded, newer: found }),
+    });
+    const onShown = () => watcher.shown();
     document.addEventListener("visibilitychange", onShown);
     window.addEventListener("focus", onShown);
     return () => {
-      cancelled = true;
-      clearTimeout(timer);
+      watcher.stop();
       document.removeEventListener("visibilitychange", onShown);
       window.removeEventListener("focus", onShown);
     };
