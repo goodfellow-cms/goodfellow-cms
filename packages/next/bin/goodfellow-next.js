@@ -32,7 +32,7 @@ import {
   ownersOnlyFields,
   SiteImportError,
 } from "@goodfellow-cms/core";
-import { reportSiteProblems } from "@goodfellow-cms/core/accessibility";
+import { formatKeptChecks, reportSiteProblems } from "@goodfellow-cms/core/accessibility";
 import {
   AdminSetupError,
   BrokerSetupError,
@@ -77,7 +77,7 @@ import { WordPressReadError } from "@goodfellow-cms/core/wordpress";
 import {
   blockPageRender,
   buildFileFolders,
-  checkPages,
+  checkPagesKept,
   dueSite,
   EDITOR_FRAMES_PATH,
   exportedMembersPages,
@@ -169,7 +169,10 @@ if (command === "finish" && dir === "--server") {
       ? "No page has a search block, so there's nothing to index"
       : `Indexed ${indexed} pages for search, in public/`,
   );
-  for (const line of reportSiteProblems(await checkPages(pages))) console.log(line);
+  // Its record goes in public/, served at the Site address with the rest, for the next build.
+  const checks = await checkPagesKept(pages, process.cwd(), "public");
+  for (const line of formatKeptChecks(checks)) console.log(line);
+  for (const line of reportSiteProblems(checks.problems)) console.log(line);
   process.exit(0);
 }
 if (command === "update") {
@@ -541,6 +544,8 @@ if (command !== "finish" && command !== "index") {
 }
 /** What checking the exported pages found, reported once the export is ready. */
 let problems = [];
+/** How many pages that checked, and on how many it kept what the last build found. */
+let checks;
 if (command === "finish") {
   const moved = await fixSegmentFiles(dir);
   await writeEditorPolicy(dir);
@@ -555,7 +560,8 @@ if (command === "finish") {
   const languages = await writePageLanguages(dir);
   if (languages > 0) console.log(`Marked ${languages} pages with their language`);
   // Before the redirects' pages, which aren't the site's.
-  problems = await checkPages(await exportedPages(dir));
+  checks = await checkPagesKept(await exportedPages(dir), process.cwd(), dir);
+  problems = checks.problems;
   const redirects = await writeRedirectFiles(dir);
   if (redirects.pages > 0) console.log(`Wrote ${redirects.pages} redirects`);
   if (redirects.cloudflareLeft > 0) {
@@ -592,4 +598,5 @@ if (command === "finish") {
   const guarded = await guardExport(dir);
   if (guarded !== undefined) console.log(`Started ${guarded} pages with the admin address's guard`);
 }
+if (checks) for (const line of formatKeptChecks(checks)) console.log(line);
 for (const line of reportSiteProblems(problems)) console.log(line);

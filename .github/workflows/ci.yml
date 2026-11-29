@@ -80,6 +80,10 @@ jobs:
     runs-on: ubuntu-latest
     # A run takes 20 to 35 minutes; one that hangs, such as on a server that never starts, stops well before GitHub's six hours.
     timeout-minutes: 60
+    # Builds check every page's accessibility rather than keep what the docs site's live build found, so the tests
+    # never read the live site and always check with this commit's code.
+    env:
+      GOODFELLOW_CHECK_ALL: "1"
     # Playwright's image has every browser the end-to-end tests use, with their system packages, which
     # `playwright install --with-deps` took up to an hour to download from Ubuntu's mirror. Its tag is
     # @playwright/test's version in e2e/package.json, which the step before the tests checks.

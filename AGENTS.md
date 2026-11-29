@@ -932,9 +932,14 @@ Content files are the product's data format; treat changes to them like API chan
   without what each hides (`screenWidths()`, `hiddenAt()`), and keeps what those find, so blocks shown only on phones
   and their stand-ins on computers aren't counted as two of the same. The header's and footer's problems are listed
   once. `goodfellow-next finish` checks exported pages the same way (`exportedPages()`, `checkPages()` in
-  `@goodfellow-cms/next/export`), before writing redirects' pages; Next.js builds don't run the content checks yet.
+  `@goodfellow-cms/next/export`), before writing redirects' pages; Next.js builds don't run the content checks yet. A
+  build keeps what the live site's last build found on pages whose HTML is the same (`checkBuiltPagesKept()`:
+  `goodfellow-checks.json`, `CHECKS_RECORD_PATH`, which each build writes beside its pages, and `goodfellow-next finish
+  --server` into `public/`, read from the Site address with `readChecksRecord()`, by `checkedHash()`, the HTML without
+  its scripts and `<link>`s, whose files' names change from build to build), where the same checks made it (`checker()`:
+  Goodfellow's release, axe-core's code, and the module's own), so a publish that changes one page checks one; the
+  record names no page or file, and `GOODFELLOW_CHECK_ALL` (`CHECK_ALL_VARIABLE`, which CI sets) checks every page.
   Never say a site is accessible because nothing was found: automated checks find only some problems.
-
 ## AI assistant
 
 - **Split:** `@goodfellow-cms/ai` builds requests, checks answers, and talks to AI services, with no React. The panel

@@ -7,14 +7,21 @@
  *
  * Node only, and an entry of its own, so nothing else loads axe-core.
  */
-import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Window } from "happy-dom";
 import {
+  absoluteUrl,
   FOOTER_FILE,
   formatSiteProblem,
+  GOODFELLOW_VERSION,
   HEADER_FILE,
   problemKey,
+  type RemoteFetch,
+  readRemoteText,
   renderedProblems,
   type SiteProblem,
 } from "./index.js";
@@ -246,14 +253,226 @@ async function axeProblems(page: BuiltPage): Promise<SiteProblem[]> {
  * page, are listed once.
  */
 export async function checkBuiltPages(pages: readonly BuiltPage[]): Promise<SiteProblem[]> {
+  return (await checkBuiltPagesKept(pages)).problems;
+}
+
+/**
+ * Where builds publish what axe-core found on each page, beside the pages, so
+ * the next build checks only pages whose HTML has changed (`checksRecordFor()`).
+ */
+export const CHECKS_RECORD_PATH = "goodfellow-checks.json";
+
+/** Set to `1` to check every page, without reading the last build's record, as this repository's CI does. */
+export const CHECK_ALL_VARIABLE = "GOODFELLOW_CHECK_ALL";
+
+/** One of axe-core's findings on a page, kept without the page's address or files, which the HTML's hash stands for. */
+interface KeptProblem {
+  rule: string;
+  help: string;
+  count: number;
+  /** Where on the page: its own content, or the header or footer. */
+  in: "page" | "header" | "footer";
+}
+
+/**
+ * What axe-core found on each page a build checked, by the hash of the page's
+ * HTML as checked (`checkedHash()`), and what checked them (`checker()`), so
+ * findings are kept only where the same checks would find the same.
+ */
+export interface ChecksRecord {
+  version: 1;
+  checker: string;
+  pages: Record<string, KeptProblem[]>;
+}
+
+let checkerId: Promise<string> | undefined;
+
+/**
+ * What checks pages, as a hash of Goodfellow's release, axe-core's code, and
+ * this module's own, so a change to any of them, even between releases, checks
+ * every page again.
+ */
+function checker(): Promise<string> {
+  checkerId ??= (async () => {
+    const own = await readFile(fileURLToPath(import.meta.url), "utf8").catch(() => "");
+    const hash = createHash("sha256")
+      .update(GOODFELLOW_VERSION)
+      .update("\0")
+      .update(await loadAxe());
+    return hash.update("\0").update(own).digest("hex");
+  })();
+  return checkerId;
+}
+
+/** The end of the element starting at `start` (`<script` or `<link`), found by searching on, never by a pattern. */
+function elementEnd(lower: string, start: number, name: string): number {
+  if (name === "script") {
+    const close = lower.indexOf("</script", start);
+    if (close === -1) return lower.length;
+    const end = lower.indexOf(">", close);
+    return end === -1 ? lower.length : end + 1;
+  }
+  const end = lower.indexOf(">", start);
+  return end === -1 ? lower.length : end + 1;
+}
+
+/**
+ * The hash of a page's HTML as axe-core reads it here: without its scripts,
+ * which never run and differ from build to build (Next.js's payload), or its
+ * `<link>`s, whose files' names carry their contents' hashes and which
+ * happy-dom loads nothing for. Everything else axe-core checks is kept.
+ */
+export function checkedHash(html: string): string {
+  const lower = html.toLowerCase();
+  const hash = createHash("sha256");
+  let from = 0;
+  let at = 0;
+  while (at < lower.length) {
+    const open = lower.indexOf("<", at);
+    if (open === -1) break;
+    const name = lower.startsWith("<script", open) ? "script" : lower.startsWith("<link", open) ? "link" : undefined;
+    const next = lower.charAt(open + (name?.length ?? 0) + 1);
+    if (name && (next === ">" || next === "/" || /\s/.test(next))) {
+      hash.update(html.slice(from, open));
+      from = at = elementEnd(lower, open, name);
+    } else at = open + 1;
+  }
+  hash.update(html.slice(from));
+  return hash.digest("hex");
+}
+
+const PLACES = new Set(["page", "header", "footer"]);
+
+/** A record read from the live site, as builds wrote it, or `undefined` for anything else. */
+export function parseChecksRecord(text: string): ChecksRecord | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (!value || typeof value !== "object") return undefined;
+  const record = value as Partial<ChecksRecord>;
+  if (record.version !== 1 || typeof record.checker !== "string") return undefined;
+  if (!record.pages || typeof record.pages !== "object" || Array.isArray(record.pages)) return undefined;
+  const pages: Record<string, KeptProblem[]> = {};
+  for (const [hash, problems] of Object.entries(record.pages)) {
+    if (!/^[0-9a-f]{64}$/.test(hash) || !Array.isArray(problems)) return undefined;
+    const kept: KeptProblem[] = [];
+    for (const problem of problems as unknown[]) {
+      const { rule, help, count, in: place } = (problem ?? {}) as Partial<KeptProblem>;
+      const valid =
+        typeof rule === "string" &&
+        typeof help === "string" &&
+        Number.isInteger(count) &&
+        (count ?? 0) > 0 &&
+        typeof place === "string" &&
+        PLACES.has(place);
+      if (!valid) return undefined;
+      kept.push({ rule, help, count: count as number, in: place });
+    }
+    pages[hash] = kept;
+  }
+  return { version: 1, checker: record.checker, pages };
+}
+
+/** The most of a record read, about 60,000 pages' worth. */
+const MAX_RECORD_BYTES = 8_000_000;
+
+/**
+ * The record the live site's last build published (`CHECKS_RECORD_PATH`), at
+ * the Site address, or `undefined` where there's none, it can't be read, or
+ * `GOODFELLOW_CHECK_ALL` is set: then every page is checked.
+ */
+export async function readChecksRecord(
+  siteUrl: string | undefined,
+  options: { env?: NodeJS.ProcessEnv; fetch?: RemoteFetch } = {},
+): Promise<ChecksRecord | undefined> {
+  const env = options.env ?? process.env;
+  if (!siteUrl || env[CHECK_ALL_VARIABLE] === "1") return undefined;
+  try {
+    const text = await readRemoteText(absoluteUrl(siteUrl, `/${CHECKS_RECORD_PATH}`), {
+      what: "record of the last build's checks",
+      accept: "application/json",
+      limit: MAX_RECORD_BYTES,
+      timeout: 5000,
+      ...(options.fetch && { fetch: options.fetch }),
+    });
+    return parseChecksRecord(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Writes the record of what a build found beside its pages, for the next build. */
+export async function writeChecksRecord(outDir: string, record: ChecksRecord): Promise<void> {
+  await writeFile(join(outDir, CHECKS_RECORD_PATH), `${JSON.stringify(record)}\n`);
+}
+
+/** What checking built pages found, the record of it for the next build, and how many pages axe-core checked. */
+export interface KeptChecks {
+  problems: SiteProblem[];
+  record: ChecksRecord;
+  /** The pages axe-core checked; the rest kept what `previous` found on the same HTML. */
+  checked: number;
+  kept: number;
+}
+
+const placeOf = (file: string): KeptProblem["in"] =>
+  file === HEADER_FILE ? "header" : file === FOOTER_FILE ? "footer" : "page";
+
+/**
+ * `checkBuiltPages()`, keeping what `previous` (the live site's record) found
+ * on pages whose HTML is the same as it was, where the same checks made it, so
+ * a publish that changes one page checks one page. The site checks that need
+ * rendered pages are quick, so they're always made again.
+ */
+export async function checkBuiltPagesKept(pages: readonly BuiltPage[], previous?: ChecksRecord): Promise<KeptChecks> {
+  const id = await checker();
+  const reusable = previous?.checker === id ? previous.pages : {};
+  const record: ChecksRecord = { version: 1, checker: id, pages: {} };
   const found = new Map<string, SiteProblem>();
+  let checked = 0;
+  let kept = 0;
   for (const page of pages) {
-    for (const problem of [...renderedProblems(page), ...(await axeProblems(page))]) {
+    const hash = checkedHash(page.html);
+    let axe: SiteProblem[];
+    const before = record.pages[hash] ?? (Object.hasOwn(reusable, hash) ? reusable[hash] : undefined);
+    if (before) {
+      kept += 1;
+      axe = before.map((problem) => ({
+        kind: "accessibility",
+        severity: "warning",
+        file: problem.in === "header" ? HEADER_FILE : problem.in === "footer" ? FOOTER_FILE : page.file,
+        path: page.path,
+        rule: problem.rule,
+        help: problem.help,
+        count: problem.count,
+      }));
+    } else {
+      checked += 1;
+      axe = await axeProblems(page);
+    }
+    record.pages[hash] = axe.flatMap((problem) =>
+      problem.kind === "accessibility"
+        ? [{ rule: problem.rule, help: problem.help, count: problem.count, in: placeOf(problem.file) }]
+        : [],
+    );
+    for (const problem of [...renderedProblems(page), ...axe]) {
       const key = problemKey(problem);
       if (!found.has(key)) found.set(key, problem);
     }
   }
-  return [...found.values()];
+  return { problems: [...found.values()], record, checked, kept };
+}
+
+/** How many pages a build checked, where it kept what the last build found on the others, for its log. */
+export function formatKeptChecks(checks: { checked: number; kept: number }): string[] {
+  if (checks.kept === 0) return [];
+  const pages = (count: number) => `${count} page${count === 1 ? "" : "s"}`;
+  return [
+    `Checked the accessibility of ${pages(checks.checked)}, keeping what the last build found on ${pages(checks.kept)} that haven't changed`,
+  ];
 }
 
 /** GitHub Actions' workflow command escaping, for a message or a property. */

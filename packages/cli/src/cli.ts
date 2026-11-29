@@ -9,7 +9,7 @@ import {
   SiteImportError,
   TASK_RESULT_FILE,
 } from "@goodfellow-cms/core";
-import { reportSiteProblems } from "@goodfellow-cms/core/accessibility";
+import { formatKeptChecks, reportSiteProblems } from "@goodfellow-cms/core/accessibility";
 import {
   AdminSetupError,
   addBroker,
@@ -279,6 +279,7 @@ async function main(): Promise<void> {
         );
       }
       for (const line of buildNotes(result)) console.log(line);
+      for (const line of formatKeptChecks(result.checks)) console.log(line);
       for (const line of reportSiteProblems(result.problems)) console.log(line);
       if (values.strict && result.problems.some((problem) => problem.severity === "error")) {
         console.log("The build failed because of the site checks' errors (--strict).");

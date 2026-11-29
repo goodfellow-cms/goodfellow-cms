@@ -41,7 +41,13 @@ import {
   taskRequestProblem,
   todayIn,
 } from "@goodfellow-cms/core";
-import { checkBuiltPages } from "@goodfellow-cms/core/accessibility";
+import {
+  type BuiltPage as CheckedPage,
+  checkBuiltPagesKept,
+  type KeptChecks,
+  readChecksRecord,
+  writeChecksRecord,
+} from "@goodfellow-cms/core/accessibility";
 import { CONTENT_API_DIR } from "@goodfellow-cms/core/content-api";
 import {
   BUILD_DATES_DIR,
@@ -647,14 +653,32 @@ function contentFile(pages: readonly Page[], path: string): string | undefined {
  * Pages that aren't the site's, such as Next.js's own, are left out.
  */
 export async function checkPages(pages: readonly BuiltPage[], root = process.cwd()): Promise<SiteProblem[]> {
-  const known = allPages(await exportedSite(root));
-  return checkBuiltPages(
-    pages.flatMap((page) => {
-      const path = page.url.replace(/(.)\/$/, "$1");
-      const file = contentFile(known, path);
-      return file ? [{ path, file, html: page.html }] : [];
-    }),
-  );
+  return (await checkPagesKept(pages, root)).problems;
+}
+
+/**
+ * `checkPages()`, keeping what the live site's last build found on pages whose
+ * HTML hasn't changed, from the record it published at the Site address, and
+ * writing this build's record into `outDir` (the export, or `public/` for a
+ * site with a server), as `goodfellow build` does.
+ */
+export async function checkPagesKept(
+  pages: readonly BuiltPage[],
+  root = process.cwd(),
+  outDir?: string,
+): Promise<KeptChecks> {
+  const site = await exportedSite(root);
+  const known = allPages(site);
+  const checked: CheckedPage[] = pages.flatMap((page) => {
+    const path = page.url.replace(/(.)\/$/, "$1");
+    const file = contentFile(known, path);
+    return file ? [{ path, file, html: page.html }] : [];
+  });
+  // Only where the record will be published; a check made just to report keeps nothing.
+  const previous = outDir ? await readChecksRecord(site.settings.url) : undefined;
+  const result = await checkBuiltPagesKept(checked, previous);
+  if (outDir) await writeChecksRecord(resolve(root, outDir), result.record);
+  return result;
 }
 
 /**

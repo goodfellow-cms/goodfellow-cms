@@ -41,7 +41,12 @@ import {
   withBase,
   withConfiguredTrailingSlash,
 } from "@goodfellow-cms/core";
-import { type BuiltPage, checkBuiltPages } from "@goodfellow-cms/core/accessibility";
+import {
+  type BuiltPage,
+  checkBuiltPagesKept,
+  readChecksRecord,
+  writeChecksRecord,
+} from "@goodfellow-cms/core/accessibility";
 import {
   builtSiteSource,
   checkEarlyTheme,
@@ -107,6 +112,11 @@ export interface BuildResult {
   searchIndexed?: number;
   /** What the site checks found: links to pages and media the site doesn't have, and things to improve. */
   problems: SiteProblem[];
+  /**
+   * How many pages axe-core checked, and on how many it kept what the live site's last build found, since their HTML
+   * hasn't changed (`checkBuiltPagesKept()`).
+   */
+  checks: { checked: number; kept: number };
   /** The next change the site's schedules make, which the site must be rebuilt for. */
   nextChange?: ScheduledChange;
   /**
@@ -448,8 +458,12 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
       (path) => `/media/${path.slice(MEDIA_DIR.length + 1)}`,
     );
     // The site checks, then what checking the built pages finds, such as images without alt text. The site
-    // checks check the site as it's written, so links to pages that aren't shown yet aren't errors.
-    const problems = [...checkSite(loaded, { media, blocks: config.blocks, today }), ...(await checkBuiltPages(built))];
+    // checks check the site as it's written, so links to pages that aren't shown yet aren't errors. Pages whose
+    // HTML is as the live site's last build had it keep what that build found, from the record it published.
+    const previousChecks = await readChecksRecord(loaded.settings.url);
+    const pageChecks = await checkBuiltPagesKept(built, previousChecks);
+    await writeChecksRecord(outDir, pageChecks.record);
+    const problems = [...checkSite(loaded, { media, blocks: config.blocks, today }), ...pageChecks.problems];
     const [nextChange] = upcomingChanges(loaded, now);
     // A static site has no server to keep pages to members, so it says which it publishes to everyone: the pages
     // marked so, by `allPages()` as `goodfellow-next finish` lists them, not the pages blocks add under them too.
@@ -459,6 +473,7 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
       pages: written,
       ...(searchIndexed !== undefined && { searchIndexed }),
       problems,
+      checks: { checked: pageChecks.checked, kept: pageChecks.kept },
       ...(nextChange && { nextChange }),
       ...(record.currentUntil && { currentUntil: record.currentUntil }),
       ...(cloudflare.left > 0 && { redirectsLeft: cloudflare.left }),
