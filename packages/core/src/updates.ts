@@ -112,6 +112,87 @@ export function withSiteOverrides(
   return { overrides: result, added };
 }
 
+/** What `package-lock.json` says of one installed package, at its path under `packages`. */
+export interface LockfileEntry {
+  version?: unknown;
+  name?: unknown;
+  link?: unknown;
+  dependencies?: unknown;
+  optionalDependencies?: unknown;
+  peerDependencies?: unknown;
+}
+
+/** The path of the folder a lockfile path is in: `node_modules/a/node_modules/b` is in `node_modules/a`. */
+function lockParent(path: string): string {
+  const at = path.lastIndexOf("/node_modules/");
+  return at < 0 ? "" : path.slice(0, at);
+}
+
+/** A lockfile entry's package name: its own `name` where it's installed under an alias, else its path's. */
+function lockedName(path: string, entry: LockfileEntry): string {
+  if (typeof entry.name === "string") return entry.name;
+  const at = path.lastIndexOf("node_modules/");
+  return path.slice(at + "node_modules/".length);
+}
+
+/**
+ * The lockfile paths an update takes out so npm installs them again under the
+ * overrides it `added`, since npm keeps a copy its lockfile already has though
+ * an override no longer allows it: for each `[name, child]`, every copy of
+ * `child` that a `name` package, or anything it depends on, however deep,
+ * resolves to as Node.js would (its own folder's `node_modules`, then each folder
+ * above it, so hoisted copies are found wherever npm put them), whose release
+ * is another than a pin's or one a range leaves out, with everything installed
+ * inside it. A copy no such package uses, such as an older glob another
+ * package needs at the top, stays as it is. Prereleases count as outside a
+ * range, as npm reads ranges.
+ */
+export function outdatedOverriddenCopies(
+  packages: Readonly<Record<string, LockfileEntry>>,
+  overrides: Readonly<Record<string, unknown>>,
+  added: readonly (readonly [string, string])[],
+): string[] {
+  const resolve = (from: string, dependency: string): string | undefined => {
+    for (let folder: string | undefined = from; folder !== undefined; ) {
+      const path = folder === "" ? `node_modules/${dependency}` : `${folder}/node_modules/${dependency}`;
+      if (packages[path] && !packages[path]?.link) return path;
+      folder = folder === "" ? undefined : lockParent(folder);
+    }
+    return undefined;
+  };
+  const dependenciesOf = (entry: LockfileEntry) =>
+    [entry.dependencies, entry.optionalDependencies, entry.peerDependencies].flatMap((names) =>
+      names && typeof names === "object" ? Object.keys(names) : [],
+    );
+  const outdated = new Set<string>();
+  for (const [name, child] of added) {
+    const value = (overrides[name] as Record<string, unknown> | undefined)?.[child];
+    if (typeof value !== "string") continue;
+    const outside = (version: unknown) =>
+      /^\d/.test(value) ? version !== value : typeof version !== "string" || !inRange(version, value);
+    // Every package the override reaches: each copy of `name`, and what it depends on, however deep.
+    const seen = new Set<string>();
+    const queue = Object.entries(packages)
+      .filter(([path, entry]) => path !== "" && !entry.link && lockedName(path, entry) === name)
+      .map(([path]) => path);
+    while (queue.length > 0) {
+      const path = queue.pop() as string;
+      if (seen.has(path)) continue;
+      seen.add(path);
+      for (const dependency of dependenciesOf(packages[path] ?? {})) {
+        const resolved = resolve(path, dependency);
+        if (!resolved) continue;
+        if (dependency === child && outside(packages[resolved]?.version)) outdated.add(resolved);
+        queue.push(resolved);
+      }
+    }
+  }
+  // What's installed inside a copy goes with it, or npm would keep it with nothing to need it.
+  return Object.keys(packages).filter((path) =>
+    [...outdated].some((copy) => path === copy || path.startsWith(`${copy}/node_modules/`)),
+  );
+}
+
 /** The package whose version is the site's Goodfellow version: every Goodfellow package has the same one. */
 export const VERSION_PACKAGE = "@goodfellow-cms/react";
 

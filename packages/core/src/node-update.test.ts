@@ -160,7 +160,7 @@ describe("goodfellow update", () => {
         lockfileVersion: 3,
         packages: {
           "": { name: "parish" },
-          "node_modules/@puckeditor/core": { version: "0.24.1" },
+          "node_modules/@puckeditor/core": { version: "0.24.1", dependencies: { "@puckeditor/cli": "latest" } },
           "node_modules/@puckeditor/cli": { version },
         },
       };
@@ -183,9 +183,17 @@ describe("goodfellow update", () => {
       packages: {
         "": { name: "parish" },
         "node_modules/happy-dom": { version: "21.0.4" },
-        "node_modules/@puckeditor/core": { version: "0.23.0" },
+        "node_modules/@puckeditor/core": {
+          version: "0.23.0",
+          dependencies: { "happy-dom": "^20.0.0", "@tiptap/html": "^3.31.0" },
+        },
         "node_modules/@puckeditor/core/node_modules/happy-dom": { version: "20.14.6" },
+        "node_modules/@puckeditor/core/node_modules/@tiptap/html": {
+          version: "3.31.0",
+          dependencies: { "happy-dom": "^20.0.0" },
+        },
         "node_modules/@puckeditor/core/node_modules/@tiptap/html/node_modules/happy-dom": { version: "20.14.6" },
+        "node_modules/other": { version: "1.0.0", dependencies: { "happy-dom": "^20.0.0" } },
         "node_modules/other/node_modules/happy-dom": { version: "20.14.6" },
       },
     };
@@ -197,6 +205,8 @@ describe("goodfellow update", () => {
       "",
       "node_modules/happy-dom",
       "node_modules/@puckeditor/core",
+      "node_modules/@puckeditor/core/node_modules/@tiptap/html",
+      "node_modules/other",
       "node_modules/other/node_modules/happy-dom",
     ]);
     // A site that has them already keeps its lockfile as it is.
@@ -205,19 +215,30 @@ describe("goodfellow update", () => {
     expect(await read("package-lock.json")).toBe(text);
   });
 
-  it("installs a hoisted copy again where it's below an override's range", async () => {
+  it("installs again the copies an override reaches, wherever npm put them, and only those", async () => {
     await site();
     const lock = {
       name: "parish",
       lockfileVersion: 3,
       packages: {
         "": { name: "parish" },
-        // Made with an earlier release's overrides, which asked for less.
-        "node_modules/glob": { version: "14.0.2" },
-        "node_modules/minimatch": { version: "11.0.1" },
-        "node_modules/ws": { version: "8.21.0" },
-        "node_modules/happy-dom": { version: "21.0.4" },
-        "node_modules/fflate": { version: "0.7.6" },
+        // Sigstore's glob, hoisted to the top, with a copy of its own inside it.
+        "node_modules/cacache": { version: "19.0.1", dependencies: { glob: "^13.0.0" } },
+        "node_modules/glob": { version: "14.0.2", dependencies: { minimatch: "^10.0.0" } },
+        "node_modules/glob/node_modules/minimatch": { version: "10.0.3" },
+        // An older minimatch another package needs at the top, beside @tufjs/models' own.
+        "node_modules/@tufjs/models": { version: "4.0.0", dependencies: { minimatch: "^10.0.0" } },
+        "node_modules/@tufjs/models/node_modules/minimatch": { version: "11.0.1" },
+        "node_modules/minimatch": { version: "9.0.5" },
+        "node_modules/rimraf": { version: "5.0.0", dependencies: { minimatch: "^9.0.0" } },
+        // miniflare nested under wrangler, with its ws inside it, and a ws at the top it doesn't use.
+        "node_modules/wrangler": { version: "4.0.0", dependencies: { miniflare: "4.0.0" } },
+        "node_modules/wrangler/node_modules/miniflare": { version: "4.0.0", dependencies: { ws: "8.21.0" } },
+        "node_modules/wrangler/node_modules/miniflare/node_modules/ws": { version: "8.21.0" },
+        "node_modules/ws": { version: "7.5.10" },
+        // happy-dom's own ws, already at a release the override takes.
+        "node_modules/happy-dom": { version: "21.0.4", dependencies: { ws: "^8.21.0" } },
+        "node_modules/happy-dom/node_modules/ws": { version: "8.23.1" },
       },
     };
     await writeFile(join(root, "package-lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
@@ -226,6 +247,7 @@ describe("goodfellow update", () => {
       `${JSON.stringify(
         {
           ...JSON.parse(await read("package.json")),
+          // Made with an earlier release's overrides, which asked for less.
           overrides: { cacache: { glob: "^14.0.2" }, "@tufjs/models": { minimatch: "^11.0.1" } },
         },
         null,
@@ -235,11 +257,17 @@ describe("goodfellow update", () => {
     const { run } = commands();
     await update({ root, fetchJson, run, registry: REGISTRY, log: () => {}, env: {} });
     expect(JSON.parse(await read("package.json")).overrides).toEqual(SITE_OVERRIDES);
-    // Copies the new ranges take stay as they are.
     expect(Object.keys(JSON.parse(await read("package-lock.json")).packages)).toEqual([
       "",
+      "node_modules/cacache",
+      "node_modules/@tufjs/models",
+      "node_modules/minimatch",
+      "node_modules/rimraf",
+      "node_modules/wrangler",
+      "node_modules/wrangler/node_modules/miniflare",
+      "node_modules/ws",
       "node_modules/happy-dom",
-      "node_modules/fflate",
+      "node_modules/happy-dom/node_modules/ws",
     ]);
   });
 

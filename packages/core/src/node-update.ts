@@ -27,8 +27,9 @@ import {
   chooseUpdate,
   compareReleases,
   GOODFELLOW_RELEASE_SOURCE,
-  inRange,
+  type LockfileEntry,
   NPM_REGISTRY,
+  outdatedOverriddenCopies,
   parseUpdateSettings,
   releaseVersion,
   releaseVersions,
@@ -660,26 +661,8 @@ async function updateSite(
   // of what an added override replaces are left out for npm to install again.
   const lockText = added.length > 0 ? await read("package-lock.json") : undefined;
   if (lockText) {
-    const lock = JSON.parse(lockText) as { packages?: Record<string, { version?: unknown }> };
-    // Whether a copy's release is outside what the override now asks for: another release than a pin (see
-    // EARLIER_SITE_OVERRIDES), or one a range leaves out, such as a release below the one that fixes an advisory.
-    const outside = (name: string, child: string, version: unknown) => {
-      const value = (overrides[name] as Record<string, unknown> | undefined)?.[child];
-      if (typeof value !== "string") return false;
-      if (/^\d/.test(value)) return version !== value;
-      return typeof version !== "string" || !inRange(version, value);
-    };
-    const replaced = Object.entries(lock.packages ?? {})
-      .filter(([path, entry]) =>
-        added.some(
-          ([name, child]) =>
-            (path.startsWith(`node_modules/${name}/`) && path.endsWith(`node_modules/${child}`)) ||
-            // npm hoists a package only one other needs, such as Puck's command line or Sigstore's glob, so a copy
-            // at the top outside what the override asks for is installed again too.
-            (path === `node_modules/${child}` && outside(name, child, entry?.version)),
-        ),
-      )
-      .map(([path]) => path);
+    const lock = JSON.parse(lockText) as { packages?: Record<string, LockfileEntry> };
+    const replaced = outdatedOverriddenCopies(lock.packages ?? {}, overrides, added);
     for (const path of replaced) delete lock.packages?.[path];
     if (replaced.length > 0) await apply({ path: "package-lock.json", content: `${JSON.stringify(lock, null, 2)}\n` });
   }
