@@ -35,27 +35,48 @@ export const PUCK_CLI = "0.25.0-canary.7c155274";
  * installed without a lockfile would take whatever it was that day: it's pinned
  * to the one that was `latest` when 0.24.1 was published, which no page, build
  * or admin panel runs (it's only `npx @puckeditor/core`'s). Sigstore, which
- * checks plugins' early updates, brings cacache, which asks for glob 13 (14.0.2
- * fixes GHSA-3g3m-2fjr-6pw4), and `@tufjs/models`, which asks for minimatch 10
- * (11.0.1 fixes GHSA-g3hv-75wg-m249).
+ * checks plugins' early updates, brings cacache, which asks for glob 13 (14.0.6
+ * fixes GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c), and `@tufjs/models`,
+ * which asks for minimatch 10 (11.0.8 fixes GHSA-g3hv-75wg-m249,
+ * GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75).
+ * happy-dom asks for ws 8.21.0 and up, which new sites take at a fixed
+ * release, but an older site's lockfile keeps the one it has; and full-stack
+ * sites' wrangler tools pin it, miniflare at 8.21.0 and
+ * `@cloudflare/vite-plugin` at 8.22.0 (8.23.0 fixes GHSA-37g9-w4hg-h9qr).
+ * satori, which vinext's Open Graph images bring them, asks for fflate 0.7.3
+ * (0.7.5 fixes GHSA-px8p-9vwx-vf98). The workspace's other overrides
+ * (cross-spawn, terser, node-forge, Zod, Hono) are for packages sites don't
+ * install: React Native's and Expo's tools, the MCP SDK, and Vite's optional
+ * terser, which npm doesn't install for them.
  */
 export const SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "@puckeditor/core": { "happy-dom": "^21.0.4", "@puckeditor/cli": PUCK_CLI },
-  cacache: { glob: "^14.0.2" },
-  "@tufjs/models": { minimatch: "^11.0.1" },
+  cacache: { glob: "^14.0.6" },
+  "@tufjs/models": { minimatch: "^11.0.8" },
+  "happy-dom": { ws: "^8.23.0" },
+  miniflare: { ws: "^8.23.0" },
+  "@cloudflare/vite-plugin": { ws: "^8.23.0" },
+  satori: { fflate: "^0.7.5" },
 };
 
 /**
- * The values earlier releases wrote for the overrides in `SITE_OVERRIDES` that
- * pin an exact release rather than give the lowest one, such as `PUCK_CLI`. An
- * update keeps every override a site has, since it may be the site's own
- * choice, but a value here is Goodfellow's, so it's replaced with today's:
- * otherwise only new sites would ever get a newer pin. A release that changes
- * such a pin adds the one before to its list (a test checks each exact pin has
- * one).
+ * The values earlier releases wrote for each override in `SITE_OVERRIDES`,
+ * pins and ranges alike. An update keeps every override a site has, since it
+ * may be the site's own choice, but a value here is Goodfellow's, so it's
+ * replaced with today's: otherwise only new sites would ever get a newer pin,
+ * or a newer lowest release that fixes an advisory. A release that changes an
+ * override adds the value before to its list; a test checks every override has
+ * a list, so it's beside the value to change, and that today's value isn't in
+ * it.
  */
 export const EARLIER_SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
-  "@puckeditor/core": { "@puckeditor/cli": [] },
+  "@puckeditor/core": { "happy-dom": [], "@puckeditor/cli": [] },
+  cacache: { glob: ["^14.0.2"] },
+  "@tufjs/models": { minimatch: ["^11.0.1"] },
+  "happy-dom": { ws: [] },
+  miniflare: { ws: [] },
+  "@cloudflare/vite-plugin": { ws: [] },
+  satori: { fflate: [] },
 };
 
 /**
@@ -89,6 +110,87 @@ export function withSiteOverrides(
     result[name] = merged;
   }
   return { overrides: result, added };
+}
+
+/** What `package-lock.json` says of one installed package, at its path under `packages`. */
+export interface LockfileEntry {
+  version?: unknown;
+  name?: unknown;
+  link?: unknown;
+  dependencies?: unknown;
+  optionalDependencies?: unknown;
+  peerDependencies?: unknown;
+}
+
+/** The path of the folder a lockfile path is in: `node_modules/a/node_modules/b` is in `node_modules/a`. */
+function lockParent(path: string): string {
+  const at = path.lastIndexOf("/node_modules/");
+  return at < 0 ? "" : path.slice(0, at);
+}
+
+/** A lockfile entry's package name: its own `name` where it's installed under an alias, else its path's. */
+function lockedName(path: string, entry: LockfileEntry): string {
+  if (typeof entry.name === "string") return entry.name;
+  const at = path.lastIndexOf("node_modules/");
+  return path.slice(at + "node_modules/".length);
+}
+
+/**
+ * The lockfile paths an update takes out so npm installs them again under the
+ * overrides it `added`, since npm keeps a copy its lockfile already has though
+ * an override no longer allows it: for each `[name, child]`, every copy of
+ * `child` that a `name` package, or anything it depends on, however deep,
+ * resolves to as Node.js would (its own folder's `node_modules`, then each folder
+ * above it, so hoisted copies are found wherever npm put them), whose release
+ * is another than a pin's or one a range leaves out, with everything installed
+ * inside it. A copy no such package uses, such as an older glob another
+ * package needs at the top, stays as it is. Prereleases count as outside a
+ * range, as npm reads ranges.
+ */
+export function outdatedOverriddenCopies(
+  packages: Readonly<Record<string, LockfileEntry>>,
+  overrides: Readonly<Record<string, unknown>>,
+  added: readonly (readonly [string, string])[],
+): string[] {
+  const resolve = (from: string, dependency: string): string | undefined => {
+    for (let folder: string | undefined = from; folder !== undefined; ) {
+      const path = folder === "" ? `node_modules/${dependency}` : `${folder}/node_modules/${dependency}`;
+      if (packages[path] && !packages[path]?.link) return path;
+      folder = folder === "" ? undefined : lockParent(folder);
+    }
+    return undefined;
+  };
+  const dependenciesOf = (entry: LockfileEntry) =>
+    [entry.dependencies, entry.optionalDependencies, entry.peerDependencies].flatMap((names) =>
+      names && typeof names === "object" ? Object.keys(names) : [],
+    );
+  const outdated = new Set<string>();
+  for (const [name, child] of added) {
+    const value = (overrides[name] as Record<string, unknown> | undefined)?.[child];
+    if (typeof value !== "string") continue;
+    const outside = (version: unknown) =>
+      /^\d/.test(value) ? version !== value : typeof version !== "string" || !inRange(version, value);
+    // Every package the override reaches: each copy of `name`, and what it depends on, however deep.
+    const seen = new Set<string>();
+    const queue = Object.entries(packages)
+      .filter(([path, entry]) => path !== "" && !entry.link && lockedName(path, entry) === name)
+      .map(([path]) => path);
+    while (queue.length > 0) {
+      const path = queue.pop() as string;
+      if (seen.has(path)) continue;
+      seen.add(path);
+      for (const dependency of dependenciesOf(packages[path] ?? {})) {
+        const resolved = resolve(path, dependency);
+        if (!resolved) continue;
+        if (dependency === child && outside(packages[resolved]?.version)) outdated.add(resolved);
+        queue.push(resolved);
+      }
+    }
+  }
+  // What's installed inside a copy goes with it, or npm would keep it with nothing to need it.
+  return Object.keys(packages).filter((path) =>
+    [...outdated].some((copy) => path === copy || path.startsWith(`${copy}/node_modules/`)),
+  );
 }
 
 /** The package whose version is the site's Goodfellow version: every Goodfellow package has the same one. */
