@@ -205,6 +205,44 @@ describe("goodfellow update", () => {
     expect(await read("package-lock.json")).toBe(text);
   });
 
+  it("installs a hoisted copy again where it's below an override's range", async () => {
+    await site();
+    const lock = {
+      name: "parish",
+      lockfileVersion: 3,
+      packages: {
+        "": { name: "parish" },
+        // Made with an earlier release's overrides, which asked for less.
+        "node_modules/glob": { version: "14.0.2" },
+        "node_modules/minimatch": { version: "11.0.1" },
+        "node_modules/ws": { version: "8.21.0" },
+        "node_modules/happy-dom": { version: "21.0.4" },
+        "node_modules/fflate": { version: "0.7.6" },
+      },
+    };
+    await writeFile(join(root, "package-lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
+    await writeFile(
+      join(root, "package.json"),
+      `${JSON.stringify(
+        {
+          ...JSON.parse(await read("package.json")),
+          overrides: { cacache: { glob: "^14.0.2" }, "@tufjs/models": { minimatch: "^11.0.1" } },
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    const { run } = commands();
+    await update({ root, fetchJson, run, registry: REGISTRY, log: () => {}, env: {} });
+    expect(JSON.parse(await read("package.json")).overrides).toEqual(SITE_OVERRIDES);
+    // Copies the new ranges take stay as they are.
+    expect(Object.keys(JSON.parse(await read("package-lock.json")).packages)).toEqual([
+      "",
+      "node_modules/happy-dom",
+      "node_modules/fflate",
+    ]);
+  });
+
   it("only commits the update, for a job that runs none of the site's code to publish", async () => {
     await site();
     const { ran, run } = commands();

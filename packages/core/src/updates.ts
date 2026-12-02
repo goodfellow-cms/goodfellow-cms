@@ -39,26 +39,44 @@ export const PUCK_CLI = "0.25.0-canary.7c155274";
  * fixes GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c), and `@tufjs/models`,
  * which asks for minimatch 10 (11.0.8 fixes GHSA-g3hv-75wg-m249,
  * GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75).
+ * happy-dom asks for ws 8.21.0 and up, which new sites take at a fixed
+ * release, but an older site's lockfile keeps the one it has; and full-stack
+ * sites' wrangler tools pin it, miniflare at 8.21.0 and
+ * `@cloudflare/vite-plugin` at 8.22.0 (8.23.0 fixes GHSA-37g9-w4hg-h9qr).
+ * satori, which vinext's Open Graph images bring them, asks for fflate 0.7.3
+ * (0.7.5 fixes GHSA-px8p-9vwx-vf98). The workspace's other overrides
+ * (cross-spawn, terser, node-forge, Zod, Hono) are for packages sites don't
+ * install: React Native's and Expo's tools, the MCP SDK, and Vite's optional
+ * terser, which npm doesn't install for them.
  */
 export const SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "@puckeditor/core": { "happy-dom": "^21.0.4", "@puckeditor/cli": PUCK_CLI },
   cacache: { glob: "^14.0.6" },
   "@tufjs/models": { minimatch: "^11.0.8" },
+  "happy-dom": { ws: "^8.23.0" },
+  miniflare: { ws: "^8.23.0" },
+  "@cloudflare/vite-plugin": { ws: "^8.23.0" },
+  satori: { fflate: "^0.7.5" },
 };
 
 /**
- * The values earlier releases wrote for the overrides in `SITE_OVERRIDES`. An
- * update keeps every override a site has, since it may be the site's own
- * choice, but a value here is Goodfellow's, so it's replaced with today's:
- * otherwise only new sites would ever get a newer pin, or a newer lowest
- * release that fixes an advisory (the site's lockfile would keep the old one).
- * A release that changes one adds the one before to its list (a test checks
- * each exact pin has one, such as `PUCK_CLI`).
+ * The values earlier releases wrote for each override in `SITE_OVERRIDES`,
+ * pins and ranges alike. An update keeps every override a site has, since it
+ * may be the site's own choice, but a value here is Goodfellow's, so it's
+ * replaced with today's: otherwise only new sites would ever get a newer pin,
+ * or a newer lowest release that fixes an advisory. A release that changes an
+ * override adds the value before to its list; a test checks every override has
+ * a list, so it's beside the value to change, and that today's value isn't in
+ * it.
  */
 export const EARLIER_SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
-  "@puckeditor/core": { "@puckeditor/cli": [] },
+  "@puckeditor/core": { "happy-dom": [], "@puckeditor/cli": [] },
   cacache: { glob: ["^14.0.2"] },
   "@tufjs/models": { minimatch: ["^11.0.1"] },
+  "happy-dom": { ws: [] },
+  miniflare: { ws: [] },
+  "@cloudflare/vite-plugin": { ws: [] },
+  satori: { fflate: [] },
 };
 
 /**

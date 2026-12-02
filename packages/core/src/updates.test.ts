@@ -69,6 +69,10 @@ describe("sites' overrides", () => {
         ["@puckeditor/core", "@puckeditor/cli"],
         ["cacache", "glob"],
         ["@tufjs/models", "minimatch"],
+        ["happy-dom", "ws"],
+        ["miniflare", "ws"],
+        ["@cloudflare/vite-plugin", "ws"],
+        ["satori", "fflate"],
       ],
     });
     const own = {
@@ -76,6 +80,10 @@ describe("sites' overrides", () => {
       "@puckeditor/core": { "happy-dom": "^22.0.0", "@puckeditor/cli": "0.25.0", tslib: "2.8.0" },
       cacache: { glob: "^15.0.0" },
       "@tufjs/models": { minimatch: "^12.0.0" },
+      "happy-dom": { ws: "^9.0.0" },
+      miniflare: { ws: "^9.0.0" },
+      "@cloudflare/vite-plugin": { ws: "^9.0.0" },
+      satori: { fflate: "^0.8.0" },
     };
     expect(withSiteOverrides(own)).toEqual({ overrides: own, added: [] });
     // A site that overrides Puck itself chose its own.
@@ -84,10 +92,18 @@ describe("sites' overrides", () => {
         "@puckeditor/core": "0.24.1",
         cacache: { glob: "^14.0.6" },
         "@tufjs/models": { minimatch: "^11.0.8" },
+        "happy-dom": { ws: "^8.23.0" },
+        miniflare: { ws: "^8.23.0" },
+        "@cloudflare/vite-plugin": { ws: "^8.23.0" },
+        satori: { fflate: "^0.7.5" },
       },
       added: [
         ["cacache", "glob"],
         ["@tufjs/models", "minimatch"],
+        ["happy-dom", "ws"],
+        ["miniflare", "ws"],
+        ["@cloudflare/vite-plugin", "ws"],
+        ["satori", "fflate"],
       ],
     });
     expect(withSiteOverrides({ react: "19.3.0" }).overrides).toEqual({ react: "19.3.0", ...SITE_OVERRIDES });
@@ -102,6 +118,10 @@ describe("sites' overrides", () => {
         ["@puckeditor/core", "@puckeditor/cli"],
         ["cacache", "glob"],
         ["@tufjs/models", "minimatch"],
+        ["happy-dom", "ws"],
+        ["miniflare", "ws"],
+        ["@cloudflare/vite-plugin", "ws"],
+        ["satori", "fflate"],
       ],
     });
     const own = { "@puckeditor/core": { "happy-dom": "^21.0.4", "@puckeditor/cli": "0.30.0" } };
@@ -120,12 +140,17 @@ describe("sites' overrides", () => {
     );
   });
 
-  it("knows the earlier values of every override that pins an exact release", () => {
+  it("keeps a list of earlier values beside every override, without today's", () => {
     for (const [name, children] of Object.entries(SITE_OVERRIDES)) {
       for (const [child, value] of Object.entries(children)) {
-        if (/^[\^~<>=]/.test(value)) continue;
         expect(EARLIER_SITE_OVERRIDES[name]?.[child], `${name} > ${child}`).toBeDefined();
-        expect(EARLIER_SITE_OVERRIDES[name]?.[child]).not.toContain(value);
+        expect(EARLIER_SITE_OVERRIDES[name]?.[child], `${name} > ${child}`).not.toContain(value);
+      }
+    }
+    // And for no override sites no longer get, which would go on replacing a site's own.
+    for (const [name, children] of Object.entries(EARLIER_SITE_OVERRIDES)) {
+      for (const child of Object.keys(children)) {
+        expect(SITE_OVERRIDES[name]?.[child], `${name} > ${child}`).toBeDefined();
       }
     }
   });
