@@ -11,8 +11,9 @@ overrides:
   # which brings in extract-zip and basic-ftp, both with security advisories.
   "@cloudflare/puppeteer>@puppeteer/browsers": "-"
   # Expo's CLI and its code signing ask for node-forge 1.4.0 and up; 1.4.3 fixes GHSA-86w9-cpqp-85rv,
-  # GHSA-6cv4-p8m7-4r25, GHSA-j8rw-jp99-435v, GHSA-6889-vf6x-f3g5, and the TLS advisories with them.
-  "node-forge@<1.4.3": "^1.4.3"
+  # GHSA-6cv4-p8m7-4r25, GHSA-j8rw-jp99-435v, GHSA-6889-vf6x-f3g5, and the TLS advisories with them, and 1.4.4
+  # fixes GHSA-w73w-hhm4-q25p.
+  "node-forge@<1.4.4": "^1.4.4"
   # Express, which the MCP SDK uses, asks for qs 6.16.0; 6.16.1 fixes GHSA-6pq8-jhm2-2vcw.
   "express>qs": "^6.16.1"
   # The MCP SDK asks for @hono/node-server 2.1.5; 2.1.6 fixes GHSA-qv5m-9pm6-hqp3 and GHSA-jpvv-r467-5p4w. Only the
@@ -24,10 +25,19 @@ overrides:
   # GHSA-h7mg-cq63-vhpq and GHSA-3gg2-335m-rxc6, and is never run here for the same reason.
   "hono@<4.13.16": "^4.13.16"
   # Sigstore's packages (cacache and @tufjs/models) and Expo's tools ask for glob 13
-  # and minimatch 10; glob 14.0.2 fixes GHSA-3g3m-2fjr-6pw4 and minimatch 11.0.1
-  # fixes GHSA-g3hv-75wg-m249, and both keep the functions they call.
-  "glob@<14.0.2": "^14.0.2"
-  "minimatch@<11.0.1": "^11.0.1"
+  # and minimatch 10; glob 14.0.6 fixes GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c, and minimatch 11.0.8 fixes
+  # GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75, and both keep the
+  # functions they call.
+  "glob@<14.0.6": "^14.0.6"
+  "minimatch@<11.0.8": "^11.0.8"
+  # The MCP SDK, React Native's tools, and Expo's ask for cross-spawn 7.0; 7.1.0 fixes GHSA-ghv9-86vm-4v8m.
+  "cross-spawn@^7.0.0": "^7.1.0"
+  # React Native's tools ask for ws 7, and miniflare, happy-dom, and others for ws 8 below 8.23.0; 7.5.14 and
+  # 8.23.0 fix GHSA-37g9-w4hg-h9qr.
+  "ws@^7.0.0": "^7.5.14"
+  "ws@^8.0.0": "^8.23.0"
+  # Vite and Metro ask for terser 5 below 5.51.3, which fixes GHSA-6jpm-p5cq-9q44.
+  "terser@^5.0.0": "^5.51.3"
   # satori, which vinext's Open Graph images use in the company example, asks for fflate 0.7.3; 0.7.5 fixes
   # GHSA-px8p-9vwx-vf98.
   "fflate@<0.7.5": "^0.7.5"

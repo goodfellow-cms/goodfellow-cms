@@ -35,27 +35,30 @@ export const PUCK_CLI = "0.25.0-canary.7c155274";
  * installed without a lockfile would take whatever it was that day: it's pinned
  * to the one that was `latest` when 0.24.1 was published, which no page, build
  * or admin panel runs (it's only `npx @puckeditor/core`'s). Sigstore, which
- * checks plugins' early updates, brings cacache, which asks for glob 13 (14.0.2
- * fixes GHSA-3g3m-2fjr-6pw4), and `@tufjs/models`, which asks for minimatch 10
- * (11.0.1 fixes GHSA-g3hv-75wg-m249).
+ * checks plugins' early updates, brings cacache, which asks for glob 13 (14.0.6
+ * fixes GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c), and `@tufjs/models`,
+ * which asks for minimatch 10 (11.0.8 fixes GHSA-g3hv-75wg-m249,
+ * GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75).
  */
 export const SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "@puckeditor/core": { "happy-dom": "^21.0.4", "@puckeditor/cli": PUCK_CLI },
-  cacache: { glob: "^14.0.2" },
-  "@tufjs/models": { minimatch: "^11.0.1" },
+  cacache: { glob: "^14.0.6" },
+  "@tufjs/models": { minimatch: "^11.0.8" },
 };
 
 /**
- * The values earlier releases wrote for the overrides in `SITE_OVERRIDES` that
- * pin an exact release rather than give the lowest one, such as `PUCK_CLI`. An
+ * The values earlier releases wrote for the overrides in `SITE_OVERRIDES`. An
  * update keeps every override a site has, since it may be the site's own
  * choice, but a value here is Goodfellow's, so it's replaced with today's:
- * otherwise only new sites would ever get a newer pin. A release that changes
- * such a pin adds the one before to its list (a test checks each exact pin has
- * one).
+ * otherwise only new sites would ever get a newer pin, or a newer lowest
+ * release that fixes an advisory (the site's lockfile would keep the old one).
+ * A release that changes one adds the one before to its list (a test checks
+ * each exact pin has one, such as `PUCK_CLI`).
  */
 export const EARLIER_SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   "@puckeditor/core": { "@puckeditor/cli": [] },
+  cacache: { glob: ["^14.0.2"] },
+  "@tufjs/models": { minimatch: ["^11.0.1"] },
 };
 
 /**
