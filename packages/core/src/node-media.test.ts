@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -37,6 +37,19 @@ describe("readMediaSizes", () => {
     expect(after["/media/bulletin.pdf"]).not.toBe(before["/media/bulletin.pdf"]);
     expect(after["/media/logos/mark.svg"]).toBe(before["/media/logos/mark.svg"]);
     expect(await readMediaHashes(join(root, "missing"))).toEqual({});
+  });
+
+  it("reads a file again when it's replaced with other bytes of the same size at the same time", async () => {
+    const file = join(root, "public/media/bulletin.pdf");
+    // A whole second, which every file system keeps exactly.
+    const time = 1_700_000_000;
+    await writeFile(file, "%PDF-1.4 first");
+    await utimes(file, time, time);
+    const before = await readMediaHashes(root);
+    await writeFile(file, "%PDF-1.4 other");
+    await utimes(file, time, time);
+    expect((await stat(file)).mtimeMs).toBe(time * 1000);
+    expect((await readMediaHashes(root))["/media/bulletin.pdf"]).not.toBe(before["/media/bulletin.pdf"]);
   });
 });
 
@@ -157,6 +170,32 @@ describe("writeImageSizes", () => {
         changed[32] = 1;
         await writeFile(photo, changed);
         await utimes(photo, new Date(), new Date(Date.now() + 5000));
+        const made: number[] = [];
+        expect(await writeImageSizes(site, join(site, "second"), { resize: resizer(made), cache })).toMatchObject({
+          reused: 0,
+        });
+        expect(made.sort()).toEqual([480, 800]);
+      } finally {
+        await rm(site, { recursive: true, force: true });
+      }
+    });
+
+    it("makes a photo's copies again when it's replaced with other bytes at the same size and time", async () => {
+      const site = await mkdtemp(join(tmpdir(), "goodfellow-sizes-same-time-"));
+      try {
+        await mkdir(join(site, "public/media"), { recursive: true });
+        const photo = join(site, "public/media/hall.png");
+        // A whole second, which every file system keeps exactly.
+        const time = 1_700_000_000;
+        await writeFile(photo, pngHeader(1000, 500));
+        await utimes(photo, time, time);
+        const cache = { dir: join(site, "cache"), key: "test" };
+        await writeImageSizes(site, join(site, "first"), { resize: resizer([]), cache });
+        const changed = pngHeader(1000, 500);
+        changed[32] = 1;
+        await writeFile(photo, changed);
+        await utimes(photo, time, time);
+        expect((await stat(photo)).mtimeMs).toBe(time * 1000);
         const made: number[] = [];
         expect(await writeImageSizes(site, join(site, "second"), { resize: resizer(made), cache })).toMatchObject({
           reused: 0,

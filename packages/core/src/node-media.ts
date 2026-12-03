@@ -64,7 +64,7 @@ export async function readMediaSizes(root: string): Promise<Record<string, Image
   return sizes;
 }
 
-const hashes = new Map<string, { modified: number; hash: string }>();
+const hashes = new Map<string, { stamp: string; hash: string }>();
 
 /** A file's SHA-256 in hex, read a piece at a time. */
 async function hashFile(file: string): Promise<string> {
@@ -73,12 +73,18 @@ async function hashFile(file: string): Promise<string> {
   return hash.digest("hex");
 }
 
-/** A file's SHA-256, read again only once the file has changed. */
+/**
+ * A file's SHA-256, read again only once the file has changed: by its size and
+ * its change time as well as its modification time, since a file replaced with
+ * other bytes can keep its modification time (copied with it, or set back),
+ * while writing it, and setting its times, change its change time.
+ */
 async function keptHash(file: string): Promise<string> {
-  const { mtimeMs } = await stat(file);
+  const { mtimeMs, ctimeMs, size } = await stat(file);
+  const stamp = `${mtimeMs} ${ctimeMs} ${size}`;
   let cached = hashes.get(file);
-  if (cached?.modified !== mtimeMs) {
-    cached = { modified: mtimeMs, hash: await hashFile(file) };
+  if (cached?.stamp !== stamp) {
+    cached = { stamp, hash: await hashFile(file) };
     hashes.set(file, cached);
   }
   return cached.hash;
@@ -267,8 +273,10 @@ export async function writeImageSizes(
   async function work(): Promise<void> {
     for (let job = queue.shift(); job; job = queue.shift()) {
       const source = join(root, "public", job.address.slice(1));
-      // Only where there's a resizer, since copies of photos as they are are never cached.
-      const hash = cache && resize ? await keptHash(source).catch(() => undefined) : undefined;
+      // Only where there's a resizer, since copies of photos as they are are never cached. Read from the photo's
+      // bytes each build, never a hash kept in this process, since a copy taken by a wrong hash would show another
+      // photo; reading a photo costs far less than making its copies.
+      const hash = cache && resize ? await hashFile(source).catch(() => undefined) : undefined;
       const targets = imageWidths(job.address, job.size, widths).map((width) => {
         const cached = cache && hash ? cachedCopy(cache, hash, width) : undefined;
         if (cached) used.add(cached);
