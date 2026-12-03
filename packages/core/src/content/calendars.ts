@@ -104,20 +104,25 @@ export interface BuildFile {
  * visitors subscribe to, and one for each of its events, which visitors add to
  * their calendars. A site in several languages has a collection's file for
  * each, with the events in that language, empty where there are none yet.
+ *
+ * Their events' `DTSTAMP` is `stamp`, when the site's files last changed, so a
+ * build of the same files writes the same calendars, except for collections
+ * whose items come from another system (`Collection.sourced`), which can
+ * change with no change to the files, and so are stamped `now`.
  */
-export function calendarFiles(content: SiteContent, now = new Date()): BuildFile[] {
+export function calendarFiles(content: SiteContent, now = new Date(), { stamp }: { stamp?: Date } = {}): BuildFile[] {
   return siteLanguages(content.settings).flatMap((language) =>
-    languageCalendarFiles(contentInLanguage(content, language.code), now),
+    languageCalendarFiles(contentInLanguage(content, language.code), now, stamp),
   );
 }
 
-function languageCalendarFiles(content: SiteContent, now: Date): BuildFile[] {
+function languageCalendarFiles(content: SiteContent, now: Date, stamp: Date | undefined): BuildFile[] {
   const { settings } = content;
-  const options = { timeZone: settings.timeZone, now };
   const prefix = settingsPrefix(settings);
   return calendarCollections(content).flatMap((collection) => {
     const events = collectionEvents(collection, settings.url, settings.trailingSlash !== false);
     const name = `${collection.settings.name} – ${settings.title}`;
+    const options = { timeZone: settings.timeZone, now, ...(stamp && !collection.sourced && { stamp }) };
     // Each language has a collection's file, empty where it has no events yet, since its pages link to it.
     return [
       { path: calendarFilePath(collection.id, prefix), content: calendarFile(events, { ...options, name }) },

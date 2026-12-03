@@ -206,9 +206,12 @@ describe("build", () => {
     // Spanish home page's events then show, rather than on whatever day the test runs. Only Date is faked, and it
     // keeps moving, so timeouts and anything measuring time work as usual.
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-10-20T12:00:00Z"), shouldAdvanceTime: true });
+    // Calendar files' events are stamped with when the site last changed, never the build's own time.
+    vi.stubEnv("SOURCE_DATE_EPOCH", "1767225600");
     try {
       const result = await build({ root: parish, outDir: parishOut, base: "/" });
       vi.useRealTimers();
+      vi.unstubAllEnvs();
       // Ten pages and two in Spanish, plus five events, seven news stories, and two bulletins, and the events and
       // four stories in Spanish. Staff have no pages of their own. The calendar has a page for each month, from
       // last month to a year ahead, and the news a second page and one for each of its four topics.
@@ -260,11 +263,14 @@ describe("build", () => {
       const feed = await readFile(join(parishOut, "calendars/events.ics"), "utf8");
       expect(feed).toContain("SUMMARY:Youth group");
       expect(feed).toContain("RRULE:FREQ=WEEKLY");
+      expect(feed).toContain("DTSTAMP:20260101T000000Z");
+      expect(feed).not.toContain("DTSTAMP:20261020");
       expect(await readFile(join(parishOut, "calendars/events/fall-festival.ics"), "utf8")).toContain(
         "DTSTART;TZID=America/New_York:20261017T110000",
       );
     } finally {
       vi.useRealTimers();
+      vi.unstubAllEnvs();
       await rm(parishOut, { recursive: true, force: true });
     }
   }, 60_000);

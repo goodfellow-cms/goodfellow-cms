@@ -260,7 +260,11 @@ Content files are the product's data format; treat changes to them like API chan
   `Intl`, using yearly rules where the zone's changes follow them, since ical.js can't describe a zone from its name).
   `goodfellow build` writes them, `goodfellow-next finish` writes them into a Next.js export, and the dev API serves
   them (`sendBuildFile()`, which serves feeds too), which `goodfellow dev` uses directly and `withGoodfellow()` rewrites
-  `/calendars/*.ics` to in `next dev`. Links to them carry `download`, so `SiteLink` never treats them as pages.
+  `/calendars/*.ics` to in `next dev`. Builds stamp their events with when the site last changed (`calendarFiles()`'s
+  `stamp`, `sourceDate()` in `@goodfellow-cms/core/node`: `SOURCE_DATE_EPOCH`, else the latest commit's time, the
+  content repository's too), so building the same files writes the same calendars, except a collection from another
+  system (`Collection.sourced`), stamped as it's written. Links to them carry `download`, so `SiteLink` never treats
+  them as pages.
 - **Month pages:** a Calendar block set to a month at a time gives its page a page for each month around today's,
   through `withPages()` (see Showing collections); `useSite().view.month` says which.
 - **Other calendars:** a Calendar block's `feed` is read in `resolveData` only where pages are built
@@ -3260,7 +3264,9 @@ pnpm test:e2e
   its specs match. Install the browsers once with
   `pnpm --filter @goodfellow-cms/e2e exec playwright install chromium firefox webkit` (Firefox and WebKit only run
   `admin-domain.spec.ts` and `preact.spec.ts`; `--project chromium` runs without them), or point
-  `PLAYWRIGHT_CHROMIUM_EXECUTABLE` at a Chromium that's already installed.
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE` at a Chromium that's already installed. Every server's Node processes, builds
+  included, load `fixtures/google-fonts.mjs` through `NODE_OPTIONS` (`playwright.config.ts`'s `server()`), which answers
+  Google Fonts' addresses with a made-up stylesheet and a subset of Inter, so no build depends on reaching Google.
 
 ## Starters and examples
 

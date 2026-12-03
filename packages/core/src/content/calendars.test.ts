@@ -76,6 +76,37 @@ describe("calendar collections", () => {
     expect(feed).toContain("DESCRIPTION:Every Sunday.");
     expect(files[1]?.content).toContain("X-WR-CALNAME:Sunday Mass");
   });
+
+  it("stamp events with when the site last changed, unless their items come from another system", async () => {
+    const content = await loadSiteContent(
+      memorySource({
+        "content/site.json": site,
+        "content/collections/events/_collection.json": events,
+        "content/collections/events/mass.json": {
+          version: 1,
+          fields: { title: "Sunday Mass", when: { start: "2026-10-04T09:00" } },
+        },
+      }),
+    );
+    const now = new Date("2026-10-10T12:00:00Z");
+    const stamp = new Date("2026-09-01T08:30:00Z");
+    // Building the same files at another time writes the same calendars.
+    for (const file of calendarFiles(content, now, { stamp })) {
+      expect(file.content).toContain("DTSTAMP:20260901T083000Z");
+      expect(file.content).not.toContain("DTSTAMP:20261010T120000Z");
+    }
+    expect(calendarFiles(content, now, { stamp })).toEqual(calendarFiles(content, new Date(), { stamp }));
+    // A source's items can change with no change to the files, so they're stamped when they're written.
+    const sourced = {
+      ...content,
+      collections: content.collections.map((collection) => ({ ...collection, sourced: true as const })),
+    };
+    for (const file of calendarFiles(sourced, now, { stamp })) {
+      expect(file.content).toContain("DTSTAMP:20261010T120000Z");
+    }
+    // Without a stamp, events are stamped when they're written, as before.
+    expect(calendarFiles(content, now)[0]?.content).toContain("DTSTAMP:20261010T120000Z");
+  });
 });
 
 describe("month pages", () => {

@@ -62,6 +62,7 @@ import {
   runPluginTask,
   selfHostFonts,
   sitePluginsApart,
+  sourceDate,
   taskSecretsFrom,
   writeBuildRecord,
   writeImageSizes,
@@ -129,7 +130,9 @@ async function exportedSite(root: string): Promise<SiteContent> {
  * how many it wrote.
  */
 export async function writeCalendarFiles(outDir: string, root = process.cwd()): Promise<number> {
-  const files = calendarFiles(await exportedSite(root));
+  // Events are stamped with when the site last changed, so exporting the same files writes the same calendars.
+  const stamp = sourceDate(root);
+  const files = calendarFiles(await exportedSite(root), new Date(), { ...(stamp && { stamp }) });
   for (const file of files) {
     const target = join(outDir, file.path.slice(1));
     await mkdir(dirname(target), { recursive: true });

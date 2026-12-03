@@ -50,6 +50,11 @@ export interface CalendarFileOptions {
   timeZone?: string;
   /** When the file is written. */
   now?: Date;
+  /**
+   * The events' `DTSTAMP`: when the site's files last changed (`sourceDate()`), so building the same files again
+   * writes the same calendar, or `now` without one.
+   */
+  stamp?: Date;
 }
 
 /** A wall-clock date or time as ical.js's time, without a time zone. */
@@ -151,7 +156,7 @@ export function calendarFile(events: CalendarEvent[], options: CalendarFileOptio
   const timed = events.some(({ event }) => !isAllDay(event.start));
   if (timeZone && timed) calendar.addSubcomponent(timeZoneComponent(timeZone, yearsFor(events, now)));
   else if (events.length === 0) calendar.addSubcomponent(timeZoneComponent(timeZone ?? "UTC", yearsFor(events, now)));
-  const stamp = ICAL.Time.fromJSDate(now, true);
+  const stamp = ICAL.Time.fromJSDate(options.stamp ?? now, true);
   for (const item of events) calendar.addSubcomponent(eventComponent(item, timeZone, stamp));
 
   // Lines may be 75 bytes long, with the space that continues a folded line, which ical.js doesn't count.
