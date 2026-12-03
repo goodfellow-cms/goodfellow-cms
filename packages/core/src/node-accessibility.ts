@@ -5,13 +5,18 @@
  * checks find only some problems, so they never show that a site is fully
  * accessible.
  *
- * Node only, and an entry of its own, so nothing else loads axe-core.
+ * Node only, and an entry of its own, so nothing else loads axe-core. Pages are
+ * checked on worker threads (`node-accessibility-worker.ts`) where there are
+ * enough of them to be worth starting threads for.
  */
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parentPort, Worker } from "node:worker_threads";
 import { Window } from "happy-dom";
 import {
   absoluteUrl,
@@ -504,6 +509,98 @@ export interface KeptChecks {
   checked: number;
   /** The pages that kept what `previous` found on the same HTML. */
   kept: number;
+  /** The worker threads axe-core ran on, or 0 where it ran in this one. */
+  threads: number;
+}
+
+/** How checks run: `threads` at most (0 keeps them in this thread), by default `checkThreads()` of the pages. */
+export interface CheckOptions {
+  threads?: number;
+}
+
+/** Pages a thread should have before another is worth starting, since each loads happy-dom and axe-core first. */
+const PAGES_PER_THREAD = 4;
+/** The most threads checks start, however many processors there are, since each holds a page's DOM at a time. */
+const MAX_THREADS = 8;
+
+/** How many threads to check `pages` pages on: one for every few pages, one per processor, or none for a few. */
+export function checkThreads(pages: number, processors = availableParallelism()): number {
+  const threads = Math.min(processors, Math.floor(pages / PAGES_PER_THREAD), MAX_THREADS);
+  return threads >= 2 ? threads : 0;
+}
+
+/**
+ * The worker threads' script, beside this module in core's build. Where it isn't, as in core's own tests (which run
+ * the TypeScript sources) or where this module was bundled into something else, pages are checked in this thread.
+ */
+function workerScript(): URL | undefined {
+  const url = new URL("./node-accessibility-worker.js", import.meta.url);
+  return url.protocol === "file:" && existsSync(fileURLToPath(url)) ? url : undefined;
+}
+
+type CheckRequest = { id: number; page: BuiltPage };
+type CheckAnswer = { id: number; problems: SiteProblem[] } | { id: number; error: string };
+
+/** Answers a worker thread's parent: axe-core's findings on each page it sends. */
+export function serveChecks(): void {
+  const port = parentPort;
+  if (!port) throw new Error("serveChecks() runs only in a worker thread.");
+  port.on("message", async ({ id, page }: CheckRequest) => {
+    try {
+      port.postMessage({ id, problems: await axeProblems(page) } satisfies CheckAnswer);
+    } catch (error) {
+      port.postMessage({ id, error: error instanceof Error ? error.message : String(error) } satisfies CheckAnswer);
+    }
+  });
+}
+
+/**
+ * axe-core's findings on each of `pages`, on up to `threads` worker threads, each taking the next page as it finishes
+ * one, or in this thread where there's no worker script or fewer than two threads. A page that fails stops them all,
+ * as it would in this thread.
+ */
+async function axeProblemsOf(
+  pages: readonly BuiltPage[],
+  threads: number,
+): Promise<{ found: Map<BuiltPage, SiteProblem[]>; threads: number }> {
+  const found = new Map<BuiltPage, SiteProblem[]>();
+  const script = threads >= 2 ? workerScript() : undefined;
+  if (!script) {
+    for (const page of pages) found.set(page, await axeProblems(page));
+    return { found, threads: 0 };
+  }
+  const count = Math.min(threads, pages.length);
+  const workers = Array.from({ length: count }, () => new Worker(script));
+  try {
+    let next = 0;
+    await Promise.all(
+      workers.map(
+        (worker) =>
+          new Promise<void>((resolve, reject) => {
+            const send = () => {
+              const id = next++;
+              const page = pages[id];
+              if (!page) return resolve();
+              worker.postMessage({ id, page } satisfies CheckRequest);
+            };
+            worker.on("message", (answer: CheckAnswer) => {
+              const page = pages[answer.id];
+              if ("error" in answer) return reject(new Error(`Checking ${page?.path}: ${answer.error}`));
+              if (page) found.set(page, answer.problems);
+              send();
+            });
+            worker.on("error", reject);
+            worker.on("exit", (code) => {
+              if (code !== 0) reject(new Error(`A thread checking pages stopped with code ${code}.`));
+            });
+            send();
+          }),
+      ),
+    );
+  } finally {
+    await Promise.all(workers.map((worker) => worker.terminate()));
+  }
+  return { found, threads: count };
 }
 
 const placeOf = (file: string): KeptProblem["in"] =>
@@ -517,9 +614,25 @@ const placeOf = (file: string): KeptProblem["in"] =>
  * only are left out of the record, since it's published at the Site address
  * for anyone, and a hash of a page tells whether a guess of it is right.
  */
-export async function checkBuiltPagesKept(pages: readonly BuiltPage[], previous?: ChecksRecord): Promise<KeptChecks> {
+export async function checkBuiltPagesKept(
+  pages: readonly BuiltPage[],
+  previous?: ChecksRecord,
+  options: CheckOptions = {},
+): Promise<KeptChecks> {
   const id = await checker();
   const reusable = previous?.checker === id ? previous.pages : {};
+  // Which pages axe-core checks, as the loop below decides, so they can be checked at once, before it.
+  const toCheck: BuiltPage[] = [];
+  const keptBefore = new Map<string, boolean>();
+  for (const page of pages) {
+    const hash = checkedHash(page.html);
+    const seenKept = keptBefore.get(hash);
+    const same = seenKept !== undefined && !(page.membersOnly && seenKept);
+    const fromRecord = !same && !page.membersOnly && Object.hasOwn(reusable, hash);
+    if (!same && !fromRecord) toCheck.push(page);
+    keptBefore.set(hash, same ? (seenKept ?? false) : fromRecord);
+  }
+  const fresh = await axeProblemsOf(toCheck, options.threads ?? checkThreads(toCheck.length));
   const record: ChecksRecord = { version: 1, checker: id, pages: {} };
   const found = new Map<string, SiteProblem>();
   // What each page's HTML has had found on it in this build, members' pages' too, and whether it was kept from the
@@ -550,7 +663,7 @@ export async function checkBuiltPagesKept(pages: readonly BuiltPage[], previous?
       }));
     } else {
       checked += 1;
-      axe = await axeProblems(page);
+      axe = fresh.found.get(page) ?? [];
     }
     const problems = axe.flatMap((problem) =>
       problem.kind === "accessibility"
@@ -564,7 +677,7 @@ export async function checkBuiltPagesKept(pages: readonly BuiltPage[], previous?
       if (!found.has(key)) found.set(key, problem);
     }
   }
-  return { problems: [...found.values()], record, checked, kept };
+  return { problems: [...found.values()], record, checked, kept, threads: fresh.threads };
 }
 
 /** How many pages a build checked, where it kept what the last build found on the others, for its log. */
