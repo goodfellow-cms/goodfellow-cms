@@ -592,9 +592,9 @@ async function axeProblemsOf(
               send();
             });
             worker.on("error", reject);
-            worker.on("exit", (code) => {
-              if (code !== 0) reject(new Error(`A thread checking pages stopped with code ${code}.`));
-            });
+            // Any end before its last page is answered is a failure, even a clean one, or the checks would wait for
+            // good; after that, rejecting does nothing.
+            worker.on("exit", (code) => reject(new Error(`A thread checking pages stopped with code ${code}.`)));
             send();
           }),
       ),
