@@ -131,12 +131,13 @@ async function exportedSite(root: string): Promise<SiteContent> {
  * how many it wrote.
  */
 export async function writeCalendarFiles(outDir: string, root = process.cwd()): Promise<number> {
-  // Events are stamped with when the calendars last changed, by the files or by schedules that came due (read from
-  // the site as loaded, which still has hidden items), so exporting the same files in a year writes the same ones.
+  // Events are stamped with when each calendar file last changed, by the files or by its events' schedules that came
+  // due (read from the site as loaded, which still has hidden items), so exporting the same files in a year writes the
+  // same ones.
   const now = new Date();
-  const loaded = await loadedSite(root);
-  const stamp = calendarStamp(loaded, sourceDate(root), now);
-  const files = calendarFiles(shownContent(loaded, now), now, { ...(stamp && { stamp }) });
+  const site = await loadedSite(root);
+  const stamp = calendarStamp(site, sourceDate(root), now);
+  const files = calendarFiles(shownContent(site, now), now, { ...(stamp && { stamp }) });
   for (const file of files) {
     const target = join(outDir, file.path.slice(1));
     await mkdir(dirname(target), { recursive: true });

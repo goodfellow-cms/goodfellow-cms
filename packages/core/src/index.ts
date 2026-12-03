@@ -302,6 +302,7 @@ export {
   type BuildFile,
   CALENDARS_DIR,
   type CalendarMonths,
+  type CalendarStamp,
   type CollectionEvent,
   calendarCollections,
   calendarFilePath,

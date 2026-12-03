@@ -137,17 +137,90 @@ describe("calendar collections", () => {
     };
     const content = await loadSiteContent(memorySource(files));
     const source = new Date("2026-09-01T08:30:00Z");
+    const at = (now: string, file: { slug?: string; language?: string } = {}) =>
+      calendarStamp(content, source, new Date(now))?.({ collection: "events", language: "en", ...file });
     // The fair's hiding came last, at 17:00 in New York, which is 21:00 UTC.
-    expect(calendarStamp(content, source, new Date("2026-10-10T12:00:00Z"))).toEqual(new Date("2026-09-20T21:00:00Z"));
+    expect(at("2026-10-10T12:00:00Z")).toEqual(new Date("2026-09-20T21:00:00Z"));
     // Before it came due, the picnic's showing was the last.
-    expect(calendarStamp(content, source, new Date("2026-09-17T12:00:00Z"))).toEqual(new Date("2026-09-15T12:00:00Z"));
+    expect(at("2026-09-17T12:00:00Z")).toEqual(new Date("2026-09-15T12:00:00Z"));
     // Before either, the files' own time.
-    expect(calendarStamp(content, source, new Date("2026-09-10T12:00:00Z"))).toEqual(source);
+    expect(at("2026-09-10T12:00:00Z")).toEqual(source);
+    // An event's own file changes only with its own schedule.
+    expect(at("2026-10-10T12:00:00Z", { slug: "picnic" })).toEqual(new Date("2026-09-15T12:00:00Z"));
+    expect(at("2026-10-10T12:00:00Z", { slug: "mass" })).toEqual(source);
     // A change to the files after the schedules is the later one.
     const later = new Date("2026-10-01T00:00:00Z");
-    expect(calendarStamp(content, later, new Date("2026-10-10T12:00:00Z"))).toEqual(later);
+    expect(
+      calendarStamp(content, later, new Date("2026-10-10T12:00:00Z"))?.({ collection: "events", language: "en" }),
+    ).toEqual(later);
     // Without the files' time, calendars are stamped when they're written.
     expect(calendarStamp(content, undefined, new Date("2026-10-10T12:00:00Z"))).toBeUndefined();
+    // The stamps reach the calendars' files.
+    const stamp = calendarStamp(content, source, new Date("2026-10-10T12:00:00Z"));
+    const written = calendarFiles(content, new Date("2026-10-10T12:00:00Z"), { ...(stamp && { stamp }) });
+    const fileAt = (path: string) => written.find((file) => file.path === path)?.content;
+    expect(fileAt("/calendars/events.ics")).toContain("DTSTAMP:20260920T210000Z");
+    expect(fileAt("/calendars/events/mass.ics")).toContain("DTSTAMP:20260901T083000Z");
+  });
+
+  it("stamp each calendar's files with its own events' schedules", async () => {
+    const source = new Date("2026-09-01T08:30:00Z");
+    const now = new Date("2026-10-10T12:00:00Z");
+    const content = await loadSiteContent(
+      memorySource({
+        "content/site.json": { ...site, languages: [{ code: "es", name: "Español" }] },
+        "content/collections/events/_collection.json": events,
+        "content/collections/classes/_collection.json": { ...events, name: "Classes", path: "/classes/{slug}" },
+        "content/collections/events/picnic.json": {
+          version: 1,
+          showFrom: "2026-09-15T08:00",
+          fields: { title: "Parish picnic", when: { start: "2026-10-18" } },
+        },
+        "content/collections/events/picnic-es.json": {
+          version: 1,
+          inLanguage: "es",
+          showFrom: "2026-09-25T08:00",
+          fields: { title: "Picnic parroquial", when: { start: "2026-10-18" } },
+        },
+        "content/collections/classes/bible.json": {
+          version: 1,
+          fields: { title: "Bible study", when: { start: "2026-10-07T19:00", repeat: { every: "week" } } },
+        },
+        // Not an event, so no calendar has it, whatever its schedule says.
+        "content/collections/classes/notice.json": {
+          version: 1,
+          showFrom: "2026-09-20T08:00",
+          fields: { title: "Sign up at the office" },
+        },
+      }),
+    );
+    const stamp = calendarStamp(content, source, now);
+    // Another calendar's schedule leaves this one as it was.
+    expect(stamp?.({ collection: "classes", language: "en" })).toEqual(source);
+    expect(stamp?.({ collection: "classes", language: "en", slug: "bible" })).toEqual(source);
+    // Each language's file follows its own items.
+    expect(stamp?.({ collection: "events", language: "en" })).toEqual(new Date("2026-09-15T12:00:00Z"));
+    expect(stamp?.({ collection: "events", language: "es" })).toEqual(new Date("2026-09-25T12:00:00Z"));
+    expect(stamp?.({ collection: "classes", language: "es" })).toEqual(source);
+    // Nor does a schedule that hides an event before it's shown, which loading refuses, but a script could write.
+    const never = {
+      ...content,
+      collections: content.collections.map((collection) => ({
+        ...collection,
+        entries: collection.entries.map((entry) =>
+          entry.slug === "bible"
+            ? { ...entry, content: { ...entry.content, showFrom: "2026-09-22T08:00", hideAfter: "2026-09-21T08:00" } }
+            : entry,
+        ),
+      })),
+    };
+    expect(calendarStamp(never, source, now)?.({ collection: "classes", language: "en" })).toEqual(source);
+    // Nor do a sourced calendar's items move any stamp, since it's stamped when it's written.
+    const sourced = {
+      ...content,
+      collections: content.collections.map((collection) => ({ ...collection, sourced: true as const })),
+    };
+    expect(calendarStamp(sourced, source, now)?.({ collection: "events", language: "en" })).toEqual(source);
     // Schedules of what isn't a calendar's never move it.
     const pages = await loadSiteContent(
       memorySource({
@@ -160,13 +233,7 @@ describe("calendar collections", () => {
         },
       }),
     );
-    expect(calendarStamp(pages, source, new Date("2026-10-10T12:00:00Z"))).toEqual(source);
-    // Nor do a sourced calendar's, which is stamped when it's written and can change with no change to the files.
-    const sourced = {
-      ...content,
-      collections: content.collections.map((collection) => ({ ...collection, sourced: true as const })),
-    };
-    expect(calendarStamp(sourced, source, new Date("2026-10-10T12:00:00Z"))).toEqual(source);
+    expect(calendarStamp(pages, source, now)?.({ collection: "events", language: "en" })).toEqual(source);
   });
 });
 
