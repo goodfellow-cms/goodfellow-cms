@@ -3074,7 +3074,10 @@ pnpm test:e2e
   pull request cancels its run (`concurrency`), never a run on `master`, which releases wait for, and the job stops
   after 60 minutes (`timeout-minutes`, about one and a half times a normal run), with the end-to-end tests' output
   streamed as they run (`--log-order=stream`), so a run stopped then still shows which test it was in. The release
-  workflow installs an exact npm release, which Dependabot can't update, so move it on by hand.
+  workflow installs an exact npm release, which Dependabot can't update, so move it on by hand. The check job runs on
+  GitHub's arm64 runners (`ubuntu-24.04-arm`), free for public repositories, where typecheck and the unit tests run
+  faster than on x64 and the run takes about the same time each time, so its jq is the arm64 release; Playwright's image
+  comes for both.
 - **Environment:** Turborepo passes `NODE_EXTRA_CA_CERTS` through to tasks (`globalPassThroughEnv`), so builds behind a
   proxy that inspects TLS can still read Google Fonts' stylesheet for `fontPreloads()`, and `GOODFELLOW_CHECK_ALL` as
   part of every task's hash (`globalEnv`), so the builds and tests CI runs through it check every page rather than read
