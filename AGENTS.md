@@ -939,8 +939,13 @@ Content files are the product's data format; treat changes to them like API chan
   its scripts and `<link>`s, whose files' names change from build to build), where the same checks made it (`checker()`:
   Goodfellow's release, axe-core's code, and the module's own), so a publish that changes one page checks one; the
   record names no page or file, nor holds members-only pages (`BuiltPage.membersOnly`), and `GOODFELLOW_CHECK_ALL`
-  (`CHECK_ALL_VARIABLE`, which CI sets for every job) checks every page. Never say a site is accessible because nothing
-  was found: automated checks find only some problems.
+  (`CHECK_ALL_VARIABLE`, which CI sets for every job) checks every page. The pages left to check are checked on worker
+  threads (`checkThreads()`: one for every `PAGES_PER_THREAD`, one per processor, at most `MAX_THREADS`, none for fewer
+  than two), each taking the next page as it finishes one, from `node-accessibility-worker.ts` beside the module in
+  core's build, which imports the module rather than a copy so `checker()` still names the code; where that script isn't
+  there (core's own tests, or the module bundled elsewhere) they're checked in the main thread, and
+  `packages/cli/src/checks.test.ts` checks both find the same. Never say a site is accessible because nothing was found:
+  automated checks find only some problems.
 
 ## AI assistant
 
