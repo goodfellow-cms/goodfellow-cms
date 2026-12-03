@@ -570,8 +570,10 @@ async function axeProblemsOf(
     return { found, threads: 0 };
   }
   const count = Math.min(threads, pages.length);
-  const workers = Array.from({ length: count }, () => new Worker(script));
+  // Started inside `try`, so a thread that can't start still stops the ones before it.
+  const workers: Worker[] = [];
   try {
+    for (let i = 0; i < count; i++) workers.push(new Worker(script));
     let next = 0;
     await Promise.all(
       workers.map(
