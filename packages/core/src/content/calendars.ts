@@ -7,11 +7,18 @@
 import { isEventLike } from "../calendar.js";
 import { pageUrl } from "../head.js";
 import { type CalendarEvent, calendarFile } from "../ics.js";
-import { type Collection, entryTitle, richTextToPlainText } from "./collections.js";
-import { contentInLanguage, entryLanguage, settingsPrefix, siteLanguages } from "./languages.js";
+import { type Collection, type Entry, entryTitle, richTextToPlainText } from "./collections.js";
+import {
+  contentInLanguage,
+  entryLanguage,
+  hasLanguages,
+  mainLanguage,
+  settingsPrefix,
+  siteLanguages,
+} from "./languages.js";
 import type { SiteContent } from "./load.js";
 import { markdownText } from "./markdown.js";
-import { scheduleInstant, scheduleProblem } from "./schedule.js";
+import { scheduleInstant } from "./schedule.js";
 import { isMembersCollection } from "./visibility.js";
 
 /** Where builds put calendar files: `/calendars/<collection>.ics`, and `/calendars/<collection>/<slug>.ics` for each event. */
@@ -137,8 +144,11 @@ export function calendarFiles(
  * came due by `now` of an event the file has, or had: in a collection's file in
  * a language, its items in that language; in an event's file, its own. Those
  * put an event in a calendar or take it out with no change to the files, while
- * a schedule of an item that isn't an event, or that can't show it
- * (`scheduleProblem()`), changes no calendar. Sourced collections are stamped
+ * a schedule of an item that isn't an event, or that hides it before it
+ * shows it, changes no calendar. Each time is read as `shownContent()` reads
+ * it (`scheduleInstant()`), so the stamps follow what calendars show, and a
+ * site in one language has one file for each collection, with every item, as
+ * `contentInLanguage()` leaves it. Sourced collections are stamped
  * when they're written, so their items' schedules count for nothing. `content`
  * is the site as loaded, before `shownContent()`, which takes hidden items out
  * with their schedules. Without `source` it's undefined, and calendars are
@@ -152,18 +162,24 @@ export function calendarStamp(content: SiteContent, source: Date | undefined, no
     const before = latest.get(key);
     if (!before || at > before) latest.set(key, at);
   };
+  // A site in one language shows every item in its one file, whatever language an item says it's in.
+  const languageOf = hasLanguages(settings)
+    ? (entry: Pick<Entry, "content">) => entryLanguage(settings, entry)
+    : () => mainLanguage(settings);
   for (const collection of calendarCollections(content)) {
     const when = collection.settings.calendar?.when;
     if (collection.sourced || !when) continue;
     for (const entry of collection.entries) {
       const file = entry.content;
-      // Only an event a calendar has once it's shown, by a schedule that can show it, changes a calendar.
-      if (file.notPublished || scheduleProblem(file) || !isEventLike(file.fields[when])) continue;
-      for (const time of [file.showFrom, file.hideAfter]) {
-        if (!time) continue;
-        const at = scheduleInstant(time, settings.timeZone);
-        if (at > now || at <= source) continue;
-        keep(`${collection.id}\n${entryLanguage(settings, entry)}`, at);
+      if (file.notPublished || !isEventLike(file.fields[when])) continue;
+      // Times as `shownContent()` reads them, one it can't read too, so the stamp follows what calendars show.
+      const show = file.showFrom ? scheduleInstant(file.showFrom, settings.timeZone) : undefined;
+      const hide = file.hideAfter ? scheduleInstant(file.hideAfter, settings.timeZone) : undefined;
+      // Hidden before it's shown, so in no calendar at any time.
+      if (show && hide && hide <= show) continue;
+      for (const at of [show, hide]) {
+        if (!at || at > now || at <= source) continue;
+        keep(`${collection.id}\n${languageOf(entry)}`, at);
         keep(`${collection.id}/${entry.slug}`, at);
       }
     }

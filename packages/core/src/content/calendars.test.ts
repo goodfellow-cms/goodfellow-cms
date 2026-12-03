@@ -215,6 +215,21 @@ describe("calendar collections", () => {
       })),
     };
     expect(calendarStamp(never, source, now)?.({ collection: "classes", language: "en" })).toEqual(source);
+    // A time `shownContent()` can't read counts as it reads it (long past), so the time it can read still moves it.
+    const unreadable = {
+      ...content,
+      collections: content.collections.map((collection) => ({
+        ...collection,
+        entries: collection.entries.map((entry) =>
+          entry.slug === "bible"
+            ? { ...entry, content: { ...entry.content, showFrom: "soon", hideAfter: "2026-09-21T08:00" } }
+            : entry,
+        ),
+      })),
+    };
+    expect(calendarStamp(unreadable, source, now)?.({ collection: "classes", language: "en" })).toEqual(
+      new Date("2026-09-21T12:00:00Z"),
+    );
     // Nor do a sourced calendar's items move any stamp, since it's stamped when it's written.
     const sourced = {
       ...content,
@@ -234,6 +249,36 @@ describe("calendar collections", () => {
       }),
     );
     expect(calendarStamp(pages, source, now)?.({ collection: "events", language: "en" })).toEqual(source);
+  });
+
+  it("stamp a site in one language's calendars with every item's schedule, whatever language an item says", async () => {
+    const source = new Date("2026-09-01T08:30:00Z");
+    const now = new Date("2026-10-10T12:00:00Z");
+    const loaded = await loadSiteContent(
+      memorySource({
+        "content/site.json": site,
+        "content/collections/events/_collection.json": events,
+        "content/collections/events/fiesta.json": {
+          version: 1,
+          showFrom: "2026-09-25T08:00",
+          fields: { title: "Fiesta", when: { start: "2026-10-18" } },
+        },
+      }),
+    );
+    // As a site keeps an item of a language it no longer has: its one calendar still shows it.
+    const content = {
+      ...loaded,
+      collections: loaded.collections.map((collection) => ({
+        ...collection,
+        entries: collection.entries.map((entry) => ({ ...entry, content: { ...entry.content, inLanguage: "es" } })),
+      })),
+    };
+    const stamp = calendarStamp(content, source, now);
+    expect(stamp?.({ collection: "events", language: "en" })).toEqual(new Date("2026-09-25T12:00:00Z"));
+    const written = calendarFiles(content, now, { ...(stamp && { stamp }) });
+    expect(written.find((file) => file.path === "/calendars/events.ics")?.content).toContain(
+      "DTSTAMP:20260925T120000Z",
+    );
   });
 });
 
