@@ -12,8 +12,15 @@ type Server = {
   env?: Record<string, string>;
 };
 
+/**
+ * Loaded into every Node process a test server runs, builds included, so Google Fonts' addresses are answered with
+ * fake files (`fixtures/google-fonts.mjs`) and no test depends on reaching Google.
+ */
+const FAKE_GOOGLE_FONTS = `--import=${new URL("fixtures/google-fonts.mjs", import.meta.url).href}`;
+
 function server(command: string, url: string, timeout: number, env?: Record<string, string>): Server {
-  return { command, url, reuseExistingServer: false, timeout, ...(env && { env }) };
+  const nodeOptions = [process.env.NODE_OPTIONS, FAKE_GOOGLE_FONTS].filter(Boolean).join(" ");
+  return { command, url, reuseExistingServer: false, timeout, env: { ...env, NODE_OPTIONS: nodeOptions } };
 }
 
 function builtSite(name: keyof typeof builtSites): Server {

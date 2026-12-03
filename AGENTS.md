@@ -3260,7 +3260,9 @@ pnpm test:e2e
   its specs match. Install the browsers once with
   `pnpm --filter @goodfellow-cms/e2e exec playwright install chromium firefox webkit` (Firefox and WebKit only run
   `admin-domain.spec.ts` and `preact.spec.ts`; `--project chromium` runs without them), or point
-  `PLAYWRIGHT_CHROMIUM_EXECUTABLE` at a Chromium that's already installed.
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE` at a Chromium that's already installed. Every server's Node processes, builds
+  included, load `fixtures/google-fonts.mjs` through `NODE_OPTIONS` (`playwright.config.ts`'s `server()`), which answers
+  Google Fonts' addresses with a made-up stylesheet and a subset of Inter, so no build depends on reaching Google.
 
 ## Starters and examples
 
