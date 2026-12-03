@@ -47,6 +47,14 @@ describe("build", () => {
     expect(nextChange).toMatchObject({ kind: "show", time: "2099-11-29T09:00", path: "/advent" });
   });
 
+  it("names the Goodfellow release it was built with in the build record and the site's description", async () => {
+    const { version } = JSON.parse(await readFile(resolve(import.meta.dirname, "../../core/package.json"), "utf8")) as {
+      version: string;
+    };
+    expect(JSON.parse(await read("goodfellow-build.json")).goodfellow).toBe(version);
+    expect(JSON.parse(await read("goodfellow-site.json")).goodfellow).toBe(version);
+  });
+
   it("describes the site's blocks for tools that edit its content, such as the Claude connector", async () => {
     const description = JSON.parse(await read("goodfellow-site.json"));
     expect(description).toMatchObject({ version: 1, content: { page: 1 } });

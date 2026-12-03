@@ -3,6 +3,10 @@ import { defineConfig } from "tsdown";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
+// GOODFELLOW_VERSION (site-description.ts), in every entry that might bundle its own copy of the module, as the Node
+// entry does: without it, its build records and the token broker's release named 0.0.0.
+const define = { __GOODFELLOW_VERSION__: JSON.stringify(version) };
+
 export default defineConfig([
   {
     entry: ["src/index.ts", "src/testing.ts", "src/wordpress.ts", "src/content-api.ts", "src/site-search.ts"],
@@ -11,7 +15,7 @@ export default defineConfig([
     platform: "neutral",
     // One file per module, so bundles for the browser only include what they use, such as `withBase()` without the content schemas.
     unbundle: true,
-    define: { __GOODFELLOW_VERSION__: JSON.stringify(version) },
+    define,
   },
   {
     // The website's MiniSearch, one file with MiniSearch in it, which builds copy into `minisearch/assets/`
@@ -32,6 +36,7 @@ export default defineConfig([
     platform: "neutral",
     clean: false,
     tsconfig: "tsconfig.server.json",
+    define,
     deps: { neverBundle: [/^\.\/index\.js$/] },
   },
   {
@@ -44,6 +49,7 @@ export default defineConfig([
     fixedExtension: false,
     clean: false,
     tsconfig: "tsconfig.node.json",
+    define,
     // Shares the main entry rather than bundling a second copy, so `instanceof ConflictError` works across both.
     deps: {
       neverBundle: [
