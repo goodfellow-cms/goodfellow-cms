@@ -338,11 +338,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name docs --dir "$RUNNER_TEMP/docs"
-      # A scheduled run builds while others may publish, so it uploads only where the live docs are still what its
-      # check read: a release, or a fix published by hand, that went live meanwhile stays. Where its check read no
-      # commit, it uploads only where there's still none to read, or the one it built. Where the live docs can't be
-      # read now, it leaves them, since a fix may have gone live. The next hourly check builds again from there if
-      # anything is still due.
+      # A scheduled run builds while others may publish, so it uploads only where the live docs are still what its check
+      # read, reading them as the check does: a release, or a fix published by hand, that went live meanwhile stays, and
+      # so do docs it can't read now, or whose record names no commit now, since a fix may be going live; the next
+      # hourly check reads them again and builds from there if anything is still due. Where the check read no commit
+      # (the record couldn't be read, or names none), it uploads unless a commit other than the one it built can be read
+      # now, so docs that stay unreadable are still replaced. Only where the check's read and this one both fail while a
+      # fix went live does a run upload over it, which the next manual deploy puts right.
       - name: Check nothing newer went live
         id: current
         if: github.event_name == 'schedule'
@@ -351,12 +353,19 @@ jobs:
           COMMIT: ${{ needs.check.outputs.commit }}
         run: |
           record="$RUNNER_TEMP/live-build.json"
-          code=$(curl -sS --max-time 30 -H "Cache-Control: no-cache" -o "$record" -w '%{http_code}' \
-            "$DOCS_URL/goodfellow-build.json?checked=$(date +%s)" || true)
+          read=false
           now=""
-          if [ "$code" = 200 ]; then now=$(jq -r '.commit // empty' "$record" 2>/dev/null || true); fi
-          if [ "$code" != 200 ] && [ "$code" != 404 ]; then
-            echo "::notice::The live docs couldn't be read (${code:-no answer}), so this run leaves them as they are."
+          if curl -fsS --max-time 30 -H "Cache-Control: no-cache" -o "$record" \
+            "$DOCS_URL/goodfellow-build.json?checked=$(date +%s)" &&
+            jq -e 'type == "object"' "$record" > /dev/null; then
+            read=true
+            now=$(jq -r '.commit // empty | select(test("^[0-9a-f]{40}$"))' "$record")
+          fi
+          if [ -n "$LIVE" ] && [ "$read" != true ]; then
+            echo "::notice::The live docs couldn't be read, so this run leaves them as they are."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$LIVE" ] && [ -z "$now" ]; then
+            echo "::notice::The live docs' record names no commit now, so this run leaves them as they are."
             echo "stale=true" >> "$GITHUB_OUTPUT"
           elif [ -n "$LIVE" ] && [ "$now" != "$LIVE" ]; then
             echo "::notice::The live docs changed to ${now:0:7} while this run built, so it leaves them as they are."
