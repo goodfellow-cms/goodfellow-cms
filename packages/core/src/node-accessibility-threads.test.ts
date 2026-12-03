@@ -16,7 +16,8 @@ vi.mock("node:worker_threads", async (importOriginal) => {
     postMessage() {}
     async terminate() {
       threads.stopped++;
-      return 0;
+      // A thread that can't be stopped either, whose error mustn't hide the one that stopped the checks.
+      throw new Error("Couldn't stop the thread.");
     }
   }
   return { ...actual, Worker };

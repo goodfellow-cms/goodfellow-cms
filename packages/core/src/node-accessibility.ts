@@ -600,7 +600,8 @@ async function axeProblemsOf(
       ),
     );
   } finally {
-    await Promise.all(workers.map((worker) => worker.terminate()));
+    // Settled, so a thread that can't be stopped never hides the error that stopped the checks.
+    await Promise.allSettled(workers.map((worker) => worker.terminate()));
   }
   return { found, threads: count };
 }
