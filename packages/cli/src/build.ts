@@ -49,6 +49,7 @@ import {
   writeChecksRecord,
 } from "@goodfellow-cms/core/accessibility";
 import {
+  buildCacheDir,
   builtSiteSource,
   checkEarlyTheme,
   fileSystemSource,
@@ -427,8 +428,18 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
     // crawlers where the site asks.
     if (url || content.settings.noAiTraining) await writeFile(join(outDir, "robots.txt"), robotsTxt(content.settings));
 
-    // The smaller copies of the media library's photos that pages list.
-    const images = await writeImageSizes(root, outDir, { resize: await sharpResizer() });
+    // The smaller copies of the media library's photos that pages list, those an earlier build made from its
+    // cache, which npm keeps out of the site's files and the starters' workflows keep between builds.
+    const resizer = await sharpResizer();
+    const images = await writeImageSizes(root, outDir, {
+      ...(resizer && {
+        resize: resizer.resize,
+        cache: {
+          dir: join(buildCacheDir(root, join(root, "node_modules/.cache/goodfellow")), "images"),
+          key: resizer.key,
+        },
+      }),
+    });
 
     // The site's own copy of its fonts, once every page is written, so visitors' browsers don't ask Google for them.
     const fonts = await selfHostFonts(outDir, content.settings.theme, { base });

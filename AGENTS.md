@@ -2443,13 +2443,23 @@ of it.
   narrower than them (by `imageSize()`, which swaps a JPEG's width and height where Exif says it's turned,
   `exifOrientation()`), into `media-sizes/<width>/`, as WebP named after the photo with `.webp` after it
   (`MEDIA_SIZES_DIR`, `imageVariantPath()`), with `writeImageSizes()` in `@goodfellow-cms/core/node`, given sharp's
-  resizer (`sharpResizer()`, which writes WebP), copying the photo as it is where sharp can't load or read it (browsers
-  read an image by its bytes, not its name), so every address a page lists is there (`buildNotes()` says which).
-  `SiteImage` lists them in `srcset` (`imageSrcSet()`) only where the site's context has `imageWidths`, which only
-  builds that write them set: `goodfellow build`, and Next.js static exports whose images aren't optimized, where
-  `withGoodfellow()` sets `IMAGE_SIZES_ENV` and leaves `IMAGE_SIZES_MARK` in `.next/` for `goodfellow-next finish`
-  (`writeImageFiles()`). It then renders a plain `<img>` in both renderers, since `next/image` drops `srcset` when
-  unoptimized and pages' HTML must stay the same. Dev servers, the editor, and full-stack sites never list them.
+  resizer (`sharpImageResizer()`, which writes WebP, shared by both builds' `sharpResizer()`), copying the photo as it
+  is where sharp can't load or read it (browsers read an image by its bytes, not its name), so every address a page
+  lists is there (`buildNotes()` says which). `SiteImage` lists them in `srcset` (`imageSrcSet()`) only where the site's
+  context has `imageWidths`, which only builds that write them set: `goodfellow build`, and Next.js static exports whose
+  images aren't optimized, where `withGoodfellow()` sets `IMAGE_SIZES_ENV` and leaves `IMAGE_SIZES_MARK` in `.next/` for
+  `goodfellow-next finish` (`writeImageFiles()`). It then renders a plain `<img>` in both renderers, since `next/image`
+  drops `srcset` when unoptimized and pages' HTML must stay the same. Dev servers, the editor, and full-stack sites
+  never list them. Builds keep the copies they make in a cache (`ImageSizesCache`), each by a hash of the photo's bytes,
+  its width, and the resizer's `key` (sharp's and libvips' releases and the settings), and copy from there what an
+  earlier build made, never caching a photo copied as it is, and taking out copies the build didn't use that are older
+  than it: `node_modules/.cache/goodfellow/images/` for `goodfellow build`, `.next/cache/goodfellow/images/` for
+  Next.js, or under `GOODFELLOW_CACHE_DIR` (`CACHE_DIR_VARIABLE` in core's `build-cache.ts`, `buildCacheDir()`). The
+  starters' GitHub Pages builds restore and save the folder with `actions/cache` after `npm ci`
+  (`githubBuildCacheStep()`, `.next/cache` whole for Next.js, saved only by their own runs on the main branch), and
+  their GitLab Pages job sets `GOODFELLOW_CACHE_DIR` to `GITLAB_BUILD_CACHE` in a cache of its own (`prefix: pages`),
+  since GitLab restores it before `npm ci` empties `node_modules` and every job sharing a key replaces it; content
+  repositories' setups do the same.
 - **Descriptions:** `content/media.json`'s `descriptions` (`mediaDescriptionSchema`: `text` in the main language,
   `translations` by code, at most `MAX_DESCRIPTION_LENGTH`) say what images show, written on the Media screen
   (`DescribeMediaDialog` in `media-library.tsx`). `preparePage()` and `prepareLayout()` give `useSite().descriptions`

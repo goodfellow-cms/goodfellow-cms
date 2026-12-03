@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readMediaHashes, readMediaSizes, writeImageSizes } from "./node-media.js";
+import { buildCacheDir, readMediaHashes, readMediaSizes, writeImageSizes } from "./node-media.js";
 
 describe("readMediaSizes", () => {
   let root: string;
@@ -77,13 +77,14 @@ describe("writeImageSizes", () => {
         return new TextEncoder().encode(`${width} wide`);
       },
     });
-    expect(result).toEqual({ written: 2, failed: [] });
+    expect(result).toEqual({ written: 2, reused: 0, failed: [] });
     expect(asked.sort()).toEqual([480, 800]);
     expect(await readFile(join(out, "media-sizes/480/news/hall.png.webp"), "utf8")).toBe("480 wide");
     expect(await readFile(join(out, "media-sizes/800/news/hall.png.webp"), "utf8")).toBe("800 wide");
     // Copies already there are kept.
     expect(await writeImageSizes(root, out, { resize: async () => new Uint8Array() })).toEqual({
       written: 0,
+      reused: 0,
       failed: [],
     });
   });
@@ -95,13 +96,113 @@ describe("writeImageSizes", () => {
         throw new Error("Unsupported image");
       },
     });
-    expect(result).toEqual({ written: 2, failed: ["/media/news/hall.png"] });
+    expect(result).toEqual({ written: 2, reused: 0, failed: ["/media/news/hall.png"] });
     expect([...(await readFile(join(elsewhere, "media-sizes/800/news/hall.png.webp")))]).toEqual([
       ...pngHeader(1000, 500),
     ]);
     expect(await writeImageSizes(root, join(root, "without"))).toEqual({
       written: 2,
+      reused: 0,
       failed: ["/media/news/hall.png"],
     });
+  });
+
+  describe("with a cache", () => {
+    const resizer = (made: number[]) => async (_image: Uint8Array, width: number) => {
+      made.push(width);
+      return new TextEncoder().encode(`${width} wide`);
+    };
+    const refuse = async (): Promise<Uint8Array> => {
+      throw new Error("made again");
+    };
+    const copies = async (dir: string) => (await readdir(dir).catch(() => [])).filter((name) => name.endsWith(".webp"));
+
+    it("copies what an earlier build made, from the same photo, width, and resizer, rather than make it again", async () => {
+      const cache = { dir: join(root, "cache-again"), key: "test resizer 1" };
+      const made: number[] = [];
+      expect(await writeImageSizes(root, join(root, "first"), { resize: resizer(made), cache })).toEqual({
+        written: 2,
+        reused: 0,
+        failed: [],
+      });
+      expect(made.sort()).toEqual([480, 800]);
+      expect(await copies(cache.dir)).toHaveLength(2);
+      // A later build, with an empty output as every build has, makes nothing.
+      const second = join(root, "second");
+      expect(await writeImageSizes(root, second, { resize: refuse, cache })).toEqual({
+        written: 2,
+        reused: 2,
+        failed: [],
+      });
+      expect(await readFile(join(second, "media-sizes/800/news/hall.png.webp"), "utf8")).toBe("800 wide");
+      // Another resizer, or another release of it, makes them again.
+      const other: number[] = [];
+      await writeImageSizes(root, join(root, "third"), {
+        resize: resizer(other),
+        cache: { ...cache, key: "test resizer 2" },
+      });
+      expect(other.sort()).toEqual([480, 800]);
+    });
+
+    it("makes a changed photo's copies again", async () => {
+      const site = await mkdtemp(join(tmpdir(), "goodfellow-sizes-changed-"));
+      try {
+        await mkdir(join(site, "public/media"), { recursive: true });
+        const photo = join(site, "public/media/hall.png");
+        await writeFile(photo, pngHeader(1000, 500));
+        const cache = { dir: join(site, "cache"), key: "test" };
+        await writeImageSizes(site, join(site, "first"), { resize: resizer([]), cache });
+        // The same size, other bytes.
+        const changed = pngHeader(1000, 500);
+        changed[32] = 1;
+        await writeFile(photo, changed);
+        await utimes(photo, new Date(), new Date(Date.now() + 5000));
+        const made: number[] = [];
+        expect(await writeImageSizes(site, join(site, "second"), { resize: resizer(made), cache })).toMatchObject({
+          reused: 0,
+        });
+        expect(made.sort()).toEqual([480, 800]);
+      } finally {
+        await rm(site, { recursive: true, force: true });
+      }
+    });
+
+    it("never keeps a photo copied as it is, so a resizer that works next time makes its copies", async () => {
+      const cache = { dir: join(root, "cache-failed"), key: "test" };
+      expect(await writeImageSizes(root, join(root, "failed"), { resize: refuse, cache })).toMatchObject({
+        failed: ["/media/news/hall.png"],
+      });
+      expect(await copies(cache.dir)).toEqual([]);
+      // Nor anything at all without a resizer.
+      await writeImageSizes(root, join(root, "unresized"), { cache });
+      expect(await copies(cache.dir)).toEqual([]);
+    });
+
+    it("takes out copies of photos the site no longer has, and leaves what isn't a copy", async () => {
+      const cache = { dir: join(root, "cache-pruned"), key: "test" };
+      await mkdir(cache.dir, { recursive: true });
+      const gone = join(cache.dir, `${"a".repeat(64)}.webp`);
+      const other = join(cache.dir, "notes.txt");
+      await writeFile(gone, "a photo since deleted");
+      await writeFile(other, "someone else's");
+      const long = new Date(Date.now() - 60_000);
+      await utimes(gone, long, long);
+      await writeImageSizes(root, join(root, "pruned"), { resize: resizer([]), cache });
+      expect(await copies(cache.dir)).toHaveLength(2);
+      expect(await readdir(cache.dir)).not.toContain(`${"a".repeat(64)}.webp`);
+      expect(await readFile(other, "utf8")).toBe("someone else's");
+    });
+  });
+});
+
+describe("buildCacheDir", () => {
+  it("is GOODFELLOW_CACHE_DIR, relative to the site, where it's set", () => {
+    expect(buildCacheDir("/site", "/site/node_modules/.cache/goodfellow", {})).toBe(
+      "/site/node_modules/.cache/goodfellow",
+    );
+    expect(buildCacheDir("/site", "/elsewhere", { GOODFELLOW_CACHE_DIR: ".goodfellow-cache" })).toBe(
+      "/site/.goodfellow-cache",
+    );
+    expect(buildCacheDir("/site", "/elsewhere", { GOODFELLOW_CACHE_DIR: " " })).toBe("/elsewhere");
   });
 });

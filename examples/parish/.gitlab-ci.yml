@@ -134,10 +134,13 @@ pages:
     - job: publish
       artifacts: false
       optional: true
+  # A cache of its own, so the other jobs, which share npm's, never replace what the build keeps for later builds,
+  # such as the smaller copies of the media library's photos.
   cache:
     key:
       files: [package-lock.json]
-    paths: [.npm/]
+      prefix: pages
+    paths: [.npm/, .goodfellow-cache/]
   script:
     - |
       build="$(cat goodfellow-build.txt 2>/dev/null || echo true)"
@@ -167,6 +170,7 @@ pages:
         npm ci --cache .npm --prefer-offline
         # Pages may serve the site from a subfolder, such as https://group.gitlab.io/site/.
         export GOODFELLOW_BASE="$(node -e 'console.log(new URL(process.env.CI_PAGES_URL).pathname)')"
+        export GOODFELLOW_CACHE_DIR=.goodfellow-cache
         npx goodfellow build
       fi
   pages:

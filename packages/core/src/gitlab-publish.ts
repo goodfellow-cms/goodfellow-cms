@@ -14,6 +14,7 @@
  * The prepare job's artifacts are files only, never a dotenv report, since a
  * report's variables would reach the publish job and could change what it runs.
  */
+import { CACHE_DIR_VARIABLE, GITLAB_BUILD_CACHE } from "./build-cache.js";
 import { UPDATE_CHECK } from "./github-workflows.js";
 import { gitlabLockfileScript } from "./lockfile-setup.js";
 
@@ -173,10 +174,13 @@ export function gitlabPagesJob({ build, output, cachePaths }: PagesJobOptions): 
     - job: ${PUBLISH_JOB}
       artifacts: false
       optional: true
+  # A cache of its own, so the other jobs, which share npm's, never replace what the build keeps for later builds,
+  # such as the smaller copies of the media library's photos.
   cache:
     key:
       files: [package-lock.json]
-    paths: [${cachePaths}]
+      prefix: pages
+    paths: [${cachePaths}, ${GITLAB_BUILD_CACHE}/]
   script:
     - |
       build="$(cat ${BUILD_DECISION} 2>/dev/null || echo true)"
@@ -191,6 +195,7 @@ ${gitlabLockfileScript({ build: true })}    - |
         npm ci --cache .npm --prefer-offline
         # Pages may serve the site from a subfolder, such as https://group.gitlab.io/site/.
         export GOODFELLOW_BASE="$(node -e 'console.log(new URL(process.env.CI_PAGES_URL).pathname)')"
+        export ${CACHE_DIR_VARIABLE}=${GITLAB_BUILD_CACHE}
         ${build}
       fi
   pages:

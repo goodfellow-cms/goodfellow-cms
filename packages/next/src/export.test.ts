@@ -144,9 +144,12 @@ describe("writeImageFiles", () => {
     expect(existsSync(join(out, "out/media-sizes"))).toBe(false);
 
     await write(`site/.next/${IMAGE_SIZES_MARK}`, "");
-    expect(await writeImageFiles(join(out, "out"), join(out, "site"))).toEqual({ written: 2, failed: [] });
+    expect(await writeImageFiles(join(out, "out"), join(out, "site"))).toEqual({ written: 2, reused: 0, failed: [] });
     const copy = await sharp(await readFile(join(out, "out/media-sizes/480/hall.jpg.webp"))).metadata();
     expect([copy.format, copy.width, copy.height]).toEqual(["webp", 480, 240]);
+    // The next export copies them from the cache in Next.js's own, which hosts keep between builds.
+    expect(await readdir(join(out, "site/.next/cache/goodfellow/images"))).toHaveLength(2);
+    expect(await writeImageFiles(join(out, "again"), join(out, "site"))).toEqual({ written: 2, reused: 2, failed: [] });
   });
 
   it("reads the mark where next build wrote, with a distDir of the site's own", async () => {
@@ -157,7 +160,7 @@ describe("writeImageFiles", () => {
     expect(await nextDistDir(site)).toBe(join(site, "build"));
     await mkdir(join(site, "public/media"), { recursive: true });
     await write(`site/build/${IMAGE_SIZES_MARK}`, "");
-    expect(await writeImageFiles(join(out, "out"), site)).toEqual({ written: 0, failed: [] });
+    expect(await writeImageFiles(join(out, "out"), site)).toEqual({ written: 0, reused: 0, failed: [] });
   });
 });
 

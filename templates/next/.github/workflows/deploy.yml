@@ -173,6 +173,14 @@ jobs:
         uses: actions/configure-pages@v5
       - if: steps.lockfile.outputs.stale != 'true'
         run: npm ci
+      # What the build keeps for later builds: Next.js's cache, with the smaller copies of the media library's
+      # photos, so a publish makes only new photos' copies.
+      - if: steps.lockfile.outputs.stale != 'true'
+        uses: actions/cache@v5
+        with:
+          path: .next/cache
+          key: goodfellow-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          restore-keys: goodfellow-build-
       # Project sites live in a subfolder (/repository-name/); user and organization sites don't.
       - if: steps.lockfile.outputs.stale != 'true'
         run: npm run build
@@ -279,6 +287,13 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v5
       - run: npm ci
+      # What the build keeps for later builds: Next.js's cache, with the smaller copies of the media library's
+      # photos, so a publish makes only new photos' copies.
+      - uses: actions/cache@v5
+        with:
+          path: .next/cache
+          key: goodfellow-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+          restore-keys: goodfellow-build-
       # Project sites live in a subfolder (/repository-name/); user and organization sites don't.
       - run: npm run build
         env:

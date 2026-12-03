@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { githubUpdateJobs, LOCKFILE_CACHE } from "./github-workflows.js";
+import { githubBuildCacheStep, githubUpdateJobs, LOCKFILE_CACHE } from "./github-workflows.js";
 import { gitlabPagesPipelineJobs } from "./gitlab-publish.js";
 import {
   BUILD_LOCKFILE_JOB,
@@ -145,6 +145,10 @@ describe("the starters' workflows", () => {
         expect(setup?.with?.["package-manager-cache"], `${site} ${job}`).toBe(false);
       }
       expect(deploy).toContain(BUILD_LOCKFILE_STEP);
+      // Both builds keep what later builds use again, from npm ci on, and only where they run.
+      const next = cli === "goodfellow-next";
+      expect(deploy).toContain(githubBuildCacheStep({ next, when: "steps.lockfile.outputs.stale != 'true'" }));
+      expect(deploy).toContain(githubBuildCacheStep({ next }));
       type Step = { id?: string; if?: string; uses?: string; run?: string; with?: Record<string, string> };
       const jobs = parse(deploy).jobs as Record<
         string,
@@ -180,7 +184,6 @@ describe("the starters' workflows", () => {
       );
       const pipeline = await read(`${site}/.gitlab-ci.yml`);
       expect(pipeline).toContain(GITLAB_LOCKFILE_VARIABLES);
-      const next = cli === "goodfellow-next";
       expect(pipeline).toContain(
         gitlabPagesPipelineJobs({
           cli,

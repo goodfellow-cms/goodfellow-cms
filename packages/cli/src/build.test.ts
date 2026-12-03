@@ -605,7 +605,7 @@ describe("a site with photos", () => {
         })}\n`,
       );
       const result = await build({ root: site, outDir: out });
-      expect(result.images).toEqual({ written: 3, failed: [] });
+      expect(result.images).toEqual({ written: 3, reused: 0, failed: [] });
 
       const html = await readFile(join(out, "hall/index.html"), "utf8");
       expect(html).toContain(
@@ -614,6 +614,14 @@ describe("a site with photos", () => {
       expect(html).toContain('width="1300"');
       const copy = await sharp(await readFile(join(out, "media-sizes/800/hall.jpg.webp"))).metadata();
       expect([copy.format, copy.width, copy.height]).toEqual(["webp", 800, 369]);
+
+      // The next build copies them from its cache, which npm keeps out of the site's files, rather than make them again.
+      const again = join(site, "again");
+      expect((await build({ root: site, outDir: again })).images).toEqual({ written: 3, reused: 3, failed: [] });
+      expect(await readFile(join(again, "media-sizes/800/hall.jpg.webp"))).toEqual(
+        await readFile(join(out, "media-sizes/800/hall.jpg.webp")),
+      );
+      expect(await readdir(join(site, "node_modules/.cache/goodfellow/images"))).toHaveLength(3);
     } finally {
       await rm(site, { recursive: true, force: true });
     }
