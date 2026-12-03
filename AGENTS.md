@@ -3281,13 +3281,14 @@ pnpm test:e2e
   yet, with a warning). Its schedule runs hourly, since GitHub starts scheduled runs hours late or not at all, and its
   `check` job builds only when the live site's records are unreadable, name another commit, or have passed their
   `currentUntil`, keeping a commit on `master` newer than the release (a fix published by hand); a scheduled build
-  reuses the docs an earlier run on `master` built from the same commit and Sponsors list (the
-  `docs-site-<commit>-<sponsors>` artifact, handed on by the check job so the build job holds no token) and builds only
-  the demo, with create-goodfellow from npm at that commit's version, so the demo's dates stay current; then
-  `docs/scripts/screenshots.mjs` takes the docs' screenshots with the runner's Chrome (`playwright-core`) into
-  `dist/screenshots/`, never the repository: the setup page, the demo's admin panel, and the sign-in screen of the same
-  site stored on GitHub (`GOODFELLOW_SIGN_IN_PREVIEW`, which `demo.mjs` builds for it alone), which pages show as
-  `/screenshots/<name>.png`; its home page and the README link to it.
+  reuses the docs an earlier run on `master` built from the same commit and Sponsors list (the newest
+  `docs-site-<commit>-<sponsors>` artifact, handed on by the check job so the build job holds no token, unless its own
+  `currentUntil` has passed, when the docs are built again too) and builds only the demo, with create-goodfellow from
+  npm at that commit's version, so the demo's dates stay current; then `docs/scripts/screenshots.mjs` takes the docs'
+  screenshots with the runner's Chrome (`playwright-core`) into `dist/screenshots/`, never the repository: the setup
+  page, the demo's admin panel, and the sign-in screen of the same site stored on GitHub (`GOODFELLOW_SIGN_IN_PREVIEW`,
+  which `demo.mjs` builds for it alone), which pages show as `/screenshots/<name>.png`; its home page and the README
+  link to it.
 - **Sites:** `templates/starter` is the default site, `templates/next` the same site as a Next.js app, and
   `examples/parish` a complete example. `create-goodfellow` copies any of them, leaving out build output and
   `turbo.json`. Both are workspace packages, so they run against the workspace's packages, and their `package.json`

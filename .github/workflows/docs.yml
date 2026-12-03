@@ -13,9 +13,9 @@
 # starters, and the Claude Desktop extension that an earlier run on master built
 # from the same commit and Sponsors list, and builds only the demo and the
 # screenshots again, with create-goodfellow from npm at the commit's version, so
-# it doesn't build Goodfellow's packages at all. Where it's the docs' own
-# currentUntil that has passed, it builds everything again, since what an
-# earlier run built holds that same record.
+# it doesn't build Goodfellow's packages at all. Where the newest docs built
+# from that commit have a currentUntil that has passed, it builds everything
+# again, since uploading them would be due again at the next check.
 #
 # Building runs the code of the version built and the packages it installs, so it
 # has no secrets: a second job, which runs none of it, uploads what it built with
@@ -98,14 +98,12 @@ jobs:
           fi
           now=$(date -u +%s)
           passed() { ! seconds=$(date -u -d "$1" +%s 2>/dev/null) || [ "$seconds" -le "$now" ]; }
-          # Where it's the docs' own record that has passed, the docs are built again rather than reused, since what
-          # an earlier run built holds that same record and would be due again at the next check.
-          if [ -n "$until" ] && passed "$until"; then
-            echo "dated=$until" >> "$GITHUB_OUTPUT"
-            echo "docs_dated=true" >> "$GITHUB_OUTPUT"
-          elif [ -n "$demo" ] && passed "$demo"; then
-            echo "dated=$demo" >> "$GITHUB_OUTPUT"
-          fi
+          for time in $until $demo; do
+            if passed "$time"; then
+              echo "dated=$time" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
       - name: Find the version to build
         id: version
         env:
@@ -158,9 +156,7 @@ jobs:
       # so it never needs a token there.
       - name: Find what an earlier run built
         id: reuse
-        if: >-
-          github.event_name == 'schedule' && steps.due.outputs.due == 'true' &&
-          steps.live.outputs.docs_dated != 'true'
+        if: github.event_name == 'schedule' && steps.due.outputs.due == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SITE: ${{ steps.version.outputs.site }}
@@ -172,8 +168,9 @@ jobs:
             exit 0
           fi
           run=""
+          # Newest first, since a commit has a new one each time its docs are built again.
           for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$SITE&per_page=100" \
-            --jq '.artifacts[] | select(.expired | not) | .workflow_run.id'); do
+            --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | reverse | .[].workflow_run.id'); do
             IFS=$'\t' read -r branch conclusion path event repository sha < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
               --jq '[.head_branch, .conclusion, .path, .event, .head_repository.full_name, .head_sha] | @tsv')
             case "$event" in schedule | workflow_dispatch | workflow_run) ;; *) continue ;; esac
@@ -192,6 +189,19 @@ jobs:
           if ! gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$SITE" --dir "$RUNNER_TEMP/site"; then
             rm -rf "$RUNNER_TEMP/site"
             echo "::warning::What run $run built couldn't be downloaded, so the whole site is built."
+            exit 0
+          fi
+          # Docs whose own record has passed would be due again at the next check, so they're built again instead.
+          record="$RUNNER_TEMP/site/goodfellow-build.json"
+          if [ ! -f "$record" ]; then
+            rm -rf "$RUNNER_TEMP/site"
+            echo "What run $run built has no goodfellow-build.json, so the whole site is built."
+            exit 0
+          fi
+          until=$(jq -r '.currentUntil // empty' "$record" 2>/dev/null || echo unreadable)
+          if [ -n "$until" ] && { ! seconds=$(date -u -d "$until" +%s 2>/dev/null) || [ "$seconds" -le "$(date -u +%s)" ]; }; then
+            rm -rf "$RUNNER_TEMP/site"
+            echo "What run $run built was current until $until, so the whole site is built."
             exit 0
           fi
           echo "Reusing the docs run $run built."
