@@ -87,7 +87,7 @@ jobs:
             echo "unreadable=goodfellow-build.json" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "commit=$(jq -r '.commit // empty | select(test("^[0-9a-f]{40}$"))' "$RUNNER_TEMP/record.json")" >> "$GITHUB_OUTPUT"
+          echo "commit=$(jq -r '.commit // empty | select(type == "string" and test("^[0-9a-f]{40}$"))' "$RUNNER_TEMP/record.json")" >> "$GITHUB_OUTPUT"
           until=$(jq -r '.currentUntil // empty' "$RUNNER_TEMP/record.json")
           if read_record demo/goodfellow-build.json; then
             demo=$(jq -r '.currentUntil // empty' "$RUNNER_TEMP/record.json")
@@ -359,7 +359,7 @@ jobs:
             "$DOCS_URL/goodfellow-build.json?checked=$(date +%s)" &&
             jq -e 'type == "object"' "$record" > /dev/null; then
             read=true
-            now=$(jq -r '.commit // empty | select(test("^[0-9a-f]{40}$"))' "$record")
+            now=$(jq -r '.commit // empty | select(type == "string" and test("^[0-9a-f]{40}$"))' "$record")
           fi
           if [ -n "$LIVE" ] && [ "$read" != true ]; then
             echo "::notice::The live docs couldn't be read, so this run leaves them as they are."
@@ -371,8 +371,10 @@ jobs:
             echo "::notice::The live docs changed to ${now:0:7} while this run built, so it leaves them as they are."
             echo "stale=true" >> "$GITHUB_OUTPUT"
           elif [ -z "$LIVE" ] && [ -n "$now" ] && [ "$now" != "$COMMIT" ]; then
-            echo "::notice::The live docs are from ${now:0:7}, which this run's check couldn't read, so it leaves them."
+            echo "::notice::The live docs are from ${now:0:7}, which this run's check didn't see, so it leaves them."
             echo "stale=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "$LIVE" ] && [ "$read" != true ]; then
+            echo "::notice::Neither this run's check nor this step could read the live docs, so it uploads over them."
           fi
       - name: Upload to Cloudflare Pages
         if: steps.current.outputs.stale != 'true'
