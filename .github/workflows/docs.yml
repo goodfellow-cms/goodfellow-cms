@@ -319,6 +319,21 @@ jobs:
         with:
           node-version: 22
           check-latest: true
+      # An exact release of wrangler, with nothing newer than three days old, installed without running any
+      # package's scripts. It installs in the background while the next steps download the site and check the live
+      # one, which saves their few seconds; the upload waits for it. It's started before any step has a secret, so
+      # it never has one.
+      - name: Start installing wrangler
+        run: |
+          # The step's shell stops at the first failure (bash -e), so the install's status is caught, never left
+          # unwritten for the upload to wait on.
+          (
+            status=0
+            npm install --prefix "$RUNNER_TEMP/wrangler" --no-save --no-package-lock --ignore-scripts --no-audit \
+              --no-fund --before="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)" wrangler@4.156.1 \
+              > "$RUNNER_TEMP/wrangler.log" 2>&1 || status=$?
+            echo "$status" > "$RUNNER_TEMP/wrangler.status"
+          ) < /dev/null > /dev/null 2>&1 &
       - name: Download what the build job built
         env:
           GH_TOKEN: ${{ github.token }}
@@ -338,13 +353,6 @@ jobs:
             echo "::notice::The live docs changed to ${now:0:7} while this run built, so it leaves them as they are."
             echo "stale=true" >> "$GITHUB_OUTPUT"
           fi
-      # An exact release of wrangler, with nothing newer than three days old, installed without running any
-      # package's scripts.
-      - name: Install wrangler
-        if: steps.current.outputs.stale != 'true'
-        run: |
-          npm install --prefix "$RUNNER_TEMP/wrangler" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund \
-            --before="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)" wrangler@4.156.1
       - name: Upload to Cloudflare Pages
         if: steps.current.outputs.stale != 'true'
         env:
@@ -356,6 +364,13 @@ jobs:
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::error::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to the cloudflare-pages environment's secrets. See RELEASING.md."
+            exit 1
+          fi
+          # Wait for wrangler's install, at most five minutes, and stop where it failed.
+          for _ in $(seq 3000); do [ -f "$RUNNER_TEMP/wrangler.status" ] && break; sleep 0.1; done
+          cat "$RUNNER_TEMP/wrangler.log"
+          if [ "$(cat "$RUNNER_TEMP/wrangler.status" 2>/dev/null)" != 0 ]; then
+            echo "::error::Installing wrangler failed or didn't finish; its log is above."
             exit 1
           fi
           cd "$RUNNER_TEMP"
