@@ -339,18 +339,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name docs --dir "$RUNNER_TEMP/docs"
       # A scheduled run builds while others may publish, so it uploads only where the live docs are still what its
-      # check read: a release, or a fix published by hand, that went live meanwhile stays. The next hourly check
-      # builds again from there if anything is still due.
+      # check read: a release, or a fix published by hand, that went live meanwhile stays. Where its check read no
+      # commit, it uploads only where there's still none to read, or the one it built. Where the live docs can't be
+      # read now, it leaves them, since a fix may have gone live. The next hourly check builds again from there if
+      # anything is still due.
       - name: Check nothing newer went live
         id: current
         if: github.event_name == 'schedule'
         env:
           LIVE: ${{ needs.check.outputs.live }}
+          COMMIT: ${{ needs.check.outputs.commit }}
         run: |
-          now=$(curl -fsS --max-time 30 -H "Cache-Control: no-cache" "$DOCS_URL/goodfellow-build.json?checked=$(date +%s)" |
-            jq -r '.commit // empty' 2>/dev/null || true)
-          if [ -n "$LIVE" ] && [ -n "$now" ] && [ "$now" != "$LIVE" ]; then
+          record="$RUNNER_TEMP/live-build.json"
+          code=$(curl -sS --max-time 30 -H "Cache-Control: no-cache" -o "$record" -w '%{http_code}' \
+            "$DOCS_URL/goodfellow-build.json?checked=$(date +%s)" || true)
+          now=""
+          if [ "$code" = 200 ]; then now=$(jq -r '.commit // empty' "$record" 2>/dev/null || true); fi
+          if [ "$code" != 200 ] && [ "$code" != 404 ]; then
+            echo "::notice::The live docs couldn't be read (${code:-no answer}), so this run leaves them as they are."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$LIVE" ] && [ "$now" != "$LIVE" ]; then
             echo "::notice::The live docs changed to ${now:0:7} while this run built, so it leaves them as they are."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "$LIVE" ] && [ -n "$now" ] && [ "$now" != "$COMMIT" ]; then
+            echo "::notice::The live docs are from ${now:0:7}, which this run's check couldn't read, so it leaves them."
             echo "stale=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Upload to Cloudflare Pages
