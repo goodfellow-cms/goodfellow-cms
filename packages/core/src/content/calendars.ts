@@ -11,6 +11,7 @@ import { type Collection, entryTitle, richTextToPlainText } from "./collections.
 import { contentInLanguage, settingsPrefix, siteLanguages } from "./languages.js";
 import type { SiteContent } from "./load.js";
 import { markdownText } from "./markdown.js";
+import { scheduledChanges } from "./schedule.js";
 import { isMembersCollection } from "./visibility.js";
 
 /** Where builds put calendar files: `/calendars/<collection>.ics`, and `/calendars/<collection>/<slug>.ics` for each event. */
@@ -105,15 +106,39 @@ export interface BuildFile {
  * their calendars. A site in several languages has a collection's file for
  * each, with the events in that language, empty where there are none yet.
  *
- * Their events' `DTSTAMP` is `stamp`, when the site's files last changed, so a
- * build of the same files writes the same calendars, except for collections
- * whose items come from another system (`Collection.sourced`), which can
- * change with no change to the files, and so are stamped `now`.
+ * Their events' `DTSTAMP` is `stamp`, when the site's calendars last changed
+ * (`calendarStamp()`), so a build of the same files in the same year writes the
+ * same calendars, except for collections whose items come from another system
+ * (`Collection.sourced`), which can change with no change to the files, and so
+ * are stamped `now`, as every collection is without a `stamp`. A calendar's
+ * `VTIMEZONE` covers the years around `now` and comes from the runtime's time
+ * zone data, so it can change at New Year in UTC, or with a newer Node.js.
  */
 export function calendarFiles(content: SiteContent, now = new Date(), { stamp }: { stamp?: Date } = {}): BuildFile[] {
   return siteLanguages(content.settings).flatMap((language) =>
     languageCalendarFiles(contentInLanguage(content, language.code), now, stamp),
   );
+}
+
+/**
+ * When a site's calendars last changed: `source`, when its files last changed,
+ * or the last `showFrom` or `hideAfter` of a calendar collection's items that
+ * came due by `now`, whichever is later, since those put an event in a calendar
+ * or take it out with no change to the files. `content` is the site as loaded,
+ * before `shownContent()`, which takes hidden items out with their schedules.
+ * Without `source` it's undefined, and calendars are stamped when they're
+ * written.
+ */
+export function calendarStamp(content: SiteContent, source: Date | undefined, now: Date): Date | undefined {
+  if (!source) return undefined;
+  const calendars = new Set(calendarCollections(content).map((collection) => collection.id));
+  let latest = source;
+  for (const change of scheduledChanges(content)) {
+    if (change.entry && calendars.has(change.entry.collection) && change.at <= now && change.at > latest) {
+      latest = change.at;
+    }
+  }
+  return latest;
 }
 
 function languageCalendarFiles(content: SiteContent, now: Date, stamp: Date | undefined): BuildFile[] {

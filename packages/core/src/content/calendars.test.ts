@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarFiles, calendarMonths } from "./calendars.js";
+import { calendarFiles, calendarMonths, calendarStamp } from "./calendars.js";
 import { ContentError } from "./errors.js";
 import { type ContentSource, loadSiteContent } from "./load.js";
 
@@ -106,6 +106,61 @@ describe("calendar collections", () => {
     }
     // Without a stamp, events are stamped when they're written, as before.
     expect(calendarFiles(content, now)[0]?.content).toContain("DTSTAMP:20261010T120000Z");
+  });
+
+  it("stamp events with when a calendar's items were last shown or hidden by their schedules, where that's later", async () => {
+    const files = {
+      "content/site.json": site,
+      "content/collections/events/_collection.json": events,
+      "content/collections/events/mass.json": {
+        version: 1,
+        fields: { title: "Sunday Mass", when: { start: "2026-10-04T09:00" } },
+      },
+      // Shown from September 15 at 8:00 in New York, after the files last changed.
+      "content/collections/events/picnic.json": {
+        version: 1,
+        showFrom: "2026-09-15T08:00",
+        fields: { title: "Parish picnic", when: { start: "2026-10-18" } },
+      },
+      // Hidden after September 20, and so not in the calendar at all by now.
+      "content/collections/events/fair.json": {
+        version: 1,
+        hideAfter: "2026-09-20T17:00",
+        fields: { title: "Fall fair", when: { start: "2026-09-19" } },
+      },
+      // Shown later than now, so it says nothing about the calendar yet.
+      "content/collections/events/advent.json": {
+        version: 1,
+        showFrom: "2026-11-01T00:00",
+        fields: { title: "Advent retreat", when: { start: "2026-12-05" } },
+      },
+    };
+    const content = await loadSiteContent(memorySource(files));
+    const source = new Date("2026-09-01T08:30:00Z");
+    // The fair's hiding came last, at 17:00 in New York, which is 21:00 UTC.
+    expect(calendarStamp(content, source, new Date("2026-10-10T12:00:00Z"))).toEqual(new Date("2026-09-20T21:00:00Z"));
+    // Before it came due, the picnic's showing was the last.
+    expect(calendarStamp(content, source, new Date("2026-09-17T12:00:00Z"))).toEqual(new Date("2026-09-15T12:00:00Z"));
+    // Before either, the files' own time.
+    expect(calendarStamp(content, source, new Date("2026-09-10T12:00:00Z"))).toEqual(source);
+    // A change to the files after the schedules is the later one.
+    const later = new Date("2026-10-01T00:00:00Z");
+    expect(calendarStamp(content, later, new Date("2026-10-10T12:00:00Z"))).toEqual(later);
+    // Without the files' time, calendars are stamped when they're written.
+    expect(calendarStamp(content, undefined, new Date("2026-10-10T12:00:00Z"))).toBeUndefined();
+    // Schedules of what isn't a calendar's never move it.
+    const pages = await loadSiteContent(
+      memorySource({
+        "content/site.json": site,
+        "content/collections/events/_collection.json": events,
+        "content/pages/index.json": {
+          version: 1,
+          showFrom: "2026-09-15T08:00",
+          data: { root: { props: {} }, content: [] },
+        },
+      }),
+    );
+    expect(calendarStamp(pages, source, new Date("2026-10-10T12:00:00Z"))).toEqual(source);
   });
 });
 

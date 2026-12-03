@@ -9,6 +9,7 @@ import {
   CLOUDFLARE_REDIRECTS_PATH,
   type ContentSource,
   calendarFiles,
+  calendarStamp,
   cloudflareRedirects,
   dueContent,
   EDITOR_PRELUDE,
@@ -130,9 +131,12 @@ async function exportedSite(root: string): Promise<SiteContent> {
  * how many it wrote.
  */
 export async function writeCalendarFiles(outDir: string, root = process.cwd()): Promise<number> {
-  // Events are stamped with when the site last changed, so exporting the same files writes the same calendars.
-  const stamp = sourceDate(root);
-  const files = calendarFiles(await exportedSite(root), new Date(), { ...(stamp && { stamp }) });
+  // Events are stamped with when the calendars last changed, by the files or by schedules that came due (read from
+  // the site as loaded, which still has hidden items), so exporting the same files in a year writes the same ones.
+  const now = new Date();
+  const loaded = await loadedSite(root);
+  const stamp = calendarStamp(loaded, sourceDate(root), now);
+  const files = calendarFiles(shownContent(loaded, now), now, { ...(stamp && { stamp }) });
   for (const file of files) {
     const target = join(outDir, file.path.slice(1));
     await mkdir(dirname(target), { recursive: true });

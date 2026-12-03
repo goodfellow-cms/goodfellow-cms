@@ -51,8 +51,8 @@ export interface CalendarFileOptions {
   /** When the file is written. */
   now?: Date;
   /**
-   * The events' `DTSTAMP`: when the site's files last changed (`sourceDate()`), so building the same files again
-   * writes the same calendar, or `now` without one.
+   * The events' `DTSTAMP`: when the calendar last changed (`calendarStamp()`), so building the same files again in
+   * the same year writes the same calendar (its `VTIMEZONE` follows `now`'s year), or `now` without one.
    */
   stamp?: Date;
 }
@@ -131,7 +131,7 @@ function eventComponent(item: CalendarEvent, timeZone: string | undefined, stamp
 /**
  * The years a calendar's events need its time zone's rules for: around `now`, the build's time, never the calendar's
  * `stamp`, so a site that hasn't changed in years still gives calendar apps this year's rules. That makes a calendar
- * of the same files change at New Year, which is the one time it does.
+ * of the same files change at New Year in UTC, as it does where the runtime's time zone data (`Intl`'s) changes.
  */
 function yearsFor(events: CalendarEvent[], now: Date): [number, number] {
   const thisYear = now.getUTCFullYear();

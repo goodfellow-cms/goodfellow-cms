@@ -8,6 +8,7 @@ import {
   CLOUDFLARE_REDIRECTS_PATH,
   type CollectionSources,
   calendarFiles,
+  calendarStamp,
   checkSite,
   closeSources,
   cloudflareRedirects,
@@ -371,9 +372,10 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
     }
 
     // Calendar files of collections of events, for subscribing and for adding events to calendars, and feeds.
-    // Events are stamped with when the site last changed, so building the same files writes the same calendars.
-    const stamp = sourceDate(root);
-    for (const file of [...calendarFiles(content, new Date(), { ...(stamp && { stamp }) }), ...feedFiles(content)]) {
+    // Events are stamped with when the calendars last changed, by the files or by schedules that came due (read from
+    // the site as loaded, which still has hidden items), so building the same files in a year writes the same ones.
+    const stamp = calendarStamp(loaded, sourceDate(root), now);
+    for (const file of [...calendarFiles(content, now, { ...(stamp && { stamp }) }), ...feedFiles(content)]) {
       const target = join(outDir, file.path.slice(1));
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, file.content);

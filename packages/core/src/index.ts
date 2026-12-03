@@ -307,6 +307,7 @@ export {
   calendarFilePath,
   calendarFiles,
   calendarMonths,
+  calendarStamp,
   collectionEvents,
   eventFilePath,
   MAX_CALENDAR_MONTHS,

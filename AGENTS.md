@@ -260,13 +260,15 @@ Content files are the product's data format; treat changes to them like API chan
   `Intl`, using yearly rules where the zone's changes follow them, since ical.js can't describe a zone from its name).
   `goodfellow build` writes them, `goodfellow-next finish` writes them into a Next.js export, and the dev API serves
   them (`sendBuildFile()`, which serves feeds too), which `goodfellow dev` uses directly and `withGoodfellow()` rewrites
-  `/calendars/*.ics` to in `next dev`. Builds stamp their events with when the site last changed (`calendarFiles()`'s
-  `stamp`, `sourceDate()` in `@goodfellow-cms/core/node`: `SOURCE_DATE_EPOCH`, else the latest commit's time, the
-  content repository's too), so building the same files in the same year writes the same calendars (the `VTIMEZONE`
-  covers the years around the build's, so calendar apps always have this year's rules, and it can change at New Year),
-  except a collection from another system (`Collection.sourced`), stamped as it's written, and a site with neither
-  `SOURCE_DATE_EPOCH` nor a git history, stamped with the build's time. Links to them carry `download`, so `SiteLink`
-  never treats them as pages.
+  `/calendars/*.ics` to in `next dev`. Builds stamp their events with when the calendars last changed
+  (`calendarFiles()`'s `stamp`, `calendarStamp()`: the later of `sourceDate()` in `@goodfellow-cms/core/node`,
+  `SOURCE_DATE_EPOCH`, else the latest commit's time, the content repository's too, and the last `showFrom` or
+  `hideAfter` of a calendar's items that came due, read from the site as loaded, since `shownContent()` takes hidden
+  items out), so building the same files in the same year writes the same calendars (the `VTIMEZONE` covers the years
+  around the build's, so calendar apps always have this year's rules, and it can change at New Year in UTC, or with
+  Node.js's time zone data), except a collection from another system (`Collection.sourced`), stamped as it's written,
+  and a site with neither `SOURCE_DATE_EPOCH` nor a git history, stamped with the build's time. Links to them carry
+  `download`, so `SiteLink` never treats them as pages.
 - **Month pages:** a Calendar block set to a month at a time gives its page a page for each month around today's,
   through `withPages()` (see Showing collections); `useSite().view.month` says which.
 - **Other calendars:** a Calendar block's `feed` is read in `resolveData` only where pages are built
