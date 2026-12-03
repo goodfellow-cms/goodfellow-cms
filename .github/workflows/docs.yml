@@ -168,11 +168,18 @@ jobs:
             exit 0
           fi
           run=""
-          # Newest first, since a commit has a new one each time its docs are built again. Only full builds upload
-          # one (a run that reuses one uploads nothing), so a commit has a few in the 7 days they're kept, and one
-          # page holds them.
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$SITE&per_page=100" \
-            --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | reverse | .[].workflow_run.id'); do
+          # Newest first, since a commit has a new one each time its docs are built again, and another each time a
+          # run reuses them (the step after this uploads them again, as the build job's), so an hourly schedule can
+          # leave more than a page of them in the 7 days they're kept. Every page is read, at most 10 of 100, since
+          # GitHub doesn't say which order it lists them in, and they're sorted by when they were made.
+          listed=""
+          for page in $(seq 1 10); do
+            json=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$SITE&per_page=100&page=$page")
+            listed+=$(jq -r '.artifacts[] | select(.expired | not) | [.created_at, .workflow_run.id] | @tsv' \
+              <<< "$json")$'\n'
+            [ "$(jq '.artifacts | length' <<< "$json")" -lt 100 ] && break
+          done
+          for id in $(sort -r <<< "$listed" | cut -f2 | awk 'NF'); do
             IFS=$'\t' read -r branch conclusion path event repository sha < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
               --jq '[.head_branch, .conclusion, .path, .event, .head_repository.full_name, .head_sha] | @tsv')
             case "$event" in schedule | workflow_dispatch | workflow_run) ;; *) continue ;; esac
