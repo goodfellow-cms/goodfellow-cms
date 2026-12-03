@@ -64,6 +64,7 @@ jobs:
       actions: read
     outputs:
       commit: ${{ steps.version.outputs.commit }}
+      live: ${{ steps.live.outputs.commit }}
       due: ${{ steps.due.outputs.due }}
       site: ${{ steps.version.outputs.site }}
       reused: ${{ steps.reuse.outputs.reused }}
@@ -174,7 +175,12 @@ jobs:
             echo "No run on master has built $SITE, so the whole site is built."
             exit 0
           fi
-          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$SITE" --dir "$RUNNER_TEMP/site"
+          # It can expire or be deleted since it was listed: then the whole site is built, as with none.
+          if ! gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$SITE" --dir "$RUNNER_TEMP/site"; then
+            rm -rf "$RUNNER_TEMP/site"
+            echo "::warning::What run $run built couldn't be downloaded, so the whole site is built."
+            exit 0
+          fi
           echo "Reusing the docs run $run built."
           echo "reused=true" >> "$GITHUB_OUTPUT"
           echo "create-goodfellow=$version" >> "$GITHUB_OUTPUT"
@@ -311,13 +317,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name docs --dir "$RUNNER_TEMP/docs"
+      # A scheduled run builds while others may publish, so it uploads only where the live docs are still what its
+      # check read: a release, or a fix published by hand, that went live meanwhile stays. The next hourly check
+      # builds again from there if anything is still due.
+      - name: Check nothing newer went live
+        id: current
+        if: github.event_name == 'schedule'
+        env:
+          LIVE: ${{ needs.check.outputs.live }}
+        run: |
+          now=$(curl -fsS --max-time 30 -H "Cache-Control: no-cache" "$DOCS_URL/goodfellow-build.json?checked=$(date +%s)" |
+            jq -r '.commit // empty' 2>/dev/null || true)
+          if [ -n "$LIVE" ] && [ -n "$now" ] && [ "$now" != "$LIVE" ]; then
+            echo "::notice::The live docs changed to ${now:0:7} while this run built, so it leaves them as they are."
+            echo "stale=true" >> "$GITHUB_OUTPUT"
+          fi
       # An exact release of wrangler, with nothing newer than three days old, installed without running any
       # package's scripts.
       - name: Install wrangler
+        if: steps.current.outputs.stale != 'true'
         run: |
           npm install --prefix "$RUNNER_TEMP/wrangler" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund \
             --before="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)" wrangler@4.156.1
       - name: Upload to Cloudflare Pages
+        if: steps.current.outputs.stale != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
