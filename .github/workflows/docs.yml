@@ -13,7 +13,9 @@
 # starters, and the Claude Desktop extension that an earlier run on master built
 # from the same commit and Sponsors list, and builds only the demo and the
 # screenshots again, with create-goodfellow from npm at the commit's version, so
-# it doesn't build Goodfellow's packages at all.
+# it doesn't build Goodfellow's packages at all. Where it's the docs' own
+# currentUntil that has passed, it builds everything again, since what an
+# earlier run built holds that same record.
 #
 # Building runs the code of the version built and the packages it installs, so it
 # has no secrets: a second job, which runs none of it, uploads what it built with
@@ -95,12 +97,15 @@ jobs:
             echo "unreadable=demo/goodfellow-build.json" >> "$GITHUB_OUTPUT"
           fi
           now=$(date -u +%s)
-          for time in $until $demo; do
-            if ! seconds=$(date -u -d "$time" +%s 2>/dev/null) || [ "$seconds" -le "$now" ]; then
-              echo "dated=$time" >> "$GITHUB_OUTPUT"
-              break
-            fi
-          done
+          passed() { ! seconds=$(date -u -d "$1" +%s 2>/dev/null) || [ "$seconds" -le "$now" ]; }
+          # Where it's the docs' own record that has passed, the docs are built again rather than reused, since what
+          # an earlier run built holds that same record and would be due again at the next check.
+          if [ -n "$until" ] && passed "$until"; then
+            echo "dated=$until" >> "$GITHUB_OUTPUT"
+            echo "docs_dated=true" >> "$GITHUB_OUTPUT"
+          elif [ -n "$demo" ] && passed "$demo"; then
+            echo "dated=$demo" >> "$GITHUB_OUTPUT"
+          fi
       - name: Find the version to build
         id: version
         env:
@@ -153,7 +158,9 @@ jobs:
       # so it never needs a token there.
       - name: Find what an earlier run built
         id: reuse
-        if: github.event_name == 'schedule' && steps.due.outputs.due == 'true'
+        if: >-
+          github.event_name == 'schedule' && steps.due.outputs.due == 'true' &&
+          steps.live.outputs.docs_dated != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SITE: ${{ steps.version.outputs.site }}
@@ -374,7 +381,8 @@ jobs:
             echo "::notice::The live docs are from ${now:0:7}, which this run's check didn't see, so it leaves them."
             echo "stale=true" >> "$GITHUB_OUTPUT"
           elif [ -z "$LIVE" ] && [ "$read" != true ]; then
-            echo "::notice::Neither this run's check nor this step could read the live docs, so it uploads over them."
+            echo "::notice::This step couldn't read the live docs, and this run's check found no commit they were built" \
+              "from, so it uploads over them."
           fi
       - name: Upload to Cloudflare Pages
         if: steps.current.outputs.stale != 'true'
