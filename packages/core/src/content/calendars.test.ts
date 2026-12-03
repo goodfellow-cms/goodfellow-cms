@@ -95,7 +95,8 @@ describe("calendar collections", () => {
       expect(file.content).toContain("DTSTAMP:20260901T083000Z");
       expect(file.content).not.toContain("DTSTAMP:20261010T120000Z");
     }
-    expect(calendarFiles(content, now, { stamp })).toEqual(calendarFiles(content, new Date(), { stamp }));
+    const later = new Date("2026-12-31T23:00:00Z");
+    expect(calendarFiles(content, now, { stamp })).toEqual(calendarFiles(content, later, { stamp }));
     // A source's items can change with no change to the files, so they're stamped when they're written.
     const sourced = {
       ...content,
