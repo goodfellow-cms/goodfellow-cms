@@ -6,7 +6,7 @@
 // With GOODFELLOW_STARTER_LOCKFILES=1, as .github/workflows/docs.yml sets, it
 // also writes each starter's package-lock.json, which the sites' deploy setups
 // need for `npm ci`. That needs the versions to be on npm, so it's off otherwise.
-import { execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -38,18 +38,22 @@ function encode(bytes) {
 /** Runs npm, which is a .cmd file on Windows, started through a shell. */
 function npm(args, cwd) {
   const windows = process.platform === "win32";
-  execFileSync(windows ? `npm ${args.join(" ")}` : "npm", windows ? [] : args, {
-    cwd,
-    stdio: "inherit",
-    shell: windows,
+  return new Promise((resolve, reject) => {
+    const child = spawn(windows ? `npm ${args.join(" ")}` : "npm", windows ? [] : args, {
+      cwd,
+      stdio: "inherit",
+      shell: windows,
+    });
+    child.on("error", reject);
+    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`npm ${args[0]} failed in ${cwd}`))));
   });
 }
 
-function lockfile(packageJson) {
+async function lockfile(packageJson) {
   const dir = mkdtempSync(join(tmpdir(), "goodfellow-starter-"));
   try {
     writeFileSync(join(dir, "package.json"), packageJson);
-    npm(["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], dir);
+    await npm(["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], dir);
     return readFileSync(join(dir, "package-lock.json"), "utf8");
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -61,19 +65,22 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 cpSync(join(bundled, "registry"), join(out, "registry"), { recursive: true });
 
-// The company example is the setup page's full-stack site (/new-site/full-stack/).
-for (const name of ["starter", "parish", "next", "company"]) {
-  const dir = join(bundled, name);
-  const files = Object.fromEntries(
-    filesIn(dir).map((file) => [relative(dir, file).split(sep).join("/"), encode(readFileSync(file))]),
-  );
-  const starter = { versions, files };
-  if (withLockfiles) {
-    // Named "my-site" here: the page puts the new site's own name in its copy.
-    starter.lockfile = lockfile(sitePackageJson(files["package.json"], "my-site", versions));
-  }
-  writeFileSync(join(out, `${name}.json`), JSON.stringify(starter));
-}
+// The company example is the setup page's full-stack site (/new-site/full-stack/). The lockfiles are written at
+// once, since each spends most of its time waiting for npm's registry.
+await Promise.all(
+  ["starter", "parish", "next", "company"].map(async (name) => {
+    const dir = join(bundled, name);
+    const files = Object.fromEntries(
+      filesIn(dir).map((file) => [relative(dir, file).split(sep).join("/"), encode(readFileSync(file))]),
+    );
+    const starter = { versions, files };
+    if (withLockfiles) {
+      // Named "my-site" here: the page puts the new site's own name in its copy.
+      starter.lockfile = await lockfile(sitePackageJson(files["package.json"], "my-site", versions));
+    }
+    writeFileSync(join(out, `${name}.json`), JSON.stringify(starter));
+  }),
+);
 // The token broker's released page, for a site's sign-in page of its own.
 const broker = join(bundled, "broker");
 writeFileSync(

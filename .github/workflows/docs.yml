@@ -1,17 +1,29 @@
 # Builds the documentation site (docs/) and the demo (docs/scripts/demo.mjs, at
 # /demo/) and publishes them at https://goodfellowcms.com with Cloudflare Pages.
 # The release workflow runs it after each release, so the docs describe the
-# latest version on npm, and it runs every night from the latest release, so the
-# demo's dates stay current. To publish a fix to the docs between releases, run
-# it from the Actions tab with "master" as the version. See RELEASING.md.
+# latest version on npm. To publish a fix to the docs between releases, run it
+# from the Actions tab with "master" as the version; the schedule then keeps
+# that commit until the next release. See RELEASING.md.
+#
+# The schedule runs every hour, since GitHub starts scheduled runs hours late or
+# not at all, but the check job builds only when something is due: the live
+# site's goodfellow-build.json (the docs' and the demo's) can't be read, names
+# another commit than the one to build, or its currentUntil has passed, as when
+# the demo's dates change at midnight. A scheduled build reuses the docs, the
+# starters, and the Claude Desktop extension that an earlier run on master built
+# from the same commit and Sponsors list, and builds only the demo and the
+# screenshots again, with create-goodfellow from npm at the commit's version, so
+# it doesn't build Goodfellow's packages at all.
 #
 # Building runs the code of the version built and the packages it installs, so it
 # has no secrets: a second job, which runs none of it, uploads what it built with
 # the Cloudflare token (the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
 # secrets, in the cloudflare-pages environment). The docs used to be at
-# https://goodfellow-cms.github.io/goodfellow-cms/, so a third job keeps that on
-# GitHub Pages as a page at each old address that sends people to the same page
-# at the new one (Settings → Pages → Source: GitHub Actions).
+# https://goodfellow-cms.github.io/goodfellow-cms/, where a third job, run from
+# the Actions tab with "old address" checked, publishes a page at each old
+# address that sends people to the same page at the new one (Settings → Pages →
+# Source: GitHub Actions). GitHub Pages keeps serving those pages, so it's only
+# run again to change them.
 name: Deploy docs
 
 on:
@@ -27,41 +39,72 @@ on:
         description: The version to build the docs from, such as v0.2.0 or master. Leave it empty for the latest release.
         type: string
         required: false
+      old_address:
+        description: Also publish the pages at the old address, https://goodfellow-cms.github.io/goodfellow-cms/.
+        type: boolean
+        default: false
   schedule:
-    - cron: "23 7 * * *"
+    - cron: "23 * * * *"
 
 # Each job asks for what it needs: the build, which runs the workspace's dependencies, can only read, and only
 # the jobs that run none of them can publish, to Cloudflare Pages and to GitHub Pages at the old address.
 permissions: {}
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 env:
   # The docs' address, whatever the version built says, since versions from before it said the old one.
   DOCS_URL: https://goodfellowcms.com
 
 jobs:
-  build:
+  check:
+    # Which commit to build, whether anything is due, and, for a scheduled run, what an earlier run built from the
+    # same commit. It runs none of the repository's code: only git, curl, and gh.
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # The commit the docs were built from, which the deploy job names to Cloudflare: GITHUB_SHA is the branch's head
-    # when the release workflow or the schedule runs this, not the release built.
+      actions: read
     outputs:
       commit: ${{ steps.version.outputs.commit }}
-    # This job runs the released code and the packages it installs, so it must never name a secret
-    # (release.yml passes every secret on with `secrets: inherit`); packages/core/src/docs-workflow.test.ts checks.
+      due: ${{ steps.due.outputs.due }}
+      site: ${{ steps.version.outputs.site }}
+      reused: ${{ steps.reuse.outputs.reused }}
+      create-goodfellow: ${{ steps.reuse.outputs.create-goodfellow }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check out the version to build
+      # What the live docs and demo say they were built from, and until when they're current.
+      - name: Read the live site's build records
+        id: live
+        if: github.event_name == 'schedule'
+        run: |
+          read_record() {
+            curl -fsS --max-time 30 -H "Cache-Control: no-cache" "$DOCS_URL/$1?checked=$(date +%s)" -o "$RUNNER_TEMP/record.json" &&
+              jq -e 'type == "object"' "$RUNNER_TEMP/record.json" > /dev/null
+          }
+          if ! read_record goodfellow-build.json; then
+            echo "unreadable=goodfellow-build.json" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "commit=$(jq -r '.commit // empty | select(test("^[0-9a-f]{40}$"))' "$RUNNER_TEMP/record.json")" >> "$GITHUB_OUTPUT"
+          until=$(jq -r '.currentUntil // empty' "$RUNNER_TEMP/record.json")
+          if read_record demo/goodfellow-build.json; then
+            demo=$(jq -r '.currentUntil // empty' "$RUNNER_TEMP/record.json")
+          else
+            echo "unreadable=demo/goodfellow-build.json" >> "$GITHUB_OUTPUT"
+          fi
+          now=$(date -u +%s)
+          for time in $until $demo; do
+            if ! seconds=$(date -u -d "$time" +%s 2>/dev/null) || [ "$seconds" -le "$now" ]; then
+              echo "dated=$time" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done
+      - name: Find the version to build
         id: version
         env:
           REF: ${{ inputs.ref }}
+          LIVE: ${{ steps.live.outputs.commit }}
         run: |
           if [ -z "$REF" ]; then
             REF=$(git describe --tags --abbrev=0 --match 'v*' origin/master 2>/dev/null || true)
@@ -69,11 +112,100 @@ jobs:
               echo "::error::There's no release yet. Run this with \"master\" as the version, or release first."
               exit 1
             fi
+            # A fix to the docs published from master since the release stays, rather than going back to the release.
+            if [ -n "$LIVE" ] && git cat-file -e "$LIVE^{commit}" 2>/dev/null &&
+              git merge-base --is-ancestor "$REF" "$LIVE" && git merge-base --is-ancestor "$LIVE" origin/master; then
+              REF=$LIVE
+            fi
           fi
-          git checkout --detach "$REF" 2>/dev/null || git checkout --detach "origin/$REF"
-          commit=$(git rev-parse HEAD)
+          commit=$(git rev-parse --verify "$REF^{commit}" 2>/dev/null || git rev-parse --verify "origin/$REF^{commit}")
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "Building the docs from $REF (${commit:0:7})."
+          # What a scheduled build can reuse: the docs as built from this commit with today's Sponsors list.
+          sponsors=$(git show origin/master:.github/sponsors.json 2>/dev/null | sha256sum | cut -c1-12)
+          echo "site=docs-site-$commit-$sponsors" >> "$GITHUB_OUTPUT"
+      - name: Decide whether anything is due
+        id: due
+        env:
+          EVENT: ${{ github.event_name }}
+          COMMIT: ${{ steps.version.outputs.commit }}
+          LIVE: ${{ steps.live.outputs.commit }}
+          UNREADABLE: ${{ steps.live.outputs.unreadable }}
+          DATED: ${{ steps.live.outputs.dated }}
+        run: |
+          if [ "$EVENT" != schedule ]; then why="it was asked for"
+          elif [ -n "$UNREADABLE" ]; then why="$DOCS_URL/$UNREADABLE couldn't be read"
+          elif [ "$LIVE" != "$COMMIT" ]; then why="the live docs were built from ${LIVE:-another commit}"
+          elif [ -n "$DATED" ]; then why="what the site shows by today's date changed at $DATED"
+          fi
+          if [ -n "$why" ]; then
+            echo "Building, since $why."
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing is due: the live docs are from ${COMMIT:0:7}, and current."
+            echo "due=false" >> "$GITHUB_OUTPUT"
+          fi
+      # Only what a run of this workflow, or the release workflow that calls it, built on master, from the same commit:
+      # the artifact's name holds the commit, and a run elsewhere (a branch's, with its own copy of this file) never
+      # counts. It's handed on to the build job as this run's own, so it never needs a token there.
+      - name: Find what an earlier run built
+        id: reuse
+        if: github.event_name == 'schedule' && steps.due.outputs.due == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ steps.version.outputs.site }}
+          COMMIT: ${{ steps.version.outputs.commit }}
+        run: |
+          version=$(git show "$COMMIT:packages/create-goodfellow/package.json" | jq -r .version)
+          if ! npm view "create-goodfellow@$version" version > /dev/null 2>&1; then
+            echo "create-goodfellow $version isn't on npm, so the whole site is built."
+            exit 0
+          fi
+          run=""
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$SITE&per_page=100" \
+            --jq '.artifacts[] | select(.expired | not) | .workflow_run.id'); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.head_branch == "master" and .conclusion == "success"
+              and (.path == ".github/workflows/docs.yml" or .path == ".github/workflows/release.yml")' | grep -qx true; then
+              run=$id
+              break
+            fi
+          done
+          if [ -z "$run" ]; then
+            echo "No run on master has built $SITE, so the whole site is built."
+            exit 0
+          fi
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$SITE" --dir "$RUNNER_TEMP/site"
+          echo "Reusing the docs run $run built."
+          echo "reused=true" >> "$GITHUB_OUTPUT"
+          echo "create-goodfellow=$version" >> "$GITHUB_OUTPUT"
+      - if: steps.reuse.outputs.reused == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.version.outputs.site }}
+          path: ${{ runner.temp }}/site/
+          retention-days: 7
+          if-no-files-found: error
+
+  build:
+    needs: check
+    if: needs.check.outputs.due == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    # This job runs the released code and the packages it installs, so it must never name a secret
+    # (release.yml passes every secret on with `secrets: inherit`); packages/core/src/docs-workflow.test.ts checks.
+    env:
+      REUSED: ${{ needs.check.outputs.reused }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the version to build
+        env:
+          COMMIT: ${{ needs.check.outputs.commit }}
+        run: |
+          git checkout --detach "$COMMIT"
           # The Sponsors list is the latest, whatever the rest comes from; pages also bring it up to date as they
           # load. Releases from before it don't show it.
           if [ -f .github/sponsors.json ]; then git show origin/master:.github/sponsors.json > .github/sponsors.json; fi
@@ -86,10 +218,11 @@ jobs:
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       # The packages the docs site is built with, then the site itself, at the domain's root.
-      - run: pnpm turbo run build --filter='@goodfellow-cms/docs^...'
+      - if: env.REUSED != 'true'
+        run: pnpm turbo run build --filter='@goodfellow-cms/docs^...'
       # The starters for the setup page, with lockfiles for the sites it creates: their versions are on npm by now.
       # Releases from before the setup page (0.1.0) don't have it.
-      - if: hashFiles('docs/scripts/starters.mjs') != ''
+      - if: env.REUSED != 'true' && hashFiles('docs/scripts/starters.mjs') != ''
         run: node scripts/starters.mjs
         working-directory: docs
         env:
@@ -97,14 +230,44 @@ jobs:
       # What AI tools read (llms.txt, llms-full.txt, and each page's Markdown), into public/ for the build to copy.
       # The docs' own build script runs it too, but this calls goodfellow build directly, for its base and address.
       # Releases from before it don't have it.
-      - if: hashFiles('docs/scripts/llms.mjs') != ''
+      - if: env.REUSED != 'true' && hashFiles('docs/scripts/llms.mjs') != ''
         run: node scripts/llms.mjs
         working-directory: docs
         env:
           GOODFELLOW_SITE_URL: ${{ env.DOCS_URL }}
-      - run: pnpm --filter @goodfellow-cms/docs exec goodfellow build --base /
+      - if: env.REUSED != 'true'
+        run: pnpm --filter @goodfellow-cms/docs exec goodfellow build --base /
         env:
           GOODFELLOW_SITE_URL: ${{ env.DOCS_URL }}
+      # The Claude Desktop extension, which the Work with Claude page links to. Releases from before it don't have it.
+      - if: env.REUSED != 'true' && hashFiles('packages/mcp/scripts/pack-extension.mjs') != ''
+        run: |
+          pnpm turbo run build --filter='@goodfellow-cms/mcp^...'
+          pnpm --filter @goodfellow-cms/mcp pack-extension
+          cp packages/mcp/goodfellow.mcpb docs/dist/goodfellow.mcpb
+      # Everything so far depends only on the commit and the Sponsors list, so the schedule's runs reuse it.
+      - if: env.REUSED != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.check.outputs.site }}
+          path: docs/dist/
+          retention-days: 7
+          if-no-files-found: error
+      - if: env.REUSED == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.check.outputs.site }}
+          path: docs/dist/
+      # The demo needs create-goodfellow, which is built with every one of Goodfellow's packages: a scheduled build
+      # takes the same release from npm instead, installed without running any package's scripts.
+      - if: env.REUSED == 'true'
+        name: Install create-goodfellow from npm
+        env:
+          VERSION: ${{ needs.check.outputs.create-goodfellow }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/create-goodfellow" --no-save --no-package-lock --ignore-scripts \
+            --no-audit --no-fund "create-goodfellow@$VERSION"
+          ln -sfn "$RUNNER_TEMP/create-goodfellow/node_modules/create-goodfellow" docs/node_modules/create-goodfellow
       # The demo: the parish example as this release's create-goodfellow makes it, with the recommended blocks
       # and the Gutenberg plugin, from npm. Releases from before it don't have it.
       - if: hashFiles('docs/scripts/demo.mjs') != ''
@@ -118,12 +281,6 @@ jobs:
       - if: hashFiles('docs/scripts/screenshots.mjs') != ''
         run: node scripts/screenshots.mjs dist "" "$RUNNER_TEMP/sign-in-preview"
         working-directory: docs
-      # The Claude Desktop extension, which the Work with Claude page links to. Releases from before it don't have it.
-      - if: hashFiles('packages/mcp/scripts/pack-extension.mjs') != ''
-        run: |
-          pnpm turbo run build --filter='@goodfellow-cms/mcp^...'
-          pnpm --filter @goodfellow-cms/mcp pack-extension
-          cp packages/mcp/goodfellow.mcpb docs/dist/goodfellow.mcpb
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs
@@ -133,8 +290,13 @@ jobs:
 
   deploy:
     # Uploads what the build job built to Cloudflare Pages, running none of its code.
-    needs: build
+    needs: [check, build]
     runs-on: ubuntu-latest
+    # One upload at a time. Only uploads wait here, which take seconds, so a scheduled run is rarely waiting when
+    # another arrives, which GitHub would then cancel in its favor.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       actions: read
     environment:
@@ -161,7 +323,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           # The Cloudflare Pages project, made for Direct Upload, with goodfellowcms.com as its custom domain.
           PROJECT: ${{ vars.DOCS_PAGES_PROJECT || 'goodfellowcms' }}
-          COMMIT: ${{ needs.build.outputs.commit }}
+          COMMIT: ${{ needs.check.outputs.commit }}
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "::error::Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID to the cloudflare-pages environment's secrets. See RELEASING.md."
@@ -173,9 +335,14 @@ jobs:
 
   old-address:
     # GitHub Pages: the pages at the old address that send people to the new one, once the new one has the site,
-    # so the old address never sends people to one that doesn't have it yet.
+    # so the old address never sends people to one that doesn't have it yet. Only when asked for: GitHub Pages keeps
+    # serving them.
     needs: [build, deploy]
+    if: github.event_name == 'workflow_dispatch' && inputs.old_address
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     permissions:
       pages: write
       id-token: write
