@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Threads in place of Node's, which can fail to start, or end cleanly once they've answered `exitAfter` pages, as each
-// test chooses.
+// Threads in place of Node's, as each test chooses: the `failAt`th can't start; each ends cleanly once it has answered
+// `exitAfter` pages; can't be sent a page once it has been sent `sendFailsAfter`; or answers with what can't be read.
 const threads = vi.hoisted(() => ({
   started: 0,
   stopped: 0,
   failAt: 0,
   exitAfter: undefined as number | undefined,
+  sendFailsAfter: undefined as number | undefined,
+  garbled: false,
 }));
 
 vi.mock("node:worker_threads", async (importOriginal) => {
@@ -14,6 +16,7 @@ vi.mock("node:worker_threads", async (importOriginal) => {
   class Worker {
     private readonly listeners: Array<[string, (value: unknown) => void]> = [];
     private answered = 0;
+    private sent = 0;
     constructor() {
       threads.started++;
       if (threads.started === threads.failAt) throw new Error("No more threads.");
@@ -23,6 +26,15 @@ vi.mock("node:worker_threads", async (importOriginal) => {
       return this;
     }
     postMessage({ id }: { id: number }) {
+      // As Node's does with a page it can't copy to the thread.
+      if (threads.sendFailsAfter !== undefined && this.sent >= threads.sendFailsAfter) {
+        throw new Error("Couldn't send the page.");
+      }
+      this.sent++;
+      if (threads.garbled) {
+        setTimeout(() => this.emit("messageerror", new Error("Couldn't read the answer.")));
+        return;
+      }
       if (threads.exitAfter === undefined) return;
       // Answers its first pages, then ends cleanly without answering the next, as a thread whose code returned early
       // would.
@@ -38,6 +50,8 @@ vi.mock("node:worker_threads", async (importOriginal) => {
     }
     async terminate() {
       threads.stopped++;
+      // As Node's does, so the checks' own `exit` listener runs on every thread they stop, finished or not.
+      this.emit("exit", 1);
       // A thread that can't be stopped either, whose error mustn't hide the one that stopped the checks.
       throw new Error("Couldn't stop the thread.");
     }
@@ -80,7 +94,14 @@ async function settled(checks: Promise<unknown>): Promise<unknown> {
 
 describe("checkBuiltPagesKept on threads", () => {
   beforeEach(() => {
-    Object.assign(threads, { started: 0, stopped: 0, failAt: 0, exitAfter: undefined });
+    Object.assign(threads, {
+      started: 0,
+      stopped: 0,
+      failAt: 0,
+      exitAfter: undefined,
+      sendFailsAfter: undefined,
+      garbled: false,
+    });
   });
 
   it("stops the threads it started where another couldn't start, and says why it stopped", async () => {
@@ -101,6 +122,30 @@ describe("checkBuiltPagesKept on threads", () => {
     threads.exitAfter = 1;
     const more = [...pages, page("/d"), page("/e"), page("/f")];
     expect(await settled(checkBuiltPagesKept(more, undefined, { threads: 3 }))).toMatch(/stopped with code 0/);
+    expect(threads.stopped).toBe(3);
+  });
+
+  it("fails, and stops the threads, where a later page can't be sent", async () => {
+    // Each thread answers its first page, and can't be sent its second, from the listener its answer reached.
+    threads.exitAfter = 99;
+    threads.sendFailsAfter = 1;
+    const more = [...pages, page("/d"), page("/e"), page("/f")];
+    expect(await settled(checkBuiltPagesKept(more, undefined, { threads: 3 }))).toBe("Couldn't send the page.");
+    expect(threads.stopped).toBe(3);
+  });
+
+  it("fails, rather than waiting for good, where a thread's answer can't be read", async () => {
+    threads.garbled = true;
+    expect(await settled(checkBuiltPagesKept(pages, undefined, { threads: 3 }))).toBe("Couldn't read the answer.");
+    expect(threads.stopped).toBe(3);
+  });
+
+  it("checks every page on threads that answer them all", async () => {
+    threads.exitAfter = 99;
+    const more = [...pages, page("/d"), page("/e"), page("/f")];
+    const checks = checkBuiltPagesKept(more, undefined, { threads: 3 });
+    expect(await settled(checks)).toBe("passed");
+    expect(await checks).toMatchObject({ checked: 6, kept: 0, threads: 3 });
     expect(threads.stopped).toBe(3);
   });
 });

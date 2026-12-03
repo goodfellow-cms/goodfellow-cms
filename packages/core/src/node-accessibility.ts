@@ -589,9 +589,16 @@ async function axeProblemsOf(
               const page = pages[answer.id];
               if ("error" in answer) return reject(new Error(`Checking ${page?.path}: ${answer.error}`));
               if (page) found.set(page, answer.problems);
-              send();
+              // A page that can't be sent throws here, in the listener, where the promise wouldn't see it.
+              try {
+                send();
+              } catch (error) {
+                reject(error);
+              }
             });
             worker.on("error", reject);
+            // An answer that can't be read comes as this in place of `message`, after which the thread waits for good.
+            worker.on("messageerror", reject);
             // Any end before its last page is answered is a failure, even a clean one, or the checks would wait for
             // good; after that, rejecting does nothing.
             worker.on("exit", (code) => reject(new Error(`A thread checking pages stopped with code ${code}.`)));
