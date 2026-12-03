@@ -621,7 +621,11 @@ export async function checkBuiltPagesKept(
 ): Promise<KeptChecks> {
   const id = await checker();
   const reusable = previous?.checker === id ? previous.pages : {};
-  // Which pages axe-core checks, as the loop below decides, so they can be checked at once, before it.
+  // Where each page's findings come from, decided here alone, so the pages axe-core checks can be checked at once,
+  // before the loop below, which follows it: an earlier page with the same HTML in this build (`same`), the last
+  // build's record, or a check now. A members' page never takes the last build's findings, even through a public
+  // page with the same HTML.
+  const sources: Array<"same" | "record" | "check"> = [];
   const toCheck: BuiltPage[] = [];
   const keptBefore = new Map<string, boolean>();
   for (const page of pages) {
@@ -629,6 +633,7 @@ export async function checkBuiltPagesKept(
     const seenKept = keptBefore.get(hash);
     const same = seenKept !== undefined && !(page.membersOnly && seenKept);
     const fromRecord = !same && !page.membersOnly && Object.hasOwn(reusable, hash);
+    sources.push(same ? "same" : fromRecord ? "record" : "check");
     if (!same && !fromRecord) toCheck.push(page);
     keptBefore.set(hash, same ? (seenKept ?? false) : fromRecord);
   }
@@ -640,15 +645,16 @@ export async function checkBuiltPagesKept(
   const seen = new Map<string, { problems: KeptProblem[]; kept: boolean }>();
   let checked = 0;
   let kept = 0;
-  for (const page of pages) {
+  for (const [index, page] of pages.entries()) {
     const hash = checkedHash(page.html);
+    const source = sources[index];
     let axe: SiteProblem[];
-    // A members' page never takes the last build's findings, even through a public page with the same HTML.
-    const seenHere = seen.get(hash);
-    const same = seenHere && !(page.membersOnly && seenHere.kept) ? seenHere : undefined;
-    const fromRecord = !same && !page.membersOnly && Object.hasOwn(reusable, hash) ? reusable[hash] : undefined;
+    const same = source === "same" ? seen.get(hash) : undefined;
+    const fromRecord = source === "record" ? reusable[hash] : undefined;
     const before = same?.problems ?? fromRecord;
     const wasKept = same ? same.kept : fromRecord !== undefined;
+    // A page the first pass didn't send to axe-core always has findings to take, or the record would say it has none.
+    if (source !== "check" && !before) throw new Error(`No accessibility findings to keep for ${page.path}.`);
     if (before) {
       if (wasKept) kept += 1;
       else checked += 1;
@@ -663,7 +669,10 @@ export async function checkBuiltPagesKept(
       }));
     } else {
       checked += 1;
-      axe = fresh.found.get(page) ?? [];
+      const result = fresh.found.get(page);
+      // Every page sent to axe-core has an answer, with no problems where it found none.
+      if (!result) throw new Error(`axe-core gave no answer for ${page.path}.`);
+      axe = result;
     }
     const problems = axe.flatMap((problem) =>
       problem.kind === "accessibility"
