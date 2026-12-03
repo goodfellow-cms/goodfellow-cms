@@ -147,8 +147,10 @@ jobs:
             echo "due=false" >> "$GITHUB_OUTPUT"
           fi
       # Only what a run of this workflow, or the release workflow that calls it, built on master, from the same commit:
-      # the artifact's name holds the commit, and a run elsewhere (a branch's, with its own copy of this file) never
-      # counts. It's handed on to the build job as this run's own, so it never needs a token there.
+      # the artifact's name holds the commit, and the run must be this repository's own (a fork's pull request reports
+      # its own branch, which can be called master, and runs its own copy of this file, so its event, its repository,
+      # and its commit, which must be on master, are all checked). It's handed on to the build job as this run's own,
+      # so it never needs a token there.
       - name: Find what an earlier run built
         id: reuse
         if: github.event_name == 'schedule' && steps.due.outputs.due == 'true'
@@ -165,8 +167,12 @@ jobs:
           run=""
           for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$SITE&per_page=100" \
             --jq '.artifacts[] | select(.expired | not) | .workflow_run.id'); do
-            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '.head_branch == "master" and .conclusion == "success"
-              and (.path == ".github/workflows/docs.yml" or .path == ".github/workflows/release.yml")' | grep -qx true; then
+            IFS=$'\t' read -r branch conclusion path event repository sha < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
+              --jq '[.head_branch, .conclusion, .path, .event, .head_repository.full_name, .head_sha] | @tsv')
+            case "$event" in schedule | workflow_dispatch | workflow_run) ;; *) continue ;; esac
+            case "$path" in .github/workflows/docs.yml | .github/workflows/release.yml) ;; *) continue ;; esac
+            if [ "$branch" = master ] && [ "$conclusion" = success ] && [ "$repository" = "$GITHUB_REPOSITORY" ] &&
+              [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$sha" origin/master 2>/dev/null; then
               run=$id
               break
             fi
