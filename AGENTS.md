@@ -267,8 +267,8 @@ Content files are the product's data format; treat changes to them like API chan
   items out), so building the same files in the same year writes the same calendars (the `VTIMEZONE` covers the years
   around the build's, so calendar apps always have this year's rules, and it can change at New Year in UTC, or with
   Node.js's time zone data), except a collection from another system (`Collection.sourced`), stamped as it's written,
-  and a site with neither `SOURCE_DATE_EPOCH` nor a git history, stamped with the build's time. Links to them carry
-  `download`, so `SiteLink` never treats them as pages.
+  whose items' schedules don't move the others' stamp, and a site with neither `SOURCE_DATE_EPOCH` nor a git history,
+  stamped with the build's time. Links to them carry `download`, so `SiteLink` never treats them as pages.
 - **Month pages:** a Calendar block set to a month at a time gives its page a page for each month around today's,
   through `withPages()` (see Showing collections); `useSite().view.month` says which.
 - **Other calendars:** a Calendar block's `feed` is read in `resolveData` only where pages are built

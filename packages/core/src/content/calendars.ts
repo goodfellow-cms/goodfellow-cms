@@ -123,7 +123,7 @@ export function calendarFiles(content: SiteContent, now = new Date(), { stamp }:
 /**
  * When a site's calendars last changed: `source`, when its files last changed,
  * or the last `showFrom` or `hideAfter` of a calendar collection's items that
- * came due by `now`, whichever is later, since those put an event in a calendar
+ * came due by `now` (not a sourced one's), whichever is later, since those put an event in a calendar
  * or take it out with no change to the files. `content` is the site as loaded,
  * before `shownContent()`, which takes hidden items out with their schedules.
  * Without `source` it's undefined, and calendars are stamped when they're
@@ -131,7 +131,12 @@ export function calendarFiles(content: SiteContent, now = new Date(), { stamp }:
  */
 export function calendarStamp(content: SiteContent, source: Date | undefined, now: Date): Date | undefined {
   if (!source) return undefined;
-  const calendars = new Set(calendarCollections(content).map((collection) => collection.id));
+  // A sourced calendar is stamped when it's written, so its items' schedules mustn't move the others' stamp.
+  const calendars = new Set(
+    calendarCollections(content)
+      .filter((collection) => !collection.sourced)
+      .map((collection) => collection.id),
+  );
   let latest = source;
   for (const change of scheduledChanges(content)) {
     if (change.entry && calendars.has(change.entry.collection) && change.at <= now && change.at > latest) {

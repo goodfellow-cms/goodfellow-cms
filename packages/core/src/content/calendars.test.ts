@@ -161,6 +161,12 @@ describe("calendar collections", () => {
       }),
     );
     expect(calendarStamp(pages, source, new Date("2026-10-10T12:00:00Z"))).toEqual(source);
+    // Nor do a sourced calendar's, which is stamped when it's written and can change with no change to the files.
+    const sourced = {
+      ...content,
+      collections: content.collections.map((collection) => ({ ...collection, sourced: true as const })),
+    };
+    expect(calendarStamp(sourced, source, new Date("2026-10-10T12:00:00Z"))).toEqual(source);
   });
 });
 
