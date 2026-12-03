@@ -82,7 +82,10 @@ jobs:
         run: pnpm exec vitest run
 
   check:
-    runs-on: ubuntu-latest
+    # GitHub's arm64 runners, free for public repositories: in two runs side by side, typecheck and the unit tests took
+    # 10 to 30% less time on them than on x64, the end-to-end tests the same, and the whole job about 22.5 minutes each
+    # time where x64's took 23 and 27. Playwright's image comes for both.
+    runs-on: ubuntu-24.04-arm
     # A run takes 20 to 35 minutes; one that hangs, such as on a server that never starts, stops well before GitHub's six hours.
     timeout-minutes: 60
     # Playwright's image has every browser the end-to-end tests use, with their system packages, which
@@ -104,8 +107,8 @@ jobs:
       # Review status workflow's script as those runners do: a release, checked against the hash it's published with.
       - name: Install jq
         env:
-          JQ_URL: https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64
-          JQ_SHA256: 5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5
+          JQ_URL: https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-arm64
+          JQ_SHA256: 4dd2d8a0661df0b22f1bb9a1f9830f06b6f3b8f7d91211a1ef5d7c4f06a8b4a5
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
           node -e '
