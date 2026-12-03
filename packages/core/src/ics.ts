@@ -128,7 +128,11 @@ function eventComponent(item: CalendarEvent, timeZone: string | undefined, stamp
   return vevent;
 }
 
-/** The years a calendar's events need its time zone's rules for. */
+/**
+ * The years a calendar's events need its time zone's rules for: around `now`, the build's time, never the calendar's
+ * `stamp`, so a site that hasn't changed in years still gives calendar apps this year's rules. That makes a calendar
+ * of the same files change at New Year, which is the one time it does.
+ */
 function yearsFor(events: CalendarEvent[], now: Date): [number, number] {
   const thisYear = now.getUTCFullYear();
   let first = thisYear;
