@@ -76,7 +76,7 @@ export const GITHUB_INSTALL_STEPS = `      - uses: actions/setup-node@v5
  */
 export function githubBuildCacheStep({ next, when }: { next: boolean; when?: string }): string {
   return `      # What the build keeps for later builds: ${next ? "Next.js's cache, with " : ""}the smaller copies of the media library's
-      # photos, so a publish makes only new photos' copies.
+      # photos, so a publish makes only new photos' copies.${next ? "\n      # Where next.config.ts sets distDir, keep that folder's cache in its place." : ""}
 ${when ? `      - if: ${when}\n        uses: actions/cache@v5` : "      - uses: actions/cache@v5"}
         with:
           path: ${next ? ".next/cache" : "node_modules/.cache/goodfellow"}

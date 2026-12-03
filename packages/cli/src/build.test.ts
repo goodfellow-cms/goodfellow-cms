@@ -585,6 +585,8 @@ describe("a site without the content API", () => {
 
 describe("a site with photos", () => {
   it("writes smaller copies of them, which pages list in srcset", async () => {
+    // Where the cache goes depends on GOODFELLOW_CACHE_DIR, which the computer running the tests may have set.
+    vi.stubEnv("GOODFELLOW_CACHE_DIR", "");
     const site = await mkdtemp(join(import.meta.dirname, "../test/.images-"));
     const out = join(site, "dist");
     try {
@@ -623,6 +625,7 @@ describe("a site with photos", () => {
       );
       expect(await readdir(join(site, "node_modules/.cache/goodfellow/images"))).toHaveLength(3);
     } finally {
+      vi.unstubAllEnvs();
       await rm(site, { recursive: true, force: true });
     }
   });

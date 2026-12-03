@@ -166,18 +166,27 @@ export interface ImageSizesCache {
 }
 
 /**
- * The folder a build keeps its cache in: `GOODFELLOW_CACHE_DIR`, relative to
- * the site, where it's set, as the starters' GitLab jobs set it to a folder
- * their cache keeps, since `npm ci` empties `node_modules` after GitLab has
- * restored it; else `fallback`.
+ * The folder a build keeps its cache in: a folder of the site's own in
+ * `GOODFELLOW_CACHE_DIR`, relative to the site, where it's set, as the
+ * starters' GitLab jobs set it to a folder their cache keeps, since `npm ci`
+ * empties `node_modules` after GitLab has restored it; else `fallback`. Each
+ * build takes out of its cache what it didn't use, so sites sharing a folder
+ * would take out each other's: each gets one named by where it is, which a
+ * checkout moved elsewhere finds empty once, and other builds of the same site
+ * share, an older release's copies giving way to a newer's.
  */
 export function buildCacheDir(root: string, fallback: string, env: NodeJS.ProcessEnv = process.env): string {
   const set = env[CACHE_DIR_VARIABLE]?.trim();
-  return set ? resolve(root, set) : fallback;
+  if (!set) return fallback;
+  const site = createHash("sha256").update(resolve(root)).digest("hex").slice(0, 16);
+  return join(resolve(root, set), site);
 }
 
 /** A cached copy's file name. */
 const CACHED_COPY = /^[0-9a-f]{64}\.webp$/;
+
+/** A copy `keepCopy()` was writing, which a build stopped part way leaves behind. */
+const PARTIAL_COPY = /^[0-9a-f]{64}\.webp\.\d+\.[0-9a-z]+\.partial$/;
 
 function cachedCopy(cache: ImageSizesCache, source: string, width: number): string {
   const name = createHash("sha256").update(`${cache.key}\n${width}\n${source}`).digest("hex");
@@ -199,8 +208,10 @@ async function keepCopy(file: string, bytes: Uint8Array): Promise<void> {
 
 /**
  * Takes out of the cache the copies this build didn't use, so it holds only
- * the site's photos as they are, leaving files made since the build started,
- * which another build may be using, and anything that isn't a copy.
+ * the site's photos as they are, and copies a build stopped part way through
+ * writing (a cancelled job, or one killed for its memory), leaving files made
+ * since the build started, which another build may be using or writing, and
+ * anything else.
  */
 async function pruneCache(dir: string, used: Set<string>, started: number): Promise<void> {
   let names: string[];
@@ -210,7 +221,7 @@ async function pruneCache(dir: string, used: Set<string>, started: number): Prom
     return;
   }
   for (const name of names) {
-    if (!CACHED_COPY.test(name)) continue;
+    if (!CACHED_COPY.test(name) && !PARTIAL_COPY.test(name)) continue;
     const file = join(dir, name);
     if (used.has(file)) continue;
     const modified = await stat(file).then(

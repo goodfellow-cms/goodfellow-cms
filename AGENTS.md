@@ -2452,14 +2452,15 @@ of it.
   drops `srcset` when unoptimized and pages' HTML must stay the same. Dev servers, the editor, and full-stack sites
   never list them. Builds keep the copies they make in a cache (`ImageSizesCache`), each by a hash of the photo's bytes,
   its width, and the resizer's `key` (sharp's and libvips' releases and the settings), and copy from there what an
-  earlier build made, never caching a photo copied as it is, and taking out copies the build didn't use that are older
-  than it: `node_modules/.cache/goodfellow/images/` for `goodfellow build`, `.next/cache/goodfellow/images/` for
-  Next.js, or under `GOODFELLOW_CACHE_DIR` (`CACHE_DIR_VARIABLE` in core's `build-cache.ts`, `buildCacheDir()`). The
-  starters' GitHub Pages builds restore and save the folder with `actions/cache` after `npm ci`
-  (`githubBuildCacheStep()`, `.next/cache` whole for Next.js, saved only by their own runs on the main branch), and
-  their GitLab Pages job sets `GOODFELLOW_CACHE_DIR` to `GITLAB_BUILD_CACHE` in a cache of its own (`prefix: pages`),
-  since GitLab restores it before `npm ci` empties `node_modules` and every job sharing a key replaces it; content
-  repositories' setups do the same.
+  earlier build made, never caching a photo copied as it is, and taking out copies the build didn't use, and ones a
+  stopped build left half written, that are older than it: `node_modules/.cache/goodfellow/images/` for
+  `goodfellow build`, `.next/cache/goodfellow/images/` for Next.js, or in a folder of each site's own, named by a hash
+  of where it is, under `GOODFELLOW_CACHE_DIR` (`CACHE_DIR_VARIABLE` in core's `build-cache.ts`, `buildCacheDir()`), so
+  sites sharing it never take out each other's copies. The starters' GitHub Pages builds restore and save the folder
+  with `actions/cache` after `npm ci` (`githubBuildCacheStep()`, `.next/cache` whole for Next.js, saved only by their
+  own runs on the main branch), and their GitLab Pages job sets `GOODFELLOW_CACHE_DIR` to `GITLAB_BUILD_CACHE` in a
+  cache of its own (`prefix: pages`), since GitLab restores it before `npm ci` empties `node_modules` and every job
+  sharing a key replaces it; content repositories' setups do the same.
 - **Descriptions:** `content/media.json`'s `descriptions` (`mediaDescriptionSchema`: `text` in the main language,
   `translations` by code, at most `MAX_DESCRIPTION_LENGTH`) say what images show, written on the Media screen
   (`DescribeMediaDialog` in `media-library.tsx`). `preparePage()` and `prepareLayout()` give `useSite().descriptions`

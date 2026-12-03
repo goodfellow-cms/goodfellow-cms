@@ -34,7 +34,10 @@ import {
 } from "./plugins.js";
 
 let out: string;
-afterEach(() => rm(out, { recursive: true, force: true }));
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(out, { recursive: true, force: true });
+});
 
 async function write(path: string, content = "x") {
   await mkdir(join(out, path, ".."), { recursive: true });
@@ -132,6 +135,8 @@ describe("checkPages", () => {
 
 describe("writeImageFiles", () => {
   it("writes smaller copies of photos where next build listed them", async () => {
+    // Where the cache goes depends on GOODFELLOW_CACHE_DIR, which the computer running the tests may have set.
+    vi.stubEnv("GOODFELLOW_CACHE_DIR", "");
     out = await mkdtemp(join(tmpdir(), "goodfellow-export-"));
     const photo = await sharp({ create: { width: 1000, height: 500, channels: 3, background: "#336699" } })
       .jpeg()

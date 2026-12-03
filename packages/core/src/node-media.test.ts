@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildCacheDir, readMediaHashes, readMediaSizes, writeImageSizes } from "./node-media.js";
 
@@ -192,6 +192,23 @@ describe("writeImageSizes", () => {
       expect(await readdir(cache.dir)).not.toContain(`${"a".repeat(64)}.webp`);
       expect(await readFile(other, "utf8")).toBe("someone else's");
     });
+
+    it("takes out what a build stopped part way left half written, but not what one is writing now", async () => {
+      const cache = { dir: join(root, "cache-partial"), key: "test" };
+      await mkdir(cache.dir, { recursive: true });
+      const left = `${"b".repeat(64)}.webp.4242.k3x9.partial`;
+      const writing = `${"c".repeat(64)}.webp.4243.q7z1.partial`;
+      await writeFile(join(cache.dir, left), "half a copy");
+      await writeFile(join(cache.dir, writing), "half a copy");
+      const long = new Date(Date.now() - 60_000);
+      await utimes(join(cache.dir, left), long, long);
+      const soon = new Date(Date.now() + 60_000);
+      await utimes(join(cache.dir, writing), soon, soon);
+      await writeImageSizes(root, join(root, "partial"), { resize: resizer([]), cache });
+      const names = await readdir(cache.dir);
+      expect(names).not.toContain(left);
+      expect(names).toContain(writing);
+    });
   });
 });
 
@@ -200,9 +217,38 @@ describe("buildCacheDir", () => {
     expect(buildCacheDir("/site", "/site/node_modules/.cache/goodfellow", {})).toBe(
       "/site/node_modules/.cache/goodfellow",
     );
-    expect(buildCacheDir("/site", "/elsewhere", { GOODFELLOW_CACHE_DIR: ".goodfellow-cache" })).toBe(
+    expect(dirname(buildCacheDir("/site", "/elsewhere", { GOODFELLOW_CACHE_DIR: ".goodfellow-cache" }))).toBe(
       "/site/.goodfellow-cache",
     );
     expect(buildCacheDir("/site", "/elsewhere", { GOODFELLOW_CACHE_DIR: " " })).toBe("/elsewhere");
+  });
+
+  it("gives each site a folder of its own, so sites sharing one keep each other's copies", async () => {
+    const root = await mkdtemp(join(tmpdir(), "goodfellow-shared-cache-"));
+    try {
+      const env = { GOODFELLOW_CACHE_DIR: join(root, "shared-cache") };
+      const sites = [join(root, "one"), join(root, "two")];
+      for (const [index, site] of sites.entries()) {
+        await mkdir(join(site, "public/media"), { recursive: true });
+        // Photos of their own, so each site's copies are named differently.
+        await writeFile(join(site, "public/media/hall.png"), pngHeader(1000 + index, 500));
+      }
+      const caches = sites.map((site) => ({ dir: join(buildCacheDir(site, "/unused", env), "images"), key: "test" }));
+      expect(caches[0]?.dir).not.toBe(caches[1]?.dir);
+      const resize = async (_image: Uint8Array, width: number) => new TextEncoder().encode(`${width} wide`);
+      for (const [index, site] of sites.entries()) {
+        await writeImageSizes(site, join(site, "dist"), { resize, cache: caches[index] });
+      }
+      // The first site's next build still finds what it made, though the second built since.
+      const again = await writeImageSizes(sites[0] as string, join(root, "again"), {
+        resize: async () => {
+          throw new Error("made again");
+        },
+        cache: caches[0],
+      });
+      expect(again).toEqual({ written: 2, reused: 2, failed: [] });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });
