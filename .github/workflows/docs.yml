@@ -98,8 +98,8 @@ jobs:
           fi
           now=$(date -u +%s)
           passed() { ! seconds=$(date -u -d "$1" +%s 2>/dev/null) || [ "$seconds" -le "$now" ]; }
-          for time in $until $demo; do
-            if passed "$time"; then
+          for time in "$until" "$demo"; do
+            if [ -n "$time" ] && passed "$time"; then
               echo "dated=$time" >> "$GITHUB_OUTPUT"
               break
             fi
@@ -168,7 +168,9 @@ jobs:
             exit 0
           fi
           run=""
-          # Newest first, since a commit has a new one each time its docs are built again.
+          # Newest first, since a commit has a new one each time its docs are built again. Only full builds upload
+          # one (a run that reuses one uploads nothing), so a commit has a few in the 7 days they're kept, and one
+          # page holds them.
           for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$SITE&per_page=100" \
             --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | reverse | .[].workflow_run.id'); do
             IFS=$'\t' read -r branch conclusion path event repository sha < <(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" \
