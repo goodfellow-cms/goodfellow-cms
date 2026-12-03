@@ -33,6 +33,7 @@ export {
   gitCommit,
   reportDatesTo,
   reportedDate,
+  sourceDate,
   type WriteBuildRecordOptions,
   writeBuildRecord,
 } from "./node-build-record.js";

@@ -44,6 +44,31 @@ export function builtFrom(root: string, env: NodeJS.ProcessEnv = process.env): P
   return { ...(commit && { commit }), ...(content && content !== commit && { content }) };
 }
 
+/** When the commit checked out in a folder was made, or `undefined` where it isn't in a git repository. */
+function commitTime(folder: string): number | undefined {
+  const result = spawnSync("git", ["log", "-1", "--format=%ct", "HEAD"], { cwd: folder, encoding: "utf8" });
+  const seconds = result.status === 0 ? result.stdout.trim() : "";
+  return /^\d{1,12}$/.test(seconds) ? Number(seconds) : undefined;
+}
+
+/**
+ * When the site in `root` last changed, for what a build writes that names a
+ * time but should be the same from one build of the same files to the next,
+ * such as calendar files' `DTSTAMP`: `SOURCE_DATE_EPOCH` where it's set, as
+ * reproducible builds name it, else the later of its commit's time and its
+ * content repository's, where it has one in its folder. `undefined` where
+ * neither says, as on hosts that build without a git folder, for the build's
+ * own time.
+ */
+export function sourceDate(root: string, env: NodeJS.ProcessEnv = process.env): Date | undefined {
+  const epoch = env.SOURCE_DATE_EPOCH?.trim();
+  if (epoch && /^\d{1,12}$/.test(epoch)) return new Date(Number(epoch) * 1000);
+  const contentFolder = join(root, CONTENT_REPOSITORY_DIR);
+  const times = [commitTime(root), existsSync(join(contentFolder, ".git")) ? commitTime(contentFolder) : undefined];
+  const latest = Math.max(...times.filter((time) => time !== undefined));
+  return Number.isFinite(latest) ? new Date(latest * 1000) : undefined;
+}
+
 /**
  * When the site built from `content` (as loaded, schedules and all) at `now`
  * stops being current: the earliest date its blocks reported, at midnight in

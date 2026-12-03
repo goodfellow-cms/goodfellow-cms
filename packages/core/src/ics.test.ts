@@ -21,6 +21,13 @@ describe("writing calendar files", () => {
     }
   });
 
+  it("stamps events with the time it's given, else when it's written", () => {
+    const event = { uid: "a", title: "A", event: { start: "2026-10-04T09:00" } };
+    const stamp = new Date("2026-09-01T08:30:00Z");
+    expect(lines(calendarFile([event], { name: "A", now, stamp }))).toContain("DTSTAMP:20260901T083000Z");
+    expect(lines(calendarFile([event], { name: "A", now }))).toContain("DTSTAMP:20261010T120000Z");
+  });
+
   it("writes events with their repeats, skipped dates, and time zone", () => {
     const text = calendarFile(
       [

@@ -50,6 +50,11 @@ export interface CalendarFileOptions {
   timeZone?: string;
   /** When the file is written. */
   now?: Date;
+  /**
+   * The events' `DTSTAMP`: when the calendar last changed (`calendarStamp()`), so building the same files again in
+   * the same year writes the same calendar (its `VTIMEZONE` follows `now`'s year), or `now` without one.
+   */
+  stamp?: Date;
 }
 
 /** A wall-clock date or time as ical.js's time, without a time zone. */
@@ -123,7 +128,11 @@ function eventComponent(item: CalendarEvent, timeZone: string | undefined, stamp
   return vevent;
 }
 
-/** The years a calendar's events need its time zone's rules for. */
+/**
+ * The years a calendar's events need its time zone's rules for: around `now`, the build's time, never the calendar's
+ * `stamp`, so a site that hasn't changed in years still gives calendar apps this year's rules. That makes a calendar
+ * of the same files change at New Year in UTC, as it does where the runtime's time zone data (`Intl`'s) changes.
+ */
 function yearsFor(events: CalendarEvent[], now: Date): [number, number] {
   const thisYear = now.getUTCFullYear();
   let first = thisYear;
@@ -151,7 +160,7 @@ export function calendarFile(events: CalendarEvent[], options: CalendarFileOptio
   const timed = events.some(({ event }) => !isAllDay(event.start));
   if (timeZone && timed) calendar.addSubcomponent(timeZoneComponent(timeZone, yearsFor(events, now)));
   else if (events.length === 0) calendar.addSubcomponent(timeZoneComponent(timeZone ?? "UTC", yearsFor(events, now)));
-  const stamp = ICAL.Time.fromJSDate(now, true);
+  const stamp = ICAL.Time.fromJSDate(options.stamp ?? now, true);
   for (const item of events) calendar.addSubcomponent(eventComponent(item, timeZone, stamp));
 
   // Lines may be 75 bytes long, with the space that continues a folded line, which ical.js doesn't count.

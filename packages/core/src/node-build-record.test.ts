@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { changesOn, parseBuildRecord, resetDateChanges } from "./build-record.js";
 import { loadSiteContent, serializeContent } from "./index.js";
-import { currentUntil, reportDatesTo, reportedDate, writeBuildRecord } from "./node-build-record.js";
+import { currentUntil, reportDatesTo, reportedDate, sourceDate, writeBuildRecord } from "./node-build-record.js";
 import { fileSystemSource } from "./node-fs-source.js";
 
 let root: string | undefined;
@@ -70,6 +70,34 @@ describe("writeBuildRecord", { timeout: GIT_TIMEOUT }, () => {
       currentUntil: "2026-11-05T05:00:00.000Z",
     });
     expect(parseBuildRecord(await readFile(join(out, "goodfellow-build.json"), "utf8"))).toEqual(record);
+  });
+});
+
+describe("sourceDate", { timeout: GIT_TIMEOUT }, () => {
+  const commit = (cwd: string, date: string) =>
+    spawnSync(
+      "git",
+      ["-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-q", "--allow-empty", "-m", "x"],
+      { cwd, encoding: "utf8", env: { ...process.env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date } },
+    );
+
+  it("is SOURCE_DATE_EPOCH, else the later of the site's commit and its content repository's", async () => {
+    const dir = await site();
+    // Outside git, nothing says, so builds use their own time.
+    expect(sourceDate(dir, {})).toBeUndefined();
+    git(dir, "init", "-q");
+    commit(dir, "2026-09-01T08:30:00Z");
+    expect(sourceDate(dir, {})?.toISOString()).toBe("2026-09-01T08:30:00.000Z");
+    const content = join(dir, "content-repository");
+    await mkdir(content);
+    git(content, "init", "-q");
+    commit(content, "2026-09-02T10:00:00Z");
+    expect(sourceDate(dir, {})?.toISOString()).toBe("2026-09-02T10:00:00.000Z");
+    commit(dir, "2026-09-03T10:00:00Z");
+    expect(sourceDate(dir, {})?.toISOString()).toBe("2026-09-03T10:00:00.000Z");
+    expect(sourceDate(dir, { SOURCE_DATE_EPOCH: "1767225600" })?.toISOString()).toBe("2026-01-01T00:00:00.000Z");
+    // A value that isn't a number of seconds is left out.
+    expect(sourceDate(dir, { SOURCE_DATE_EPOCH: "tomorrow" })?.toISOString()).toBe("2026-09-03T10:00:00.000Z");
   });
 });
 
