@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -203,6 +204,26 @@ describe("writeImageSizes", () => {
         expect(made.sort()).toEqual([480, 800]);
       } finally {
         await rm(site, { recursive: true, force: true });
+      }
+    });
+
+    it("keeps each copy under the hash of the very bytes it was made from", async () => {
+      const cache = { dir: join(root, "cache-snapshot"), key: "test" };
+      const given: Uint8Array[] = [];
+      await writeImageSizes(root, join(root, "snapshot"), {
+        resize: async (image, width) => {
+          given.push(image);
+          return new TextEncoder().encode(`${width} wide`);
+        },
+        cache,
+      });
+      expect(given.length).toBeGreaterThan(0);
+      for (const image of given) {
+        const hash = createHash("sha256").update(image).digest("hex");
+        for (const width of [480, 800]) {
+          const name = createHash("sha256").update(`${cache.key}\n${width}\n${hash}`).digest("hex");
+          expect(await readFile(join(cache.dir, `${name}.webp`), "utf8")).toBe(`${width} wide`);
+        }
       }
     });
 

@@ -273,10 +273,12 @@ export async function writeImageSizes(
   async function work(): Promise<void> {
     for (let job = queue.shift(); job; job = queue.shift()) {
       const source = join(root, "public", job.address.slice(1));
-      // Only where there's a resizer, since copies of photos as they are are never cached. Read from the photo's
-      // bytes each build, never a hash kept in this process, since a copy taken by a wrong hash would show another
-      // photo; reading a photo costs far less than making its copies.
-      const hash = cache && resize ? await hashFile(source).catch(() => undefined) : undefined;
+      // Only where there's a resizer, since copies of photos as they are are never cached. The photo is read once,
+      // and its hash and copies made from those same bytes, never a hash kept in this process or read apart from the
+      // copies, since a copy kept under another version's hash would show that version wherever it comes back;
+      // reading a photo costs far less than making its copies.
+      let image: Uint8Array | undefined = cache && resize ? await readFile(source).catch(() => undefined) : undefined;
+      const hash = image && createHash("sha256").update(image).digest("hex");
       const targets = imageWidths(job.address, job.size, widths).map((width) => {
         const cached = cache && hash ? cachedCopy(cache, hash, width) : undefined;
         if (cached) used.add(cached);
@@ -287,7 +289,6 @@ export async function writeImageSizes(
         if (!(await stat(target.file).catch(() => undefined))) missing.push(target);
       }
       if (missing.length === 0) continue;
-      let image: Uint8Array | undefined;
       let resized = true;
       for (const target of missing) {
         await mkdir(dirname(target.file), { recursive: true });
@@ -302,7 +303,7 @@ export async function writeImageSizes(
           reused += 1;
           continue;
         }
-        image ??= resize && (await readFile(source));
+        image ??= resize ? await readFile(source) : undefined;
         const bytes = image && resize ? await resize(image, target.width).catch(() => undefined) : undefined;
         if (bytes) {
           await writeFile(target.file, bytes);
