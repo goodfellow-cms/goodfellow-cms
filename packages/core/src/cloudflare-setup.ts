@@ -221,6 +221,83 @@ export function cloudflareSetupFiles(setup: CloudflareSetup): Map<string, string
   return hookHostSetupFiles(setup, CLOUDFLARE_HOOK_HOST);
 }
 
+/** Cloudflare Workers, as the setup files name it: Workers Builds, with the same secret as Pages for its deploy hook. */
+export const CLOUDFLARE_WORKERS_HOOK_HOST: HookHost = {
+  label: "Cloudflare Workers",
+  short: "Cloudflare",
+  hook: CLOUDFLARE_DEPLOY_HOOK,
+  hookWhere:
+    "the Worker's deploy hook (in Cloudflare, the Worker's Settings → Build → Deploy Hooks, for the main branch), which can only start builds",
+  hookName: "the Worker's deploy hook",
+};
+
+/** Wrangler's settings for a site Cloudflare Workers serves, which Workers Builds deploys it with. */
+export const WRANGLER_CONFIG = "wrangler.jsonc";
+
+/**
+ * The Wrangler release a site Cloudflare Workers serves names in its
+ * `devDependencies`, so Workers Builds deploys with it rather than
+ * downloading Wrangler on every build, which took about 20 seconds. The
+ * company example names the same one, which a test checks.
+ */
+export const WRANGLER_VERSION = "4.156.1";
+
+/**
+ * The Workers runtime's date a new site starts with. A Worker that only
+ * serves files runs none of the site's code, so it changes nothing the site
+ * relies on; it's no later than `WRANGLER_VERSION` knows.
+ */
+export const WORKERS_COMPATIBILITY_DATE = "2026-11-01";
+
+export interface CloudflareWorkersSetup extends CloudflareSetup {
+  /** The Worker's name, which must be the one it has in Cloudflare (`workerName()` of the site's name). */
+  name: string;
+}
+
+/**
+ * `wrangler.jsonc` for a site Cloudflare Workers serves: the files the build
+ * writes, with its `404.html` for addresses that have no page. The `_headers`
+ * and `_redirects` the build writes beside them apply as on Cloudflare Pages.
+ */
+export function wranglerConfig({ name, next }: CloudflareWorkersSetup): string {
+  return `// How Cloudflare Workers serves the site: the files the build writes to ${CLOUDFLARE_BUILD_SETTINGS.output(next)}/, with its 404.html for
+// addresses that have no page. The _headers and _redirects files the build writes there apply as on Cloudflare Pages.
+// The name must be the Worker's name in Cloudflare, or Workers Builds stops. See README.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": ${JSON.stringify(name)},
+  "compatibility_date": "${WORKERS_COMPATIBILITY_DATE}",
+  "assets": {
+    "directory": "${CLOUDFLARE_BUILD_SETTINGS.output(next)}",
+    "not_found_handling": "404-page"
+  }
+}
+`;
+}
+
+/**
+ * A site's `package.json` with Wrangler in its `devDependencies`, at
+ * `WRANGLER_VERSION`, for a site Cloudflare Workers serves.
+ */
+export function withWrangler(packageJson: string): string {
+  const pkg = JSON.parse(packageJson) as { devDependencies?: Record<string, string> };
+  pkg.devDependencies = Object.fromEntries(
+    Object.entries({ ...pkg.devDependencies, wrangler: WRANGLER_VERSION }).sort(([a], [b]) => a.localeCompare(b)),
+  );
+  return `${JSON.stringify(pkg, null, 2)}\n`;
+}
+
+/**
+ * The setup files a site Cloudflare Workers serves gets, by path, in place of
+ * the template's hosts' ones: the same workflows or pipeline as Cloudflare
+ * Pages', asking the Worker's deploy hook, and `wrangler.jsonc`.
+ */
+export function cloudflareWorkersSetupFiles(setup: CloudflareWorkersSetup): Map<string, string> {
+  const files = hookHostSetupFiles(setup, CLOUDFLARE_WORKERS_HOOK_HOST);
+  files.set(WRANGLER_CONFIG, wranglerConfig(setup));
+  return files;
+}
+
 /** The setup files that name the host a site is built on, where it isn't the git host's own Pages. */
 const OUTSIDE_HOST_FILES = [
   GITHUB_WORKFLOW,
@@ -231,24 +308,34 @@ const OUTSIDE_HOST_FILES = [
   "bitbucket-pipelines.yml",
   "netlify.toml",
   "vercel.ts",
+  WRANGLER_CONFIG,
 ];
 
 /** A host outside GitHub, GitLab, and Bitbucket that builds a site. */
-export type OutsideHost = "cloudflare-pages" | "netlify" | "vercel";
+export type OutsideHost = "cloudflare-pages" | "cloudflare-workers" | "netlify" | "vercel";
+
+/** Whether a host is Cloudflare's, Pages or Workers, which send `_headers` and `_redirects` the same way. */
+export function isCloudflare(host: OutsideHost | null | undefined): boolean {
+  return host === "cloudflare-pages" || host === "cloudflare-workers";
+}
 
 /**
  * Which host outside GitHub, GitLab, and Bitbucket builds a site, as its setup files say:
  * Netlify where the site has `netlify.toml` or they use its build hook,
- * Cloudflare Pages where they use its deploy hook, Vercel where they use its
- * own or the site has `vercel.ts`, or `undefined` for none (or none known).
+ * Cloudflare where they use its deploy hook (Workers where the site has
+ * `wrangler.jsonc`, else Pages), Vercel where they use its own or the site
+ * has `vercel.ts`, or `undefined` for none (or none known).
  */
 export async function outsideHost(
   read: (path: string) => Promise<string | undefined>,
 ): Promise<OutsideHost | undefined> {
   const files = await Promise.all(OUTSIDE_HOST_FILES.map((path) => read(path).catch(() => undefined)));
-  const netlify = files.at(-2) !== undefined || files.some((text) => text?.includes("NETLIFY_BUILD_HOOK"));
+  const [netlifyToml, vercelTs, wrangler] = files.slice(-3);
+  const netlify = netlifyToml !== undefined || files.some((text) => text?.includes("NETLIFY_BUILD_HOOK"));
   if (netlify) return "netlify";
-  if (files.some((text) => text?.includes(CLOUDFLARE_DEPLOY_HOOK))) return "cloudflare-pages";
-  const vercel = files.at(-1) !== undefined || files.some((text) => text?.includes("VERCEL_DEPLOY_HOOK"));
+  if (files.some((text) => text?.includes(CLOUDFLARE_DEPLOY_HOOK))) {
+    return wrangler !== undefined ? "cloudflare-workers" : "cloudflare-pages";
+  }
+  const vercel = vercelTs !== undefined || files.some((text) => text?.includes("VERCEL_DEPLOY_HOOK"));
   return vercel ? "vercel" : undefined;
 }

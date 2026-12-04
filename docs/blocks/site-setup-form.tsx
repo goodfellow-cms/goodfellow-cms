@@ -27,6 +27,7 @@ import {
   type GitHostName,
   gitNote,
   hostProblem,
+  keepsContentTogether,
   PURPOSES,
   type Purpose,
   parseChoices,
@@ -220,6 +221,13 @@ function Choose({
                 free for business sites too, and add its deploy hook for the nightly update and rebuild.
               </Note>
             )}
+            {choices.host === "cloudflare-workers" && (
+              <Note>
+                Once the repository is created, you'll connect it to a Worker on Cloudflare, which needs a Cloudflare
+                account, free for business sites too, and add its deploy hook for the nightly update and rebuild. A
+                domain of your own needs its DNS on Cloudflare; Cloudflare Pages doesn't need that.
+              </Note>
+            )}
             {choices.host === "netlify" && (
               <Note>
                 Once the repository is created, you'll connect it to Netlify, which needs a Netlify account, free for
@@ -229,13 +237,14 @@ function Choose({
           </Question>
 
           <Question title="Where to keep the content">
-            {choices.host === "netlify" && (
+            {keepsContentTogether(choices.host) && (
               <Note>
-                On Netlify, the content is kept with the code for now: a repository of its own isn't possible yet.
+                On {HOSTS[choices.host].label}, the content is kept with the code for now: a repository of its own isn't
+                possible yet.
               </Note>
             )}
             {(Object.keys(CONTENT_PLACES) as ContentPlace[])
-              .filter((value) => choices.host !== "netlify" || value === "together")
+              .filter((value) => !keepsContentTogether(choices.host) || value === "together")
               .map((value) => (
                 <Choice
                   key={value}

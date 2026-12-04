@@ -736,12 +736,12 @@ Content files are the product's data format; treat changes to them like API chan
   with the base path, `goodfellow-next finish` writes them into a Next.js export (`writeRedirectFiles()`, with the
   export's `basePath` from `.next/routes-manifest.json`), `goodfellow dev` serves the same page, and the Next.js page
   route calls `redirect()` in `next dev`. Pages, and files already in the output, always win over redirects.
-- **Cloudflare Pages** sends them itself from `_redirects` (`cloudflareRedirects()`, `CLOUDFLARE_REDIRECTS_PATH`), which
-  `goodfellow build` and `goodfellow-next finish` (`writeRedirectFiles()`) write beside the redirect pages, unless the
-  site has its own. Cloudflare follows a redirect even where the site has a file, so it lists only the redirects a build
-  wrote a page for (`redirectFiles()` gives each `RedirectFile` its `from` and `to`), two lines each (without and with
-  the trailing slash), and past `CLOUDFLARE_REDIRECTS_LIMIT` lines the build says how many are left to their pages.
-  `/_redirects` is reserved, so no redirect can come from it.
+- **Cloudflare Pages and Workers** send them themselves from `_redirects` (`cloudflareRedirects()`,
+  `CLOUDFLARE_REDIRECTS_PATH`), which `goodfellow build` and `goodfellow-next finish` (`writeRedirectFiles()`) write
+  beside the redirect pages, unless the site has its own. Cloudflare follows a redirect even where the site has a file,
+  so it lists only the redirects a build wrote a page for (`redirectFiles()` gives each `RedirectFile` its `from` and
+  `to`), two lines each (without and with the trailing slash), and past `CLOUDFLARE_REDIRECTS_LIMIT` lines the build
+  says how many are left to their pages. `/_redirects` is reserved, so no redirect can come from it.
 - **Vercel** sends them itself, leaving out redirects from addresses pages and collections' items have (`allPages()`),
   so pages win there too; pages that blocks add aren't known before the build, so a redirect from one of those would win
   on Vercel. The starter's and examples' `vercel.ts` (in place of `vercel.json`) reads `content/redirects.json` when
@@ -1549,13 +1549,13 @@ Content files are the product's data format; treat changes to them like API chan
 ## Hosting anywhere
 
 - **Any host:** a site is static files, so it can be hosted anywhere; the setup files Goodfellow writes are for GitHub
-  Pages, GitLab Pages, Cloudflare Pages, Netlify, and Vercel, and the docs' Host anywhere page (`any-host.md`) says what
-  any other host needs: the build's folder, `404.html`, the headers in `_headers`, the redirects' pages, how addresses
-  end, and `goodfellow nightly`, `due`, and `update` for the rest. Nothing outside the setup files may require one of
-  the five hosts: where the admin panel can't tell the host (`outsideHost()` gives `undefined`), screens explain rather
-  than fail (the Domain screen's `domain.elsewhere.other`, the Updates screen's `updates.needsSetup`), build status
-  follows any workflow run or deployment for the commit, and `goodfellow admin add` and `check` work on any host,
-  expecting the sandbox header only where the setup files name one that sends it.
+  Pages, GitLab Pages, Cloudflare Pages, Cloudflare Workers, Netlify, and Vercel, and the docs' Host anywhere page
+  (`any-host.md`) says what any other host needs: the build's folder, `404.html`, the headers in `_headers`, the
+  redirects' pages, how addresses end, and `goodfellow nightly`, `due`, and `update` for the rest. Nothing outside the
+  setup files may require one of the six hosts: where the admin panel can't tell the host (`outsideHost()` gives
+  `undefined`), screens explain rather than fail (the Domain screen's `domain.elsewhere.other`, the Updates screen's
+  `updates.needsSetup`), build status follows any workflow run or deployment for the commit, and `goodfellow admin add`
+  and `check` work on any host, expecting the sandbox header only where the setup files name one that sends it.
 
 ## Goodfellow Cloud
 
@@ -1915,7 +1915,8 @@ Content files are the product's data format; treat changes to them like API chan
   a few seconds or as soon as the screen has unpublished changes again.
 - **The site's host:** `useOutsideHost()` (`site-host.ts`) reads the site's setup files at the loaded revision with
   `versions.readAt()`, since `read()` covers only the editable folders on GitLab, and gives `outsideHost()`'s answer,
-  for the Domain screen's explanation and the media library's note on videos on Cloudflare Pages.
+  for the Domain screen's explanation and the media library's note on videos on Cloudflare (`isCloudflare()`: Pages or
+  Workers).
 - **Previews:** previews are render frames (`PreviewFrame` in `preview.tsx`, given a `RenderShow`: the site as it would
   be and the page's address), styled there by `usePreviewStyles()`: the site's CSS plus the theme and custom CSS being
   edited, with `@tailwindcss/browser` generating classes the compiled CSS doesn't have yet. It also keeps media showing
@@ -2121,14 +2122,14 @@ Content files are the product's data format; treat changes to them like API chan
   doesn't say how rules matching one path combine and has no `! Header`, so its rules never set a header twice for one
   path but the Content Security Policy, each rule's policy carrying `SITE_HEADERS`' own (the cache rules' too), and the
   admin panel's headers go on its page's exact addresses, never on the frames under it.
-- **Host rules:** Cloudflare Pages gets `_headers` rules (`cloudflareAdminHeaders()`, which `guardBuiltSite()` appends):
-  `Content-Security-Policy: sandbox` for everything at the admin address, and `ADMIN_PAGE_HEADERS` (COOP,
-  `frame-ancestors 'none'`, `Origin-Agent-Cluster`) for the admin panel, with its editor's frames and plugins' allowed
-  in it. Vercel gets the same as `headers` matching the host (`vercelAdminHeaders()`), from the starters' `vercel.ts`,
-  which reads the config's line itself, and from `withGoodfellow()`; a Vercel site built from its content repository
-  reads its `vercel.ts` before the code is cloned, so that one has the rules written out (`withVercelHeaders()`), which
-  `planSite()`, `goodfellow admin`, and `goodfellow broker` keep in step with the code's config
-  (`syncContentHeaders()`). Full-stack Next.js sites can't have one: `withGoodfellow({ server: true })` and
+- **Host rules:** Cloudflare Pages and Workers get `_headers` rules (`cloudflareAdminHeaders()`, which
+  `guardBuiltSite()` appends): `Content-Security-Policy: sandbox` for everything at the admin address, and
+  `ADMIN_PAGE_HEADERS` (COOP, `frame-ancestors 'none'`, `Origin-Agent-Cluster`) for the admin panel, with its editor's
+  frames and plugins' allowed in it. Vercel gets the same as `headers` matching the host (`vercelAdminHeaders()`), from
+  the starters' `vercel.ts`, which reads the config's line itself, and from `withGoodfellow()`; a Vercel site built from
+  its content repository reads its `vercel.ts` before the code is cloned, so that one has the rules written out
+  (`withVercelHeaders()`), which `planSite()`, `goodfellow admin`, and `goodfellow broker` keep in step with the code's
+  config (`syncContentHeaders()`). Full-stack Next.js sites can't have one: `withGoodfellow({ server: true })` and
   `goodfellow-next finish --server` refuse it.
 - **Host redirects:** Vercel also sends pages opened at the wrong address where the guards would, before anything loads
   (`vercelAdminRedirects()`, `permanent: false`): a site page at the admin address to the Site address, and, once
@@ -2146,7 +2147,7 @@ Content files are the product's data format; treat changes to them like API chan
   Admin address section (`AdminAddressSection`) writes it with the owner's sign-in, reading the config with
   `versions.readAt()`, so it's offered only where the host serves a site at more than one address:
   `PagesDomains.severalDomains` (GitLab Pages, which also connects the domain, `secure(domain, { primary: false })`),
-  Cloudflare Pages, Netlify, and Vercel.
+  Cloudflare Pages and Workers, Netlify, and Vercel.
 - **Content in a repository of its own:** the config is the code's, which content-only sign-ins can't publish, by
   design, since sign-in gives tokens to the address. The Domain screen (`CodeAdminAddress`) connects the domain and
   shows what a developer runs, reading the code's config through `updates.code` where the sign-in can:
@@ -2154,8 +2155,8 @@ Content files are the product's data format; treat changes to them like API chan
   `checkSiteAdminAddress()` in `@goodfellow-cms/core/node` (`node-admin.ts`). The check is `checkAdminAddress()`, the
   same one the Domain screen runs from the address, read from a computer, which a browser's cross-origin rules don't
   stop; it expects the sandbox header where the site's setup files, the code's or the content repository's, say
-  Cloudflare Pages or Vercel (`outsideHost()`). `planSite({ content, admin })` writes the address, unchecked, into the
-  code's config.
+  Cloudflare Pages or Workers, or Vercel (`outsideHost()`). `planSite({ content, admin })` writes the address,
+  unchecked, into the code's config.
 
 ## Token broker
 
@@ -2431,8 +2432,9 @@ of it.
   `embedPlayerUrl()` accepts only `https://` addresses on another site: never the site's own address, this computer, or,
   in the editor, the admin panel's own address, since a player there would have the editor's access. Media fields can
   hold videos (`mediaField(label, "video")`), whose chooser offers only videos. Uploads stay in the repository's history
-  for good, so `MAX_UPLOAD_BYTES` stays at 25 MB. On a site Cloudflare Pages builds, the media library says Cloudflare's
-  terms ask free plans to serve video through its paid services, once it has a video, and suggests YouTube or Vimeo.
+  for good, so `MAX_UPLOAD_BYTES` stays at 25 MB. On a site Cloudflare Pages or Workers builds, the media library says
+  Cloudflare's terms ask free plans to serve video through its paid services, once it has a video, and suggests YouTube
+  or Vimeo.
 - **Social posts:** the Social post block (`Embed`, `embed.tsx` in `@goodfellow-cms/blocks`, sharing `embed-data.ts`
   with its native version) shows posts from Bluesky, Mastodon, Instagram, X, Spotify, and SoundCloud. `embeddedPost()`
   in core (`embeds.ts`) reads a post's address or its site's embed code into the site's own embed page, with no request
@@ -2562,7 +2564,8 @@ of it.
   isn't a failure where the branch has moved on: the starters' GitLab Pages jobs are `interruptible`, so a newer publish
   cancels a running build, and GitHub's concurrency group replaces a waiting run, so `deployStatus()` reports the branch
   head's build, which includes the commit (the fakes' `cancelBuild()`).
-- **Cloudflare Pages' and Netlify's builds:** both build every push themselves and report to the git host, so
+- **Cloudflare's and Netlify's builds:** Cloudflare Pages, Workers Builds (a check run named `Workers Builds: <name>`
+  from the same app, posted only once it's done), and Netlify build every push themselves and report to the git host, so
   `deployStatus()` reads that: GitHub's check runs of Cloudflare's app, or commit statuses (`HOST_BUILDS`, which takes
   Netlify's deploy statuses, `netlify/<site>/deploy…`, and never its other checks, which finish first; its GitHub App
   also creates deployments, read first), which fine-grained tokens can read where check runs need a GitHub App's Checks
@@ -3355,7 +3358,16 @@ pnpm test:e2e
   Next.js sites) and the same workflows or pipeline as Cloudflare's, which `hookHostSetupFiles()` writes for a
   `HookHost` (`CLOUDFLARE_HOOK_HOST`, `NETLIFY_HOOK_HOST`, with `NETLIFY_BUILD_HOOK`). Netlify's free plan counts each
   production deploy against a monthly credit limit that pauses every site when it runs out, which the docs' Hosts page
-  says. `create-goodfellow` reads the template, plans it, and writes the files.
+  says. Cloudflare Workers (`HOSTS["cloudflare-workers"]`, GitHub and GitLab only, never with a content repository yet)
+  gets `cloudflareWorkersSetupFiles()`: the same workflows or pipeline for `CLOUDFLARE_WORKERS_HOOK_HOST` (the Worker's
+  deploy hook, as `CLOUDFLARE_DEPLOY_HOOK`), and `wrangler.jsonc` (`wranglerConfig()`: `workerName()` of the site's
+  name, which must be the Worker's, the build's folder as static assets with `not_found_handling: "404-page"`, and no
+  `main`, so no code of the site's own runs there), with Wrangler at `WRANGLER_VERSION`, the company example's, in
+  `devDependencies` (`withWrangler()`), since Workers Builds deploys with the site's Wrangler rather than downloading
+  one each build, which took about 20 seconds; `outsideHost()` tells it from Pages by `wrangler.jsonc` beside the deploy
+  hook. Workers serves `_headers` (host rules included) and `_redirects` as Pages does, but its domains need their DNS
+  on Cloudflare, so the setup page still recommends Pages. `create-goodfellow` reads the template, plans it, and writes
+  the files.
 - **Setup page:** the docs site's setup page creates sites in the browser, in two steps, both the docs' `SiteSetup`
   block with its `step`: `/new-site/` (`content/pages/new-site.json`, the Client Component `blocks/site-setup-form.tsx`)
   asks what the site is for, then the rest, mostly behind Advanced settings, and links to `/new-site/create/`

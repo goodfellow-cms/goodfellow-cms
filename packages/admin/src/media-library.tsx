@@ -1,6 +1,7 @@
 import {
   type FileChange,
   hasTag,
+  isCloudflare,
   isStorableAddress,
   MEDIA_DIR,
   mediaDetailsOf,
@@ -743,8 +744,7 @@ export function MediaScreen() {
   }, []);
   // Cloudflare's free plans limit serving video, so sites it builds are told where else to put theirs.
   const outside = useOutsideHost();
-  const cloudflareVideos =
-    outside === "cloudflare-pages" && media.some((path) => mediaKind(mediaUrl(path)) === "video");
+  const cloudflareVideos = isCloudflare(outside) && media.some((path) => mediaKind(mediaUrl(path)) === "video");
   // Found by name, by what an image's description says, or by its tags, and narrowed to a tag.
   const urls = useMemo(
     () =>

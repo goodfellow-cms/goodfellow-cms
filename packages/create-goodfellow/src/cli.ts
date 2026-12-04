@@ -50,8 +50,9 @@ Options:
   --gitlab <project>  The GitLab project the site will be stored in, such as your-group/your-site
   --bitbucket <repo>  The Bitbucket repository the site will be stored in, such as your-workspace/your-site,
                       which Vercel builds, with Bitbucket Pipelines for its updates
-  --host <host>       github-pages, gitlab-pages, cloudflare-pages, netlify, or vercel. Keeps only that
-                      host's setup files (for Cloudflare Pages and Netlify, a nightly update and rebuild)
+  --host <host>       github-pages, gitlab-pages, cloudflare-pages, cloudflare-workers, netlify, or vercel.
+                      Keeps only that host's setup files (for Cloudflare and Netlify, a nightly update and
+                      rebuild, and for Cloudflare Workers its wrangler.jsonc)
   --content <repo>    Keeps the site's content in a repository of its own, such as
                       your-name/your-site-content; --github or --gitlab is then the code's
   --build <where>     With --content on Vercel: content (the default) or code, the
@@ -252,7 +253,8 @@ async function main(): Promise<void> {
     }
     // Vercel is the one host that builds sites stored on Bitbucket.
     host ??= storage === "bitbucket" ? "vercel" : await chooseHost(storage);
-    if (backend && host && contentRepo === undefined) {
+    // Netlify and Cloudflare Workers can't build from a content repository yet, so they aren't asked.
+    if (backend && host && contentRepo === undefined && host !== "netlify" && host !== "cloudflare-workers") {
       const separate = await choose("Where should the site's content be kept?", [
         { value: false, label: "With the code", note: "One repository for everything." },
         {
@@ -303,7 +305,7 @@ async function main(): Promise<void> {
   const content = contentRepo === undefined ? undefined : separateContent(contentRepo, build, backend, host);
   if (admin !== undefined && !allowsAdminAddress(host as Host | undefined)) {
     throw new ScaffoldError(
-      "An admin address needs a host that serves a site at more than one address (--host gitlab-pages, cloudflare-pages, netlify, or vercel). On a host of your own choosing, add it once the site is online with goodfellow admin add.",
+      "An admin address needs a host that serves a site at more than one address (--host gitlab-pages, cloudflare-pages, cloudflare-workers, netlify, or vercel). On a host of your own choosing, add it once the site is online with goodfellow admin add.",
     );
   }
   if (broker !== undefined) {
@@ -451,6 +453,9 @@ function separateContent(
   }
   if (host === "netlify") {
     throw new ScaffoldError("Keeping the content in a repository of its own isn't possible on Netlify yet.");
+  }
+  if (host === "cloudflare-workers") {
+    throw new ScaffoldError("Keeping the content in a repository of its own isn't possible on Cloudflare Workers yet.");
   }
   const parsed = parseRepo(backend.host, repo);
   if (!parsed || parsed === backend.repo) {

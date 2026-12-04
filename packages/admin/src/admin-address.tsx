@@ -14,6 +14,7 @@ import {
   configAdmin,
   type DnsFetch,
   domainZone,
+  isCloudflare,
   normalizeDomain,
   type OutsideHost,
   withAdminConfig,
@@ -36,6 +37,7 @@ const dnsFetch: DnsFetch = (url, init) => window.fetch(url, init);
 /** The hosts outside the git host's own Pages that serve a site at more than one address, by name. */
 const OUTSIDE_HOST_NAMES: Record<OutsideHost, string> = {
   "cloudflare-pages": "Cloudflare Pages",
+  "cloudflare-workers": "Cloudflare Workers",
   netlify: "Netlify",
   vercel: "Vercel",
 };
@@ -114,7 +116,7 @@ export function AdminAddressSection({ outside }: { outside: OutsideHost | null |
       <AdminAddressState
         admin={admin}
         host={host}
-        headers={outside === "cloudflare-pages" || outside === "vercel"}
+        headers={isCloudflare(outside) || outside === "vercel"}
         onGitHost={outside === null}
         home={siteUrl}
         save={save}

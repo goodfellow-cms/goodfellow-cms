@@ -212,12 +212,21 @@ export {
   CLOUDFLARE_BUILD_SETTINGS,
   CLOUDFLARE_DEPLOY_HOOK,
   CLOUDFLARE_HOOK_HOST,
+  CLOUDFLARE_WORKERS_HOOK_HOST,
   type CloudflareSetup,
+  type CloudflareWorkersSetup,
   cloudflareSetupFiles,
+  cloudflareWorkersSetupFiles,
   type HookHost,
   hookHostSetupFiles,
+  isCloudflare,
   type OutsideHost,
   outsideHost,
+  WORKERS_COMPATIBILITY_DATE,
+  WRANGLER_CONFIG,
+  WRANGLER_VERSION,
+  withWrangler,
+  wranglerConfig,
 } from "./cloudflare-setup.js";
 export { COLOR_SCHEME_ATTRIBUTE, COLOR_SCHEME_STORAGE_KEY, colorSchemeScript } from "./color-scheme.js";
 export {
