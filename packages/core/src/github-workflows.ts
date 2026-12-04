@@ -65,6 +65,26 @@ export const GITHUB_INSTALL_STEPS = `      - uses: actions/setup-node@v5
       - run: npm ci`;
 
 /**
+ * The step after `npm ci` in the build jobs of the GitHub Pages setups that
+ * restores what the build keeps for later builds and saves it once the build
+ * succeeds: the smaller copies of the media library's photos
+ * (`writeImageSizes()`' cache, in `node_modules/.cache/goodfellow/` or, for
+ * Next.js, `.next/cache/goodfellow/`), so a publish makes only new photos'
+ * copies, and Next.js's own cache. Each run saves its own (GitHub keeps the
+ * newest), and these workflows run only on the main branch, so only its
+ * builds make what its builds restore. `when` is the step's `if`.
+ */
+export function githubBuildCacheStep({ next, when }: { next: boolean; when?: string }): string {
+  return `      # What the build keeps for later builds: ${next ? "Next.js's cache, with " : ""}the smaller copies of the media library's
+      # photos, so a publish makes only new photos' copies.${next ? "\n      # Where next.config.ts sets distDir, keep that folder's cache in its place." : ""}
+${when ? `      - if: ${when}\n        uses: actions/cache@v5` : "      - uses: actions/cache@v5"}
+        with:
+          path: ${next ? ".next/cache" : "node_modules/.cache/goodfellow"}
+          key: goodfellow-build-\${{ github.run_id }}-\${{ github.run_attempt }}-\${{ github.job }}
+          restore-keys: goodfellow-build-`;
+}
+
+/**
  * The expression for `setup-node`'s `cache` in jobs that check the lockfile:
  * npm's cache only where there's a lockfile, since `setup-node` fails without
  * one, which would stop the job before the check could ask for one.

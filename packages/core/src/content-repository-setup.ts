@@ -13,11 +13,13 @@ import {
   bitbucketContentPipelines,
   VERCEL_DEPLOY_HOOK,
 } from "./bitbucket-setup.js";
+import { CACHE_DIR_VARIABLE, GITLAB_BUILD_CACHE } from "./build-cache.js";
 import { CLOUDFLARE_DEPLOY_HOOK } from "./cloudflare-setup.js";
 import { CONTENT_REPOSITORY_DIR } from "./content/paths.js";
 import {
   cloudflareRebuildSteps,
   GITHUB_INSTALL_STEPS,
+  githubBuildCacheStep,
   githubScheduledJobs,
   githubUpdateJobs,
   PUBLISH_UPDATE_JOB,
@@ -200,6 +202,7 @@ jobs:
     steps:
 ${CODE_CHECKOUT(setup)}
 ${GITHUB_INSTALL_STEPS}
+${githubBuildCacheStep({ next: Boolean(setup.next) })}
       - id: pages
         uses: actions/configure-pages@v5
       - run: ${copy}
@@ -343,7 +346,8 @@ pages:
   image: node:22
   cache:
     key: npm
-    paths: [.npm/]
+    # With what the build keeps for later builds, such as the smaller copies of the media library's photos.
+    paths: [.npm/, ${GITLAB_BUILD_CACHE}/]
   script:
     # The site's code, in site/, with this project's content copied into it.
     - git clone --depth 1 "https://gitlab-ci-token:\${CI_JOB_TOKEN}@\${CI_SERVER_FQDN:-$CI_SERVER_HOST}/${setup.code}.git" site
@@ -352,6 +356,7 @@ pages:
     - npx ${cli} content copy ..
     # Pages may serve the site from a subfolder, such as https://group.gitlab.io/site/.
     - export GOODFELLOW_BASE="$(node -e 'console.log(new URL(process.env.CI_PAGES_URL).pathname)')"
+    - export ${CACHE_DIR_VARIABLE}=../${GITLAB_BUILD_CACHE}
     - ${setup.next ? "npm run build" : "npx goodfellow build"}
   pages:
     publish: site/${output}

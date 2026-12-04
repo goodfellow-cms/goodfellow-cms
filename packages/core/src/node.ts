@@ -66,10 +66,14 @@ export {
 } from "./node-licenses.js";
 export { InvalidPathError, localFileStore } from "./node-local-files.js";
 export {
+  buildCacheDir,
   type ImageResizer,
+  type ImageSizesCache,
   type ImageSizesResult,
   readMediaHashes,
   readMediaSizes,
+  type SharpModule,
+  sharpImageResizer,
   writeImageSizes,
 } from "./node-media.js";
 export {

@@ -153,6 +153,7 @@ export {
   planBroker,
   plannedBrokerAddress,
 } from "./broker-setup.js";
+export { CACHE_DIR_VARIABLE, GITLAB_BUILD_CACHE } from "./build-cache.js";
 export {
   BUILD_CAUSE_MARKER,
   type BuildCause,

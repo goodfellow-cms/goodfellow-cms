@@ -53,6 +53,7 @@ import {
 import { CONTENT_API_DIR } from "@goodfellow-cms/core/content-api";
 import {
   BUILD_DATES_DIR,
+  buildCacheDir,
   builtSiteSource,
   guardBuiltSite,
   type ImageResizer,
@@ -61,7 +62,9 @@ import {
   reportedDate,
   runPluginBuildSteps,
   runPluginTask,
+  type SharpModule,
   selfHostFonts,
+  sharpImageResizer,
   sitePluginsApart,
   sourceDate,
   taskSecretsFrom,
@@ -399,16 +402,23 @@ export async function writeRedirectFiles(outDir: string, root = process.cwd()): 
  */
 export async function writeImageFiles(outDir: string, root = process.cwd()): Promise<ImageSizesResult | undefined> {
   const dir = resolve(root);
-  if (!(await exists(join(await nextDistDir(dir), IMAGE_SIZES_MARK)))) return undefined;
-  return writeImageSizes(dir, outDir, { resize: await sharpResizer() });
+  const dist = await nextDistDir(dir);
+  if (!(await exists(join(dist, IMAGE_SIZES_MARK)))) return undefined;
+  const resizer = await sharpResizer();
+  // Those an earlier build made come from the cache in Next.js's own, which hosts and the starters' workflows keep.
+  return writeImageSizes(dir, outDir, {
+    ...(resizer && {
+      resize: resizer.resize,
+      cache: { dir: join(buildCacheDir(dir, join(dist, "cache/goodfellow")), "images"), key: resizer.key },
+    }),
+  });
 }
 
-/** Makes the copies with sharp, as WebP, turned as each photo's details say and without them, unless it can't load here. */
-async function sharpResizer(): Promise<ImageResizer | undefined> {
+/** Makes the copies with sharp (`sharpImageResizer()`), unless it can't load here. */
+async function sharpResizer(): Promise<{ resize: ImageResizer; key: string } | undefined> {
   try {
     const { default: sharp } = await import("sharp");
-    return async (image, width) =>
-      new Uint8Array(await sharp(image).rotate().resize({ width }).webp({ quality: 80 }).toBuffer());
+    return sharpImageResizer(sharp as unknown as SharpModule);
   } catch {
     return undefined;
   }

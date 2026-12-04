@@ -34,7 +34,10 @@ import {
 } from "./plugins.js";
 
 let out: string;
-afterEach(() => rm(out, { recursive: true, force: true }));
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(out, { recursive: true, force: true });
+});
 
 async function write(path: string, content = "x") {
   await mkdir(join(out, path, ".."), { recursive: true });
@@ -132,6 +135,8 @@ describe("checkPages", () => {
 
 describe("writeImageFiles", () => {
   it("writes smaller copies of photos where next build listed them", async () => {
+    // Where the cache goes depends on GOODFELLOW_CACHE_DIR, which the computer running the tests may have set.
+    vi.stubEnv("GOODFELLOW_CACHE_DIR", "");
     out = await mkdtemp(join(tmpdir(), "goodfellow-export-"));
     const photo = await sharp({ create: { width: 1000, height: 500, channels: 3, background: "#336699" } })
       .jpeg()
@@ -144,9 +149,12 @@ describe("writeImageFiles", () => {
     expect(existsSync(join(out, "out/media-sizes"))).toBe(false);
 
     await write(`site/.next/${IMAGE_SIZES_MARK}`, "");
-    expect(await writeImageFiles(join(out, "out"), join(out, "site"))).toEqual({ written: 2, failed: [] });
+    expect(await writeImageFiles(join(out, "out"), join(out, "site"))).toEqual({ written: 2, reused: 0, failed: [] });
     const copy = await sharp(await readFile(join(out, "out/media-sizes/480/hall.jpg.webp"))).metadata();
     expect([copy.format, copy.width, copy.height]).toEqual(["webp", 480, 240]);
+    // The next export copies them from the cache in Next.js's own, which hosts keep between builds.
+    expect(await readdir(join(out, "site/.next/cache/goodfellow/images"))).toHaveLength(2);
+    expect(await writeImageFiles(join(out, "again"), join(out, "site"))).toEqual({ written: 2, reused: 2, failed: [] });
   });
 
   it("reads the mark where next build wrote, with a distDir of the site's own", async () => {
@@ -157,7 +165,7 @@ describe("writeImageFiles", () => {
     expect(await nextDistDir(site)).toBe(join(site, "build"));
     await mkdir(join(site, "public/media"), { recursive: true });
     await write(`site/build/${IMAGE_SIZES_MARK}`, "");
-    expect(await writeImageFiles(join(out, "out"), site)).toEqual({ written: 0, failed: [] });
+    expect(await writeImageFiles(join(out, "out"), site)).toEqual({ written: 0, reused: 0, failed: [] });
   });
 });
 
