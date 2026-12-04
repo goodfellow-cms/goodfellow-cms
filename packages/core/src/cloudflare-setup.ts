@@ -227,7 +227,7 @@ export const CLOUDFLARE_WORKERS_HOOK_HOST: HookHost = {
   short: "Cloudflare",
   hook: CLOUDFLARE_DEPLOY_HOOK,
   hookWhere:
-    "the Worker's deploy hook (in Cloudflare, the Worker's Settings → Build → Deploy Hooks, for the main branch), which can only start builds",
+    "the Worker's deploy hook (in Cloudflare, the Worker's Settings → Builds → Deploy Hooks, for the main branch), which can only start builds",
   hookName: "the Worker's deploy hook",
 };
 
@@ -308,7 +308,6 @@ const OUTSIDE_HOST_FILES = [
   "bitbucket-pipelines.yml",
   "netlify.toml",
   "vercel.ts",
-  WRANGLER_CONFIG,
 ];
 
 /** A host outside GitHub, GitLab, and Bitbucket that builds a site. */
@@ -322,19 +321,22 @@ export function isCloudflare(host: OutsideHost | null | undefined): boolean {
 /**
  * Which host outside GitHub, GitLab, and Bitbucket builds a site, as its setup files say:
  * Netlify where the site has `netlify.toml` or they use its build hook,
- * Cloudflare where they use its deploy hook (Workers where the site has
- * `wrangler.jsonc`, else Pages), Vercel where they use its own or the site
- * has `vercel.ts`, or `undefined` for none (or none known).
+ * Cloudflare where they use its deploy hook (Workers where they name Cloudflare
+ * Workers, as `cloudflareWorkersSetupFiles()` writes them, else Pages: a
+ * `wrangler.jsonc` doesn't tell them apart, since a Pages site can have one
+ * too), Vercel where they use its own or the site has `vercel.ts`, or
+ * `undefined` for none (or none known).
  */
 export async function outsideHost(
   read: (path: string) => Promise<string | undefined>,
 ): Promise<OutsideHost | undefined> {
   const files = await Promise.all(OUTSIDE_HOST_FILES.map((path) => read(path).catch(() => undefined)));
-  const [netlifyToml, vercelTs, wrangler] = files.slice(-3);
+  const [netlifyToml, vercelTs] = files.slice(-2);
   const netlify = netlifyToml !== undefined || files.some((text) => text?.includes("NETLIFY_BUILD_HOOK"));
   if (netlify) return "netlify";
   if (files.some((text) => text?.includes(CLOUDFLARE_DEPLOY_HOOK))) {
-    return wrangler !== undefined ? "cloudflare-workers" : "cloudflare-pages";
+    const workers = files.some((text) => text?.includes(CLOUDFLARE_WORKERS_HOOK_HOST.label));
+    return workers ? "cloudflare-workers" : "cloudflare-pages";
   }
   const vercel = vercelTs !== undefined || files.some((text) => text?.includes("VERCEL_DEPLOY_HOOK"));
   return vercel ? "vercel" : undefined;

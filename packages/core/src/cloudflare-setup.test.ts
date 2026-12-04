@@ -105,11 +105,16 @@ describe("a site on Cloudflare Workers", () => {
     ).rejects.toThrow("Cloudflare Workers");
   });
 
-  it("is told from Cloudflare Pages by its wrangler.jsonc", async () => {
-    const workers = cloudflareWorkersSetupFiles({ git: "github", next: false, name: "site" });
-    expect(await outsideHost(async (path) => workers.get(path))).toBe("cloudflare-workers");
-    const pages = cloudflareSetupFiles({ git: "github", next: false });
-    expect(await outsideHost(async (path) => pages.get(path))).toBe("cloudflare-pages");
+  it("is told from Cloudflare Pages by its setup files, on GitHub and GitLab", async () => {
+    for (const git of ["github", "gitlab"] as const) {
+      const workers = cloudflareWorkersSetupFiles({ git, next: false, name: "site" });
+      expect(await outsideHost(async (path) => workers.get(path))).toBe("cloudflare-workers");
+      const pages = cloudflareSetupFiles({ git, next: false });
+      expect(await outsideHost(async (path) => pages.get(path))).toBe("cloudflare-pages");
+      // A Pages site can have a wrangler.jsonc of its own, for Pages Functions, and is still on Pages.
+      const withWrangler = new Map([...pages, [WRANGLER_CONFIG, '{ "pages_build_output_dir": "dist" }']]);
+      expect(await outsideHost(async (path) => withWrangler.get(path))).toBe("cloudflare-pages");
+    }
     // A full-stack site's wrangler.jsonc, without the deploy hook's workflows, isn't taken for either.
     expect(await outsideHost(async (path) => (path === WRANGLER_CONFIG ? "{}" : undefined))).toBeUndefined();
   });

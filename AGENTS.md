@@ -3364,10 +3364,10 @@ pnpm test:e2e
   name, which must be the Worker's, the build's folder as static assets with `not_found_handling: "404-page"`, and no
   `main`, so no code of the site's own runs there), with Wrangler at `WRANGLER_VERSION`, the company example's, in
   `devDependencies` (`withWrangler()`), since Workers Builds deploys with the site's Wrangler rather than downloading
-  one each build, which took about 20 seconds; `outsideHost()` tells it from Pages by `wrangler.jsonc` beside the deploy
-  hook. Workers serves `_headers` (host rules included) and `_redirects` as Pages does, but its domains need their DNS
-  on Cloudflare, so the setup page still recommends Pages. `create-goodfellow` reads the template, plans it, and writes
-  the files.
+  one each build, which took about 20 seconds; `outsideHost()` tells it from Pages by its setup files, which name
+  Cloudflare Workers, never by `wrangler.jsonc`, which a Pages site can have too. Workers serves `_headers` (host rules
+  included) and `_redirects` as Pages does, but its domains need their DNS on Cloudflare, so the setup page still
+  recommends Pages. `create-goodfellow` reads the template, plans it, and writes the files.
 - **Setup page:** the docs site's setup page creates sites in the browser, in two steps, both the docs' `SiteSetup`
   block with its `step`: `/new-site/` (`content/pages/new-site.json`, the Client Component `blocks/site-setup-form.tsx`)
   asks what the site is for, then the rest, mostly behind Advanced settings, and links to `/new-site/create/`

@@ -73,7 +73,7 @@ Either way, the Site address is `https://www.example.org`.
 
 ## Sites on Cloudflare Workers
 
-A site published with Cloudflare Workers connects its domain in Cloudflare too, but every domain and subdomain has to use Cloudflare's nameservers: Workers can't take a CNAME record at your registrar, as Pages can. First add the domain to your Cloudflare account, which copies its existing records and shows the two nameservers to set at your registrar (keep the MX records, which deliver the domain's email). Then open the site's Worker, go to **Settings → Domains & Routes**, and add the domain as a **Custom domain**; Cloudflare adds its records and sets up HTTPS itself. Remove any record the domain already has at that name first, since Cloudflare won't add a custom domain over a CNAME record.
+A site published with Cloudflare Workers connects its domain in Cloudflare too, but every domain and subdomain has to use Cloudflare's nameservers: Workers can't take a CNAME record at your registrar, as Pages can. First add the domain to your Cloudflare account, which copies its existing records and shows the two nameservers to set at your registrar (keep the MX records, which deliver the domain's email). Then open the site's Worker, go to **Settings → Domains & Routes**, and add the domain as a **Custom domain**; Cloudflare adds its records and sets up HTTPS itself. If Cloudflare says a record is in the way, usually a CNAME record at that same name, remove only that one: keep the others, such as the MX and TXT records that deliver and vouch for the domain's email.
 
 Once the site opens at its new address, put the address in **Site Settings → General → Site address** and publish.
 

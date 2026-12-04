@@ -875,8 +875,8 @@ function CloudflareWorkersSteps({ created, choices }: { created: CreatedSiteRepo
       stops; make the build command <code>npm run build</code> and leave the deploy command as{" "}
       <code>npx wrangler deploy</code>. Once it has built, under the Worker's Settings → Build, turn on the build cache,
       which saves about ten seconds a build, and keep preview builds off, since drafts are kept on branches of their
-      own. Then, under the same Settings, add a deploy hook for the main branch, and add it to {created.repo} as the{" "}
-      {CLOUDFLARE_DEPLOY_HOOK}{" "}
+      own. Then, under Settings → Builds → Deploy Hooks, add one for the main branch, and add it to {created.repo} as
+      the {CLOUDFLARE_DEPLOY_HOOK}{" "}
       {github
         ? "secret (Settings → Secrets and variables → Actions)"
         : "variable (Settings → CI/CD → Variables, masked)"}
