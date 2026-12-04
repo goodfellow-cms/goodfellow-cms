@@ -1,12 +1,12 @@
-import { cloudflareSetupFiles } from "@goodfellow-cms/core";
+import { cloudflareSetupFiles, cloudflareWorkersSetupFiles } from "@goodfellow-cms/core";
 import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { fakeGitLab } from "@goodfellow-cms/gitlab/testing";
 import { expect, type Page, test } from "@playwright/test";
 import { files, GITHUB_SITE, GITLAB_SITE, routeToFake } from "./backends.js";
 import { editor } from "./helpers.js";
 
-/** The starter as a site Cloudflare Pages builds: its setup files in place of the other hosts', and a video. */
-function cloudflareFiles(git: "github" | "gitlab"): Record<string, string> {
+/** The starter as a site Cloudflare Pages, or Workers, builds: its setup files in place of the other hosts', and a video. */
+function cloudflareFiles(git: "github" | "gitlab", workers = false): Record<string, string> {
   const all = files();
   for (const path of [
     ".github/workflows/deploy.yml",
@@ -18,7 +18,11 @@ function cloudflareFiles(git: "github" | "gitlab"): Record<string, string> {
   }
   return {
     ...all,
-    ...Object.fromEntries(cloudflareSetupFiles({ git, next: false })),
+    ...Object.fromEntries(
+      workers
+        ? cloudflareWorkersSetupFiles({ git, next: false, name: "site" })
+        : cloudflareSetupFiles({ git, next: false }),
+    ),
     "public/media/welcome.mp4": "video",
   };
 }
@@ -31,14 +35,18 @@ async function publishAbout(page: Page) {
   await expect(page.getByText("Published.", { exact: true })).toBeVisible();
 }
 
-/** What every Cloudflare site's admin panel shows: Cloudflare's way of connecting a domain, and the note on videos. */
-async function expectCloudflareScreens(page: Page, site: string) {
+/** What every Cloudflare site's admin panel shows: its way of connecting a domain, and the note on videos. */
+async function expectCloudflareScreens(page: Page, site: string, workers = false) {
   await page.goto(`${site}/admin/#/settings/domain`);
-  await expect(page.getByText("On Cloudflare Pages: open the site's project")).toBeVisible();
+  const [shown, hidden] = workers
+    ? ["On Cloudflare Workers: the domain has to use Cloudflare's nameservers", "On Cloudflare Pages"]
+    : ["On Cloudflare Pages: open the site's project", "On Cloudflare Workers"];
+  await expect(page.getByText(shown)).toBeVisible();
+  await expect(page.getByText(hidden)).toHaveCount(0);
   await expect(page.getByText("On Vercel")).toHaveCount(0);
 
   await page.goto(`${site}/admin/#/media`);
-  const note = page.getByRole("note").filter({ hasText: "published with Cloudflare Pages" });
+  const note = page.getByRole("note").filter({ hasText: "published with Cloudflare, whose terms" });
   await expect(note).toBeVisible();
   await expect(note.getByRole("link", { name: "Cloudflare's terms" })).toHaveAttribute(
     "href",
@@ -86,4 +94,23 @@ test("follows Cloudflare Pages' build of a site kept on GitLab, and explains its
   await publishAbout(page);
   await expect(page.locator(".gfa-deploy")).toHaveText("The live site is up to date", { timeout: 15_000 });
   await expectCloudflareScreens(page, GITLAB_SITE);
+});
+
+test("follows a Cloudflare Worker's build of a site kept on GitHub, and explains Workers' domains", async ({
+  page,
+}) => {
+  const fake = fakeGitHub({
+    repo: "parish/site",
+    files: cloudflareFiles("github", true),
+    tokens: { "good-token": { login: "maria", name: "Maria" } },
+    cloudflare: { afterChecks: 1 },
+  });
+  await routeToFake(page, "https://api.github.com", fake.handle);
+  await page.goto(`${GITHUB_SITE}/admin/`);
+  await page.getByLabel("Access token").fill("good-token");
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  await publishAbout(page);
+  await expect(page.locator(".gfa-deploy")).toHaveText("The live site is up to date", { timeout: 15_000 });
+  await expectCloudflareScreens(page, GITHUB_SITE, true);
 });
