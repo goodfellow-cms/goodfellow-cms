@@ -1,5 +1,27 @@
 # create-goodfellow
 
+## 0.16.0
+
+### Minor Changes
+
+- cba9d2f: Cloudflare Workers is a host of its own beside Cloudflare Pages: `npm create goodfellow -- --host cloudflare-workers`, and the setup page, give a site `wrangler.jsonc`, which has Cloudflare serve the files the build writes, Wrangler to deploy them with, and the same nightly update and rebuild as Cloudflare Pages, through the Worker's deploy hook. The admin panel tells a Workers site from a Pages one, for its domain steps, the admin address check, and the note on videos. The steps for Cloudflare Pages now say how to reach Pages from Cloudflare's Create application page, and to turn on its build cache. `fakeGitHub()`'s `cloudflare.workers` simulates Workers Builds' check run, which comes only once a build is done.
+- 6d41d87: Builds keep the smaller copies of the media library's photos between builds, so a publish makes copies only of photos that are new or changed: each copy is kept by a hash of the photo, its width, and sharp's release and settings, in `node_modules/.cache/goodfellow/` for `goodfellow build` and `.next/cache/goodfellow/` for Next.js, or in the folder `GOODFELLOW_CACHE_DIR` names. New sites' GitHub Pages builds keep that folder, and the Next.js starter's keep Next.js's whole cache, which took a build from about 25 seconds to 7; their GitLab Pages job keeps it in a cache of its own. Existing sites keep their workflows until a developer copies the starter's.
+
+### Patch Changes
+
+- fc74817: Sites' overrides now take glob 14.0.6, minimatch 11.0.8, ws 8.23.0 (under happy-dom, and under wrangler's miniflare and Vite plugin on full-stack sites), and fflate 0.7.5 (under satori, which vinext brings full-stack sites), which fix security advisories. Updates move older sites' overrides to them, and install again the copies their lockfile keeps that the overridden packages use, wherever npm put them, where the override no longer takes their release.
+- Updated dependencies [fc74817]
+- Updated dependencies [cba9d2f]
+- Updated dependencies [072533d]
+- Updated dependencies [83dab8a]
+- Updated dependencies [6d41d87]
+- Updated dependencies [e9d4a9a]
+- Updated dependencies [203af32]
+- Updated dependencies [c37a2eb]
+- Updated dependencies [c7a6b1e]
+- Updated dependencies [635516b]
+  - @goodfellow-cms/core@0.16.0
+
 ## 0.15.1
 
 ### Patch Changes
