@@ -1946,11 +1946,15 @@ Content files are the product's data format; treat changes to them like API chan
   `withSelfHostedFonts()` points every built page and Next.js payload at them, under the base path. Renderers write no
   preconnects to Google, since Next.js would put its own back from its payload in the browser, and keep writing Google's
   addresses, so both builds' HTML stays the same and `goodfellow dev` and `next dev` load from Google; where Google
-  can't be reached, or any file fails, pages are left as rendered (`buildNotes()` says which). Next.js can't change a
-  full-stack site's pages once it has rendered them, so `withGoodfellow({ server: true })` copies its fonts into
-  `public/fonts/google/` as `next build` loads the config (`hostFonts()`) and passes where they are through the env as
-  `GOODFELLOW_FONTS`, which Next.js writes into the renderer's code, so pages rendered while it builds and while it runs
-  both point at them (`withSelfHostedFonts()`).
+  can't be reached, or any file fails, pages are left as rendered (`buildNotes()` says which). Each build keeps the
+  files it read in the build cache's `fonts/` (`cachedFontReaders()`, in `buildCacheDir()`'s folder beside the photos'
+  copies), font files by their address, which names their version, so later builds read them from there, and the
+  stylesheet, asked for every time and used from there only where Google can't be reached; what no build has used for
+  `FONT_CACHE_DAYS` goes, by age alone, since `next build` keeps the same files from several processes at once. Next.js
+  can't change a full-stack site's pages once it has rendered them, so `withGoodfellow({ server: true })` copies its
+  fonts into `public/fonts/google/` as `next build` loads the config (`hostFonts()`) and passes where they are through
+  the env as `GOODFELLOW_FONTS`, which Next.js writes into the renderer's code, so pages rendered while it builds and
+  while it runs both point at them (`withSelfHostedFonts()`).
 - **Own fonts:** `content/site.json`'s `theme.fonts.custom` (`CustomFont`s in core's `custom-fonts.ts`: a family, its
   category, and its WOFF2 files, each a `CUSTOM_FONT_ADDRESS` in `FONTS_MEDIA_DIR`, `public/media/fonts/`, with a
   weight, or a variable font's range to `weightTo`, and a style; at most `MAX_CUSTOM_FONTS` of `MAX_FONT_FILES`) lets
