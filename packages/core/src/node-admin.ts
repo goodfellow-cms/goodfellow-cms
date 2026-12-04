@@ -24,7 +24,7 @@ import {
   withVercelHeaders,
 } from "./admin-domain.js";
 import { brokerOrigin, configBroker } from "./broker.js";
-import { outsideHost } from "./cloudflare-setup.js";
+import { isCloudflare, outsideHost } from "./cloudflare-setup.js";
 import { CONTENT_REPOSITORY_DIR, SITE_FILE } from "./content/paths.js";
 import { trimChars } from "./trim.js";
 
@@ -148,7 +148,7 @@ export async function checkSiteAdminAddress(
     (await readText(join(site, path))) ?? (await readText(join(site, CONTENT_REPOSITORY_DIR, path)));
   // Cloudflare Pages and Vercel send the sandbox header at the admin address; Netlify, like GitLab Pages, has only the guards.
   const outside = await outsideHost(read);
-  const headers = outside === "cloudflare-pages" || outside === "vercel";
+  const headers = isCloudflare(outside) || outside === "vercel";
   const fetcher = options.fetch ?? ((address: string) => fetch(address, { headers: { "cache-control": "no-cache" } }));
   const check = await checkAdminAddress(home, { headers, fetch: fetcher });
   if (check !== "ok" || admin.checked) {

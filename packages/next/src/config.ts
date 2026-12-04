@@ -30,6 +30,7 @@ import {
 import {
   BUILD_DATES_DIR,
   BUILD_DATES_ENV,
+  buildCacheDir,
   builtSiteSource,
   contentRepositoryProblem,
   DEV_API_PREFIX,
@@ -126,9 +127,11 @@ async function builtSettings(root: string) {
  * (`hostFonts()`), or `undefined` where it has none or Google can't be
  * reached, which the build says, as `goodfellow build` does.
  */
-async function hostSiteFonts(root: string) {
+async function hostSiteFonts(root: string, distDir: string) {
   const settings = await builtSettings(root);
-  const fonts = await hostFonts(join(root, "public"), settings.theme);
+  // Their files come from the cache in Next.js's own folder where an earlier build kept them, as photos' copies do.
+  const cache = join(buildCacheDir(root, join(root, distDir, "cache/goodfellow")), "fonts");
+  const fonts = await hostFonts(join(root, "public"), settings.theme, { cache });
   if (!fonts) return undefined;
   if ("unavailable" in fonts) {
     for (const line of buildNotes({ fonts })) console.warn(line);
@@ -475,7 +478,8 @@ export function withGoodfellow(nextConfig: NextConfig = {}, options: GoodfellowN
       }
       // Next.js can't change pages once it has rendered them, so the fonts are copied into public/ first, and
       // where they are reaches the renderer through the env, which Next.js writes into its code for the server.
-      const fonts = phase === PHASE_PRODUCTION_BUILD ? await hostSiteFonts(root) : undefined;
+      const fonts =
+        phase === PHASE_PRODUCTION_BUILD ? await hostSiteFonts(root, nextConfig.distDir ?? ".next") : undefined;
       return {
         ...config,
         ...(fonts && { env: { ...config.env, GOODFELLOW_FONTS: JSON.stringify(fonts) } }),

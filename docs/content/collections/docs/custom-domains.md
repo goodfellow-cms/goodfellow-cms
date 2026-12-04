@@ -58,7 +58,7 @@ Never delete MX records, which deliver the domain's email.
 A site published with Cloudflare Pages connects its domain in Cloudflare: open the site's Pages project, go to **Custom domains**, and set up the domain.
 
 - **A subdomain**, such as `www.example.org`, can keep its DNS where it is: Cloudflare shows a CNAME record pointing at the project's `pages.dev` address, to add at your registrar.
-- **The domain itself**, such as `example.org`, has to use Cloudflare's nameservers. Cloudflare walks you through adding the domain to your account, copies its existing records, and shows the two nameservers to set at your registrar. Keep the MX records, which deliver the domain's email. To keep your DNS where it is instead, see [Keeping your DNS at your registrar](#keeping-your-dns-at-your-registrar).
+- **The domain itself**, such as `example.org`, has to use Cloudflare's nameservers. Cloudflare walks you through adding the domain to your account, copies the records it finds, and shows the two nameservers to set at your registrar. Its scan can miss some, such as an email provider's DKIM record, so before you change the nameservers, compare the records at the provider that runs your DNS now, often your registrar, with Cloudflare's list and add any that are missing there, MX records, which deliver the domain's email, above all. To keep your DNS where it is instead, see [Keeping your DNS at your registrar](#keeping-your-dns-at-your-registrar).
 
 Once the site opens at its new address, put the address in **Site Settings → General → Site address** and publish. With **Sign in with Bitbucket**, change the OAuth consumer's callback URL to the new admin address, such as `https://example.org/admin/`, too; the Domain screen reminds you.
 
@@ -71,6 +71,12 @@ To keep the domain's DNS where it is, put the site at `www.example.org` and have
 
 Either way, the Site address is `https://www.example.org`.
 
+## Sites on Cloudflare Workers
+
+A site published with Cloudflare Workers connects its domain in Cloudflare too, but every domain and subdomain has to use Cloudflare's nameservers: Workers can't take a CNAME record at your registrar, as Pages can. First add the domain to your Cloudflare account, which copies the records it finds and shows the two nameservers to set at your registrar. Its scan can miss some, such as records with names of their own like an email provider's DKIM record, so before you change the nameservers, compare the records at the provider that runs your DNS now, often your registrar, with Cloudflare's list and add any that are missing in Cloudflare; a record left behind stops whatever it's for, often email, until it's added. Then set the nameservers, open the site's Worker once Cloudflare says the domain is active, go to **Settings → Domains & Routes**, and add the domain as a **Custom domain**; Cloudflare adds its records and sets up HTTPS itself. If Cloudflare says a record is in the way, usually a CNAME record at that same name, remove only that one: keep the others, such as the MX and TXT records that deliver and vouch for the domain's email.
+
+Once the site opens at its new address, put the address in **Site Settings → General → Site address** and publish.
+
 ## Sites on Vercel
 
 A site published with Vercel, as every site on Bitbucket is, connects its domain in Vercel: open the site's project, go to **Settings → Domains** and add the domain, and Vercel shows the records to add at your registrar. Once the site opens at its new address, put the address in **Site Settings → General → Site address** and publish. With **Sign in with Bitbucket**, change the OAuth consumer's callback URL to the new admin address, such as `https://example.org/admin/`, too; the Domain screen reminds you.
@@ -79,14 +85,14 @@ A site published with Vercel, as every site on Bitbucket is, connects its domain
 
 The admin panel can have an address of its own beside the site's, such as `admin.example.org` beside `example.org`. Browsers keep what one address stores away from the other, so scripts on the site's pages, such as code pasted into Site Settings or a block's, can't reach what the admin panel keeps there, such as an editor's sign-in. It also lets admins add blocks from [registries other than Goodfellow's](/docs/add-blocks#other-registries).
 
-It works on GitLab Pages, Cloudflare Pages, Netlify, and Vercel, which serve a site at more than one address. GitHub Pages serves each site at one address (and its `www`), so it can't have one there.
+It works on GitLab Pages, Cloudflare Pages, Cloudflare Workers, Netlify, and Vercel, which serve a site at more than one address. GitHub Pages serves each site at one address (and its `www`), so it can't have one there.
 
 1. Connect the site's own domain first, as above.
 2. In **Site Settings → Domain**, under **Admin address**, type the address, such as `admin.example.org`, and choose **Give the admin panel this address**.
    - **GitLab Pages:** Goodfellow connects it on GitLab Pages too and lists its records, which you add at your registrar as for the site's domain. The Domain screen follows them until GitLab has set up HTTPS for it.
-   - **Cloudflare Pages and Vercel:** add the address to the site's project yourself, as for the site's own domain.
+   - **Cloudflare Pages, Cloudflare Workers, and Vercel:** add the address to the site's project or Worker yourself, as for the site's own domain.
    - **Netlify:** add it to the site yourself, as a domain alias under **Domain management**.
-3. Goodfellow publishes the address in the site's `goodfellow.config.tsx`. When the site rebuilds, every page starts with a script that sends it to the site's own address when it's opened at the admin address, before anything else on it runs. On Cloudflare Pages and Vercel, the host also runs every page there but the admin panel's in a sealed-off sandbox; GitLab Pages and Netlify can't send rules for one address, so there the script is what keeps the site's pages from it.
+3. Goodfellow publishes the address in the site's `goodfellow.config.tsx`. When the site rebuilds, every page starts with a script that sends it to the site's own address when it's opened at the admin address, before anything else on it runs. On Cloudflare and Vercel, the host also runs every page there but the admin panel's in a sealed-off sandbox; GitLab Pages and Netlify can't send rules for one address, so there the script is what keeps the site's pages from it.
 4. Once the site has rebuilt, open the admin panel at the new address, with the link the Domain screen gives, and sign in again: it's a different address, so it keeps its own sign-in. It checks that the site's pages leave the address, then offers **Start using https://admin.example.org**.
 5. That publishes the address as checked. Once the site has rebuilt again, the admin panel opens only there: `example.org/admin/` sends people to `admin.example.org/admin/`, and the admin panel refuses to be shown inside another page.
 
@@ -102,7 +108,7 @@ A few things to know:
 
 On a site whose content is in a repository of its own, the Domain screen connects the address but leaves the config to a developer, and shows what they run in the code's folder (`goodfellow-next` in place of `goodfellow` for a Next.js site):
 
-1. In **Site Settings → Domain**, type the address and choose **Give the admin panel this address**. On GitLab Pages, Goodfellow connects it there and lists its records, as above; on Cloudflare Pages, Netlify, and Vercel, add it to the site yourself.
+1. In **Site Settings → Domain**, type the address and choose **Give the admin panel this address**. On GitLab Pages, Goodfellow connects it there and lists its records, as above; on Cloudflare, Netlify, and Vercel, add it to the site yourself.
 2. A developer runs `npx goodfellow admin add admin.example.org` and publishes the code. Where Vercel builds the site from the content repository, it also writes the address's header rules, and the address its redirects are worked out from, into the content repository's `vercel.ts`, since Vercel reads that file before the code is cloned: publish that too. Where Vercel builds from the code repository, the content isn't there yet when Vercel reads `vercel.ts`, so only the scripts send pages opened at the wrong address.
 3. Once the site has rebuilt, the developer runs `npx goodfellow admin check`, which reads the site's home page at the admin address, as the Domain screen does from there, checks that it leaves the address before running anything (and is sandboxed on Cloudflare Pages and Vercel; on Netlify, the script alone), and marks the address checked in `goodfellow.config.tsx`, and in the content repository's `vercel.ts` where it changed it before. Once that's published and the site has rebuilt, the admin panel opens only at the admin address.
 
@@ -110,7 +116,7 @@ On a site whose content is in a repository of its own, the Domain screen connect
 
 ### Redirects on Cloudflare
 
-Cloudflare Pages can't send people from one address to another itself, but Cloudflare can, where the domain's DNS is on Cloudflare (not where you [keep it at your registrar](#keeping-your-dns-at-your-registrar)). They're optional, since every page's script does the same in the browser. In the Cloudflare dashboard, open the domain, go to **Rules → Redirect Rules**, and add a rule for each, choosing **Custom filter expression**, **Edit expression**, a **Dynamic** target, status code **307**, and **Preserve query string**, with your own addresses in place of `example.org` and `admin.example.org`:
+Cloudflare Pages and Workers can't send people from one address to another from the site's files, but Cloudflare can, where the domain's DNS is on Cloudflare (not where you [keep it at your registrar](#keeping-your-dns-at-your-registrar)). They're optional, since every page's script does the same in the browser. In the Cloudflare dashboard, open the domain, go to **Rules → Redirect Rules**, and add a rule for each, choosing **Custom filter expression**, **Edit expression**, a **Dynamic** target, status code **307**, and **Preserve query string**, with your own addresses in place of `example.org` and `admin.example.org`:
 
 1. **Site pages opened at the admin address,** sent to the Site address:
 

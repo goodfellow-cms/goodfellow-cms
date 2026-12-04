@@ -6,7 +6,7 @@ section: start
 order: 5
 ---
 
-Goodfellow sites are static files, so they can be hosted anywhere that serves files (see [Host anywhere](/docs/any-host)); the setup files Goodfellow writes are for the five hosts below, which have free plans.
+Goodfellow sites are static files, so they can be hosted anywhere that serves files (see [Host anywhere](/docs/any-host)); the setup files Goodfellow writes are for the six hosts below, which have free plans.
 
 Free plans have limits worth knowing about. These are the hosts' rules, not Goodfellow's, and they change, so check the links before deciding. Last checked in October 2026.
 
@@ -29,7 +29,7 @@ GitHub suits a site whose editors already use GitHub, or one with a developer wh
 
 | On the free plan | GitHub Free | GitLab Free | Bitbucket Free |
 |---|---|---|---|
-| Free static hosting | GitHub Pages, public repositories only; or Cloudflare Pages or Netlify, public or private | GitLab Pages, Cloudflare Pages, or Netlify, public or private | Vercel only, for non-commercial sites |
+| Free static hosting | GitHub Pages, public repositories only; or Cloudflare Pages, Cloudflare Workers, or Netlify, public or private | GitLab Pages, Cloudflare Pages, Cloudflare Workers, or Netlify, public or private | Vercel only, for non-commercial sites |
 | Editors | Unlimited collaborators | Up to 5 users in a private group or account; unlimited if public | Up to 5 users in a workspace |
 | Build minutes | Unlimited for public repositories, 2,000 a month for private | 400 a month (or build on Cloudflare Pages or Vercel instead) | 50 a month for Pipelines (Vercel builds the site itself) |
 | Sign-in | Personal access token (fine-grained, or classic for collaborators), or Sign in with GitHub with a [sign-in service](/docs/sign-in-service) you run | One-click sign-in (OAuth) or personal access token | One-click sign-in (OAuth, about two hours at a time), repository access token or Atlassian API token |
@@ -55,6 +55,19 @@ The [setup page](/new-site) doesn't offer Bitbucket; make the site with `npm cre
 
 Cloudflare can't build on a schedule, so the site's nightly check, which installs updates and rebuilds it only when something changed, and its hourly check for scheduled changes run on GitHub Actions or GitLab CI, and ask Cloudflare to rebuild the site through its deploy hook. On a private GitHub repository, the hourly check uses about 720 of the free plan's 2,000 minutes a month; delete `.github/workflows/scheduled.yml` to have scheduled changes go live with the nightly rebuild instead.
 
+## Cloudflare Workers
+
+[Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) also builds sites from repositories on GitHub and GitLab, public or private, with Workers Builds, and serves the files the build writes, without running any code of the site's own. Cloudflare recommends it over Pages for new projects. Its free plan's limits ([Workers Builds limits](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/), [static assets limits](https://developers.cloudflare.com/workers/platform/limits/)):
+
+- **3,000 build minutes a month**, one build at a time, each up to 20 minutes. A publish takes about a minute.
+- **20,000 files**, each up to 25 MiB. Requests for the site's files are free and unlimited.
+- **2,000 redirects** in `_redirects`, as on Cloudflare Pages, and **100 header rules** in `_headers`, which the build stays within.
+- **Domains:** a domain, or a subdomain such as `www.example.org`, has to use Cloudflare's nameservers; unlike Pages, a subdomain can't keep its DNS at your registrar. See [Custom domains](/docs/custom-domains#sites-on-cloudflare-workers).
+
+Its setup has `wrangler.jsonc`, which names the Worker and the folder it serves, and Wrangler in `package.json`, which deploys the site at the end of each build. The nightly check and the hourly check for scheduled changes are the same as on Cloudflare Pages, asking through the Worker's deploy hook. A site whose content is kept in a [repository of its own](/docs/content-repository) can't be on Cloudflare Workers yet.
+
+In our timing of the same site, a publish went live in about 53 seconds on Cloudflare Pages with its build cache on and about 58 on Workers, where most of the difference was Workers taking longer to start the build. GitHub Pages took about 40 to 50 seconds, and Cloudflare clears its copies of the site's pages as soon as it's published, where GitHub Pages lets browsers and its network keep them for up to 10 minutes.
+
 ## Netlify
 
 [Netlify](https://www.netlify.com) builds sites from repositories on GitHub and GitLab, public or private. Its free plan, for accounts made since September 4, 2025, counts everything in credits: 300 a month, a hard limit ([Netlify pricing](https://www.netlify.com/pricing/)):
@@ -73,7 +86,7 @@ Netlify, like Cloudflare, can't build on a schedule, so the site's nightly check
 - **Vercel's free Hobby plan** is for personal, non-commercial use only. Vercel counts a site as commercial if anyone involved in making it gains financially, including a developer paid to build or update it, and if it takes payments, advertises products or services for sale, or shows ads. Asking for donations is allowed ([Vercel fair use guidelines](https://vercel.com/docs/limits/fair-use-guidelines#commercial-usage)).
 - **GitLab Pages:** we haven't found a rule against business sites on GitLab's free plan, so it's a free option to use for one. Check [GitLab's terms](https://about.gitlab.com/terms/) for your own case.
 - **Netlify:** we haven't found a rule against business sites in Netlify's terms or its subscription agreement either, but its free plan's credits limit how often the site can be published (see [Netlify](#netlify)).
-- **Cloudflare Pages:** we haven't found a rule against business sites on Cloudflare's free plan either, so it's the free option for a business site kept on GitHub, private or not. Its terms ask free plans to serve video and other large files through one of its paid services ([Cloudflare's terms](https://www.cloudflare.com/service-specific-terms-application-services/)), so put videos on YouTube or Vimeo and show them with the [Video block](/docs/built-in-blocks#video); the media library says so on a Cloudflare site with uploaded videos.
+- **Cloudflare Pages and Workers:** we haven't found a rule against business sites on Cloudflare's free plan either, so it's the free option for a business site kept on GitHub, private or not. Its terms ask free plans to serve video and other large files through one of its paid services ([Cloudflare's terms](https://www.cloudflare.com/service-specific-terms-application-services/)), so put videos on YouTube or Vimeo and show them with the [Video block](/docs/built-in-blocks#video); the media library says so on a Cloudflare site with uploaded videos.
 
 ## GitHub sign-in for several editors
 

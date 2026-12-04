@@ -27,6 +27,7 @@ import {
   TEMPLATES,
   type UnmadeConnection,
   withBase,
+  workerName,
 } from "@goodfellow-cms/core";
 import { githubSetup } from "@goodfellow-cms/github";
 import { gitlabSetup } from "@goodfellow-cms/gitlab";
@@ -841,12 +842,40 @@ function CloudflareSteps({
       <SiteLink className={link} href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">
         Cloudflare's dashboard
       </SiteLink>
-      , go to Workers &amp; Pages, create a Pages project with Import an existing Git repository, connect your{" "}
+      , go to Workers &amp; Pages and choose Create application. That page makes Workers, so use the link at its foot to
+      Pages instead (Get started, or Continue to Pages), then Import an existing Git repository, connect your{" "}
       {github ? "GitHub" : "GitLab"} account and choose {created.repo}. Choose no framework preset, the build command{" "}
       <code>{build.command}</code> and the build output directory <code>{build.output}</code>
       {code &&
         ", and if the code repository is private, add a token that can only read it as the GOODFELLOW_CODE_TOKEN variable"}
-      . Then, under the project's Settings → Builds, add a deploy hook for the main branch, and add it to {hookIn} as
+      . Once it has built, under the project's Settings → Build, turn on the build cache, which saves about ten seconds
+      a build, and set preview branches to None under Branch control, since drafts are kept on branches of their own.
+      Then, under the same Settings, add a deploy hook for the main branch, and add it to {hookIn} as the{" "}
+      {CLOUDFLARE_DEPLOY_HOOK}{" "}
+      {github
+        ? "secret (Settings → Secrets and variables → Actions)"
+        : "variable (Settings → CI/CD → Variables, masked)"}
+      , for the nightly update and rebuild{github ? "" : ", which the admin panel's Updates screen turns on"}.
+    </Note>
+  );
+}
+
+/** How to put a new site online with Cloudflare Workers: a Worker built from the repository, then its deploy hook. */
+function CloudflareWorkersSteps({ created, choices }: { created: CreatedSiteRepository; choices: Choices }) {
+  const github = choices.git === "github";
+  return (
+    <Note>
+      Now put it online with Cloudflare Workers. In{" "}
+      <SiteLink className={link} href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">
+        Cloudflare's dashboard
+      </SiteLink>
+      , go to Workers &amp; Pages, choose Create application, then Import a repository, connect your{" "}
+      {github ? "GitHub" : "GitLab"} account and choose {created.repo}. Name the Worker{" "}
+      <code>{workerName(created.repo.split("/").at(-1) ?? "")}</code>, the name its wrangler.jsonc gives, or the build
+      stops; make the build command <code>npm run build</code> and leave the deploy command as{" "}
+      <code>npx wrangler deploy</code>. Once it has built, under the Worker's Settings → Build, turn on the build cache,
+      which saves about ten seconds a build, and keep preview builds off, since drafts are kept on branches of their
+      own. Then, under Settings → Builds → Deploy Hooks, add one for the main branch, and add it to {created.repo} as
       the {CLOUDFLARE_DEPLOY_HOOK}{" "}
       {github
         ? "secret (Settings → Secrets and variables → Actions)"
@@ -975,6 +1004,8 @@ function Created({
       )}
       {choices.host === "cloudflare-pages" ? (
         <CloudflareSteps created={created} code={code} choices={choices} />
+      ) : choices.host === "cloudflare-workers" ? (
+        <CloudflareWorkersSteps created={created} choices={choices} />
       ) : choices.host === "netlify" ? (
         <NetlifySteps created={created} choices={choices} />
       ) : choices.host === "vercel" ? (

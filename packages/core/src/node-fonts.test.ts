@@ -1,10 +1,18 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { siteSettingsSchema } from "./content/schemas.js";
-import { fetchFontsAsset, fontStandIns, hostFonts, selfHostFonts } from "./node-fonts.js";
+import {
+  cachedFontReaders,
+  FONT_CACHE_DAYS,
+  fetchFontsAsset,
+  fontStandIns,
+  hostFonts,
+  selfHostFonts,
+} from "./node-fonts.js";
 import { themeToCss } from "./theme.js";
 
 const theme = (fonts: object) => siteSettingsSchema.parse({ version: 1, theme: { fonts } }).theme;
@@ -95,6 +103,136 @@ describe("selfHostFonts", () => {
     } finally {
       await rm(out, { recursive: true, force: true });
     }
+  });
+});
+
+describe("the fonts' build cache", () => {
+  const css = `@font-face {
+  font-family: 'Lora';
+  src: url(https://fonts.gstatic.com/s/lora/v1/a.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Lora';
+  src: url(https://fonts.gstatic.com/s/lora/v1/b.woff2) format('woff2');
+}`;
+  const site = theme({ body: "Lora" });
+  const page = `<head><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&amp;display=swap"/></head>`;
+
+  async function withFolders(run: (out: string, cache: string) => Promise<void>) {
+    const dir = await mkdtemp(join(tmpdir(), "goodfellow-font-cache-"));
+    try {
+      await mkdir(join(dir, "out"));
+      await writeFile(join(dir, "out/index.html"), page);
+      await run(join(dir, "out"), join(dir, "cache"));
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("reads each font file from Google once, and from the cache in later builds", async () => {
+    await withFolders(async (out, cache) => {
+      const asked: string[] = [];
+      const readFont = async (url: string) => {
+        asked.push(url);
+        return new TextEncoder().encode(url);
+      };
+      expect(await selfHostFonts(out, site, { read: async () => css, readFont, cache })).toEqual({ hosted: 2 });
+      expect(asked).toHaveLength(2);
+      await rm(join(out, "fonts"), { recursive: true });
+      await writeFile(join(out, "index.html"), page);
+      expect(await selfHostFonts(out, site, { read: async () => css, readFont, cache })).toEqual({ hosted: 2 });
+      expect(asked).toHaveLength(2);
+      expect(await readFile(join(out, "fonts/google/s/lora/v1/b.woff2"), "utf8")).toBe(
+        "https://fonts.gstatic.com/s/lora/v1/b.woff2",
+      );
+      // A font's new version is a new address, which is read from Google.
+      const newer = css.replace("v1/b.woff2", "v2/b.woff2");
+      expect(await selfHostFonts(out, site, { read: async () => newer, readFont, cache })).toEqual({ hosted: 2 });
+      expect(asked).toEqual([
+        "https://fonts.gstatic.com/s/lora/v1/a.woff2",
+        "https://fonts.gstatic.com/s/lora/v1/b.woff2",
+        "https://fonts.gstatic.com/s/lora/v2/b.woff2",
+      ]);
+    });
+  });
+
+  it("gives pages the site's own copies where Google can't be reached, as the build before did", async () => {
+    await withFolders(async (out, cache) => {
+      const readFont = async () => new Uint8Array([1, 2, 3]);
+      await selfHostFonts(out, site, { read: async () => css, readFont, cache });
+      await rm(join(out, "fonts"), { recursive: true });
+      await writeFile(join(out, "index.html"), page);
+      const offline = { read: async () => undefined, readFont: async () => undefined };
+      expect(await selfHostFonts(out, site, { ...offline, cache })).toEqual({ hosted: 2 });
+      expect(await readFile(join(out, "index.html"), "utf8")).toMatch(/href="\/fonts\/google\/[0-9a-f]+\.css"/);
+      // Without a cache, pages keep loading them from Google.
+      await writeFile(join(out, "index.html"), page);
+      expect(await selfHostFonts(out, site, offline)).toEqual({ unavailable: true });
+      expect(await readFile(join(out, "index.html"), "utf8")).toBe(page);
+    });
+  });
+
+  it("asks Google for the stylesheet every time, and keeps a full-stack site's fonts too", async () => {
+    await withFolders(async (out, cache) => {
+      let stylesheets = 0;
+      const read = async () => {
+        stylesheets++;
+        return css;
+      };
+      const readFont = async () => new Uint8Array([1]);
+      await hostFonts(out, site, { read, readFont, cache });
+      const fonts = await hostFonts(out, site, { read, readFont: async () => undefined, cache });
+      expect(stylesheets).toBe(2);
+      expect(fonts && "fonts" in fonts && fonts.fonts).toHaveLength(2);
+    });
+  });
+
+  it("takes out what no build has used for a while, and files a stopped build left half written", async () => {
+    await withFolders(async (_, cache) => {
+      const readers = cachedFontReaders(
+        cache,
+        async () => css,
+        async () => new Uint8Array([1]),
+      );
+      await readers.readFont("https://fonts.gstatic.com/s/lora/v1/a.woff2");
+      await readers.readFont("https://fonts.gstatic.com/s/lora/v1/b.woff2");
+      const kept = (url: string) => `${createHash("sha256").update(url).digest("hex")}.woff2`;
+      const a = kept("https://fonts.gstatic.com/s/lora/v1/a.woff2");
+      const b = kept("https://fonts.gstatic.com/s/lora/v1/b.woff2");
+      expect((await readdir(cache)).sort()).toEqual([a, b].sort());
+      const day = 24 * 60 * 60;
+      const now = Math.floor(Date.now() / 1000);
+      const old = now - (FONT_CACHE_DAYS + 1) * day;
+      for (const name of [a, b]) await utimes(join(cache, name), old, old);
+      const partial = `${a}.123.abc.partial`;
+      await writeFile(join(cache, partial), "half");
+      await utimes(join(cache, partial), now - 2 * 60 * 60, now - 2 * 60 * 60);
+      const writing = `${b}.456.def.partial`;
+      await writeFile(join(cache, writing), "still being written");
+      await writeFile(join(cache, "notes.txt"), "not the cache's");
+      // Reading a kept file marks it used.
+      await readers.readFont("https://fonts.gstatic.com/s/lora/v1/a.woff2");
+      await readers.prune();
+      expect((await readdir(cache)).sort()).toEqual([a, writing, "notes.txt"].sort());
+    });
+  });
+
+  it("never gives an empty file from the cache", async () => {
+    await withFolders(async (_, cache) => {
+      let asked = 0;
+      const readers = cachedFontReaders(
+        cache,
+        async () => css,
+        async () => {
+          asked++;
+          return asked === 1 ? new Uint8Array() : new Uint8Array([7]);
+        },
+      );
+      expect(await readers.readFont("https://fonts.gstatic.com/s/lora/v1/a.woff2")).toEqual(new Uint8Array());
+      expect(await readers.readFont("https://fonts.gstatic.com/s/lora/v1/a.woff2")).toEqual(new Uint8Array([7]));
+      expect(await readers.readFont("https://fonts.gstatic.com/s/lora/v1/a.woff2")).toEqual(new Uint8Array([7]));
+      expect(asked).toBe(2);
+    });
   });
 });
 

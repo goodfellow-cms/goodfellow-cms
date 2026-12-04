@@ -688,7 +688,7 @@ export const strings: Strings = {
   "blocks.error.in-use": "{name} todavía se usa en el sitio. Sácalo primero y luego quítalo.",
   "media.title": "Multimedia",
   "media.cloudflareVideo":
-    "Este sitio se publica con Cloudflare Pages, cuyas condiciones limitan servir vídeo y otros archivos grandes en sus planes gratuitos sin uno de sus servicios de pago. Para ir sobre seguro, sube los vídeos a YouTube o Vimeo y muéstralos con el bloque Vídeo, que los reproduce desde allí.",
+    "Este sitio se publica con Cloudflare, cuyas condiciones limitan servir vídeo y otros archivos grandes en sus planes gratuitos sin uno de sus servicios de pago. Para ir sobre seguro, sube los vídeos a YouTube o Vimeo y muéstralos con el bloque Vídeo, que los reproduce desde allí.",
   "media.cloudflareVideoTerms": "Condiciones de Cloudflare",
   "media.intro":
     "Imágenes y archivos del sitio. Súbelos aquí, o mientras editas una página. Las fotos grandes se reducen, y se quitan los datos ocultos en las fotos, como dónde se hicieron.",
@@ -1058,6 +1058,8 @@ export const strings: Strings = {
   "domain.elsewhere": "Este sitio no se publica con {host} Pages, así que su dominio se conecta donde se publica.",
   "domain.elsewhere.cloudflare":
     "En Cloudflare Pages: abre el proyecto del sitio, ve a Custom domains y configura el dominio. Para un dominio como www.example.org, Cloudflare muestra un registro CNAME que añadir en tu registrador. Para example.org en sí, el dominio tiene que usar los servidores de nombres de Cloudflare, que te guía paso a paso. Cuando el sitio funcione en su nueva dirección, ponla en General → Dirección del sitio y publica.",
+  "domain.elsewhere.cloudflareWorkers":
+    "En Cloudflare Workers: el dominio tiene que usar los servidores de nombres de Cloudflare, que te guía paso a paso al añadir el dominio a tu cuenta. Después abre el Worker del sitio, ve a Settings → Domains & Routes y añade el dominio como dominio personalizado; Cloudflare añade sus registros por sí mismo. Cuando el sitio funcione en su nueva dirección, ponla en General → Dirección del sitio y publica.",
   "domain.elsewhere.netlify":
     "En Netlify: abre el sitio, ve a Domain management y añade el dominio. Netlify muestra los registros que añadir en tu registrador, u ofrece encargarse él mismo del DNS del dominio. Cuando el sitio funcione en su nueva dirección, ponla en General → Dirección del sitio y publica.",
   "domain.elsewhere.other":

@@ -1,4 +1,5 @@
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { generateFontFace, getMetricsForFamily, readMetrics } from "fontaine";
@@ -81,19 +82,131 @@ export const readFontFile: ReadFontFile = async (url) => {
 };
 
 /**
+ * How many days a file in the fonts' build cache (`cachedFontReaders()`) is
+ * kept without a build using it.
+ */
+export const FONT_CACHE_DAYS = 30;
+
+/** A file the fonts' build cache keeps: a font, or a stylesheet, by a hash of its address. */
+const CACHED_FONT = /^[0-9a-f]{64}\.(?:woff2|css)$/;
+
+/** A file `keepFontFile()` was writing, which a build stopped part way leaves behind. */
+const PARTIAL_FONT = /^[0-9a-f]{64}\.(?:woff2|css)\.\d+\.[0-9a-z]+\.partial$/;
+
+function cachedFontFile(dir: string, key: string, extension: "woff2" | "css"): string {
+  return join(dir, `${createHash("sha256").update(key).digest("hex")}.${extension}`);
+}
+
+/** Keeps a file in the cache, written whole before it's named, so a build that stops part way leaves no half file. */
+async function keepFontFile(file: string, data: string | Uint8Array): Promise<void> {
+  const partial = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.partial`;
+  try {
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(partial, data);
+    await rename(partial, file);
+  } catch {
+    // Only a cache: the build goes on without it.
+    await rm(partial, { force: true }).catch(() => undefined);
+  }
+}
+
+/** A file from the cache, marked as used now, or `undefined` where it isn't there or is empty. */
+async function readKept(file: string): Promise<Buffer | undefined> {
+  try {
+    const bytes = await readFile(file);
+    if (bytes.length === 0) return undefined;
+    const now = new Date();
+    await utimes(file, now, now).catch(() => undefined);
+    return bytes;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Readers for `selfHostedFonts()` that keep what they read in `dir`, a
+ * folder that lasts between builds, such as `node_modules/.cache/goodfellow/fonts`
+ * (`buildCacheDir()`). Font files' addresses name their version
+ * (`s/lora/v37/…`), so a kept file is read again from the cache, not
+ * Google. Google's stylesheet is asked for every time, since a font's new
+ * version changes it, and the kept one is used only where Google can't be
+ * reached, so a build that can't reach Google still gives visitors the
+ * site's own copies, as the build before did. `prune()` takes out what no
+ * build has used for `FONT_CACHE_DAYS`, and copies a stopped build left half
+ * written, by their age alone, since `next build` loads the config in
+ * several processes at once, each keeping the same files.
+ */
+export function cachedFontReaders(
+  dir: string,
+  read: ReadStylesheet = readStylesheet,
+  readFont: ReadFontFile = readFontFile,
+): { read: ReadStylesheet; readFont: ReadFontFile; prune: (now?: number) => Promise<void> } {
+  return {
+    async read(url, userAgent) {
+      const file = cachedFontFile(dir, `${url}\n${userAgent}`, "css");
+      const css = await read(url, userAgent).catch(() => undefined);
+      if (css) {
+        await keepFontFile(file, css);
+        return css;
+      }
+      return (await readKept(file))?.toString("utf8");
+    },
+    async readFont(url) {
+      const file = cachedFontFile(dir, url, "woff2");
+      const kept = await readKept(file);
+      if (kept) return new Uint8Array(kept);
+      const bytes = await readFont(url).catch(() => undefined);
+      if (bytes && bytes.length > 0) await keepFontFile(file, bytes);
+      return bytes;
+    },
+    async prune(now = Date.now()) {
+      let names: string[];
+      try {
+        names = await readdir(dir);
+      } catch {
+        return;
+      }
+      for (const name of names) {
+        const kept = CACHED_FONT.test(name);
+        if (!kept && !PARTIAL_FONT.test(name)) continue;
+        const file = join(dir, name);
+        const changed = await stat(file).then(
+          (info) => info.mtimeMs,
+          () => undefined,
+        );
+        // A half-written file older than an hour is from a build that stopped, not one still writing it.
+        const limit = kept ? FONT_CACHE_DAYS * 24 * 60 * 60 * 1000 : 60 * 60 * 1000;
+        if (changed !== undefined && now - changed > limit) await rm(file, { force: true }).catch(() => undefined);
+      }
+    },
+  };
+}
+
+/** The readers `selfHostFonts()` and `hostFonts()` use: the given ones, kept in `cache` where it's given. */
+function fontReaders(options: { read?: ReadStylesheet; readFont?: ReadFontFile; cache?: string }) {
+  const read = options.read ?? readStylesheet;
+  const readFont = options.readFont ?? readFontFile;
+  return options.cache ? cachedFontReaders(options.cache, read, readFont) : { read, readFont, prune: async () => {} };
+}
+
+/**
  * Puts a built site's Google Fonts in the site itself (`selfHostedFonts()`),
  * in `FONTS_DIR`, and points every page and Next.js payload at them
  * (`withSelfHostedFonts()`), so visitors' browsers don't ask Google for them.
  * Where Google can't be reached, pages keep loading them from Google, as the
- * renderers wrote them. `base` is the site's base path.
+ * renderers wrote them, unless `cache`, a folder that lasts between builds,
+ * has them from an earlier build (`cachedFontReaders()`). `base` is the
+ * site's base path.
  */
 export async function selfHostFonts(
   outDir: string,
   theme: Theme,
-  options: { base?: string; read?: ReadStylesheet; readFont?: ReadFontFile } = {},
+  options: { base?: string; read?: ReadStylesheet; readFont?: ReadFontFile; cache?: string } = {},
 ): Promise<SelfHostedResult> {
   if (!googleFontsUrl(theme)) return undefined;
-  const fonts = await selfHostedFonts(theme, options.read ?? readStylesheet, options.readFont ?? readFontFile);
+  const readers = fontReaders(options);
+  const fonts = await selfHostedFonts(theme, readers.read, readers.readFont);
+  await readers.prune();
   if (!fonts) return { unavailable: true };
   for (const file of fonts.files) {
     const target = join(outDir, file.path);
@@ -118,12 +231,13 @@ export async function selfHostFonts(
  * once they're rendered. Gives where they are, which the renderer points
  * pages at as it renders them, or `{ unavailable: true }` where Google can't
  * be reached, so pages keep loading them from Google, and `undefined` for a
- * site without any.
+ * site without any. `cache` keeps them between builds, as `selfHostFonts()`'
+ * does.
  */
 export async function hostFonts(
   publicDir: string,
   theme: Theme,
-  options: { read?: ReadStylesheet; readFont?: ReadFontFile } = {},
+  options: { read?: ReadStylesheet; readFont?: ReadFontFile; cache?: string } = {},
 ): Promise<HostedFonts | { unavailable: true } | undefined> {
   const folder = join(publicDir, FONTS_DIR);
   if (!googleFontsUrl(theme)) {
@@ -132,7 +246,9 @@ export async function hostFonts(
   }
   // `next build` loads the config in several processes, each of which comes here: one that can't reach Google
   // leaves what another wrote, which pages may already point at.
-  const fonts = await selfHostedFonts(theme, options.read ?? readStylesheet, options.readFont ?? readFontFile);
+  const readers = fontReaders(options);
+  const fonts = await selfHostedFonts(theme, readers.read, readers.readFont);
+  await readers.prune();
   if (!fonts) return { unavailable: true };
   const kept = new Set<string>();
   for (const file of fonts.files) {

@@ -436,19 +436,15 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
 
     // The smaller copies of the media library's photos that pages list, those an earlier build made from its
     // cache, which npm keeps out of the site's files and the starters' workflows keep between builds.
+    const cacheDir = buildCacheDir(root, join(root, "node_modules/.cache/goodfellow"));
     const resizer = await sharpResizer();
     const images = await writeImageSizes(root, outDir, {
-      ...(resizer && {
-        resize: resizer.resize,
-        cache: {
-          dir: join(buildCacheDir(root, join(root, "node_modules/.cache/goodfellow")), "images"),
-          key: resizer.key,
-        },
-      }),
+      ...(resizer && { resize: resizer.resize, cache: { dir: join(cacheDir, "images"), key: resizer.key } }),
     });
 
     // The site's own copy of its fonts, once every page is written, so visitors' browsers don't ask Google for them.
-    const fonts = await selfHostFonts(outDir, content.settings.theme, { base });
+    // Their files come from the same cache where an earlier build kept them.
+    const fonts = await selfHostFonts(outDir, content.settings.theme, { base, cache: join(cacheDir, "fonts") });
     const robotsElsewhere = rootRobotsUrl(url);
 
     // Plugins' build steps, each in a process of its own held to what its plugin declared, once Goodfellow has

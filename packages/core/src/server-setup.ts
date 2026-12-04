@@ -13,8 +13,10 @@ import {
   sitePackageJson,
   sitePackageName,
   withoutRepositoryNotes,
+  workerName,
 } from "./site-setup.js";
-import { trimChars } from "./trim.js";
+
+export { workerName };
 
 /** Where a full-stack site can run: only Cloudflare Workers so far. */
 export const SERVER_HOSTS = {
@@ -95,17 +97,6 @@ export interface ServerSiteOptions {
    * page, which creates its repositories on GitHub itself.
    */
   madeBy?: "command" | "page";
-}
-
-/**
- * A Cloudflare Worker's name from a site's name: lowercase letters, digits, and dashes, starting and ending with a
- * letter or digit, at most 63 characters, as Cloudflare takes them, and as D1 and KV take their names too.
- */
-export function workerName(name: string): string {
-  const dashed = sitePackageName(name)
-    .replace(/[^a-z0-9-]+/g, "-")
-    .replace(/-+/g, "-");
-  return trimChars(dashed.slice(0, 63), "-") || "my-site";
 }
 
 /** Whether a template file is text that may name the example: not an image, a font, or anything with a NUL. */

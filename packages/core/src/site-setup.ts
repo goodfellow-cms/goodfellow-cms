@@ -12,7 +12,7 @@ import {
   withVercelHeaders,
 } from "./admin-domain.js";
 import { BITBUCKET_PIPELINES, bitbucketPipelines } from "./bitbucket-setup.js";
-import { cloudflareSetupFiles } from "./cloudflare-setup.js";
+import { cloudflareSetupFiles, cloudflareWorkersSetupFiles, withWrangler } from "./cloudflare-setup.js";
 import { CONTENT_REPOSITORY_DIR, INSTALLED_PLUGINS_FILE } from "./content/paths.js";
 import { CONTENT_FOLDERS } from "./content/store.js";
 import {
@@ -88,6 +88,13 @@ export const HOSTS = {
     files: [],
     note: "Works with GitHub and GitLab, including private repositories. No rule against business sites that we know of.",
   },
+  // Its setup files, and wrangler.jsonc, are written for the site by cloudflareWorkersSetupFiles(), in place of the
+  // other hosts'.
+  "cloudflare-workers": {
+    label: "Cloudflare Workers",
+    files: [],
+    note: "Works with GitHub and GitLab, including private repositories. A domain of your own needs its DNS on Cloudflare. No rule against business sites that we know of.",
+  },
   // Its setup files are written for the site by netlifySetupFiles(), in place of the other hosts'.
   netlify: {
     label: "Netlify",
@@ -106,10 +113,10 @@ export type Host = keyof typeof HOSTS;
  * could, but its setup files are written for GitHub's and GitLab's CI).
  */
 export function hostsFor(backend: Backend["host"] | undefined): Host[] {
-  if (backend === "github") return ["github-pages", "cloudflare-pages", "netlify", "vercel"];
-  if (backend === "gitlab") return ["gitlab-pages", "cloudflare-pages", "netlify", "vercel"];
+  if (backend === "github") return ["github-pages", "cloudflare-pages", "cloudflare-workers", "netlify", "vercel"];
+  if (backend === "gitlab") return ["gitlab-pages", "cloudflare-pages", "cloudflare-workers", "netlify", "vercel"];
   if (backend === "bitbucket") return ["vercel"];
-  return ["github-pages", "gitlab-pages", "cloudflare-pages", "netlify", "vercel"];
+  return ["github-pages", "gitlab-pages", "cloudflare-pages", "cloudflare-workers", "netlify", "vercel"];
 }
 
 /** Which blocks a new site starts with, besides the built-in ones. */
@@ -146,6 +153,17 @@ export function sitePackageName(name: string): string {
   const dashed = name.toLowerCase().replace(/[^a-z0-9._-]+/g, "-");
   const cleaned = trimChars(trimChars(dashed, "._-", { end: false }), "-", { start: false });
   return cleaned.slice(0, 214) || "my-site";
+}
+
+/**
+ * A Cloudflare Worker's name from a site's name: lowercase letters, digits, and dashes, starting and ending with a
+ * letter or digit, at most 63 characters, as Cloudflare takes them, and as D1 and KV take their names too.
+ */
+export function workerName(name: string): string {
+  const dashed = sitePackageName(name)
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-");
+  return trimChars(dashed.slice(0, 63), "-") || "my-site";
 }
 
 /** Each host's addresses, which a repository's address starts with. */
@@ -318,7 +336,13 @@ export interface SitePlan {
 
 /** Hosts that serve a site at more than one address, which an admin address needs: not GitHub Pages. */
 export function allowsAdminAddress(host: Host | undefined): boolean {
-  return host === "gitlab-pages" || host === "cloudflare-pages" || host === "netlify" || host === "vercel";
+  return (
+    host === "gitlab-pages" ||
+    host === "cloudflare-pages" ||
+    host === "cloudflare-workers" ||
+    host === "netlify" ||
+    host === "vercel"
+  );
 }
 
 /** The README's section on a new site's admin address, which the config names but nobody has checked yet. */
@@ -367,6 +391,9 @@ export async function planSite({
   }
   if (content && host === "netlify") {
     throw new Error("Keeping the content in a repository of its own isn't possible on Netlify yet.");
+  }
+  if (content && host === "cloudflare-workers") {
+    throw new Error("Keeping the content in a repository of its own isn't possible on Cloudflare Workers yet.");
   }
   const adminUrl = admin === undefined ? undefined : adminOrigin({ url: admin });
   if (admin !== undefined && (!adminUrl || !allowsAdminAddress(host))) {
@@ -456,6 +483,14 @@ export async function planSite({
       for (const [path, text] of cloudflareSetupFiles({ git: backend?.host, next: files.has("next.config.ts") })) {
         files.set(path, text);
       }
+    }
+    if (host === "cloudflare-workers" && backend?.host !== "bitbucket") {
+      const next = files.has("next.config.ts");
+      for (const [path, text] of cloudflareWorkersSetupFiles({ git: backend?.host, next, name: workerName(name) })) {
+        files.set(path, text);
+      }
+      // Workers Builds deploys with the Wrangler package.json names, rather than downloading it on every build.
+      files.set("package.json", withWrangler(siteFileText(files.get("package.json") ?? "{}")));
     }
     if (host === "netlify" && backend?.host !== "bitbucket") {
       for (const [path, text] of netlifySetupFiles({ git: backend?.host, next: files.has("next.config.ts") })) {

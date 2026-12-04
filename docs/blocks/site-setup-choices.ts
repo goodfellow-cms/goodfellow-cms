@@ -178,6 +178,11 @@ export function recommendedHost(choices: Pick<Choices, "purpose" | "git" | "visi
   return choices.purpose === "business" || choices.visibility === "private" ? "cloudflare-pages" : "github-pages";
 }
 
+/** Hosts that can't build a site whose content is kept in a repository of its own yet. */
+export function keepsContentTogether(host: Host): boolean {
+  return host === "netlify" || host === "cloudflare-workers";
+}
+
 /** The choices people haven't made themselves: the defaults, and what follows from what they have made. */
 export function withDefaults(chosen: Partial<Choices> & { purpose: Purpose }): Choices {
   const git = chosen.git ?? RECOMMENDED_GIT;
@@ -191,8 +196,8 @@ export function withDefaults(chosen: Partial<Choices> & { purpose: Purpose }): C
         ? recommended
         : (usable[0] ?? "github-pages");
   const build = chosen.build && contentBuildsFor(host).includes(chosen.build) ? chosen.build : "content";
-  // Netlify can't build a site whose content is kept in a repository of its own yet.
-  const content = host === "netlify" ? "together" : (chosen.content ?? "together");
+  // Netlify and Cloudflare Workers can't build a site whose content is kept in a repository of its own yet.
+  const content = keepsContentTogether(host) ? "together" : (chosen.content ?? "together");
   const domain = chosen.domain ?? false;
   // With a domain, the admin address is chosen for them: a sign-in page needs a second repository, so it's only offered.
   const fallback = domain && allowsAdminAddress(host) ? "admin-address" : "admin-panel";

@@ -334,7 +334,11 @@ export interface FontsWritten {
  */
 export async function writeFontFiles(outDir: string, root = process.cwd()): Promise<FontsWritten> {
   const { settings } = await loadSiteFiles(root);
-  const fonts = await selfHostFonts(outDir, settings.theme, { base: await exportBasePath(root) });
+  const fonts = await selfHostFonts(outDir, settings.theme, {
+    base: await exportBasePath(root),
+    // Their files come from the cache in Next.js's own folder where an earlier build kept them, as photos' copies do.
+    cache: join(buildCacheDir(resolve(root), join(await nextDistDir(resolve(root)), "cache/goodfellow")), "fonts"),
+  });
   const robotsElsewhere = rootRobotsUrl(settings.url);
   return {
     ...(fonts && { fonts }),
