@@ -1,5 +1,30 @@
 # goodfellow
 
+## 0.16.0
+
+### Minor Changes
+
+- 072533d: Builds check the accessibility of only the pages whose HTML has changed. `goodfellow build` and `goodfellow-next finish` publish what axe-core found on each page as `goodfellow-checks.json`, and the next build reads it from the Site address and keeps what it found on pages that are the same, so a publish that changes one page checks one page. A page's scripts and `<link>`s don't count as a change, since their files' names change from build to build. On the docs site's 64 pages, that takes the checks from about 22 seconds to under a second. The file holds only hashes of pages and the rules they broke. Set `GOODFELLOW_CHECK_ALL=1` to check every page.
+- 83dab8a: Builds keep the Google Fonts files they copy into the site in the same cache as photos' smaller copies, and read them from there next time. Where Google can't be reached, pages use the files an earlier build kept, rather than loading them from Google.
+- 6d41d87: Builds keep the smaller copies of the media library's photos between builds, so a publish makes copies only of photos that are new or changed: each copy is kept by a hash of the photo, its width, and sharp's release and settings, in `node_modules/.cache/goodfellow/` for `goodfellow build` and `.next/cache/goodfellow/` for Next.js, or in the folder `GOODFELLOW_CACHE_DIR` names. New sites' GitHub Pages builds keep that folder, and the Next.js starter's keep Next.js's whole cache, which took a build from about 25 seconds to 7; their GitLab Pages job keeps it in a cache of its own. Existing sites keep their workflows until a developer copies the starter's.
+
+### Patch Changes
+
+- 635516b: Calendar files' events are stamped (`DTSTAMP`) with when each file last changed, rather than when it was built: `SOURCE_DATE_EPOCH` where it's set and otherwise the latest commit's time, or, where it's later, the last `showFrom` or `hideAfter` that came due of an event the file has or had, since that puts an event in or takes one out with no new commit. So `goodfellow build` and `goodfellow-next finish` write the same calendars from the same files, an unchanged site's nightly build doesn't upload them again, and one calendar's schedules leave the others as they were. Schedules of items that aren't events, or that hide them before they show them, change no calendar. Collections whose items come from another system are still stamped when they're written, since their items change without a commit, and so are a site's calendars where it has neither `SOURCE_DATE_EPOCH` nor a git history. A calendar's time zone (`VTIMEZONE`) still covers the years around the build's, and comes from Node.js's time zone data, so it can change at New Year in UTC, or with a newer Node.js. `sourceDate()` from `@goodfellow-cms/core/node` gives the files' time, and `calendarStamp()` from `@goodfellow-cms/core` each calendar file's.
+- Updated dependencies [fc74817]
+- Updated dependencies [cba9d2f]
+- Updated dependencies [072533d]
+- Updated dependencies [83dab8a]
+- Updated dependencies [6d41d87]
+- Updated dependencies [e9d4a9a]
+- Updated dependencies [203af32]
+- Updated dependencies [c37a2eb]
+- Updated dependencies [c7a6b1e]
+- Updated dependencies [635516b]
+  - @goodfellow-cms/core@0.16.0
+  - @goodfellow-cms/admin@0.16.0
+  - @goodfellow-cms/react@0.16.0
+
 ## 0.15.1
 
 ### Patch Changes

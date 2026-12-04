@@ -1,5 +1,21 @@
 # @goodfellow-cms/react
 
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies [fc74817]
+- Updated dependencies [cba9d2f]
+- Updated dependencies [072533d]
+- Updated dependencies [83dab8a]
+- Updated dependencies [6d41d87]
+- Updated dependencies [e9d4a9a]
+- Updated dependencies [203af32]
+- Updated dependencies [c37a2eb]
+- Updated dependencies [c7a6b1e]
+- Updated dependencies [635516b]
+  - @goodfellow-cms/core@0.16.0
+
 ## 0.15.1
 
 ### Patch Changes

@@ -1,5 +1,29 @@
 # @goodfellow-cms/mcp
 
+## 0.16.0
+
+### Minor Changes
+
+- e9d4a9a: The admin panel now says when someone else publishes while it's open. It checks about once a minute while its tab is shown, and as soon as you come back to it. If they changed what you're editing, the editor offers **Load their version**, keeping your own changes to put back afterwards, or **Keep editing**. Other screens show a bar with **Show their changes**. Backends have a new `latestRevision()`, which gives the live branch's newest commit without moving the revision reads see.
+
+### Patch Changes
+
+- Updated dependencies [fc74817]
+- Updated dependencies [cba9d2f]
+- Updated dependencies [072533d]
+- Updated dependencies [83dab8a]
+- Updated dependencies [6d41d87]
+- Updated dependencies [e9d4a9a]
+- Updated dependencies [203af32]
+- Updated dependencies [c37a2eb]
+- Updated dependencies [c7a6b1e]
+- Updated dependencies [635516b]
+  - @goodfellow-cms/core@0.16.0
+  - @goodfellow-cms/github@0.16.0
+  - @goodfellow-cms/gitlab@0.16.0
+  - @goodfellow-cms/bitbucket@0.16.0
+  - @goodfellow-cms/ai@0.16.0
+
 ## 0.15.1
 
 ### Patch Changes
