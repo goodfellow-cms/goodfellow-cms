@@ -103,7 +103,7 @@ test("follows a Cloudflare Worker's build of a site kept on GitHub, and explains
     repo: "parish/site",
     files: cloudflareFiles("github", true),
     tokens: { "good-token": { login: "maria", name: "Maria" } },
-    cloudflare: { afterChecks: 1 },
+    cloudflare: { afterChecks: 2, workers: "site" },
   });
   await routeToFake(page, "https://api.github.com", fake.handle);
   await page.goto(`${GITHUB_SITE}/admin/`);
@@ -111,6 +111,8 @@ test("follows a Cloudflare Worker's build of a site kept on GitHub, and explains
   await page.getByRole("button", { name: "Sign in" }).click();
 
   await publishAbout(page);
+  // Workers Builds reports nothing until the build is done, so the admin panel goes by the commit before it.
+  await expect(page.locator(".gfa-deploy")).toHaveText("Updating the live site…");
   await expect(page.locator(".gfa-deploy")).toHaveText("The live site is up to date", { timeout: 15_000 });
   await expectCloudflareScreens(page, GITHUB_SITE, true);
 });

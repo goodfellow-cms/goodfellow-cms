@@ -2571,8 +2571,8 @@ of it.
   also creates deployments, read first), which fine-grained tokens can read where check runs need a GitHub App's Checks
   permission (the token links ask for `statuses`); GitLab's commit statuses, leaving out the `update` and `rebuild` jobs
   (`builds()`). A commit with nothing yet counts as building if Cloudflare reported on its parent, since it reports a
-  little late. The fakes simulate it: `fakeGitHub({ cloudflare, netlify, checkRunsForbidden })` with `failCloudflare()`,
-  and `fakeGitLab({ deployJob, external })`.
+  little late. The fakes simulate it: `fakeGitHub({ cloudflare, netlify, checkRunsForbidden })` with `failCloudflare()`
+  (`cloudflare.workers` for Workers Builds' check run), and `fakeGitLab({ deployJob, external })`.
 - **Updates:** `update()` in `@goodfellow-cms/core/node` (`node-update.ts`), run by `goodfellow update` and
   `goodfellow-next update`, picks a release with `chooseUpdate()` (`updates.ts`: `fixes` is the newest with the same
   major and minor version, leaving out `content/updates.json`'s `skip` list; `automatic`, which the nightly runs pass,

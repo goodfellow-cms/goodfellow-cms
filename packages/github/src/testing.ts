@@ -93,8 +93,11 @@ export interface FakeGitHubOptions {
    * Simulates Cloudflare Pages: every commit to the default branch gets a
    * build, which reports success after being checked this many times, as a
    * check run of Cloudflare's GitHub App, or as a commit status. Off by default.
+   * With `workers`, the Worker's name, it simulates Workers Builds instead,
+   * which posts its check run, `Workers Builds: <name>`, only once a build is
+   * done, and has built the commit the repository starts at.
    */
-  cloudflare?: { afterChecks: number; report?: "check-runs" | "statuses" };
+  cloudflare?: { afterChecks: number; report?: "check-runs" | "statuses"; workers?: string };
   /**
    * Simulates Netlify, as `cloudflare` does Cloudflare Pages: its GitHub App's
    * "Header rules" check run, which finishes at once, and a commit status for
@@ -302,6 +305,8 @@ export function fakeGitHub(options: FakeGitHubOptions) {
   let nextRepoId = 100;
   const deployments: Deployment[] = [];
   const cloudflareBuilds = new Map<string, FakeCloudflareBuild>();
+  // Workers Builds says nothing until a build is done, so the commit before a publish has to have its check run.
+  if (options.cloudflare?.workers) cloudflareBuilds.set(repo.head(), { checks: Number.POSITIVE_INFINITY });
   const runs: FakeRun[] = [];
   /** `repository_dispatch` events, in the order they were sent. */
   const dispatches: Array<{ event_type: string; client_payload: FakeTaskPayload }> = [];
@@ -1771,19 +1776,21 @@ export function fakeGitHub(options: FakeGitHubOptions) {
         });
       }
       const state = options.cloudflare?.report === "statuses" ? undefined : cloudflareState(checkRunsSha);
-      const runsFound = state
-        ? [
-            {
-              id: 1,
-              name: "Cloudflare Pages",
-              app: { slug: "cloudflare-workers-and-pages" },
-              status: state === "building" ? "in_progress" : "completed",
-              conclusion: state === "building" ? null : state,
-              details_url: `https://dash.cloudflare.com/builds/${checkRunsSha}`,
-              output: { title: state === "failure" ? "Build failed" : "Deployed" },
-            },
-          ]
-        : [];
+      const workers = options.cloudflare?.workers;
+      const runsFound =
+        state && !(workers && state === "building")
+          ? [
+              {
+                id: 1,
+                name: workers ? `Workers Builds: ${workers}` : "Cloudflare Pages",
+                app: { slug: "cloudflare-workers-and-pages" },
+                status: state === "building" ? "in_progress" : "completed",
+                conclusion: state === "building" ? null : state,
+                details_url: `https://dash.cloudflare.com/builds/${checkRunsSha}`,
+                output: { title: state === "failure" ? "Build failed" : "Deployed" },
+              },
+            ]
+          : [];
       return json({ total_count: runsFound.length, check_runs: runsFound });
     }
 
