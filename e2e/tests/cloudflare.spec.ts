@@ -118,7 +118,9 @@ test("follows a Cloudflare Worker's build of a site kept on GitHub, and explains
   await expectCloudflareScreens(page, GITHUB_SITE, true);
 });
 
-test("follows a Cloudflare Worker's build of a site kept on GitLab, and explains Workers' domains", async ({ page }) => {
+test("follows a Cloudflare Worker's build of a site kept on GitLab, and explains Workers' domains", async ({
+  page,
+}) => {
   const fake = fakeGitLab({
     project: "parish/site",
     files: cloudflareFiles("gitlab", true),
