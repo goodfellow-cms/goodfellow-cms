@@ -444,9 +444,12 @@ jobs:
             level, as `/code-review ${{ needs.choose.outputs.level }} ${{ env.PR }}` would, but at the commit it was
             chosen for, ${{ needs.choose.outputs.sha }}, which this checkout is at: read the change with
             `git diff ${{ steps.base.outputs.sha }} HEAD`, never `gh pr diff`, since the pull request may have moved on
-            since. Its lines are the lines of the files in this checkout. Once it's done, return every
-            finding it reports as the structured output, each with the file and line it names, or no findings if it
-            raised none.
+            since. Its lines are the lines of the files in this checkout. Leave out findings about the wording of
+            code comments, docs, changelogs, and messages people read (how clear, complete, consistent, or well put
+            they are, or how they're laid out) unless what the text says is wrong: where it says something untrue
+            about what the code, the product, or the people using it do, that's still a finding. Once it's done,
+            return every finding it reports but those, as the structured output, each with the file and line it names,
+            or no findings if it raised none.
           # A comment's request is dispatched with this repository's token, so its run is started by
           # github-actions[bot], which the action refuses unless it's named here. No other bot is, and nothing else
           # starts these runs as one.
