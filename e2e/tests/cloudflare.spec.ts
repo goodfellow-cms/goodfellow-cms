@@ -1,4 +1,4 @@
-import { cloudflareSetupFiles, cloudflareWorkersSetupFiles } from "@goodfellow-cms/core";
+import { cloudflareSetupFiles, cloudflareWorkersSetupFiles, withWrangler } from "@goodfellow-cms/core";
 import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { fakeGitLab } from "@goodfellow-cms/gitlab/testing";
 import { expect, type Page, test } from "@playwright/test";
@@ -23,6 +23,7 @@ function cloudflareFiles(git: "github" | "gitlab", workers = false): Record<stri
         ? cloudflareWorkersSetupFiles({ git, next: false, name: "site" })
         : cloudflareSetupFiles({ git, next: false }),
     ),
+    ...(workers ? { "package.json": withWrangler(all["package.json"] ?? "{}") } : {}),
     "public/media/welcome.mp4": "video",
   };
 }
@@ -115,4 +116,24 @@ test("follows a Cloudflare Worker's build of a site kept on GitHub, and explains
   await expect(page.locator(".gfa-deploy")).toHaveText("Updating the live site…");
   await expect(page.locator(".gfa-deploy")).toHaveText("The live site is up to date", { timeout: 15_000 });
   await expectCloudflareScreens(page, GITHUB_SITE, true);
+});
+
+test("follows a Cloudflare Worker's build of a site kept on GitLab, and explains Workers' domains", async ({ page }) => {
+  const fake = fakeGitLab({
+    project: "parish/site",
+    files: cloudflareFiles("gitlab", true),
+    tokens: { "glpat-test": { username: "maria" } },
+    deployAfterChecks: 1,
+    deployJob: "Workers Builds: site",
+    external: true,
+  });
+  await routeToFake(page, "https://gitlab.com/api", fake.handle);
+  await page.goto(`${GITLAB_SITE}/admin/`);
+  await page.getByText("Or sign in with an access token").click();
+  await page.getByLabel("Access token").fill("glpat-test");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+
+  await publishAbout(page);
+  await expect(page.locator(".gfa-deploy")).toHaveText("The live site is up to date", { timeout: 15_000 });
+  await expectCloudflareScreens(page, GITLAB_SITE, true);
 });
