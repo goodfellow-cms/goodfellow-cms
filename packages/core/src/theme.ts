@@ -95,17 +95,26 @@ export interface CodeStyle {
   siteBackground: boolean;
   /** Whether the site has dark mode, so code colored like the page needs its dark colors too. */
   darkMode: boolean;
+  /** The site's light panel color (`--muted`), used to ensure token contrast when `siteBackground` is true. */
+  lightBackground?: string;
+  /** The site's dark panel color (`--muted`), used to ensure token contrast when `siteBackground` is true. */
+  darkBackground?: string;
 }
 
 export function codeStyle(theme: Partial<Theme> | undefined): CodeStyle {
   const code = theme?.code;
   const light = code?.light && code.light in CODE_THEMES.light ? (code.light as LightCodeTheme) : undefined;
   const dark = code?.dark && code.dark in CODE_THEMES.dark ? (code.dark as DarkCodeTheme) : undefined;
+  const siteBackground = code?.background === "site";
   return {
     light: light ?? DEFAULT_CODE_THEMES.light,
     dark: dark ?? DEFAULT_CODE_THEMES.dark,
-    siteBackground: code?.background === "site",
+    siteBackground,
     darkMode: theme?.darkMode === true,
+    ...(siteBackground && {
+      lightBackground: theme?.colors?.muted ?? DEFAULT_THEME_COLORS.muted,
+      darkBackground: theme?.darkColors?.muted ?? DEFAULT_DARK_THEME_COLORS.muted,
+    }),
   };
 }
 

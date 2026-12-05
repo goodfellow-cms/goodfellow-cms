@@ -555,6 +555,33 @@ describe("built-in blocks", () => {
     expect(plain).toMatch(/<pre class="shiki vitesse-light" style="background-color:#ffffff/);
   });
 
+  it("ensures every highlighted token meets WCAG AA contrast against its background", async () => {
+    const { contrastRatio, MINIMUM_CONTRAST } = await import("@goodfellow-cms/core");
+    const { highlightCode, loadHighlighter } = await import("./highlight.js");
+    const style = {
+      light: "everforest-light" as const,
+      dark: "everforest-dark" as const,
+      siteBackground: true,
+      darkMode: true,
+      lightBackground: "#f5ece2",
+      darkBackground: "#18241d",
+    };
+    const shiki = await loadHighlighter(style);
+    const html = highlightCode(
+      shiki,
+      "npm create goodfellow@latest my-site -- -y\ncd my-site\nnpm run dev",
+      "sh",
+      "page",
+      style,
+    );
+    for (const match of html.matchAll(/(?:^|[";])color:(#[0-9a-fA-F]{3,6})/g)) {
+      expect(contrastRatio(match[1] ?? "", "#f5ece2")).toBeGreaterThanOrEqual(MINIMUM_CONTRAST);
+    }
+    for (const match of html.matchAll(/--shiki-dark:(#[0-9a-fA-F]{3,6})/g)) {
+      expect(contrastRatio(match[1] ?? "", "#18241d")).toBeGreaterThanOrEqual(MINIMUM_CONTRAST);
+    }
+  });
+
   it("can load every code theme Site Settings offers", async () => {
     const names = [...Object.keys(CODE_THEMES.light), ...Object.keys(CODE_THEMES.dark)];
     expect(Object.keys(CODE_THEME_LOADERS).sort()).toEqual([...names].sort());

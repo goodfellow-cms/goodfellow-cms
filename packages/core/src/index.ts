@@ -898,7 +898,7 @@ export {
   separateSetupFiles,
   separateSetupLinks,
 } from "./content-repository-setup.js";
-export { contrastRatio, MINIMUM_CONTRAST, parseColor } from "./contrast.js";
+export { contrastRatio, ensureContrast, MINIMUM_CONTRAST, parseColor } from "./contrast.js";
 export {
   CUSTOM_FONT_ADDRESS,
   customFont,

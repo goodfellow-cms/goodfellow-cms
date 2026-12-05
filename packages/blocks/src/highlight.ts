@@ -3,6 +3,9 @@ import {
   codeStyle,
   type DarkCodeTheme,
   DEFAULT_CODE_THEMES,
+  DEFAULT_DARK_THEME_COLORS,
+  DEFAULT_THEME_COLORS,
+  ensureContrast,
   type LightCodeTheme,
 } from "@goodfellow-cms/core";
 import type { HighlighterCore, ShikiTransformer, ThemeRegistration } from "shiki/core";
@@ -157,6 +160,39 @@ const siteBackground: ShikiTransformer = {
 };
 
 /**
+ * Nudges token colors whose contrast against the code block's actual background
+ * falls short of WCAG's 4.5:1 minimum, so every code theme reads clearly on its
+ * own background or on the site's `--muted` panel color.
+ */
+function contrastTransformer(background: string, darkBackground?: string): ShikiTransformer {
+  const cache = new Map<string, string>();
+  const adjust = (color: string, bg: string): string => {
+    const key = `${color}\0${bg}`;
+    const hit = cache.get(key);
+    if (hit !== undefined) return hit;
+    const adjusted = ensureContrast(color, bg);
+    cache.set(key, adjusted);
+    return adjusted;
+  };
+  const rewrite = (node: { properties: Record<string, unknown> }) => {
+    if (typeof node.properties.style !== "string" || !node.properties.style) return;
+    node.properties.style = node.properties.style
+      .split(";")
+      .map((declaration) => {
+        const at = declaration.indexOf(":");
+        if (at < 0) return declaration;
+        const prop = declaration.slice(0, at).trim();
+        const value = declaration.slice(at + 1).trim();
+        if (prop === "color") return `color:${adjust(value, background)}`;
+        if (prop === "--shiki-dark" && darkBackground) return `--shiki-dark:${adjust(value, darkBackground)}`;
+        return declaration;
+      })
+      .join(";");
+  };
+  return { pre: rewrite, span: rewrite };
+}
+
+/**
  * Highlighted HTML for some code: a `<pre>` whose colors are inline styles,
  * in the site's code themes (`codeStyle()`). Shiki escapes the code, so the
  * HTML is safe to put in a page.
@@ -169,10 +205,22 @@ export function highlightCode(
   style: CodeStyle = codeStyle(undefined),
 ): string {
   const lang = codeLanguage(language) ?? "text";
-  if (colors !== "page") return shiki.codeToHtml(code, { lang, theme: style[colors] });
-  const transformers = style.siteBackground ? [siteBackground] : [];
+  if (colors !== "page") {
+    const bg = shiki.getTheme(style[colors]).bg;
+    return shiki.codeToHtml(code, { lang, theme: style[colors], transformers: [contrastTransformer(bg)] });
+  }
+  const lightBg = style.siteBackground
+    ? (style.lightBackground ?? DEFAULT_THEME_COLORS.muted)
+    : shiki.getTheme(style.light).bg;
   // Light-only sites only need the light colors.
-  if (!style.darkMode) return shiki.codeToHtml(code, { lang, theme: style.light, transformers });
+  if (!style.darkMode) {
+    const transformers = [contrastTransformer(lightBg), ...(style.siteBackground ? [siteBackground] : [])];
+    return shiki.codeToHtml(code, { lang, theme: style.light, transformers });
+  }
+  const darkBg = style.siteBackground
+    ? (style.darkBackground ?? DEFAULT_DARK_THEME_COLORS.muted)
+    : shiki.getTheme(style.dark).bg;
+  const transformers = [contrastTransformer(lightBg, darkBg), ...(style.siteBackground ? [siteBackground] : [])];
   // Both themes' colors, as CSS variables for the dark one, which styles.css uses in dark mode.
   return shiki.codeToHtml(code, {
     lang,
