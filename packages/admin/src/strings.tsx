@@ -2520,6 +2520,8 @@ export const defaultStrings = {
   "theme.codeBackgroundHint":
     "Code that looks like the page sits on the site's Subtle background color instead of its colors' own background, so it matches the rest of the site. Check that it's still easy to read.",
   "theme.codePreview": "Preview code colors",
+  "theme.codePreviewComment": "Example code",
+  "theme.codePreviewTitle": "My site",
 
   "menus.intro": "Menus are lists of links. Show one anywhere with the Menu block, using its name.",
   "menus.empty": "There are no menus yet.",

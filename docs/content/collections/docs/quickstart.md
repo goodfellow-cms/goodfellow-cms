@@ -15,11 +15,13 @@ No tools to install—everything happens in your browser tab, with a free GitLab
 1. Open the [setup page](/new-site).
 2. Choose what the site is for, which starter to begin from, and where to keep the files (GitLab or GitHub). The page picks a recommended host to match—GitLab Pages on GitLab, or GitHub Pages (or Cloudflare Pages for business or private sites) on GitHub.
 3. Click **Continue**, sign in with the account you chose, name the site, and create it. Goodfellow creates the repository and starts its first build.
+
+   If you chose Cloudflare, Netlify, or Vercel, connect the new repository to your host in [Put it online](/docs/put-it-online#3-choose-a-host) first. Their builds start only after that.
 4. Once the build finishes (usually a minute or two), open your site's address followed by `/admin/` and sign in with a personal access token—the sign-in screen links straight to GitLab or GitHub with the permissions already filled in.
 5. On the **Pages** screen, click **Edit** beside the home page. Click a heading to change its text, or drag a block from the list on the left onto the page.
 6. Click **Publish**. Your host rebuilds the site, and the admin panel shows when the change is live.
 
-If you chose Cloudflare, Netlify, or Vercel, connect the new repository to your host in [Put it online](/docs/put-it-online#3-choose-a-host) before opening `/admin/`. For one-click sign-in and inviting other editors, see [Editors and sign-in](/docs/sign-in).
+For one-click sign-in and inviting other editors, see [Editors and sign-in](/docs/sign-in).
 
 ## On your computer
 

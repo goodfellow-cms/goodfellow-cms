@@ -51,7 +51,7 @@ import { MediaField } from "./media-library.js";
 import { MenusTab } from "./menus-editor.js";
 import { type AddedFontFiles, OwnFonts, useOwnFontsShown } from "./own-fonts.js";
 import { PartsEditor } from "./parts-editor.js";
-import { InlinePreviewFrame, PreviewFrame, type PreviewScheme } from "./preview.js";
+import { InlinePreviewFrame, PreviewFrame, type PreviewScheme, PreviewSchemeSwitch } from "./preview.js";
 import { filledRedirects, RedirectsEditor } from "./redirects-editor.js";
 import { type SettingsSection, sectionId, useUnsavedChanges } from "./router.js";
 import { useSignInExposed } from "./security-screen.js";
@@ -531,16 +531,6 @@ function ContrastNotes({ problems, dark }: { problems: SiteProblem[]; dark: bool
 
 const CODE_PREVIEW_PATH = "/__goodfellow-code-preview";
 
-const CODE_PREVIEW_SAMPLE = [
-  "// Example code",
-  'import { defineConfig } from "@goodfellow-cms/core";',
-  "",
-  "export default defineConfig({",
-  '  title: "My site",',
-  "  port: 4321,",
-  "});",
-].join("\n");
-
 /** Collapsible preview of the site's Code block with the chosen code colors and preview scheme. */
 function CodeColorsPreview({
   previewContent,
@@ -553,8 +543,19 @@ function CodeColorsPreview({
   const { site } = useAdmin();
   const [open, setOpen] = useState(false);
   const hasCodeBlock = "Code" in site.description.blocks;
+  const sampleComment = t("theme.codePreviewComment");
+  const sampleTitle = t("theme.codePreviewTitle");
   const show = useMemo(() => {
     if (!open || !hasCodeBlock) return undefined;
+    const sample = [
+      `// ${sampleComment}`,
+      'import { defineConfig } from "@goodfellow-cms/core";',
+      "",
+      "export default defineConfig({",
+      `  title: ${JSON.stringify(sampleTitle)},`,
+      "  port: 4321,",
+      "});",
+    ].join("\n");
     const page = {
       path: CODE_PREVIEW_PATH,
       file: "content/pages/__goodfellow-code-preview.json",
@@ -567,7 +568,7 @@ function CodeColorsPreview({
               type: "Code",
               props: {
                 id: "code-preview",
-                code: CODE_PREVIEW_SAMPLE,
+                code: sample,
                 language: "typescript",
                 title: "goodfellow.config.tsx",
                 colors: "page",
@@ -585,7 +586,7 @@ function CodeColorsPreview({
       scheme: previewScheme,
       chrome: false,
     };
-  }, [open, hasCodeBlock, previewContent, previewScheme]);
+  }, [open, hasCodeBlock, previewContent, previewScheme, sampleComment, sampleTitle]);
 
   if (!hasCodeBlock) return null;
   return (
@@ -1115,7 +1116,10 @@ export function SettingsScreen({ tab, section }: { tab: SettingsTab; section?: S
         {home ? (
           <PreviewFrame title={t("settings.preview")} show={previewShow} />
         ) : (
-          <p className="gfa-hint">{t("settings.previewEmpty")}</p>
+          <>
+            {previewSettings.theme.darkMode && <PreviewSchemeSwitch className="gfa-preview-scheme-floating" />}
+            <p className="gfa-hint">{t("settings.previewEmpty")}</p>
+          </>
         )}
       </section>
     </div>

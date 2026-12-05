@@ -21,6 +21,14 @@ interface Shown {
   prepared: PreparedPage;
 }
 
+function measureHeight(chrome: boolean): number {
+  if (!chrome) {
+    const content = document.body.firstElementChild;
+    if (content) return Math.ceil(content.getBoundingClientRect().height);
+  }
+  return document.documentElement.scrollHeight;
+}
+
 export function FrameRender({ channel }: { channel: Channel }) {
   const { code, pageConfig, layoutConfig, templateConfig } = useFrameCode();
   const [shown, setShown] = useState<Shown>();
@@ -42,7 +50,7 @@ export function FrameRender({ channel }: { channel: Channel }) {
           rendered.current = done;
           setShown({ show, prepared });
         });
-        return { ok: true, status: match.status, height: document.documentElement.scrollHeight };
+        return { ok: true, status: match.status, height: measureHeight(show.chrome !== false) };
       }),
     [channel, code, pageConfig, layoutConfig, templateConfig],
   );
@@ -79,16 +87,18 @@ export function FrameRender({ channel }: { channel: Channel }) {
 
   // Tells the admin panel's page how tall the page is, for previews as tall as their page.
   useEffect(() => {
+    if (!shown) return;
     let last = 0;
     const observer = new ResizeObserver(() => {
-      const height = document.documentElement.scrollHeight;
+      const height = measureHeight(!noChrome);
       if (height === last) return;
       last = height;
       channel.emit("render.height", height);
     });
-    observer.observe(document.body);
+    const target = (noChrome && document.body.firstElementChild) || document.body;
+    observer.observe(target);
     return () => observer.disconnect();
-  }, [channel]);
+  }, [channel, noChrome, shown]);
 
   if (!shown) return null;
   const { prepared } = shown;
