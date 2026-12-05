@@ -15,11 +15,10 @@ import type {
 import type { MediaFieldKind } from "@goodfellow-cms/react";
 import type { ComponentData, Config, Data, UiState } from "@puckeditor/core";
 import type { PreviewOptions } from "../admin-context.js";
-import type { PreviewScheme } from "../preview.js";
 import type { ForwardedShortcut } from "../shortcuts.js";
 import type { DrawTarget, RenderTarget } from "../site-code.js";
 import type { Strings } from "../strings.js";
-import type { ThemeChoice } from "../theme.js";
+import type { PreviewScheme, PreviewSchemeChoice, ThemeChoice } from "../theme.js";
 
 /** What a frame is for: one editor, previews of pages, or answering for the site's code. */
 export type FrameMode = "editor" | "render" | "code";
@@ -53,6 +52,8 @@ export interface FrameInit extends FrameSite {
   /** Blocks' labels in the admin panel's language, by their English wording. */
   labels: Record<string, string>;
   theme: ThemeChoice;
+  /** Light or dark for previews of a dark-mode site, or `null` to follow the admin panel. */
+  previewScheme?: PreviewSchemeChoice;
   /** The git host's name, for notes such as when scheduled changes go live. */
   hostName: string;
 }
@@ -118,6 +119,8 @@ export interface RenderShow {
   path: string;
   /** Light or dark, for sites with dark mode. */
   scheme?: PreviewScheme;
+  /** Set `false` to show only the page's content without the site's header and footer. */
+  chrome?: boolean;
 }
 
 /** How showing a page went: its status (404 for "Page not found"), and how tall it is. */
@@ -142,6 +145,7 @@ export interface FrameRequests {
   init(init: FrameInit): void;
   site(site: FrameSite): void;
   theme(theme: ThemeChoice): void;
+  previewScheme(scheme: PreviewSchemeChoice): void;
   "editor.open"(open: EditorOpen): EditorOpened;
   /** What's being edited now, as Publish publishes it. */
   "editor.data"(): Data;

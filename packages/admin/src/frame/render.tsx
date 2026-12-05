@@ -4,7 +4,7 @@
  * preview page tools take screenshots with.
  */
 import { todayIn } from "@goodfellow-cms/core";
-import { PageBody, type PreparedPage, preparePage } from "@goodfellow-cms/react";
+import { PageBody, PageContent, type PreparedPage, preparePage } from "@goodfellow-cms/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type PreviewStyles, usePreviewStyles } from "../preview.js";
@@ -21,10 +21,16 @@ interface Shown {
   prepared: PreparedPage;
 }
 
+function measureHeight(chrome: boolean, content: HTMLElement | null): number {
+  if (!chrome && content) return Math.ceil(content.getBoundingClientRect().height);
+  return document.documentElement.scrollHeight;
+}
+
 export function FrameRender({ channel }: { channel: Channel }) {
   const { code, pageConfig, layoutConfig, templateConfig } = useFrameCode();
   const [shown, setShown] = useState<Shown>();
   const rendered = useRef<() => void>(undefined);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(
     () =>
@@ -42,7 +48,7 @@ export function FrameRender({ channel }: { channel: Channel }) {
           rendered.current = done;
           setShown({ show, prepared });
         });
-        return { ok: true, status: match.status, height: document.documentElement.scrollHeight };
+        return { ok: true, status: match.status, height: measureHeight(show.chrome !== false, contentRef.current) };
       }),
     [channel, code, pageConfig, layoutConfig, templateConfig],
   );
@@ -58,6 +64,14 @@ export function FrameRender({ channel }: { channel: Channel }) {
   );
   usePreviewStyles(styles ? document : undefined, styles ?? NOTHING_SHOWN);
 
+  const noChrome = shown?.show.chrome === false;
+  useEffect(() => {
+    document.body.style.minHeight = noChrome ? "0" : "";
+    return () => {
+      document.body.style.minHeight = "";
+    };
+  }, [noChrome]);
+
   useEffect(() => {
     if (!shown) return;
     // Once React has put the page in, two frames later so it's been laid out too.
@@ -71,28 +85,36 @@ export function FrameRender({ channel }: { channel: Channel }) {
 
   // Tells the admin panel's page how tall the page is, for previews as tall as their page.
   useEffect(() => {
+    if (!shown) return;
     let last = 0;
     const observer = new ResizeObserver(() => {
-      const height = document.documentElement.scrollHeight;
+      const height = measureHeight(!noChrome, contentRef.current);
       if (height === last) return;
       last = height;
       channel.emit("render.height", height);
     });
-    observer.observe(document.body);
+    const target = (noChrome && contentRef.current) || document.body;
+    observer.observe(target);
     return () => observer.disconnect();
-  }, [channel]);
+  }, [channel, noChrome, shown]);
 
   if (!shown) return null;
   const { prepared } = shown;
   return createPortal(
-    <PageBody
-      site={prepared.site}
-      pageConfig={prepared.pageConfig}
-      layoutConfig={prepared.layoutConfig}
-      page={prepared.data}
-      header={prepared.header}
-      footer={prepared.footer}
-    />,
+    noChrome ? (
+      <div ref={contentRef}>
+        <PageContent site={prepared.site} pageConfig={prepared.pageConfig} page={prepared.data} />
+      </div>
+    ) : (
+      <PageBody
+        site={prepared.site}
+        pageConfig={prepared.pageConfig}
+        layoutConfig={prepared.layoutConfig}
+        page={prepared.data}
+        header={prepared.header}
+        footer={prepared.footer}
+      />
+    ),
     document.body,
   );
 }

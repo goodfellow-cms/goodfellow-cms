@@ -6,21 +6,23 @@ import {
   type Theme,
   themeToCss,
 } from "@goodfellow-cms/core";
+import { cx } from "@goodfellow-cms/react";
+import { Moon, Sun } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type PreviewOptions, useAdmin } from "./admin-context.js";
 import { installCustomFonts } from "./custom-font-faces.js";
 import { type FrameClient, useFrame, useFrameUpdates } from "./frame/host.js";
 import type { RenderShow } from "./frame/protocol.js";
 import { type MediaPreviews, showMediaInPreview } from "./media-previews.js";
-import { useDarkMode } from "./theme.js";
+import { useStrings } from "./strings.js";
+import { type PreviewScheme, setPreviewScheme, usePreviewScheme } from "./theme.js";
 
-/** Whether a preview shows the site light or dark. */
-export type PreviewScheme = "light" | "dark";
+export type { PreviewScheme };
 
 export interface PreviewStyles {
   theme: Theme;
   customCss: string;
-  /** Light or dark, for sites with dark mode. Without it, previews are like the admin panel. */
+  /** Light or dark, for sites with dark mode. Without it, previews use the preview scheme choice. */
   scheme?: PreviewScheme;
 }
 
@@ -111,14 +113,35 @@ function preventNavigation(doc: Document): void {
 export function usePreviewStyles(doc: Document | null | undefined, styles: PreviewStyles, media?: MediaPreviews): void {
   const { preview, mediaPreviews: current } = useAdmin();
   const mediaPreviews = media ?? current;
-  const dark = useDarkMode();
-  const scheme = styles.scheme ?? (dark ? "dark" : "light");
+  const defaultScheme = usePreviewScheme();
+  const scheme = styles.scheme ?? defaultScheme;
   useEffect(() => {
     if (!doc) return;
     preventNavigation(doc);
     installPreviewStyles(doc, preview, { ...styles, scheme }, mediaPreviews);
   }, [doc, preview, styles, scheme, mediaPreviews]);
   useEffect(() => (doc ? showMediaInPreview(doc, mediaPreviews) : undefined), [doc, mediaPreviews]);
+}
+
+/** Switches site previews between light and dark mode independently of the admin panel. */
+export function PreviewSchemeSwitch({ className }: { className?: string }) {
+  const t = useStrings();
+  const scheme = usePreviewScheme();
+  const dark = scheme === "dark";
+  return (
+    <button
+      type="button"
+      role="switch"
+      className={cx("gfa-preview-scheme", className)}
+      aria-checked={dark}
+      aria-label={t("preview.darkMode")}
+      title={t("preview.darkMode")}
+      onClick={() => setPreviewScheme(dark ? "light" : "dark")}
+    >
+      {dark ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
+      <span>{t(dark ? "theme.previewDark" : "theme.previewLight")}</span>
+    </button>
+  );
 }
 
 const FRAME_WIDTH = 1280;
@@ -174,8 +197,10 @@ export function PreviewFrame({
     };
   }, []);
 
+  const hasDarkMode = show?.content.settings.theme.darkMode === true;
   return (
     <div ref={container} className="gfa-preview">
+      {hasDarkMode && <PreviewSchemeSwitch className="gfa-preview-scheme-floating" />}
       <iframe
         title={title}
         {...frameProps}
@@ -183,4 +208,36 @@ export function PreviewFrame({
       />
     </div>
   );
+}
+
+/**
+ * A 1:1-scale, auto-height preview of a single block or snippet (`chrome: false`),
+ * rendered in the sandboxed frame so it uses the site's exact blocks and styles.
+ */
+export function InlinePreviewFrame({ title, show }: { title: string; show: RenderShow | undefined }) {
+  const [height, setHeight] = useState(140);
+  const latest = useRef(show);
+  latest.current = show;
+  const onConnect = useCallback(async (client: FrameClient) => {
+    client.on("render.height", (next) => {
+      if (next > 0) setHeight(next);
+    });
+    if (latest.current) {
+      const result = await client.call("render.show", { ...latest.current, chrome: false });
+      if (result.ok && result.height > 0) setHeight(result.height);
+    }
+  }, []);
+  const { client, frameProps } = useFrame({ mode: "render", onConnect });
+  useFrameUpdates(client);
+  useEffect(() => {
+    if (!client || !show) return;
+    void client
+      .call("render.show", { ...show, chrome: false })
+      .then((result) => {
+        if (result.ok && result.height > 0) setHeight(result.height);
+      })
+      .catch(() => {});
+  }, [client, show]);
+
+  return <iframe title={title} {...frameProps} className="gfa-code-preview-frame" style={{ height }} />;
 }

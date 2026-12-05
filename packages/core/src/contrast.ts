@@ -128,13 +128,66 @@ function luminance([r, g, b]: Rgb): number {
   return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
 }
 
-/** WCAG's contrast ratio between two colors, from 1 to 21, or `undefined` if either can't be read. */
-export function contrastRatio(text: string, background: string): number | undefined {
-  const [first, second] = [parseColor(text), parseColor(background)];
-  if (!first || !second) return undefined;
+function contrastBetween(first: Rgb, second: Rgb): number {
   const [lighter, darker] = [luminance(first), luminance(second)].sort((a, b) => b - a) as [number, number];
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+/** WCAG's contrast ratio between two colors, from 1 to 21, or `undefined` if either can't be read. */
+export function contrastRatio(text: string, background: string): number | undefined {
+  const [first, second] = [parseColor(text), parseColor(background)];
+  if (!first || !second) return undefined;
+  return contrastBetween(first, second);
+}
+
 /** The contrast WCAG asks for between ordinary text and its background (level AA). */
 export const MINIMUM_CONTRAST = 4.5;
+
+function rgbToOklab([r, g, b]: Rgb): [number, number, number] {
+  const [lr, lg, lb] = [toLinear(r), toLinear(g), toLinear(b)];
+  const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+  const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+  const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+function toHex(rgb: Rgb): string {
+  return `#${rgb
+    .map((channel) =>
+      Math.round(clamp(channel) * 255)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+/**
+ * Returns `color` as-is when its contrast against `background` already meets
+ * `minimum` (or either color can't be read); otherwise moves it darker on light
+ * backgrounds or lighter on dark ones in Oklab, keeping its hue, until it does.
+ */
+export function ensureContrast(color: string, background: string, minimum = MINIMUM_CONTRAST): string {
+  const [fg, bg] = [parseColor(color), parseColor(background)];
+  if (!fg || !bg || contrastBetween(fg, bg) >= minimum) return color;
+  const darken = contrastBetween([0, 0, 0], bg) >= contrastBetween([1, 1, 1], bg);
+  const [lightness, a, b] = rgbToOklab(fg);
+  const at = (t: number): { hex: string; rgb: Rgb } => {
+    const nextL = darken ? lightness * (1 - t) : lightness + (1 - lightness) * t;
+    const scale = 1 - t;
+    const hex = toHex(oklabToRgb(nextL, a * scale, b * scale));
+    // Re-parse the 8-bit hex so rounding never leaves the returned color a hair short of `minimum`.
+    return { hex, rgb: parseHex(hex) ?? [0, 0, 0] };
+  };
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 20; step++) {
+    const mid = (low + high) / 2;
+    if (contrastBetween(at(mid).rgb, bg) >= minimum) high = mid;
+    else low = mid;
+  }
+  return at(high).hex;
+}

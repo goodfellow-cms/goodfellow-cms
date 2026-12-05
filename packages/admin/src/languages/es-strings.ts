@@ -2421,10 +2421,10 @@ export const strings: Strings = {
   "theme.darkModeHint":
     "Desactivado de forma predeterminada, así que el sitio siempre es claro. Si se activa, los visitantes con el equipo o el teléfono en modo oscuro ven el sitio con los colores de abajo.",
   "theme.darkColors": "Colores en modo oscuro",
-  "theme.preview": "Vista previa",
   "theme.previewLight": "Claro",
   "theme.previewDark": "Oscuro",
   "theme.pickColor": "Elige un color para {name}",
+  "preview.darkMode": "Vista previa en modo oscuro",
   "theme.code": "Colores del código",
   "theme.codeHint":
     "Los colores del código en los bloques Código y en Markdown. El código que se ve como la página usa los colores claros, y los oscuros en modo oscuro.",
@@ -2433,6 +2433,9 @@ export const strings: Strings = {
   "theme.codeBackground": "Mostrar el código sobre el color de fondo suave",
   "theme.codeBackgroundHint":
     "El código que se ve como la página queda sobre el color Fondo suave del sitio en vez del fondo de sus propios colores, para que combine con el resto del sitio. Comprueba que siga leyéndose bien.",
+  "theme.codePreview": "Vista previa de los colores del código",
+  "theme.codePreviewComment": "Código de ejemplo",
+  "theme.codePreviewTitle": "Mi sitio",
   "menus.intro":
     "Los menús son listas de enlaces. Muestra uno en cualquier parte con el bloque Menú, usando su nombre.",
   "menus.empty": "Todavía no hay menús.",

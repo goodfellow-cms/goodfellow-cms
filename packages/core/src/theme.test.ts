@@ -103,9 +103,21 @@ describe("codeStyle", () => {
     expect(codeStyle(undefined)).toEqual({ ...DEFAULT_CODE_THEMES, siteBackground: false, darkMode: false });
     expect(
       codeStyle(
-        theme({ darkMode: true, code: { light: "everforest-light", dark: "everforest-dark", background: "site" } }),
+        theme({
+          darkMode: true,
+          colors: { muted: "#f5ece2" },
+          darkColors: { muted: "#18241d" },
+          code: { light: "everforest-light", dark: "everforest-dark", background: "site" },
+        }),
       ),
-    ).toEqual({ light: "everforest-light", dark: "everforest-dark", siteBackground: true, darkMode: true });
+    ).toEqual({
+      light: "everforest-light",
+      dark: "everforest-dark",
+      siteBackground: true,
+      darkMode: true,
+      lightBackground: "#f5ece2",
+      darkBackground: "#18241d",
+    });
   });
 
   it("falls back to the defaults for themes Goodfellow doesn't offer, or on the wrong side", () => {

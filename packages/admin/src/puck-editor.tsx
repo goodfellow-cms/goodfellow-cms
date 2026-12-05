@@ -32,6 +32,7 @@ import {
   type PluginEditorHandle,
   useEditorChoice,
 } from "./plugin-editor.js";
+import { PreviewSchemeSwitch } from "./preview.js";
 import { useUnsavedChanges } from "./router.js";
 import { useShortcutHandlers } from "./shortcuts-provider.js";
 import { type Translate, useStrings } from "./strings.js";
@@ -129,7 +130,7 @@ export function PuckEditor({
   language,
 }: PuckEditorProps) {
   const t = useStrings();
-  const { site, siteUrl, publish, reload, drafts, account, newer } = useAdmin();
+  const { state: loadState, site, siteUrl, publish, reload, drafts, account, newer } = useAdmin();
   const editable = useMayChange(
     kind === "page"
       ? { kind, path }
@@ -631,6 +632,9 @@ export function PuckEditor({
             </Button>
           ))}
         </fieldset>
+        {!plugin && loadState.status === "ready" && loadState.content.settings.theme.darkMode && (
+          <PreviewSchemeSwitch />
+        )}
         <div className="gfa-editor-tools" hidden={!undo || !redo}>
           <Button variant="ghost" disabled={!state?.past} onClick={() => undo?.()}>
             {t("action.undo")}

@@ -53,7 +53,7 @@ import { MediaChooser } from "../media-library.js";
 import { showMediaInPreview } from "../media-previews.js";
 import { SETTINGS_SECTIONS } from "../router.js";
 import { isForwardedShortcut, isTyping, shortcutFor } from "../shortcuts.js";
-import { useDarkMode } from "../theme.js";
+import { usePreviewScheme } from "../theme.js";
 import { drawerItemWithIcon } from "./block-icon.js";
 import { BlockSearch, searchableBlocks } from "./block-search.js";
 import { useCanvasStyles } from "./canvas-styles.js";
@@ -267,11 +267,11 @@ export function FrameEditor({ open, onOpened }: { open: EditorOpen; onOpened: (o
     return shown ? languageLinks(loaded, shown) : undefined;
   }, [loaded, kind, path]);
 
-  // The site's look on the canvas, light or dark like the admin panel on sites with dark mode, with its media showing.
-  const dark = useDarkMode();
+  // The site's look on the canvas, light or dark per the preview scheme on sites with dark mode, with its media showing.
+  const scheme = usePreviewScheme();
   const canvasStyles = useMemo(
-    () => ({ theme: loaded.settings.theme, customCss: loaded.customCss, scheme: dark ? "dark" : "light" }) as const,
-    [loaded.settings.theme, loaded.customCss, dark],
+    () => ({ theme: loaded.settings.theme, customCss: loaded.customCss, scheme }) as const,
+    [loaded.settings.theme, loaded.customCss, scheme],
   );
   useCanvasStyles(preview, canvasStyles, mediaPreviews);
   useEffect(() => showMediaInPreview(document, mediaPreviews), [mediaPreviews]);

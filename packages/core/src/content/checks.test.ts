@@ -1,6 +1,6 @@
 import type { ComponentConfig } from "@puckeditor/core";
 import { describe, expect, it } from "vitest";
-import { contrastRatio, parseColor } from "../contrast.js";
+import { contrastRatio, ensureContrast, MINIMUM_CONTRAST, parseColor } from "../contrast.js";
 import { checkSite, contrastProblems, publishProblems, type SiteProblem } from "./checks.js";
 import { type ContentSource, loadSiteContent } from "./load.js";
 import { linkTarget } from "./page-address.js";
@@ -255,6 +255,17 @@ describe("contrast", () => {
     expect(contrastRatio("#000", "#fff")).toBeCloseTo(21, 5);
     expect(contrastRatio("#777", "#fff")).toBeCloseTo(4.48, 2);
     expect(contrastRatio("blue", "#fff")).toBeUndefined();
+  });
+
+  it("nudges low-contrast colors to WCAG AA while leaving readable ones alone", () => {
+    expect(ensureContrast("#5c6a72", "#f5ece2")).toBe("#5c6a72");
+    expect(ensureContrast("blue", "#fff")).toBe("blue");
+    const darkened = ensureContrast("#DFA000", "#f5ece2");
+    expect(darkened).not.toBe("#DFA000");
+    expect(contrastRatio(darkened, "#f5ece2")).toBeGreaterThanOrEqual(MINIMUM_CONTRAST);
+    const lightened = ensureContrast("#4b5563", "#18241d");
+    expect(lightened).not.toBe("#4b5563");
+    expect(contrastRatio(lightened, "#18241d")).toBeGreaterThanOrEqual(MINIMUM_CONTRAST);
   });
 
   it("warns about theme colors text is hard to read on, in dark mode too", () => {
