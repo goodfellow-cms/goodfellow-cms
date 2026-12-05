@@ -62,7 +62,7 @@ jobs:
           fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # No package cache: what's published is installed from the lockfile here, never from what another job saved.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true
@@ -105,7 +105,7 @@ jobs:
         with:
           ref: ${{ needs.publish.outputs.sha }}
       # Only Node: setup-node would look for pnpm, which this job doesn't install, to cache its packages.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true
@@ -127,7 +127,7 @@ jobs:
         with:
           ref: ${{ needs.publish.outputs.sha }}
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true

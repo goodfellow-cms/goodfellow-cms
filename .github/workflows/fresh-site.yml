@@ -78,7 +78,7 @@ jobs:
         if: env.SKIPPED != 'true'
       # No package cache: the site's tests and build run the newest releases npm has, which nobody here chose, and
       # a cache this job saved would be the one master's other workflows, the release's among them, install from.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: env.SKIPPED != 'true'
         with:
           node-version: ${{ matrix.node }}
