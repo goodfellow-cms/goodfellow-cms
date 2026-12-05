@@ -235,13 +235,16 @@ export function useFrame({ mode, onConnect, media }: FrameOptions): FrameConnect
 /** Keeps frames told about the site, the admin panel's light or dark choice, and the like, as they change. */
 export function useFrameUpdates(client: FrameClient | undefined) {
   const services = useFrameServices();
-  const { content, media, schedule, theme } = services.init;
+  const { content, media, schedule, theme, previewScheme } = services.init;
   useEffect(() => {
     void client?.call("site", { content, media, schedule }).catch(() => {});
   }, [client, content, media, schedule]);
   useEffect(() => {
     void client?.call("theme", theme).catch(() => {});
   }, [client, theme]);
+  useEffect(() => {
+    void client?.call("previewScheme", previewScheme ?? null).catch(() => {});
+  }, [client, previewScheme]);
 }
 
 /** The site's code, run in a hidden frame of its own, for screens that need it without showing anything. */

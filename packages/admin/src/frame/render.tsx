@@ -4,7 +4,7 @@
  * preview page tools take screenshots with.
  */
 import { todayIn } from "@goodfellow-cms/core";
-import { PageBody, type PreparedPage, preparePage } from "@goodfellow-cms/react";
+import { PageBody, PageContent, type PreparedPage, preparePage } from "@goodfellow-cms/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type PreviewStyles, usePreviewStyles } from "../preview.js";
@@ -58,6 +58,14 @@ export function FrameRender({ channel }: { channel: Channel }) {
   );
   usePreviewStyles(styles ? document : undefined, styles ?? NOTHING_SHOWN);
 
+  const noChrome = shown?.show.chrome === false;
+  useEffect(() => {
+    document.body.style.minHeight = noChrome ? "0" : "";
+    return () => {
+      document.body.style.minHeight = "";
+    };
+  }, [noChrome]);
+
   useEffect(() => {
     if (!shown) return;
     // Once React has put the page in, two frames later so it's been laid out too.
@@ -85,14 +93,18 @@ export function FrameRender({ channel }: { channel: Channel }) {
   if (!shown) return null;
   const { prepared } = shown;
   return createPortal(
-    <PageBody
-      site={prepared.site}
-      pageConfig={prepared.pageConfig}
-      layoutConfig={prepared.layoutConfig}
-      page={prepared.data}
-      header={prepared.header}
-      footer={prepared.footer}
-    />,
+    noChrome ? (
+      <PageContent site={prepared.site} pageConfig={prepared.pageConfig} page={prepared.data} />
+    ) : (
+      <PageBody
+        site={prepared.site}
+        pageConfig={prepared.pageConfig}
+        layoutConfig={prepared.layoutConfig}
+        page={prepared.data}
+        header={prepared.header}
+        footer={prepared.footer}
+      />
+    ),
     document.body,
   );
 }

@@ -79,7 +79,7 @@ import { askedWithSettings, checkPublish, type PublishChecks, readShown, type So
 import type { SiteCodeService } from "./site-code.js";
 import { showSiteIcon } from "./site-icon.js";
 import { StringsProvider, useStrings, useStringTable } from "./strings.js";
-import { useThemeChoice } from "./theme.js";
+import { usePreviewSchemeChoice, useThemeChoice } from "./theme.js";
 import { safeMediaChanges } from "./upload.js";
 
 /** How previews load the site's styles. Provided by the dev server or build that serves the admin panel. */
@@ -1166,6 +1166,7 @@ function SiteFrames({
   const onPluginCall = useCallback((call: (plugin: string, method: string, args: unknown[]) => Promise<unknown>) => {
     callPlugin.current = call;
   }, []);
+  const previewScheme = usePreviewSchemeChoice();
   const services = useMemo<FrameServices>(
     () => ({
       source: frames,
@@ -1179,6 +1180,7 @@ function SiteFrames({
         puck,
         labels,
         theme,
+        previewScheme,
         hostName: account?.hostName ?? "",
       },
       siteCss,
@@ -1206,6 +1208,7 @@ function SiteFrames({
       puck,
       labels,
       theme,
+      previewScheme,
       account,
       siteCss,
       mediaPreviews,

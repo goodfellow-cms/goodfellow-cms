@@ -51,13 +51,13 @@ import { MediaField } from "./media-library.js";
 import { MenusTab } from "./menus-editor.js";
 import { type AddedFontFiles, OwnFonts, useOwnFontsShown } from "./own-fonts.js";
 import { PartsEditor } from "./parts-editor.js";
-import { PreviewFrame, type PreviewScheme } from "./preview.js";
+import { InlinePreviewFrame, PreviewFrame, type PreviewScheme } from "./preview.js";
 import { filledRedirects, RedirectsEditor } from "./redirects-editor.js";
 import { type SettingsSection, sectionId, useUnsavedChanges } from "./router.js";
 import { useSignInExposed } from "./security-screen.js";
 import { describeContrast } from "./site-checks.js";
 import { type StringKey, useStrings } from "./strings.js";
-import { useDarkMode } from "./theme.js";
+import { setPreviewScheme, usePreviewScheme } from "./theme.js";
 import { Button, ErrorMessage, Field, PublishedNotice, TextField, useDebounced } from "./ui.js";
 import { useSitePages } from "./use-site-pages.js";
 
@@ -529,9 +529,77 @@ function ContrastNotes({ problems, dark }: { problems: SiteProblem[]; dark: bool
   );
 }
 
+const CODE_PREVIEW_PATH = "/__goodfellow-code-preview";
+
+const CODE_PREVIEW_SAMPLE = [
+  "// Example code",
+  'import { defineConfig } from "@goodfellow-cms/core";',
+  "",
+  "export default defineConfig({",
+  '  title: "My site",',
+  "  port: 4321,",
+  "});",
+].join("\n");
+
+/** Collapsible preview of the site's Code block with the chosen code colors and preview scheme. */
+function CodeColorsPreview({
+  previewContent,
+  previewScheme,
+}: {
+  previewContent: SiteContent;
+  previewScheme: PreviewScheme;
+}) {
+  const t = useStrings();
+  const { site } = useAdmin();
+  const [open, setOpen] = useState(false);
+  const hasCodeBlock = "Code" in site.description.blocks;
+  const show = useMemo(() => {
+    if (!open || !hasCodeBlock) return undefined;
+    const page = {
+      path: CODE_PREVIEW_PATH,
+      file: "content/pages/__goodfellow-code-preview.json",
+      content: {
+        version: 1 as const,
+        data: {
+          root: { props: { title: "Code preview" } },
+          content: [
+            {
+              type: "Code",
+              props: {
+                id: "code-preview",
+                code: CODE_PREVIEW_SAMPLE,
+                language: "typescript",
+                title: "goodfellow.config.tsx",
+                colors: "page",
+                copyLabel: "",
+                className: "my-0",
+              },
+            },
+          ],
+        },
+      },
+    };
+    return {
+      content: { ...previewContent, pages: [...previewContent.pages, page] },
+      path: CODE_PREVIEW_PATH,
+      scheme: previewScheme,
+      chrome: false,
+    };
+  }, [open, hasCodeBlock, previewContent, previewScheme]);
+
+  if (!hasCodeBlock) return null;
+  return (
+    <details className="gfa-details gfa-code-preview" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{t("theme.codePreview")}</summary>
+      {open && <InlinePreviewFrame title={t("theme.codePreview")} show={show} />}
+    </details>
+  );
+}
+
 function ThemeTab({
   draft,
   errors,
+  previewContent,
   previewScheme,
   fontFiles,
   onChange,
@@ -540,6 +608,7 @@ function ThemeTab({
 }: {
   draft: SiteSettings;
   errors: Record<string, string>;
+  previewContent: SiteContent;
   previewScheme: PreviewScheme;
   /** The bytes of the site's own fonts' files added since the tab was loaded. */
   fontFiles: AddedFontFiles;
@@ -652,6 +721,7 @@ function ThemeTab({
         {t("theme.codeBackground")}
       </label>
       <p className="gfa-hint">{t("theme.codeBackgroundHint")}</p>
+      <CodeColorsPreview previewContent={previewContent} previewScheme={previewScheme} />
 
       <h2 className="gfa-section-title">{t("theme.fonts")}</h2>
       <p className="gfa-hint">{t("theme.fontsHint")}</p>
@@ -955,10 +1025,8 @@ export function SettingsScreen({ tab, section }: { tab: SettingsTab; section?: S
   // The preview shows unpublished changes as they're made.
   const previewSettings = validation.settings ?? content.settings;
   const home = content.pages.find((page) => page.path === "/");
-  // Light or dark, as chosen on the Theme tab, or like the admin panel until then.
-  const adminDark = useDarkMode();
-  const [chosenScheme, setChosenScheme] = useState<PreviewScheme>();
-  const previewScheme: PreviewScheme = chosenScheme ?? (adminDark ? "dark" : "light");
+  // Light or dark, shared with every preview in the admin panel.
+  const previewScheme = usePreviewScheme();
   // The home page as the changes would leave it, a moment after each change.
   const previewContent = useMemo<SiteContent>(
     () => ({ ...content, settings: previewSettings, menus, languageMenus, customCss: css }),
@@ -1018,11 +1086,12 @@ export function SettingsScreen({ tab, section }: { tab: SettingsTab; section?: S
           <ThemeTab
             draft={settings}
             errors={errors}
+            previewContent={shownContent}
             previewScheme={previewScheme}
             fontFiles={fontFiles}
             onChange={setSettings}
             onAddFont={addFont}
-            onPreviewScheme={setChosenScheme}
+            onPreviewScheme={setPreviewScheme}
           />
         )}
         {tab === "languages" && (

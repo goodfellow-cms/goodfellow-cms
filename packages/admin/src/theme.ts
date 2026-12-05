@@ -88,3 +88,70 @@ export function useDarkMode(): boolean {
     () => false,
   );
 }
+
+/** Whether a preview shows the site light or dark. */
+export type PreviewScheme = "light" | "dark";
+
+/** The preview's light/dark choice, or `null` to follow the admin panel. */
+export type PreviewSchemeChoice = PreviewScheme | null;
+
+const PREVIEW_KEY = "goodfellow-preview-scheme";
+const previewListeners = new Set<() => void>();
+
+function readPreview(): PreviewSchemeChoice {
+  try {
+    const saved = localStorage.getItem(PREVIEW_KEY);
+    return saved === "light" || saved === "dark" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+let currentPreview: PreviewSchemeChoice | undefined;
+
+function previewChoice(): PreviewSchemeChoice {
+  if (currentPreview === undefined) currentPreview = readPreview();
+  return currentPreview;
+}
+
+export function setPreviewSchemeChoice(next: PreviewSchemeChoice): void {
+  currentPreview = next;
+  try {
+    if (next === null) localStorage.removeItem(PREVIEW_KEY);
+    else localStorage.setItem(PREVIEW_KEY, next);
+  } catch {
+    // Without storage, the choice lasts until the page is closed.
+  }
+  for (const listener of previewListeners) listener();
+}
+
+function subscribePreview(listener: () => void) {
+  previewListeners.add(listener);
+  return () => {
+    previewListeners.delete(listener);
+  };
+}
+
+/**
+ * Sets previews light or dark independently of the admin panel's own theme.
+ * Choosing what the admin panel already shows follows the admin panel again.
+ */
+export function setPreviewScheme(scheme: PreviewScheme): void {
+  const adminChoice = choice();
+  const adminDark =
+    adminChoice === "dark" || (adminChoice === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const adminScheme: PreviewScheme = adminDark ? "dark" : "light";
+  setPreviewSchemeChoice(scheme === adminScheme ? null : scheme);
+}
+
+/** The explicit preview scheme choice, or `null` when following the admin panel. */
+export function usePreviewSchemeChoice(): PreviewSchemeChoice {
+  return useSyncExternalStore(subscribePreview, previewChoice, () => null);
+}
+
+/** Whether previews show a dark-mode site light or dark right now. */
+export function usePreviewScheme(): PreviewScheme {
+  const adminDark = useDarkMode();
+  const chosen = usePreviewSchemeChoice();
+  return chosen ?? (adminDark ? "dark" : "light");
+}

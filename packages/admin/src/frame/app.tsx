@@ -7,7 +7,7 @@ import type { GoodfellowConfig, Page, SiteContent } from "@goodfellow-cms/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { DrawTarget, RenderTarget } from "../site-code.js";
-import { setThemeChoice, type ThemeChoice } from "../theme.js";
+import { type PreviewSchemeChoice, setPreviewSchemeChoice, setThemeChoice, type ThemeChoice } from "../theme.js";
 import { installSiteCss } from "./canvas-styles.js";
 import { type Channel, CONNECT_MESSAGE, createChannel } from "./channel.js";
 import { FrameEditor } from "./editor.js";
@@ -97,6 +97,7 @@ function FrameApp({
     const stops = [
       channel.handle("site", (next: FrameSite) => setSite(next)),
       channel.handle("theme", (theme: ThemeChoice) => setThemeChoice(theme)),
+      channel.handle("previewScheme", (scheme: PreviewSchemeChoice) => setPreviewSchemeChoice(scheme)),
     ];
     return () => {
       for (const stop of stops) stop();
@@ -153,6 +154,7 @@ export function mountEditorFrame(config: GoodfellowConfig, element?: Element, op
             ? { ...given, preview: { ...given.preview, tailwindBrowserUrl: options.tailwindBrowserUrl } }
             : given;
           setThemeChoice(init.theme);
+          setPreviewSchemeChoice(init.previewScheme ?? null);
           document.documentElement.classList.add(`gfa-frame-${init.mode}`);
           if (init.siteCss) installSiteCss(init.siteCss);
           root.render(<FrameApp config={config} channel={channel} init={init} onReady={resolve} />);
