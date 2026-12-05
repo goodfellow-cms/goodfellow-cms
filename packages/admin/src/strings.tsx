@@ -2507,7 +2507,6 @@ export const defaultStrings = {
   "theme.darkModeHint":
     "Off by default, so the site is always light. When it's on, visitors whose computer or phone is set to dark see the site in the colors below.",
   "theme.darkColors": "Colors in dark mode",
-  "theme.preview": "Preview",
   "theme.previewLight": "Light",
   "theme.previewDark": "Dark",
   "theme.pickColor": "Choose a color for {name}",

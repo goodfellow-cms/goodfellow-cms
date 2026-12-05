@@ -57,7 +57,7 @@ import { type SettingsSection, sectionId, useUnsavedChanges } from "./router.js"
 import { useSignInExposed } from "./security-screen.js";
 import { describeContrast } from "./site-checks.js";
 import { type StringKey, useStrings } from "./strings.js";
-import { setPreviewScheme, usePreviewScheme } from "./theme.js";
+import { usePreviewScheme } from "./theme.js";
 import { Button, ErrorMessage, Field, PublishedNotice, TextField, useDebounced } from "./ui.js";
 import { useSitePages } from "./use-site-pages.js";
 
@@ -604,7 +604,6 @@ function ThemeTab({
   fontFiles,
   onChange,
   onAddFont,
-  onPreviewScheme,
 }: {
   draft: SiteSettings;
   errors: Record<string, string>;
@@ -614,7 +613,6 @@ function ThemeTab({
   fontFiles: AddedFontFiles;
   onChange: (draft: SiteSettings) => void;
   onAddFont: (draft: SiteSettings, files: AddedFontFiles) => void;
-  onPreviewScheme: (scheme: PreviewScheme) => void;
 }) {
   const t = useStrings();
   const { theme } = draft;
@@ -656,33 +654,17 @@ function ThemeTab({
       </label>
       <p className="gfa-hint">{t("theme.darkModeHint")}</p>
       {theme.darkMode && (
-        <>
-          <fieldset className="gfa-choice-group">
-            <legend className="gfa-label">{t("theme.preview")}</legend>
-            {(["light", "dark"] as const).map((scheme) => (
-              <label key={scheme} className="gfa-checkbox">
-                <input
-                  type="radio"
-                  name="preview-scheme"
-                  checked={previewScheme === scheme}
-                  onChange={() => onPreviewScheme(scheme)}
-                />
-                {t(scheme === "light" ? "theme.previewLight" : "theme.previewDark")}
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="gfa-choice-group">
-            <legend className="gfa-label">{t("theme.darkColors")}</legend>
-            <ColorGrid
-              colors={theme.darkColors ?? {}}
-              defaults={DEFAULT_DARK_THEME_COLORS}
-              errors={errors}
-              errorPrefix="theme.darkColors"
-              onChange={setDarkColor}
-            />
-            <ContrastNotes problems={contrast} dark />
-          </fieldset>
-        </>
+        <fieldset className="gfa-choice-group">
+          <legend className="gfa-label">{t("theme.darkColors")}</legend>
+          <ColorGrid
+            colors={theme.darkColors ?? {}}
+            defaults={DEFAULT_DARK_THEME_COLORS}
+            errors={errors}
+            errorPrefix="theme.darkColors"
+            onChange={setDarkColor}
+          />
+          <ContrastNotes problems={contrast} dark />
+        </fieldset>
       )}
 
       <h2 className="gfa-section-title">{t("theme.code")}</h2>
@@ -1091,7 +1073,6 @@ export function SettingsScreen({ tab, section }: { tab: SettingsTab; section?: S
             fontFiles={fontFiles}
             onChange={setSettings}
             onAddFont={addFont}
-            onPreviewScheme={setPreviewScheme}
           />
         )}
         {tab === "languages" && (

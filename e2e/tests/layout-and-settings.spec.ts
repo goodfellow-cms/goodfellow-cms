@@ -400,12 +400,13 @@ test("gives the site a dark mode only once it's turned on, with its own colors a
   await page.getByRole("checkbox", { name: "Follow each visitor's light or dark setting" }).check();
   // The preview is like the admin panel, light here, until Dark is chosen.
   await expect(preview.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await page.getByRole("radio", { name: "Dark" }).check();
+  const previewDark = page.getByRole("switch", { name: "Preview in dark mode" });
+  await previewDark.click();
   await expect(preview.locator("body")).toHaveCSS("background-color", "rgb(10, 10, 10)");
   const dark = page.getByRole("group", { name: "Colors in dark mode" });
   await dark.getByRole("textbox", { name: "Background", exact: true }).fill("#1e1b4b");
   await expect(preview.locator("body")).toHaveCSS("background-color", "rgb(30, 27, 75)");
-  await page.getByRole("radio", { name: "Light" }).check();
+  await previewDark.click();
   await expect(preview.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
 
   await page.getByRole("link", { name: "General" }).click();

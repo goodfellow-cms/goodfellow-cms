@@ -2421,7 +2421,6 @@ export const strings: Strings = {
   "theme.darkModeHint":
     "Desactivado de forma predeterminada, así que el sitio siempre es claro. Si se activa, los visitantes con el equipo o el teléfono en modo oscuro ven el sitio con los colores de abajo.",
   "theme.darkColors": "Colores en modo oscuro",
-  "theme.preview": "Vista previa",
   "theme.previewLight": "Claro",
   "theme.previewDark": "Oscuro",
   "theme.pickColor": "Elige un color para {name}",
