@@ -21,11 +21,8 @@ interface Shown {
   prepared: PreparedPage;
 }
 
-function measureHeight(chrome: boolean): number {
-  if (!chrome) {
-    const content = document.body.firstElementChild;
-    if (content) return Math.ceil(content.getBoundingClientRect().height);
-  }
+function measureHeight(chrome: boolean, content: HTMLElement | null): number {
+  if (!chrome && content) return Math.ceil(content.getBoundingClientRect().height);
   return document.documentElement.scrollHeight;
 }
 
@@ -33,6 +30,7 @@ export function FrameRender({ channel }: { channel: Channel }) {
   const { code, pageConfig, layoutConfig, templateConfig } = useFrameCode();
   const [shown, setShown] = useState<Shown>();
   const rendered = useRef<() => void>(undefined);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(
     () =>
@@ -50,7 +48,7 @@ export function FrameRender({ channel }: { channel: Channel }) {
           rendered.current = done;
           setShown({ show, prepared });
         });
-        return { ok: true, status: match.status, height: measureHeight(show.chrome !== false) };
+        return { ok: true, status: match.status, height: measureHeight(show.chrome !== false, contentRef.current) };
       }),
     [channel, code, pageConfig, layoutConfig, templateConfig],
   );
@@ -90,12 +88,12 @@ export function FrameRender({ channel }: { channel: Channel }) {
     if (!shown) return;
     let last = 0;
     const observer = new ResizeObserver(() => {
-      const height = measureHeight(!noChrome);
+      const height = measureHeight(!noChrome, contentRef.current);
       if (height === last) return;
       last = height;
       channel.emit("render.height", height);
     });
-    const target = (noChrome && document.body.firstElementChild) || document.body;
+    const target = (noChrome && contentRef.current) || document.body;
     observer.observe(target);
     return () => observer.disconnect();
   }, [channel, noChrome, shown]);
@@ -104,7 +102,9 @@ export function FrameRender({ channel }: { channel: Channel }) {
   const { prepared } = shown;
   return createPortal(
     noChrome ? (
-      <PageContent site={prepared.site} pageConfig={prepared.pageConfig} page={prepared.data} />
+      <div ref={contentRef}>
+        <PageContent site={prepared.site} pageConfig={prepared.pageConfig} page={prepared.data} />
+      </div>
     ) : (
       <PageBody
         site={prepared.site}
