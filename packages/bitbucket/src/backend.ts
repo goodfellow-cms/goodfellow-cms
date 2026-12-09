@@ -406,8 +406,9 @@ export class BitbucketBackend implements GitBackend {
     return tree;
   }
 
+  /** The revision reads are pinned to, as a commit's id, since it goes into Bitbucket's addresses. */
   private async current(): Promise<string> {
-    return this.pinned ?? (await this.revision());
+    return commitId(this.pinned ?? (await this.revision()));
   }
 
   async read(path: string): Promise<string | undefined> {

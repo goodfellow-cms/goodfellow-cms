@@ -978,6 +978,10 @@ describe("creating a repository", () => {
     if (!owner) throw new Error("No owner");
     expect(owner).toMatchObject({ path: "editor", kind: "personal" });
     expect(await account.isAvailable(owner, "broker")).toBe(true);
+    // Only a repository's name, never one that would reach another of Bitbucket's addresses.
+    for (const name of ["..", "x/../../../user", "x?y"]) {
+      await expect(account.isAvailable(owner, name)).rejects.toMatchObject({ problem: "name-invalid" });
+    }
     const created = await account.createSite({
       owner,
       name: "broker",

@@ -4,6 +4,7 @@ import {
   GitApiError,
   type GitHost,
   hostSource,
+  isPlainPath,
   type ServerGit,
   type ServerGitOptions,
   SignInError,
@@ -83,6 +84,14 @@ function browserLocation(): BrowserLocation {
 
 /** Sign-in and storage for a site whose repository is on GitLab. */
 export function gitlab(options: GitLabOptions): GitHost {
+  // The project and branch go into GitLab's addresses, where `..` would reach another of them.
+  for (const [what, value] of [
+    ["project", options.project],
+    ["code project", options.code],
+    ["branch", options.branch],
+  ] as const) {
+    if (value !== undefined && !isPlainPath(value)) throw new Error(`That isn't a GitLab ${what}: ${value}`);
+  }
   const webUrl = (options.url ?? "https://gitlab.com").replace(/\/$/, "");
   const apiUrl = `${webUrl}/api/v4`;
   // Many changes in a row, such as Claude's, can reach the host's limits: wait for them rather than fail.

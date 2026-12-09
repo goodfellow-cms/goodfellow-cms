@@ -825,6 +825,7 @@ export {
   isContentPath,
   isEditablePath,
   isPlainPath,
+  isRepositoryName,
   type WriteOptions,
   writeChanges,
 } from "./content/store.js";

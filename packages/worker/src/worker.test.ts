@@ -154,6 +154,16 @@ describe("signing in", () => {
     });
   });
 
+  it("takes only repositories' names, never one with `..` that would reach another of GitHub's addresses", async () => {
+    const { call, fake } = setup();
+    const asked = fake.requests.length;
+    for (const repo of ["../user", "parish/..", "./site"]) {
+      const response = await call(`/github/check?repo=${encodeURIComponent(repo)}`, { origin: SITE });
+      expect(response.status, repo).toBe(400);
+    }
+    expect(fake.requests.length).toBe(asked);
+  });
+
   it("says when the app isn't installed, or the site has no address yet", async () => {
     const notInstalled = setup({ installed: false });
     const response = await notInstalled.call("/github/check?repo=parish/site", { origin: SITE });

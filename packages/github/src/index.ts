@@ -4,6 +4,7 @@ import {
   GitApiError,
   type GitHost,
   hostSource,
+  isRepositoryName,
   type RedirectOptions,
   type ServerGit,
   type ServerGitOptions,
@@ -125,10 +126,10 @@ export function githubTokenLinks(repo: string, webUrl = "https://github.com") {
 
 /** Sign-in and storage for a site whose repository is on GitHub. */
 export function github(options: GitHubOptions): GitHost {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(options.repo)) {
+  if (!isRepositoryName(options.repo)) {
     throw new Error(`github({ repo }) must look like "owner/name" (got "${options.repo}").`);
   }
-  if (options.code !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(options.code)) {
+  if (options.code !== undefined && !isRepositoryName(options.code)) {
     throw new Error(`github({ code }) must look like "owner/name" (got "${options.code}").`);
   }
   const apiUrl = (options.apiUrl ?? "https://api.github.com").replace(/\/$/, "");

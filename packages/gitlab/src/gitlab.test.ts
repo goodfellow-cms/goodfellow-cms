@@ -470,6 +470,9 @@ describe("publishing", () => {
     // Nor a path that isn't plain, which would reach another of GitLab's addresses with the token.
     await expect(backend.readAt("..", revision0)).rejects.toMatchObject({ status: 400 });
     await expect(backend.readAt("content/../../x", revision0)).rejects.toMatchObject({ status: 400 });
+    // Nor a project or branch that would reach another of GitLab's addresses, such as the project's own.
+    expect(() => gitlab({ project: ".." })).toThrow();
+    expect(() => gitlab({ project: "parish/site", branch: ".." })).toThrow();
     for (const path of ["./.gitlab-ci.yml", "content/../.gitlab-ci.yml", "content//site.json"]) {
       await expect(
         backend.write([{ path, content: "" }], { message: "x", expectedRevision: revision0 }),

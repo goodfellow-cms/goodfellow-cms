@@ -704,6 +704,8 @@ describe("drafts", () => {
       await expect(backend.deployStatus(bad)).rejects.toMatchObject({ status: 400 });
     }
     expect(await backend.changedPaths(revision, revision)).toEqual([]);
+    // Nor a repository's name with `..` in it, which would reach another of GitHub's addresses.
+    for (const repo of ["../user", "parish/..", "./site"]) expect(() => github({ repo }), repo).toThrow();
     // Nor writes a path written any other way than plainly, which GitHub could take for a workflow.
     for (const path of ["./.github/workflows/x.yml", "content/../.github/workflows/x.yml", "content//site.json"]) {
       await expect(

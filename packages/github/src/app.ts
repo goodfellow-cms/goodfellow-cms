@@ -170,7 +170,9 @@ export async function publishingToken(options: PublishingAppOptions): Promise<Pu
   const fetcher = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const [owner, name] = options.repo.split("/");
-  if (!owner || !name || options.repo.split("/").length !== 2) {
+  // Each part goes into GitHub's addresses, where `.` or `..` would reach another of them.
+  const part = (value: string | undefined) => value && /^[\w.-]+$/.test(value) && value !== "." && value !== "..";
+  if (!part(owner) || !part(name) || options.repo.split("/").length !== 2) {
     throw new PublishingAppError("unavailable", `${options.repo} isn't a repository's owner and name.`);
   }
 

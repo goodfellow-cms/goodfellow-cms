@@ -122,6 +122,15 @@ describe("publishingToken", () => {
     expect(await problemOf(publishingToken(options))).toBe("not-installed");
   });
 
+  it("refuses a repository's name with `.` or `..`, which would reach another of GitHub's addresses", async () => {
+    const { options, github } = await setUp();
+    const asked = github.requests.length;
+    for (const repo of ["../user", "acme/..", "./site"]) {
+      expect(await problemOf(publishingToken({ ...options, repo })), repo).toBe("unavailable");
+    }
+    expect(github.requests.length).toBe(asked);
+  });
+
   it("refuses an installation on all of the account's repositories, which would reach the code", async () => {
     const { github, app, options } = await setUp();
     app.installations.push({ id: 77, account: "someone", repositories: "all" });

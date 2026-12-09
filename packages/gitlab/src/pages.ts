@@ -3,6 +3,7 @@ import {
   type DnsRecord,
   DomainError,
   GitApiError,
+  normalizeDomain,
   type PagesDomainStatus,
   type PagesDomains,
 } from "@goodfellow-cms/core";
@@ -74,7 +75,11 @@ export function gitlabPagesRecords(
 export function gitlabPages(api: ApiOptions, project: string): PagesDomains {
   const id = encodeURIComponent(project);
   const pagesPath = `/projects/${id}/pages`;
-  const domainPath = (domain: string) => `${pagesPath}/domains/${encodeURIComponent(domain)}`;
+  // Only a domain as it's written, never `..`, which would reach the Pages settings themselves.
+  const domainPath = (domain: string) => {
+    if (normalizeDomain(domain) !== domain) throw new DomainError("invalid", "That isn't a domain.");
+    return `${pagesPath}/domains/${encodeURIComponent(domain)}`;
+  };
 
   function notAllowed(error: unknown): never {
     if (error instanceof GitApiError && (error.status === 401 || error.status === 403)) {
