@@ -33,6 +33,12 @@ export function browserScreenshots(binding: BrowserWorker): Screenshotter {
           await page.waitForFunction(() => typeof (window as PreviewWindow).goodfellowPreview === "function", {
             timeout: TIMEOUT,
           });
+          // A draft's files go only to the site's own preview page, never to a page it was sent on to.
+          if (new URL(page.url()).origin !== new URL(url).origin) {
+            throw new ToolError(
+              "The draft couldn't be shown: the site's preview page sent the browser to another site.",
+            );
+          }
           const result = await page.evaluate(
             (request) => (window as PreviewWindow).goodfellowPreview?.(request),
             preview,
