@@ -754,6 +754,29 @@ describe("updates", () => {
     });
   });
 
+  it("lets nothing push where the pipeline has no update job, not even one commented out", async () => {
+    for (const ci of [
+      "pages:\n  script: [npx goodfellow build]\n",
+      "pages:\n  script:\n    # - npx goodfellow update --publish\n    - npx goodfellow build\n",
+      "# publish:\n#   environment:\n#     name: goodfellow-publish\npages: {}\n",
+    ]) {
+      const { fake, updates } = await site(ci);
+      expect(await updates.setup()).toBe("missing");
+      await expect(updates.enable?.()).rejects.toMatchObject({ problem: "missing" });
+      expect(fake.updateSettings.jobTokenPush).toBe(false);
+      expect(fake.updateSettings.deployKeys).toEqual([]);
+    }
+  });
+
+  it("protects the main branch only as far as the wildcards covering it already did", async () => {
+    const { fake, updates } = await site(KEYED);
+    // Only Maintainers may push to any branch: a protection of main's own for Developers would let more push.
+    fake.protectedBranches.delete("main");
+    fake.protectedBranches.set("*", { push: 40, merge: 40, forcePush: false });
+    await updates.enable?.();
+    expect(fake.protectedBranches.get("main")).toMatchObject({ push: 40, merge: 40 });
+  });
+
   it("rebuilds the site in a pipeline that only builds it", async () => {
     const { fake, updates } = await site();
     await updates.rebuild?.();

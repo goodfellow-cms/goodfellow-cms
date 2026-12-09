@@ -16,6 +16,7 @@ import {
   PUBLISH_JOB,
   PUBLISH_MARK,
   type SiteUpdates,
+  setupLines,
   type UpdateRun,
   UpdatesError,
 } from "@goodfellow-cms/core";
@@ -51,6 +52,34 @@ interface ProjectDeployKey {
 interface ProtectedBranch {
   name?: string;
   push_access_levels?: Array<{ id?: number; access_level: number | null; deploy_key_id?: number | null }>;
+  merge_access_levels?: Array<{ id?: number; access_level: number | null }>;
+}
+
+/**
+ * How the site's pipeline publishes updates, read without its comments, so a commented-out job counts for
+ * nothing: with the publish job's deploy key (`keyed`), with the job token (`job-token`, from before), or not.
+ */
+function publishing(ci: string | undefined): "keyed" | "job-token" | "missing" {
+  const lines = ci === undefined ? "" : setupLines(ci).join("\n");
+  if (lines.includes(PUBLISH_MARK)) return "keyed";
+  return lines.includes("update --publish") ? "job-token" : "missing";
+}
+
+/**
+ * The access levels the main branch already has where only wildcard protections cover it, such as `*` for
+ * Maintainers: GitLab lets through whatever any of them does, so a protection of the branch's own made at those
+ * levels changes nothing, where one for Developers would let more people push than before.
+ */
+function levelsCovering(protections: readonly ProtectedBranch[], branch: string): { push: number; merge: number } {
+  const lowest = (kind: "push_access_levels" | "merge_access_levels") => {
+    const levels = protections
+      .filter((protection) => protects(protection.name, branch))
+      .flatMap((protection) => protection[kind] ?? [])
+      .map((level) => level.access_level)
+      .filter((level): level is number => level !== null && level > 0);
+    return levels.length > 0 ? Math.min(...levels) : DEVELOPER;
+  };
+  return { push: lowest("push_access_levels"), merge: lowest("merge_access_levels") };
 }
 
 /**
@@ -121,9 +150,20 @@ export async function addPublishingKey(api: ApiOptions, project: string, branch:
     const protectedPath = `${base}/protected_branches/${encodeURIComponent(branch)}`;
     const protection = await gitlabRequest(api, protectedPath, { allow: [404] }).catch(notAllowed);
     if (!protection.ok) {
+      // As the wildcard protections covering it allow, or for Developers where none does, as protected variables
+      // need the branch protected.
+      const covering = await gitlabJson<ProtectedBranch[]>(api, `${base}/protected_branches?per_page=100`).catch(
+        notAllowed,
+      );
+      const levels = levelsCovering(covering, branch);
       await gitlabRequest(api, `${base}/protected_branches`, {
         method: "POST",
-        body: { name: branch, push_access_level: DEVELOPER, merge_access_level: DEVELOPER, allow_force_push: false },
+        body: {
+          name: branch,
+          push_access_level: levels.push,
+          merge_access_level: levels.merge,
+          allow_force_push: false,
+        },
       }).catch(notAllowed);
     }
     const allowed = await gitlabRequest(api, protectedPath, {
@@ -245,9 +285,9 @@ export function gitlabUpdates(
 
   return {
     async setup() {
-      const ci = await readAt(CI_FILE);
-      const keyed = ci?.includes(PUBLISH_MARK) ?? false;
-      if (!keyed && !ci?.includes("update --publish")) return "missing";
+      const setup = publishing(await readAt(CI_FILE));
+      if (setup === "missing") return "missing";
+      const keyed = setup === "keyed";
       try {
         const found = await schedules();
         // The nightly schedule, even where it's been turned off, which the nightly build setting does.
@@ -291,8 +331,10 @@ export function gitlabUpdates(
     },
 
     async enable() {
-      const keyed = (await readAt(CI_FILE))?.includes(PUBLISH_MARK) ?? false;
-      if (keyed) await addPublishingKey(api, project, branch);
+      const setup = publishing(await readAt(CI_FILE));
+      // Never lets job tokens push where the pipeline has no update job to need it: every job would get it.
+      if (setup === "missing") throw new UpdatesError("missing", "The site's .gitlab-ci.yml has no update job.");
+      if (setup === "keyed") await addPublishingKey(api, project, branch);
       else {
         await gitlabRequest(api, base, {
           method: "PUT",
