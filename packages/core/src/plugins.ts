@@ -621,6 +621,37 @@ export function isPluginReadPath(path: string): boolean {
   );
 }
 
+/**
+ * The built site's files and folders a plugin's build step may never write, whatever it declares: the admin panel
+ * and the scripts it loads (Vite's `assets/`, Next.js's `_next/`), the host's rules (`_headers`, `_redirects`), and
+ * Goodfellow's own records, which the sign-in service, the Claude connector, and the nightly check trust.
+ */
+const RESERVED_WRITES = new Set([
+  "admin",
+  "assets",
+  "_next",
+  "_headers",
+  "_redirects",
+  "goodfellow-site.json",
+  "goodfellow-build.json",
+  "goodfellow-checks.json",
+]);
+
+/**
+ * Whether a plugin may declare a path in `write`: one in the built site, never a pattern, which Node's
+ * `--allow-fs-write` would widen, nor anything `RESERVED_WRITES` names or is under, compared in lower case and
+ * never as a Windows short name, as `isPluginReadPath()` does.
+ */
+export function isPluginWritePath(path: string): boolean {
+  const parts = path.toLowerCase().split("/");
+  return (
+    isRelativePath(path) &&
+    !path.includes("*") &&
+    !RESERVED_WRITES.has(parts[0] ?? "") &&
+    parts.every((part) => !/~\d/.test(part))
+  );
+}
+
 /** Whether an origin is one a plugin may declare in `connect`. */
 export function isPluginOrigin(origin: string): boolean {
   if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(origin)) return true;
@@ -698,8 +729,11 @@ export function pluginProblems(
       }
     }
     for (const path of permissions.write ?? []) {
-      if (!isRelativePath(path))
-        problem("bad-write", `${name} asks to write "${path}", which isn't a path in the built site.`);
+      if (!isPluginWritePath(path))
+        problem(
+          "bad-write",
+          `${name} asks to write "${path}", which isn't a path in the built site it may write: never a pattern, the admin panel, its scripts, the host's rules, or Goodfellow's own records.`,
+        );
     }
     const screenIds = new Set<string>();
     for (const screen of plugin.screens ?? []) {

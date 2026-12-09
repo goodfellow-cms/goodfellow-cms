@@ -1247,6 +1247,7 @@ export {
   isPluginFile,
   isPluginName,
   isPluginOrigin,
+  isPluginWritePath,
   MAX_PLUGIN_OPTIONS,
   PLUGIN_EDITOR_KINDS,
   PLUGIN_KEYWORD,

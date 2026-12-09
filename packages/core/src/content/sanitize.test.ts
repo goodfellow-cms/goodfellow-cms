@@ -138,4 +138,13 @@ describe("addresses in sanitized HTML", () => {
     expect(sanitizeHtml('<img src="media/a.jpg" alt="A">')).toBe('<img src="media/a.jpg" alt="A">');
     expect(sanitizeHtml('<img src="javascript:steal()" alt="A">')).toBe('<img src alt="A">');
   });
+
+  it("checks a srcset's addresses as browsers read them, with character references spelled out", () => {
+    expect(sanitizeHtml('<img srcset="/media/a.jpg 1x, /media/b.jpg 2x">')).toBe(
+      '<img srcset="/media/a.jpg 1x, /media/b.jpg 2x">',
+    );
+    for (const address of ["data&#58;image/svg+xml;base64,PHN2Zz4= 1x", "/media/a.jpg 1x, javascript&colon;x 2x"]) {
+      expect(sanitizeHtml(`<img srcset="${address}">`), address).toBe("<img srcset>");
+    }
+  });
 });

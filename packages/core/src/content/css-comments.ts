@@ -1,17 +1,43 @@
 /**
- * CSS without its comments. Searching on from each comment's start, rather
- * than matching `/\/\*[\s\S]*?\*\//g`, keeps a comment that never ends from
- * taking time that grows with the square of the CSS's length. One that never
- * ends stays, so what it names is still listed.
+ * CSS without its comments, as browsers read them: a `/*` in a string
+ * (`content: "/*"`) starts none, and a string, which ends at its quote or at a
+ * line break, passes over an escaped character whole. Reading goes forwards
+ * only, searching on from each comment's start, so a comment that never ends
+ * can't make the time it takes grow with the square of the CSS's length. One
+ * that never ends stays, so what it names is still listed.
  */
 export function withoutCssComments(css: string): string {
   let result = "";
   let from = 0;
-  for (let start = css.indexOf("/*"); start !== -1; start = css.indexOf("/*", from)) {
-    const end = css.indexOf("*/", start + 2);
-    if (end === -1) break;
-    result += css.slice(from, start);
-    from = end + 2;
+  let at = 0;
+  while (at < css.length) {
+    const char = css.charAt(at);
+    if (char === '"' || char === "'") {
+      at += 1;
+      while (at < css.length) {
+        const inside = css.charAt(at);
+        if (inside === char) {
+          at += 1;
+          break;
+        }
+        if (inside === "\n" || inside === "\r" || inside === "\f") break;
+        at += inside === "\\" ? 2 : 1;
+      }
+      continue;
+    }
+    if (char === "\\") {
+      at += 2;
+      continue;
+    }
+    if (char === "/" && css.charAt(at + 1) === "*") {
+      const end = css.indexOf("*/", at + 2);
+      if (end === -1) break;
+      result += css.slice(from, at);
+      from = end + 2;
+      at = from;
+      continue;
+    }
+    at += 1;
   }
   return result + css.slice(from);
 }

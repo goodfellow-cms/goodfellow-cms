@@ -15,7 +15,15 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { INSTALLED_PLUGINS_FILE } from "./content/paths.js";
 import { type ConfigLoader, runPluginTask, sitePluginsApart } from "./node-plugins.js";
-import { type ApprovedPlugin, type InstalledPlugins, parseInstalledPlugins, unapproved } from "./plugin-packages.js";
+import {
+  type ApprovedPlugin,
+  type InstalledPlugins,
+  PLUGIN_MANIFEST,
+  type PluginManifest,
+  parseInstalledPlugins,
+  pluginManifestSchema,
+  unapproved,
+} from "./plugin-packages.js";
 import {
   type PluginTaskRequest,
   sealTaskAnswer,
@@ -23,7 +31,7 @@ import {
   type TaskResultFile,
   taskRequestProblem,
 } from "./plugin-tasks.js";
-import { type GoodfellowPlugin, type PluginPermissions, pluginId, pluginProblems } from "./plugins.js";
+import { type GoodfellowPlugin, isPluginName, type PluginPermissions, pluginId, pluginProblems } from "./plugins.js";
 
 /** Where the job that loads the config writes the task's description, for the job with the secrets. */
 export const TASK_DESCRIPTION_FILE = "goodfellow-task.json";
@@ -134,6 +142,11 @@ export function describedTask(
   text: string | undefined,
   request: Pick<PluginTaskRequest, "plugin" | "task">,
   record: InstalledPlugins,
+  /**
+   * The `goodfellow-plugin.json` of the package a plugin names, where it's installed and has one, `null` where it has
+   * one that can't be read: what a plugin installed by a developer said it needs, which a description can't exceed.
+   */
+  manifestOf: (name: string) => PluginManifest | null | undefined = () => undefined,
 ): GoodfellowPlugin | string {
   let parsed: unknown;
   try {
@@ -146,6 +159,12 @@ export function describedTask(
   const task = plugin.tasks?.[0];
   if (pluginId(plugin.name) !== request.plugin || task?.id !== request.task) {
     return "The task's description is of another task than the one asked for.";
+  }
+  // Two names can have one id (`@a/goodfellow-plugin-b` and `a--goodfellow-plugin-b`): an installed plugin's id is
+  // only ever its own.
+  const sameId = Object.keys(record.plugins).find((name) => pluginId(name) === request.plugin);
+  if (sameId !== undefined && sameId !== plugin.name) {
+    return `The task's description names ${plugin.name}, but ${sameId} is the plugin installed by that name.`;
   }
   // A plugin installed from npm runs only its package's own code, never a file of the site's, which the
   // site's packages could have named to have its secrets.
@@ -162,6 +181,17 @@ export function describedTask(
     const approved: ApprovedPlugin = { ...installed.manifest, name: plugin.name, release: installed.release };
     const more = unapproved(approved, plugin);
     if (more.length > 0) return `${plugin.title} asks for more than its owner approved: ${more.join(", ")}.`;
+    return plugin;
+  }
+  // A plugin a developer installed says in its package what it needs, which the site's code, which wrote the
+  // description, can't add to. A plugin of the site's own has nothing apart from that code to say it.
+  if (!task.module.startsWith("./")) {
+    const manifest = manifestOf(plugin.name);
+    if (manifest === null) return `${plugin.title}'s ${PLUGIN_MANIFEST} can't be read.`;
+    if (manifest) {
+      const more = unapproved({ ...manifest, name: plugin.name, release: "" }, plugin);
+      if (more.length > 0) return `${plugin.title} asks for more than its package says: ${more.join(", ")}.`;
+    }
   }
   return plugin;
 }
@@ -191,7 +221,26 @@ export async function runDescribedTask(options: DescribedTaskOptions): Promise<T
     const record = parseInstalledPlugins(
       await readFile(join(root, INSTALLED_PLUGINS_FILE), "utf8").catch(() => undefined),
     );
-    const plugin = describedTask(options.description, options.request, record);
+    const manifests = new Map<string, PluginManifest | null | undefined>();
+    const readManifest = async (name: string) => {
+      const text = await readFile(join(root, "node_modules", name, PLUGIN_MANIFEST), "utf8").catch(() => undefined);
+      if (text === undefined) return undefined;
+      try {
+        return pluginManifestSchema.parse(JSON.parse(text)) as PluginManifest;
+      } catch {
+        return null;
+      }
+    };
+    const named = (() => {
+      try {
+        return (JSON.parse(options.description ?? "") as { plugin?: { name?: unknown } }).plugin?.name;
+      } catch {
+        return undefined;
+      }
+    })();
+    // Only a package's name, read from the description before it's checked, so it can't name another file.
+    if (typeof named === "string" && isPluginName(named)) manifests.set(named, await readManifest(named));
+    const plugin = describedTask(options.description, options.request, record, (name) => manifests.get(name));
     answer =
       typeof plugin === "string"
         ? { ok: false, error: plugin }

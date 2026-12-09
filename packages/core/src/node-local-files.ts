@@ -121,6 +121,8 @@ export function localFileStore(root: string): ContentStore {
     },
     list: async (dir) => {
       if (!isEditablePath(`${dir}/x`)) throw new InvalidPathError(`${dir} can't be listed from the admin panel.`);
+      // A folder linked to somewhere else would list what's there, as reading a file through one would read it.
+      await assertInsideFolder(root, `${dir}/x`);
       return source.list(dir);
     },
     revision,

@@ -7,6 +7,7 @@ import {
   isPluginName,
   isPluginOrigin,
   isPluginReadPath,
+  isPluginWritePath,
   PluginError,
   pluginFramePage,
   pluginFrameUrl,
@@ -161,6 +162,42 @@ describe("a site's plugins", () => {
     ]) {
       expect(isPluginReadPath(path), path).toBe(false);
     }
+  });
+
+  it("never lets a build step write a pattern, the admin panel, its scripts, the host's rules, or Goodfellow's records", () => {
+    for (const path of ["media/", "feeds/jobs.json", "data/admin.json"]) {
+      expect(isPluginWritePath(path), path).toBe(true);
+    }
+    // `*` would let Node's --allow-fs-write take the whole built site; Vite's `assets/` holds the admin panel's code.
+    for (const path of [
+      "*",
+      "media/*",
+      "admin/index.html",
+      "Admin/",
+      "assets/admin.js",
+      "_next/static/x.js",
+      "_headers",
+      "_Redirects",
+      "goodfellow-site.json",
+      "goodfellow-build.json",
+      "goodfellow-checks.json",
+      "ADMIN~1/index.html",
+      "../escape",
+    ]) {
+      expect(isPluginWritePath(path), path).toBe(false);
+    }
+    const problems = pluginProblems([
+      definePlugin({
+        name: "goodfellow-plugin-writer",
+        title: "Writer",
+        build: [{ id: "write", module: "./build" }],
+        permissions: { write: ["*", "admin/", "media/"] },
+      }),
+    ]);
+    expect(problems.filter((problem) => problem.code === "bad-write").map((problem) => problem.message)).toEqual([
+      expect.stringContaining('"*"'),
+      expect.stringContaining('"admin/"'),
+    ]);
   });
 });
 

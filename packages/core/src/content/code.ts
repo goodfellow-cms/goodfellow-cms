@@ -122,10 +122,13 @@ export function storedCode(code: string): string {
 /** The head's elements that run something, which a site that asks visitors first holds back until they agree. */
 const HELD_TAGS = new Set<HeadTag>(["script", "noscript"]);
 
-/** Whether an address is on another site: a full address elsewhere, or one that starts with `//`. */
+/**
+ * Whether an address is on another site: a full address elsewhere, or one that starts with two slashes, either way
+ * round (`//`, `/\`), as browsers read it once they've dropped its tabs and line breaks.
+ */
 function isOtherSite(href: string, siteUrl: string | undefined): boolean {
-  const address = href.trim();
-  if (address.startsWith("//")) return true;
+  const address = href.trim().replace(/[\t\n\r]/g, "");
+  if (/^[/\\]{2}/.test(address)) return true;
   return isExternalLink(address, siteUrl);
 }
 

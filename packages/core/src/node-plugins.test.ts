@@ -141,6 +141,40 @@ describe("plugins' build steps", { timeout: NODE_TIMEOUT }, () => {
     }
   });
 
+  it("in a module at the site's root are given that file, never the whole site with its secrets", async () => {
+    await writeFile(join(root, ".env"), "STORAGE_KEY=secret");
+    await writeFile(
+      join(root, "step.mjs"),
+      `import { readFileSync, writeFileSync } from "node:fs";
+export default (context) => {
+  let env = "allowed";
+  try { readFileSync(context.root + "/.env"); } catch (error) { env = error.code; }
+  writeFileSync(context.outDir + "/media/root.json", JSON.stringify({ env }));
+};`,
+    );
+    const plugin = definePlugin({
+      name: "goodfellow-plugin-storage",
+      title: "Storage",
+      permissions: { write: ["media/"] },
+      build: [{ id: "root", module: "./step.mjs" }],
+    });
+    await runPluginBuildSteps({ root, outDir, base: "/", plugins: [plugin], env: { PATH: process.env.PATH } });
+    expect(JSON.parse(await readFile(join(outDir, "media/root.json"), "utf8"))).toEqual({ env: "ERR_ACCESS_DENIED" });
+  });
+
+  it("aren't run for a plugin that asks for more than a plugin may, however they're called", async () => {
+    const plugin = definePlugin({
+      name: "goodfellow-plugin-storage",
+      title: "Storage",
+      permissions: { write: ["*"] },
+      build: [{ id: "upload", module: "./plugins/storage/build.mjs" }],
+    });
+    await expect(
+      runPluginBuildSteps({ root, outDir, base: "/", plugins: [plugin], env: { PATH: process.env.PATH } }),
+    ).rejects.toThrow(/asks to write "\*"/);
+    await expect(readFile(join(outDir, "media/report.json"), "utf8")).rejects.toThrow();
+  });
+
   it("stop the build when one fails", async () => {
     await writeFile(join(root, "plugins/storage/fail.mjs"), "export default () => { throw new Error('No bucket.'); };");
     const plugin = definePlugin({

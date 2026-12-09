@@ -287,7 +287,11 @@ describe("withGoodfellow", () => {
       expect(redirects.map(({ source, destination, basePath }) => [source, destination, basePath])).toEqual([
         ["/site/:path((?!admin/|admin$).*)", "https://example.org/site/:path", false],
         ["/site/admin", "https://admin.example.org/site/admin/", false],
-        ["/site/admin/:path((?!editor/|editor$|plugins/).*)", "https://admin.example.org/site/admin/:path", false],
+        [
+          "/site/admin/:path((?!editor/|editor$|editor\\.html$|plugins/).*)",
+          "https://admin.example.org/site/admin/:path",
+          false,
+        ],
       ]);
       expect(redirects[0]?.has).toEqual([
         { type: "host", value: "admin.example.org" },

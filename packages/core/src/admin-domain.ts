@@ -462,6 +462,15 @@ export function isFrameFileName(name: string): boolean {
 export const CLOUDFLARE_HEADERS_PATH = "_headers";
 
 /**
+ * Where the editor's frames are under the admin panel, as host rules name them: its folder, and the page a Next.js
+ * export without trailing slashes writes beside it, at `/admin/editor` and as `editor.html`.
+ */
+const EDITOR_PAGES = ["editor/*", "editor", "editor.html"] as const;
+
+/** Vercel's pattern for the admin panel's own pages under `/admin/`, leaving out its frames. */
+const ADMIN_PAGES_SOURCE = "/admin/((?!editor/|editor$|editor\\.html$|plugins/).*)";
+
+/**
  * Cloudflare Pages' header rules for an admin address: every page there is
  * sandboxed, in an opaque origin without the admin panel's storage, except the
  * admin panel's own, which get `ADMIN_PAGE_HEADERS`. `base` is the site's base
@@ -476,8 +485,13 @@ export function cloudflareAdminHeaders(admin: AdminAddress, base = "/", broker?:
     Object.entries(record).map(([name, value]) => `${name}: ${value}`);
   return `${[
     block("/*", ["Content-Security-Policy: sandbox"]),
-    block(`${adminPath}*`, ["! Content-Security-Policy", ...headers(adminPageHeaders(broker))]),
-    block(`${adminPath}editor/*`, ["! Content-Security-Policy", ...headers(EDITOR_FRAME_HEADERS)]),
+    // `/admin` itself, where a Next.js export without trailing slashes has its page, and the editor's page there.
+    ...[adminPath.slice(0, -1), `${adminPath}*`].map((path) =>
+      block(path, ["! Content-Security-Policy", ...headers(adminPageHeaders(broker))]),
+    ),
+    ...EDITOR_PAGES.map((page) =>
+      block(`${adminPath}${page}`, ["! Content-Security-Policy", ...headers(EDITOR_FRAME_HEADERS)]),
+    ),
     block(`${adminPath}plugins/*`, ["! Content-Security-Policy", ...headers(EDITOR_FRAME_HEADERS)]),
   ].join("\n\n")}\n`;
 }
@@ -504,8 +518,10 @@ export function vercelAdminHeaders(admin: AdminAddress, base = "/", broker?: str
       has,
       headers: [{ key: "Content-Security-Policy", value: "sandbox" }],
     },
-    { source: `${prefix}/admin/((?!editor/|editor$|plugins/).*)`, has, headers: list(adminPageHeaders(broker)) },
+    { source: `${prefix}/admin`, has, headers: list(adminPageHeaders(broker)) },
+    { source: `${prefix}${ADMIN_PAGES_SOURCE}`, has, headers: list(adminPageHeaders(broker)) },
     { source: `${prefix}/admin/editor/:path*`, has, headers: list(EDITOR_FRAME_HEADERS) },
+    { source: `${prefix}/admin/editor.html`, has, headers: list(EDITOR_FRAME_HEADERS) },
     { source: `${prefix}/admin/plugins/:path*`, has, headers: list(EDITOR_FRAME_HEADERS) },
   ];
 }
@@ -563,7 +579,7 @@ export function vercelAdminRedirects(admin: AdminAddress, siteUrl: string | unde
             permanent: false as const,
           },
           {
-            source: `${prefix}/admin/:path((?!editor/|editor$|plugins/).*)`,
+            source: `${prefix}/admin/:path((?!editor/|editor$|editor\\.html$|plugins/).*)`,
             has: atSite,
             destination: `${origin}${prefix}/admin/:path`,
             permanent: false as const,
@@ -661,8 +677,9 @@ export function cloudflareSiteHeaders(
     // The frames' rules take away the admin panel's, which their paths match too, since Cloudflare joins both.
     const frames = ["! Content-Security-Policy", "! Cross-Origin-Opener-Policy", "! Origin-Agent-Cluster"];
     blocks.push(
+      block(adminPath.slice(0, -1), headers(adminPageHeaders(broker))),
       block(`${adminPath}*`, headers(adminPageHeaders(broker))),
-      block(`${adminPath}editor/*`, [...frames, ...headers(EDITOR_FRAME_HEADERS)]),
+      ...EDITOR_PAGES.map((page) => block(`${adminPath}${page}`, [...frames, ...headers(EDITOR_FRAME_HEADERS)])),
       block(`${adminPath}plugins/*`, [...frames, ...headers(EDITOR_FRAME_HEADERS)]),
     );
   }
@@ -714,7 +731,7 @@ export function netlifySiteHeaders(
       block(`${root}${folder}*`, headers({ "Content-Security-Policy": site, ...CACHED_HEADERS })),
     ),
     ...adminPage.map((path) => block(path, headers({ ...withSite(adminPolicy), ...adminRest }))),
-    block(`${root}admin/editor/*`, headers({ ...withSite(framePolicy), ...frameRest })),
+    ...EDITOR_PAGES.map((page) => block(`${root}admin/${page}`, headers({ ...withSite(framePolicy), ...frameRest }))),
     block(`${root}admin/plugins/*`, headers({ ...withSite(framePolicy), ...frameRest })),
   ];
   return `${SITE_HEADERS_MARK}\n${blocks.join("\n\n")}\n`;
@@ -747,8 +764,10 @@ export function vercelSiteHeaders(
   if (adminOrigin(admin)) return rules;
   return [
     ...rules,
-    { source: `${prefix}/admin/((?!editor/|editor$|plugins/).*)`, headers: list(adminPageHeaders(broker)) },
+    { source: `${prefix}/admin`, headers: list(adminPageHeaders(broker)) },
+    { source: `${prefix}${ADMIN_PAGES_SOURCE}`, headers: list(adminPageHeaders(broker)) },
     { source: `${prefix}/admin/editor/:path*`, headers: list(EDITOR_FRAME_HEADERS) },
+    { source: `${prefix}/admin/editor.html`, headers: list(EDITOR_FRAME_HEADERS) },
     { source: `${prefix}/admin/plugins/:path*`, headers: list(EDITOR_FRAME_HEADERS) },
   ];
 }

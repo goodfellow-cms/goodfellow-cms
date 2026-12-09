@@ -2225,10 +2225,11 @@ Content files are the product's data format; treat changes to them like API chan
   access: the released page in `site/` (`fetchBrokerRelease()` reads it from `brokerReleaseUrl()`, jsDelivr, by the
   `files.json` the broker's build writes, with each file's SHA-256; the admin panel's build keeps those from the broker
   built with it, `BROKER_DIGESTS` in `broker-digests.ts`, so the Security tab copies only the released files, and its
-  build fails without them; `goodfellow broker add` doesn't check them yet, since core is built before the broker),
-  `site/broker.json` naming the site (`newSiteSource()` for new sites), and the host's setup (`BrokerHost`: a GitHub
-  Pages workflow that runs no code, with a `CNAME`, or a GitLab Pages job publishing `site/`; Cloudflare Pages and
-  Vercel only get README steps). The Security tab's **Add a token broker** (`add-broker.tsx`) creates it with
+  build fails without them; `goodfellow broker add` checks them too, from the broker built with the CLI,
+  `__GOODFELLOW_BROKER_DIGESTS__` in its `tsdown.config.ts`, and `addBroker()` refuses a release it isn't given digests
+  for), `site/broker.json` naming the site (`newSiteSource()` for new sites), and the host's setup (`BrokerHost`: a
+  GitHub Pages workflow that runs no code, with a `CNAME`, or a GitLab Pages job publishing `site/`; Cloudflare Pages
+  and Vercel only get README steps). The Security tab's **Add a token broker** (`add-broker.tsx`) creates it with
   `GitHost.setup()`, which both backends implement with a token only (the sign-in worker sends setup sign-ins back to
   the setup page alone), and `NewSiteRepository.domain` gives its Pages a domain of its own; `goodfellow broker add`,
   `use`, and `remove` (`addBroker()` and `setBrokerAddress()` in `@goodfellow-cms/core/node`, `node-broker.ts`;
@@ -2740,17 +2741,18 @@ of it.
   in this repository; `e2e/fixtures/plugins/greeter` is the tests' own. The docs' Plugins page documents the format.
 - **Permissions are enforced where they can be:** `connect` is the plugin's frame's Content Security Policy
   (`pluginPolicy()`, `pluginFramePage()`); `files` is checked by the admin panel's page on every read, list, and publish
-  (`pluginMayUse()`, `pluginMayList()`, `isPluginFile()`, never `content/code/`); `secrets`, `read`, and `write` hold
-  its build steps, each a Node process of its own with `--permission` (`runPluginBuildSteps()` in
-  `@goodfellow-cms/core/node`'s `node-plugins.ts`, which makes declared write folders first, since Node takes a missing
-  path for a file, and gives no reserved variables such as `GITHUB_TOKEN`, `GOODFELLOW_*`, or `NODE_OPTIONS`; `read`
-  takes no patterns, `.git`, or files of secrets, `.npmrc` and `.netrc` among them, in any letter case or Windows short
-  name, `isPluginReadPath()`, and no path part ending in a dot or a space or holding a `:`, which Windows reads
-  otherwise, and no path that is really such a file, outside the site, or a link to nowhere, and no folder holding
-  such a file or a link out of it or that can't be read through, `secretsUnder()`, since Node gives a folder's every
-  file and follows links; it checks only the declared paths, never the plugin's own package or `node_modules`, which
-  are given too). Server modules, steps' network requests, and blocks on the site's pages can't be held to anything,
-  and the docs say so.
+  (`pluginMayUse()`, `pluginMayList()`, `isPluginFile()`, never `content/code/`); `secrets`, `read`, and `write`
+  (`isPluginWritePath()`: plain relative paths outside `RESERVED_WRITES`, the admin panel's and the builds' own folders
+  and files, such as `admin/` and `_headers`) hold its build steps, each a Node process of its own with `--permission`
+  (`runPluginBuildSteps()` in `@goodfellow-cms/core/node`'s `node-plugins.ts`, which makes declared write folders first,
+  since Node takes a missing path for a file, and gives no reserved variables such as `GITHUB_TOKEN`, `GOODFELLOW_*`, or
+  `NODE_OPTIONS`; `read` takes no patterns, `.git`, or files of secrets, `.npmrc` and `.netrc` among them, in any letter
+  case or Windows short name, `isPluginReadPath()`, and no path part ending in a dot or a space or holding a `:`, which
+  Windows reads otherwise, and no path that is really such a file, outside the site, or a link to nowhere, and no folder
+  holding such a file or a link out of it or that can't be read through, `secretsUnder()`, since Node gives a folder's
+  every file and follows links; it checks only the declared paths, never the plugin's own package or `node_modules`,
+  which are given too). Server modules, steps' network requests, and blocks on the site's pages can't be held to
+  anything, and the docs say so.
 - **Admin frames:** each plugin's admin module is bundled with `pluginFrameEntry()` and `mountPluginFrame()` from
   `@goodfellow-cms/admin/plugin` (`plugin.ts`, with `plugin.css`, the admin panel's `--gfa-*` colors), as one classic
   script starting with `EDITOR_PRELUDE`, at `admin/plugins/<id>/` (`PLUGINS_PATH`, `pluginId()`, beside the editor's
@@ -2795,10 +2797,11 @@ of it.
   finds an early record) writes the lockfile with the rest at three days old and each early plugin with `--before` its
   own publish time, failing loudly and changing nothing otherwise; the starters' build jobs don't run after the lockfile
   job failed. Themes have no lockfile, so `goodfellow build` and `goodfellow-next finish` run `checkEarlyTheme()`, which
-  reads the release before from git's history where the checkout has it. `appApi()` checks early installs in `write` and
-  `review` (`earlyInstallsIn()` in core's `early-installs.ts`, then `AppApiOptions.provenance`, an `EarlyInstallCheck`
-  such as `nodeProvenance()`, which `goodfellowApi({ provenance })` passes on), owners only, answering `early-refused`
-  with reasons, or `early-unavailable` without a check, since Sigstore needs Node; the session's `earlyInstalls`
+  reads the release before from git's history, and stops a build whose checkout is too shallow to have it while the
+  release is still young. `appApi()` checks early installs in `write` and `review` (`earlyInstallsIn()` in core's
+  `early-installs.ts`, then `AppApiOptions.provenance`, an `EarlyInstallCheck` such as `nodeProvenance()`, which
+  `goodfellowApi({ provenance })` passes on), owners only, answering `early-refused` with reasons, or
+  `early-unavailable` without a check, since Sigstore needs Node; the session's `earlyInstalls`
   (`Account.earlyInstalls`) says whether the server checks them, and the Plugins and Themes screens offer **Install
   now** on full-stack sites only where it does. The broker asks before them in its own words (`confirmEarly`,
   `theme-early`). The admin panel offers **Install now** only to owners, and on the Plugins screen only where the setup
@@ -3501,8 +3504,9 @@ pnpm test:e2e
   behind. A table row can't wrap, so keep its cells to a phrase or two and put the rest in a section of its own, as The
   company example does. The block `turbo` writes at the end of the file is its own.
 - **Other programs:** start them with `commandToRun()` (`node-command.ts` in `@goodfellow-cms/core/node`), which runs
-  npm and npx through cmd.exe on Windows with their arguments quoted (`cmdArgument()`) and everything else, git
-  included, without a shell (where what npm is given comes from a site's files, run it with `npmCommand()` in
+  npm's and npx's own scripts under Node on Windows (from `npm_execpath` or beside Node; through cmd.exe with quoted
+  arguments, `cmdArgument()`, only where neither has them, refusing what cmd.exe reads in quotes) and everything else,
+  git included, without a shell (where what npm is given comes from a site's files, run it with `npmCommand()` in
   `node-provenance.ts`, npm's own script under Node on Windows, so no shell reads it at all); never pass `shell: true`
   with an argument list, which Node joins unquoted. Globs given to Vite or watchers use forward slashes (`slashes()`),
   since they read `\` as an escape.

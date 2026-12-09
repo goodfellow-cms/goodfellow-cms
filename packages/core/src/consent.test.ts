@@ -308,6 +308,23 @@ describe("held-back head code", () => {
     expect(isHeldHeadElement(elements[2] as (typeof elements)[number])).toBe(true);
   });
 
+  it("holds back what a string that looks like a comment, or a backslash, would hide", () => {
+    const elements = parseHeadCode(
+      [
+        '<style>.a{content:"/*"}body{background:url(https://tracker.example/p.gif)}.b{content:"*/"}</style>',
+        '<link rel="stylesheet" href="/\\tracker.example/x.css">',
+        '<link rel="stylesheet" href="/\t/tracker.example/x.css">',
+        "<style>/* url(https://tracker.example/in-a-comment.png) */ .a{color:red}</style>",
+      ].join("\n"),
+    );
+    expect(elements.map((element) => isHeldHeadElement(element, "https://example.org"))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+
   it("holds back styles that load from other sites, a base, and a refresh", () => {
     const held = (html: string) => isHeldHeadElement(parseHeadCode(html)[0] as HeadElement, "https://example.org");
     expect(held("<style>@import url(https://tracker.example.com/a.css);</style>")).toBe(true);

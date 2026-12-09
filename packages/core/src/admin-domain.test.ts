@@ -231,6 +231,12 @@ describe("host rules", () => {
         "https://admin.example.org/*",
         "  Content-Security-Policy: sandbox",
         "",
+        "https://admin.example.org/admin",
+        "  ! Content-Security-Policy",
+        "  Cross-Origin-Opener-Policy: same-origin",
+        "  Content-Security-Policy: frame-ancestors 'none'",
+        "  Origin-Agent-Cluster: ?1",
+        "",
         "https://admin.example.org/admin/*",
         "  ! Content-Security-Policy",
         "  Cross-Origin-Opener-Policy: same-origin",
@@ -238,6 +244,17 @@ describe("host rules", () => {
         "  Origin-Agent-Cluster: ?1",
         "",
         "https://admin.example.org/admin/editor/*",
+        "  ! Content-Security-Policy",
+        "  Content-Security-Policy: sandbox allow-scripts; frame-ancestors 'self'",
+        "  Origin-Agent-Cluster: ?1",
+        "",
+        // The editor's page where a Next.js export without trailing slashes writes it.
+        "https://admin.example.org/admin/editor",
+        "  ! Content-Security-Policy",
+        "  Content-Security-Policy: sandbox allow-scripts; frame-ancestors 'self'",
+        "  Origin-Agent-Cluster: ?1",
+        "",
+        "https://admin.example.org/admin/editor.html",
         "  ! Content-Security-Policy",
         "  Content-Security-Policy: sandbox allow-scripts; frame-ancestors 'self'",
         "  Origin-Agent-Cluster: ?1",
@@ -255,8 +272,10 @@ describe("host rules", () => {
     const rules = vercelAdminHeaders(admin, "/site/");
     expect(rules.map((rule) => rule.source)).toEqual([
       "/site/((?!admin/|admin$).*)",
-      "/site/admin/((?!editor/|editor$|plugins/).*)",
+      "/site/admin",
+      "/site/admin/((?!editor/|editor$|editor\\.html$|plugins/).*)",
       "/site/admin/editor/:path*",
+      "/site/admin/editor.html",
       "/site/admin/plugins/:path*",
     ]);
     expect(rules.every((rule) => rule.has?.[0]?.value === "admin.example.org")).toBe(true);
@@ -278,7 +297,7 @@ describe("host rules", () => {
     expect(rules.map(({ source, destination }) => [source, destination])).toEqual([
       ["/:path((?!admin/|admin$).*)", "https://example.org/:path"],
       ["/admin", "https://admin.example.org/admin/"],
-      ["/admin/:path((?!editor/|editor$|plugins/).*)", "https://admin.example.org/admin/:path"],
+      ["/admin/:path((?!editor/|editor$|editor\\.html$|plugins/).*)", "https://admin.example.org/admin/:path"],
     ]);
     // Only from the Site address, so a copy at an address of its own keeps its admin panel.
     expect(rules[1]?.has).toEqual([{ type: "host", value: "example.org" }, opened]);
@@ -311,6 +330,13 @@ describe("host rules", () => {
     expect(rules).toContain(
       "/site/admin/editor/*\n  ! Content-Security-Policy\n  ! Cross-Origin-Opener-Policy\n  ! Origin-Agent-Cluster\n  Content-Security-Policy: sandbox allow-scripts; frame-ancestors 'self'\n",
     );
+    // `/admin` itself and the editor's page where a Next.js export without trailing slashes writes them.
+    expect(rules).toContain("/site/admin\n  Cross-Origin-Opener-Policy: same-origin\n");
+    for (const page of ["/site/admin/editor\n", "/site/admin/editor.html\n"]) {
+      expect(rules).toContain(
+        `${page}  ! Content-Security-Policy\n  ! Cross-Origin-Opener-Policy\n  ! Origin-Agent-Cluster\n  Content-Security-Policy: sandbox allow-scripts; frame-ancestors 'self'\n`,
+      );
+    }
     // A token broker frames the admin panel.
     expect(cloudflareSiteHeaders("/", { broker: "https://signin.example.org" })).toContain(
       "frame-ancestors https://signin.example.org",
@@ -365,8 +391,10 @@ describe("host rules", () => {
       "/fonts/google/(.*)",
       "/minisearch/assets/(.*)",
       "/api/search/([^/]+\\.[0-9a-f]{16}\\.json)",
-      "/admin/((?!editor/|editor$|plugins/).*)",
+      "/admin",
+      "/admin/((?!editor/|editor$|editor\\.html$|plugins/).*)",
       "/admin/editor/:path*",
+      "/admin/editor.html",
       "/admin/plugins/:path*",
     ]);
     expect(vercelHeaders().every((rule) => rule.has === undefined)).toBe(true);

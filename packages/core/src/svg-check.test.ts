@@ -86,6 +86,18 @@ describe("cssWithoutOutsideAddresses", () => {
       ".a{fill:url(#g)}.b{background:none}",
     );
   });
+
+  it("never keeps another site's address that a url( in a comment or a string runs on to", () => {
+    for (const css of [
+      "/* url(# */ rect { fill: url(https://tracker.example/x.svg#g); }",
+      'text { content: "url(#"; background: url(https://tracker.example/t.png); }',
+      "/* url(a */ rect { fill: url(//tracker.example/x.png); }",
+    ]) {
+      const cleaned = cssWithoutOutsideAddresses(css);
+      expect(cleaned ?? "", css).not.toContain("tracker.example");
+      expect(isCleanSvg(svg(`<style>${css}</style><rect width="4" height="4"/>`)), css).toBe(false);
+    }
+  });
 });
 
 it("leaves out CSS that would need cleaning again and again", () => {

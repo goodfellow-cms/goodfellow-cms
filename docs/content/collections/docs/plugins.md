@@ -114,7 +114,7 @@ A plugin gets nothing it doesn't declare. Leave out what it doesn't need.
 | `files` | The content files and media its screens may read and publish: a file such as `content/gallery.json`, or a folder ending in `/`, under `content/` or `public/media/` | The admin panel refuses any other read or publish. The site's own code in `content/code/` can never be declared. |
 | `secrets` | The environment variables its build steps and tasks get | A step's or task's process gets these and nothing else of the build's environment. The tokens that can publish to the repository can never be declared. |
 | `read` | Files and folders from the site's root its build steps and tasks may read, besides the built site, their own package, and `node_modules`, never a pattern such as `*`, `.git`, or files of secrets (`.env`, `.env.local`, `.dev.vars`, `.npmrc`, `.netrc`), in any letter case, since Windows and macOS take `.ENV.local` for `.env.local`. Node gives a folder's every file, and follows links, so a step or task isn't run while a path it declares is a link to one of those files, to somewhere outside the site, or to nowhere, or a folder it declares holds one of those files, a link out of it, or a folder that can't be read, which the build names. Those checks cover only the paths it declares, not its own package or `node_modules`, so keep secrets out of a plugin's own folder | Node's permission model refuses reads outside the folders it's given; a link inside one of them that leads elsewhere is followed, which is why the declared paths are checked for them. |
-| `write` | Files and folders in the built site its build steps may write | Node's permission model refuses every other write. |
+| `write` | Files and folders in the built site its build steps may write: never a pattern (`*`), the admin panel (`admin/`), its scripts (`assets/`, `_next/`), the host's rules (`_headers`, `_redirects`), or Goodfellow's own records (`goodfellow-*.json`) | Node's permission model refuses every other write. |
 
 Services the admin module requests must allow requests from any origin (`Access-Control-Allow-Origin: *`): its frame is sandboxed, so it has no origin of its own.
 
@@ -189,7 +189,7 @@ export default async function thumbnails({ root, outDir, base, secrets }) {
 }
 ```
 
-Each step runs in a Node process of its own with Node's permission model on: it can't start other processes or workers, and reads and writes only what the plugin declared. It gets the environment variables it declared, those that are set, besides what Node needs to run. A step that fails stops the build.
+Each step runs in a Node process of its own with Node's permission model on: it can't start other processes or workers, and reads and writes only what the plugin declared. A step in a file at the site's root, rather than in a folder of its own, reads only that file, since its folder would be the whole site. It gets the environment variables it declared, those that are set, besides what Node needs to run. A step that fails stops the build.
 
 `goodfellow-next finish` loads the config outside Next.js for this, only when the config has a `plugins` line, bundling the site's own files and leaving its packages for Node to load.
 

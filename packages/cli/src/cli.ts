@@ -60,6 +60,11 @@ import { SiteSetupError } from "./site.js";
 import { describeTask, runTask } from "./task.js";
 import { loadTaskConfig } from "./task-config.js";
 
+declare const __GOODFELLOW_BROKER_DIGESTS__: Record<string, string> | undefined;
+
+/** The token broker's files' digests from the broker built with this release, which tsdown writes in. */
+const BROKER_DIGESTS = typeof __GOODFELLOW_BROKER_DIGESTS__ === "object" ? __GOODFELLOW_BROKER_DIGESTS__ : undefined;
+
 const BROKER_HOSTS = ["github-pages", "gitlab-pages", "cloudflare-pages", "vercel"] as const;
 
 const HELP = `Usage: goodfellow <command> [options]
@@ -376,6 +381,7 @@ async function main(): Promise<void> {
         const added = await addBroker(root, {
           source: await siteBackend(root),
           host,
+          ...(BROKER_DIGESTS && { digests: BROKER_DIGESTS }),
           ...(values.domain && { domain: values.domain }),
           ...(argument && { folder: argument }),
         });

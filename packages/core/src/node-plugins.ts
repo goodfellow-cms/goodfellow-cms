@@ -18,6 +18,7 @@ import {
   isSecretName,
   type PluginBuildContext,
   type PluginTaskContext,
+  pluginProblems,
 } from "./plugins.js";
 import { trimChars } from "./trim.js";
 
@@ -39,14 +40,24 @@ export function resolvePluginModule(root: string, specifier: string): string {
  */
 function packageDir(file: string, root: string): string {
   const site = resolve(root);
+  // A module at the site's root would make its folder the whole site, `.env` and `.git` included: only the file.
+  const own = dirname(file) === site ? file : dirname(file);
   let dir = dirname(file);
   while (dir !== dirname(dir)) {
     // The site's own package, or one it's in, would be the whole site.
-    if (dir === site || site.startsWith(`${dir}${sep}`)) return dirname(file);
+    if (dir === site || site.startsWith(`${dir}${sep}`)) return own;
     if (existsSync(join(dir, "package.json"))) return dir;
     dir = dirname(dir);
   }
-  return dirname(file);
+  return own;
+}
+
+/** A plugin's own folder in the site, outside `node_modules`, as a path from its root, which is checked as `read` is. */
+function ownFolder(folder: string, root: string): string[] {
+  const path = relative(resolve(root), folder);
+  if (path === "" || path.startsWith("..") || isAbsolute(path)) return [];
+  const parts = path.split(sep);
+  return parts.includes("node_modules") ? [] : [parts.join("/")];
 }
 
 /** A path and the one it really is, for Node's permission checks, which may see either through a link. */
@@ -124,8 +135,10 @@ export async function secretsUnder(root: string, paths: readonly string[]): Prom
 }
 
 /** Why a plugin can't be given its folders, naming what's in them, or `undefined` where nothing is. */
-async function readProblem(plugin: GoodfellowPlugin, root: string): Promise<string | undefined> {
-  const found = await secretsUnder(root, plugin.permissions?.read ?? []);
+async function readProblem(plugin: GoodfellowPlugin, root: string, own: string[] = []): Promise<string | undefined> {
+  const invalid = pluginProblems([plugin])[0];
+  if (invalid) return invalid.message;
+  const found = await secretsUnder(root, [...(plugin.permissions?.read ?? []), ...own]);
   if (found.length === 0) return undefined;
   return `${plugin.title} may read secrets, links out of its folders, or folders that couldn't be checked, which it would read too: ${found.join(", ")}. Move ${found.length === 1 ? "it" : "them"} elsewhere, or ask the plugin's author to name narrower folders.`;
 }
@@ -206,13 +219,14 @@ export async function runPluginBuildSteps(options: PluginBuildOptions): Promise<
   const ran: PluginBuildStepRunInfo[] = [];
   for (const plugin of options.plugins) {
     for (const step of plugin.build ?? []) {
-      const problem = await readProblem(plugin, root);
-      if (problem) throw new PluginBuildError(plugin.name, step.id, problem);
       const file = resolvePluginModule(root, step.module);
+      const own = packageDir(file, root);
+      const problem = await readProblem(plugin, root, ownFolder(own, root));
+      if (problem) throw new PluginBuildError(plugin.name, step.id, problem);
       const permissions = plugin.permissions ?? {};
       const reads = [
         ...withRealPath(outDir),
-        ...withRealPath(packageDir(file, root)),
+        ...withRealPath(own),
         ...withRealPath(join(root, "node_modules")),
         ...(permissions.read ?? []).flatMap((path) => withRealPath(join(root, path))),
       ];
@@ -396,12 +410,13 @@ export async function runPluginTask(options: PluginTaskOptions): Promise<TaskAns
   const { plugin } = options;
   const task = plugin.tasks?.find((candidate) => candidate.id === options.task);
   if (!task) return { ok: false, error: `${plugin.title} has no task called "${options.task}".` };
-  const problem = await readProblem(plugin, root);
-  if (problem) return { ok: false, error: problem };
   const file = resolvePluginModule(root, task.module);
+  const own = packageDir(file, root);
+  const problem = await readProblem(plugin, root, ownFolder(own, root));
+  if (problem) return { ok: false, error: problem };
   const permissions = plugin.permissions ?? {};
   const reads = [
-    ...withRealPath(packageDir(file, root)),
+    ...withRealPath(own),
     ...withRealPath(join(root, "node_modules")),
     ...(permissions.read ?? []).flatMap((path) => withRealPath(join(root, path))),
   ];

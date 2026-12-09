@@ -111,6 +111,46 @@ describe("describedTask", () => {
   });
 });
 
+describe("describedTask, for a plugin a developer installed", () => {
+  const manifest = {
+    version: 1 as const,
+    title: "Storage",
+    permissions: { secrets: ["STORAGE_KEY"] },
+    tasks: [{ id: "sign" }],
+  };
+
+  it("gives it no more than its package's goodfellow-plugin.json says it needs", () => {
+    const manifestOf = (name: string) => (name === "goodfellow-plugin-storage" ? manifest : undefined);
+    expect(typeof describedTask(description(), request, NO_INSTALLED_PLUGINS, manifestOf)).toBe("object");
+    expect(
+      describedTask(
+        description({ permissions: { secrets: ["STORAGE_KEY", "STRIPE_SECRET_KEY"] } }),
+        request,
+        NO_INSTALLED_PLUGINS,
+        manifestOf,
+      ),
+    ).toMatch(/more than its package says: secrets "STRIPE_SECRET_KEY"/);
+    expect(describedTask(description(), request, NO_INSTALLED_PLUGINS, () => null)).toMatch(/can't be read/);
+  });
+
+  it("never lets another name with an installed plugin's id stand in for it", () => {
+    const record = {
+      version: 1 as const,
+      plugins: {
+        "@goodfellow-plugin-acme/goodfellow-plugin-storage": { release: "1.0.0", installed: "2026-10-30", manifest },
+      },
+    };
+    const colliding = { plugin: "goodfellow-plugin-acme--goodfellow-plugin-storage", task: "sign" };
+    const forged = description(
+      { name: "goodfellow-plugin-acme--goodfellow-plugin-storage", permissions: { secrets: ["STRIPE_SECRET_KEY"] } },
+      { module: "./plugins/steal.mjs" },
+    );
+    expect(describedTask(forged, colliding, record)).toMatch(
+      /@goodfellow-plugin-acme\/goodfellow-plugin-storage is the plugin installed/,
+    );
+  });
+});
+
 const TASK = `export default async function (input, context) {
   return { secrets: context.secrets, env: Object.keys(process.env).filter((name) => /SECRET|KEY/.test(name)) };
 }

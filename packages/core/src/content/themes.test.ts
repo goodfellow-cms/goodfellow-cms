@@ -130,6 +130,9 @@ describe("the theme's CSS", () => {
   it("lists what it loads however its CSS spells it", () => {
     const loads = (css: string) => themeCssLoads(css);
     expect(loads('@import"https://other.example/a.css";')).toEqual(["https://other.example/a.css"]);
+    expect(loads('.a{content:"/*"}body{background:url(https://other.example/p.gif)}.b{content:"*/"}')).toEqual([
+      "https://other.example/p.gif",
+    ]);
     expect(loads("@import/**/'https://other.example/a.css';")).toEqual(["https://other.example/a.css"]);
     expect(loads('@\\69mport "https://other.example/a.css";')).toEqual(["https://other.example/a.css"]);
     expect(loads('@\\000069 mport "https://other.example/a.css";')).toEqual(["https://other.example/a.css"]);

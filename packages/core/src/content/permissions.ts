@@ -244,6 +244,21 @@ function entryOf(path: string): { collection: string; slug: string } | undefined
   return slug ? { collection, slug } : undefined;
 }
 
+/**
+ * The files that serve the same address as a page's file: `about.json` and `about/index.json` are both `/about`.
+ * Both are read and checked, so a second file at a page's address can't skip the limits on the page that has it.
+ */
+function pageFilesAt(file: string): string[] {
+  try {
+    const address = pageFileToPath(file);
+    const plain = pagePathToFile(address);
+    const index = address === "/" ? plain : `${plain.slice(0, -".json".length)}/index.json`;
+    return [...new Set([file, plain, index])];
+  } catch {
+    return [file];
+  }
+}
+
 /** An item as a change leaves it, for its language, or as it was. */
 function changedEntry(
   collection: Collection | undefined,
@@ -306,7 +321,9 @@ export function outsideLimits(
         problems.push({ path, kind: "other" });
         continue;
       }
-      const before = content.pages.find((page) => page.file === path);
+      // The page at this address, whichever of its two files has it.
+      const before =
+        content.pages.find((page) => page.file === path) ?? content.pages.find((page) => page.path === address);
       const written = parsedJson(changedText(change));
       const allowed =
         (!before || mayChangePage(content, limits, before)) &&
@@ -326,7 +343,10 @@ export function outsideLimits(
       const allowed =
         mayChangeCollection(limits, item.collection) &&
         (!before || mayChangeEntry(content, limits, before)) &&
-        (!after || mayChangeEntry(content, limits, { collection: item.collection, content: after.content }));
+        // An item the change leaves unreadable, or in no collection the site has, can't be checked, so it's outside.
+        ("delete" in change ||
+          (after !== undefined &&
+            mayChangeEntry(content, limits, { collection: item.collection, content: after.content })));
       if (!allowed) problems.push({ path, kind: "entry", ...item });
       continue;
     }
@@ -425,9 +445,14 @@ export async function limitsContent(source: ContentSource, changes: readonly Fil
     if (item) items.set(item.collection, (items.get(item.collection) ?? new Set()).add(path));
   }
   const settingsFiles = [...items.keys()].map((id) => `${COLLECTIONS_DIR}/${id}/${COLLECTION_SETTINGS_FILE}`);
-  const pageFiles = changes
-    .map((change) => change.path)
-    .filter((path) => path.startsWith(`${PAGES_DIR}/`) && path.endsWith(".json"));
+  const pageFiles = [
+    ...new Set(
+      changes
+        .map((change) => change.path)
+        .filter((path) => path.startsWith(`${PAGES_DIR}/`) && path.endsWith(".json"))
+        .flatMap(pageFilesAt),
+    ),
+  ];
   const texts = await readTextFiles(source, [
     SITE_FILE,
     ...(changes.some((change) => change.path === MENUS_FILE) ? [MENUS_FILE] : []),

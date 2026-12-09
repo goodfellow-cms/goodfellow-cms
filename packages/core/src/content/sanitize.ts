@@ -50,7 +50,9 @@ function createFilter() {
     safeAttrValue(tag, name, value, cssFilter) {
       if (name === "href" || name === "src") return safeAddress(value);
       const safe = xss.safeAttrValue(tag, name, value, cssFilter);
-      if (name === "srcset" && safe.split(",").some((candidate) => !isSafeUrl(candidate.trim().split(/\s+/)[0] ?? "")))
+      // Each address as browsers read it, with character references (`data&#58;`) spelled out, as `safeAddress()` does.
+      const read = xss.friendlyAttrValue(value);
+      if (name === "srcset" && read.split(",").some((candidate) => !isSafeUrl(candidate.trim().split(/\s+/)[0] ?? "")))
         return "";
       return safe;
     },

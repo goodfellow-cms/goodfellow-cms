@@ -99,6 +99,16 @@ function loadsInCss(value: string): boolean {
 }
 
 /**
+ * Whether an address `url()` names is one of the file's own or the site's. The pattern reads CSS without its
+ * comments and strings, so a `url(` in either (`/* url(# *\/`, `content: "url(#"`) would run on to the next `)`,
+ * taking a real `url()` after it in as part of its address: an address with a parenthesis, a quote, a space, or a
+ * comment in it is never one CSS reads as a single address, so it's taken out with whatever it spans.
+ */
+function isKeptCssAddress(address: string): boolean {
+  return !/[()'"\s]|\/\*/.test(address) && LOADED_SVG_ADDRESS.test(normalizedSvgValue(address));
+}
+
+/**
  * CSS with what would load from another site taken out: `@import`, and
  * `url()`s other than the file's own and the site's. Escapes could spell
  * either some other way, and `image-set()` loads from a plain string, so CSS
@@ -115,9 +125,7 @@ export function cssWithoutOutsideAddresses(css: string): string | undefined {
     previous = cleaned;
     cleaned = cleaned
       .replace(/@import[^;]*;?/gi, "")
-      .replace(kept, (whole, _quote: string, address: string) =>
-        LOADED_SVG_ADDRESS.test(normalizedSvgValue(address)) ? whole : "none",
-      );
+      .replace(kept, (whole, _quote: string, address: string) => (isKeptCssAddress(address) ? whole : "none"));
   }
   // What's left loads only the file's own and the site's, or the CSS is left out whole, as a `url(` with no end would be.
   const rest = cleaned.replace(kept, "");

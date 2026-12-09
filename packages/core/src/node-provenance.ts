@@ -130,10 +130,13 @@ export async function verifiedSource(
     const found = provenanceAttestation(answer);
     if (!found)
       return { ok: false, problem: "no-provenance", published, message: `${name} ${version} has no provenance.` };
+    // An `integrity` that isn't SHA-512 gives no digest, which a subject without one would otherwise match.
     const digest = hexOf(integrity);
-    const about = found.statement.subjects.some(
-      (subject) => packageUrls(name, version).includes(subject.name) && subject.sha512 === digest,
-    );
+    const about =
+      digest !== undefined &&
+      found.statement.subjects.some(
+        (subject) => packageUrls(name, version).includes(subject.name) && subject.sha512 === digest,
+      );
     const identity = signerIdentity(found.statement);
     if (!about || !identity) {
       return {
@@ -396,6 +399,17 @@ export async function checkEarlyTheme(
   const installed = earlier === undefined ? undefined : earlier?.name === theme.name ? earlier.release : "";
   const checked = await checkEarlyInstall(install, installed, options);
   if (!checked.ok) throw new EarlyInstallError([{ install, problem: checked.problem, message: checked.message }]);
+  // Where git's history can't say which release the site had, as in a shallow checkout, a release that's still
+  // young can't be checked, so the build stops until it's old enough or is given the site's history.
+  if (earlier === undefined && checked.young) {
+    throw new EarlyInstallError([
+      {
+        install,
+        problem: "not-installed",
+        message: `${theme.name} ${theme.release} was installed early as an update of ${theme.early.from}, but this copy of the site has no history to show it had ${theme.early.from}: build with the site's history (fetch-depth: 0 for actions/checkout), or wait until ${theme.release} is ${RELEASE_AGE_DAYS} days old.`,
+      },
+    ]);
+  }
   return install;
 }
 

@@ -63,6 +63,7 @@
   "devDependencies": {
     "@goodfellow-cms/admin": "workspace:*",
     "@goodfellow-cms/blocks": "workspace:*",
+    "@goodfellow-cms/broker": "workspace:*",
     "@goodfellow-cms/react": "workspace:*",
     "@puckeditor/core": "0.24.1",
     "@types/react": "^19.2.0",

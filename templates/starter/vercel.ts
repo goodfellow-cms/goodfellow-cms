@@ -125,7 +125,7 @@ function adminRedirects(admin: { url: string; checked: boolean } | undefined) {
       ? [
           { source: "/admin", has: atSite, destination: `${origin.origin}/admin/`, permanent: false },
           {
-            source: "/admin/:path((?!editor/|editor$|plugins/).*)",
+            source: "/admin/:path((?!editor/|editor$|editor\\.html$|plugins/).*)",
             has: atSite,
             destination: `${origin.origin}/admin/:path`,
             permanent: false,
@@ -175,8 +175,10 @@ function headers() {
   if (!url) {
     return [
       ...site,
-      { source: "/admin/((?!editor/|editor$|plugins/).*)", headers: adminPage },
+      { source: "/admin", headers: adminPage },
+      { source: "/admin/((?!editor/|editor$|editor\\.html$|plugins/).*)", headers: adminPage },
       { source: "/admin/editor/:path*", headers: frames },
+      { source: "/admin/editor.html", headers: frames },
       { source: "/admin/plugins/:path*", headers: frames },
     ];
   }
@@ -184,8 +186,10 @@ function headers() {
   return [
     ...site,
     { source: "/((?!admin/|admin$).*)", has, headers: list({ "Content-Security-Policy": "sandbox" }) },
-    { source: "/admin/((?!editor/|editor$|plugins/).*)", has, headers: adminPage },
+    { source: "/admin", has, headers: adminPage },
+    { source: "/admin/((?!editor/|editor$|editor\\.html$|plugins/).*)", has, headers: adminPage },
     { source: "/admin/editor/:path*", has, headers: frames },
+    { source: "/admin/editor.html", has, headers: frames },
     { source: "/admin/plugins/:path*", has, headers: frames },
   ];
 }
