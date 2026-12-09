@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { blocks } from "@goodfellow-cms/blocks";
-import type { StorageLike } from "@goodfellow-cms/core";
+import type { FileChange, StorageLike } from "@goodfellow-cms/core";
 import { github } from "@goodfellow-cms/github";
 import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { describeSite } from "@goodfellow-cms/react";
@@ -652,8 +652,8 @@ describe("changing a site", () => {
     });
     const settings = (await call("update_settings", { settings: { title: "St. Joseph's" } })).json();
     const branch = `goodfellow-draft-${settings.draft}`;
-    const site = JSON.parse(fake.repo.files(branch).get("content/site.json") ?? "{}");
-    const tries: Array<[string, Array<{ path: string; content?: string; delete?: true }>]> = [
+    const site = JSON.parse(String(fake.repo.files(branch).get("content/site.json") ?? "{}"));
+    const tries: Array<[string, FileChange[]]> = [
       ["blocks/installed/raw/block.tsx", [{ path: "blocks/installed/raw/block.tsx", content: "export {};" }]],
       ["content/code/head.html", [{ path: "content/code/head.html", content: "<script></script>" }]],
       ["content/permissions.json", [{ path: "content/permissions.json", content: '{"version":1,"editors":{}}' }]],
