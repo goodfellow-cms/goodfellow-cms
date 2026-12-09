@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { ContentError, type SiteProblem } from "@goodfellow-cms/core";
 import { reportSiteProblems } from "@goodfellow-cms/core/accessibility";
 import { describe, expect, it } from "vitest";
-import { buildCause, reportBuildCause } from "./problems.js";
+import { buildCause, oneLine, reportBuildCause } from "./problems.js";
 
 const root = resolve("/sites/parish");
 
@@ -64,5 +64,11 @@ describe("site checks", () => {
       "::error file=content/pages/about.json,title=A link goes nowhere::content/pages/about.json links to /vist, which isn't a page or item on the site.",
       "::warning file=content/site.json,title=Could be better::content/site.json: primaryForeground on primary has a contrast of 1.5 to 1, below 4.5 to 1.",
     ]);
+  });
+});
+
+describe("oneLine", () => {
+  it("puts an editor's text on one line, without terminal escapes", () => {
+    expect(oneLine("Easter\n::add-mask::secret\r\u001b[2Jdone\u2028end")).toBe("Easter ::add-mask::secret [2Jdone end");
   });
 });

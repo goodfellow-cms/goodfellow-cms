@@ -143,16 +143,21 @@ function headers() {
   const brokerLine = /^[ \t]*broker:[ \t]*\{[^\n]*\},?[ \t]*$/m.exec(config)?.[0];
   const broker = brokerLine && /url:\s*"([^"\\]+)"/.exec(brokerLine)?.[1];
   const list = (headers: Record<string, string>) => Object.entries(headers).map(([key, value]) => ({ key, value }));
+  // On Vercel a later rule's header takes an earlier one's place, so every policy keeps the site's own.
+  const policy = "object-src 'none'; base-uri 'self'";
+  const framer = broker ? new URL(broker).origin : undefined;
   const adminPage = list({
     "Cross-Origin-Opener-Policy": "same-origin",
-    "Content-Security-Policy": `frame-ancestors ${broker ? new URL(broker).origin : "'none'"}`,
+    "Content-Security-Policy": `${policy}; frame-ancestors ${framer ?? "'none'"}`,
     "Origin-Agent-Cluster": "?1",
   });
   // The admin panel's frames, sandboxed as it frames them, so a file there opened on its own has no address of it.
+  // The broker frames the admin panel that frames them, and must be allowed above them too.
   const frames = list({
-    "Content-Security-Policy": "sandbox allow-scripts; frame-ancestors 'self'",
+    "Content-Security-Policy": `${policy}; sandbox allow-scripts; frame-ancestors 'self'${framer ? ` ${framer}` : ""}`,
     "Origin-Agent-Cluster": "?1",
   });
+  const sandbox = list({ "Content-Security-Policy": `${policy}; sandbox` });
   const cached = list({ "Cache-Control": "public, max-age=31536000, immutable" });
   const site = [
     {
@@ -160,10 +165,10 @@ function headers() {
       headers: list({
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "strict-origin-when-cross-origin",
-        "Content-Security-Policy": "object-src 'none'; base-uri 'self'",
+        "Content-Security-Policy": policy,
       }),
     },
-    { source: "/media/(.*)\\.([sS][vV][gG])", headers: list({ "Content-Security-Policy": "sandbox" }) },
+    { source: "/media/(.*)\\.([sS][vV][gG])", headers: sandbox },
     // Files named by what's in them, kept a year: the Google Fonts the build copies in, the search index
     // and its module where the site searches with MiniSearch, and its CSS and JavaScript, unless the site
     // keeps an assets folder of its own, whose files aren't.
@@ -172,21 +177,22 @@ function headers() {
     { source: "/api/search/([^/]+\\.[0-9a-f]{16}\\.json)", headers: cached },
     ...(existsSync("public/assets") ? [] : [{ source: "/assets/(.*)", headers: cached }]),
   ];
-  if (!url) {
-    return [
-      ...site,
-      { source: "/admin/((?!editor/|editor$|plugins/).*)", headers: adminPage },
-      { source: "/admin/editor/:path*", headers: frames },
-      { source: "/admin/plugins/:path*", headers: frames },
-    ];
-  }
+  // The admin panel's page, at each of its addresses, and its frames, at every address the site has.
+  const panel = [
+    { source: "/admin", headers: adminPage },
+    { source: "/admin.html", headers: adminPage },
+    { source: "/admin/((?!editor/|editor$|plugins/).*)", headers: adminPage },
+    { source: "/admin/editor/:path*", headers: frames },
+    { source: "/admin/plugins/:path*", headers: frames },
+  ];
+  if (!url) return [...site, ...panel];
+  // At the admin address, every page but the admin panel's is sandboxed, and its rules come again for that host.
   const has = [{ type: "host", value: new URL(url).host }];
   return [
     ...site,
-    { source: "/((?!admin/|admin$).*)", has, headers: list({ "Content-Security-Policy": "sandbox" }) },
-    { source: "/admin/((?!editor/|editor$|plugins/).*)", has, headers: adminPage },
-    { source: "/admin/editor/:path*", has, headers: frames },
-    { source: "/admin/plugins/:path*", has, headers: frames },
+    ...panel,
+    { source: "/((?!admin/|admin$|admin\\.html$).*)", has, headers: sandbox },
+    ...panel.map((rule) => ({ ...rule, has })),
   ];
 }
 

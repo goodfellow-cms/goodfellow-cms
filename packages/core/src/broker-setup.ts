@@ -101,8 +101,30 @@ export interface BrokerPlan {
   name?: string;
 }
 
+/**
+ * What's wrong with `domain` as a token broker's own: `domain` where it isn't
+ * a host's name as browsers write it (lowercase letters, digits, and
+ * hyphens, in parts, nothing before or after), or `shared` where it's a
+ * host's Pages domain, `github.io` or `gitlab.io`, whose addresses other
+ * sites share, since a broker keeps editors' sign-ins in its origin's storage.
+ */
+export function brokerDomainProblem(domain: string): "domain" | "shared" | undefined {
+  if (!/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) return "domain";
+  if (/(^|\.)(github|gitlab)\.io$/.test(domain)) return "shared";
+  return undefined;
+}
+
 /** The files a broker's repository holds, all in its first commit. */
 export function planBroker({ release, site, host, domain, name }: BrokerPlan): FileChange[] {
+  // Every way of making a broker comes here, so none writes a domain into its CNAME that others' sites share.
+  const problem = domain === undefined ? undefined : brokerDomainProblem(domain);
+  if (problem) {
+    throw new Error(
+      problem === "shared"
+        ? `${domain} is shared with other sites, so a sign-in page needs a domain of yours.`
+        : `${JSON.stringify(domain)} isn't a domain, such as signin.example.org.`,
+    );
+  }
   const files: FileChange[] = [];
   for (const [path, bytes] of release) {
     if (path === BROKER_FILES_LIST || path === "broker.example.json") continue;

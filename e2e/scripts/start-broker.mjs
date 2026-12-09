@@ -14,4 +14,6 @@ writeFileSync(
   join(root, "broker.json"),
   `${JSON.stringify({ sites: [{ package: "@goodfellow-cms/github", export: "github", options: { repo: "parish/site" } }] }, null, 2)}\n`,
 );
+// As GitHub Pages serves it, which sends none of its _headers, so the broker's own refusal to be framed is what's tried.
+rmSync(join(root, "_headers"), { force: true });
 await preview({ root, outDir: ".", port: Number(new URL(BROKER_ADDRESSES.broker).port) });

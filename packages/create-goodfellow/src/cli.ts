@@ -13,6 +13,8 @@ import {
   BLOCK_CHOICES,
   type BlockChoice,
   type BrokerHost,
+  brokerDomainMessage,
+  brokerDomainProblem,
   brokerHostsFor,
   CONTENT_BUILDS,
   CONTENT_REPOSITORY_DIR,
@@ -30,6 +32,7 @@ import {
   installPackages,
   parseRepo,
   pluginAsks,
+  printable,
   ScaffoldError,
   type SeparateContent,
   scaffold,
@@ -225,7 +228,8 @@ async function main(): Promise<void> {
   let contentRepo = values.content;
   let admin = values.admin;
   let broker: string | undefined = values.broker;
-  let brokerDomain = values["broker-domain"];
+  // Checked as the question's answer is, by scaffoldBroker(), in the case browsers write it.
+  let brokerDomain = values["broker-domain"] === undefined ? undefined : typedDomain(values["broker-domain"]);
 
   if (stdin.isTTY && !values.yes) {
     if (!folder) folder = (await ask("Folder for the new site (my-site): ")).trim() || "my-site";
@@ -324,10 +328,17 @@ async function main(): Promise<void> {
   const plugins = [];
   for (const name of values.plugin ?? []) {
     const plugin = await findPlugin(name, versions["@goodfellow-cms/core"] ?? "");
-    stdout.write(
-      `Installing ${plugin.manifest.title} (${name} ${plugin.release.version}), whose code is included when the site is built. It asks to:\n`,
-    );
+    stdout.write(`\n${printable(plugin.manifest.title)} (${name} ${plugin.release.version}) asks to:\n`);
     for (const line of pluginAsks(plugin)) stdout.write(`  - ${line}\n`);
+    // Installing records what it asks as approved, so someone at a terminal says so first; --yes and scripts, which
+    // named it themselves, approve it by naming it.
+    if (stdin.isTTY && !values.yes) {
+      const install = await choose(`Install ${printable(plugin.manifest.title)}?`, [
+        { value: true, label: "Yes, install it" },
+        { value: false, label: "No, leave it out" },
+      ]);
+      if (!install) continue;
+    }
     plugins.push(plugin);
   }
   await scaffold({
@@ -348,7 +359,8 @@ async function main(): Promise<void> {
       target: brokerTarget,
       backend,
       host: broker as BrokerHost,
-      ...(brokerDomain && { domain: brokerDomain }),
+      ...(brokerDomain !== undefined && { domain: brokerDomain }),
+      ...(content && { content }),
     });
   }
 
@@ -546,13 +558,17 @@ async function askAddress(question: string): Promise<string> {
   }
 }
 
+/** A domain as someone typed it, in the case browsers write it, without the dot that may end it. */
+function typedDomain(text: string): string {
+  return text.trim().toLowerCase().replace(/\.$/, "");
+}
+
 async function askDomain(): Promise<string> {
   for (;;) {
-    const answer = (await ask("\nThe sign-in page's own domain, such as signin.example.org: ")).trim().toLowerCase();
-    if (/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(answer) && !/(^|\.)(github|gitlab)\.io$/.test(answer)) return answer;
-    stdout.write(
-      "Type a domain of yours, such as signin.example.org. github.io addresses are shared with other sites.\n",
-    );
+    const answer = typedDomain(await ask("\nThe sign-in page's own domain, such as signin.example.org: "));
+    const problem = brokerDomainProblem(answer);
+    if (!problem) return answer;
+    stdout.write(`${brokerDomainMessage(problem)}\n`);
   }
 }
 
