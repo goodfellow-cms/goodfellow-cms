@@ -564,7 +564,8 @@ export class GitLabBackend implements GitBackend {
       if (error.status === 403) throw new SignInError("cant-publish", "This GitLab account can't publish to the site.");
       // A file changed or appeared since the editor loaded, or the branch moved.
       const fileConflict = error.status === 400 && /already exists|changed since/i.test(error.message);
-      if (fileConflict || (await this.revision()) !== expectedRevision) throw new ConflictError();
+      // The branch as it is now, leaving reads where the editor loaded them, as the check before does.
+      if (fileConflict || (await this.head()) !== expectedRevision) throw new ConflictError();
       throw error;
     }
   }

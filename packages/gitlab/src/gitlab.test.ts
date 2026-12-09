@@ -486,6 +486,34 @@ describe("publishing", () => {
     expect(await backend.read("content/site.json")).toBe(FILES["content/site.json"]);
   });
 
+  it("keeps reads where the editor loaded them when the branch moves while GitLab refuses the commit", async () => {
+    const fake = fakeGitLab({ project: "parish/web/site", files: FILES });
+    // Someone else publishes after the check, and GitLab refuses this commit for another reason.
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (init?.method === "POST" && url.pathname.endsWith("/repository/commits")) {
+        fake.commit([{ path: "content/pages/index.json", content: "theirs" }], "Theirs");
+        return new Response(JSON.stringify({ message: "Something else went wrong" }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return fake.fetch(input, init);
+    };
+    const host = gitlab({
+      project: "parish/web/site",
+      fetch,
+      storage: { local: memoryStorage(), session: memoryStorage() },
+      location: fakeLocation("https://parish.example/admin/"),
+    });
+    const backend = await host.signInWithToken("test-token", false);
+    const start = await backend.revision();
+    await expect(
+      backend.write([{ path: "content/site.json", content: "mine" }], { message: "Mine", expectedRevision: start }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(await backend.read("content/pages/index.json")).toBe(FILES["content/pages/index.json"]);
+  });
+
   it("saves on top of changes to other files", async () => {
     const { fake, backend } = await signedIn();
     const start = await backend.revision();
