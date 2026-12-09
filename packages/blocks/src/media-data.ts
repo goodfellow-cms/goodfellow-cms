@@ -14,13 +14,32 @@ export interface DocumentProps {
 }
 
 /**
+ * Whether an address's path could mean another folder than it reads as: a backslash, which browsers read as a slash,
+ * or a dot, slash, or backslash written as a percent-encoding, which a server may read as one.
+ */
+function hidesItsFolder(address: string): boolean {
+  const path = address.split(/[?#]/)[0] ?? "";
+  return path.includes("\\") || /%(?:2e|2f|5c)/i.test(path);
+}
+
+/** Whether `address`'s path, as a browser reads it, is still under `/media/`, on the site. */
+function inMediaFolder(address: string): boolean {
+  if (!address.startsWith("/media/") || hidesItsFolder(address)) return false;
+  try {
+    return new URL(address, "https://site.invalid").pathname.startsWith("/media/");
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The PDF's address, or nothing for anything else: the media library's PDFs,
  * on the site or a storage plugin's `https://` address, and other sites'.
  */
 export function documentAddress(file: string): string | undefined {
   const address = file.trim();
   if (!/\.pdf$/i.test(address.split(/[?#]/)[0] ?? "")) return undefined;
-  if (address.startsWith("/media/") && !address.includes("..")) return address;
+  if (address.startsWith("/")) return inMediaFolder(address) && !address.includes("..") ? address : undefined;
   return /^https:\/\/[^/]+\//i.test(address) ? address : undefined;
 }
 
@@ -29,13 +48,24 @@ export function documentAddress(file: string): string | undefined {
  * frame: on the site, or where the site's media storage keeps it (`storage`,
  * its files' public address). Browsers won't show a PDF in a sandboxed frame,
  * and another site could answer for a `.pdf` address with a page, so other
- * sites' PDFs are only linked.
+ * sites' PDFs are only linked, and an address is the storage's only where,
+ * read as a browser reads it, it's under the storage's own folder.
  */
 export function isFramedDocument(address: string, storage: string | undefined): boolean {
-  if (address.startsWith("/media/")) return true;
-  if (!storage) return false;
-  const prefix = `${trimChars(storage, "/", { start: false })}/`;
-  return address.startsWith(prefix) && !address.slice(prefix.length).split(/[?#]/)[0]?.split("/").includes("..");
+  if (address.startsWith("/")) return inMediaFolder(address);
+  if (!storage || hidesItsFolder(address)) return false;
+  try {
+    const base = new URL(`${trimChars(storage, "/", { start: false })}/`);
+    const shown = new URL(address);
+    return (
+      base.protocol === "https:" &&
+      shown.protocol === "https:" &&
+      shown.origin === base.origin &&
+      shown.pathname.startsWith(base.pathname)
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** The viewer's height, in pixels. */

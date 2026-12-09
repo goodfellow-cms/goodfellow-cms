@@ -16,10 +16,23 @@ import {
 import { blockParts } from "@goodfellow-cms/react";
 import { createPageRenderer } from "@goodfellow-cms/react/server";
 import type { ComponentConfig } from "@puckeditor/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import registry from "../registry.json" with { type: "json" };
 
 const built = fileURLToPath(new URL("../r/", import.meta.url));
+
+/** The HTML Custom HTML hands the Client Component that runs its scripts. */
+const scriptsRun = vi.hoisted((): string[] => []);
+vi.mock("../site/blocks/installed/custom-html/html-scripts", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../site/blocks/installed/custom-html/html-scripts")>();
+  return {
+    ...original,
+    HtmlWithScripts: (props: { html: string; className: string }) => {
+      scriptsRun.push(props.html);
+      return original.HtmlWithScripts(props);
+    },
+  };
+});
 const REGISTRY = "https://registry.example/r/{name}.json";
 const registries = { "@goodfellow": REGISTRY };
 const fetchJson = async (url: string) => {
@@ -168,6 +181,10 @@ describe("blocks", () => {
     expect(safe).not.toContain("window.ran");
     const asWritten = await render({ html, sanitize: false });
     expect(asWritten).toContain(`<div class="gf-custom-html">${html}</div>`);
+    // Scripts run after Next.js's navigations too, however their tag is written.
+    scriptsRun.length = 0;
+    await render({ html: '<script/src="https://widgets.example/a.js"></script>', sanitize: false });
+    expect(scriptsRun).toEqual(['<script/src="https://widgets.example/a.js"></script>']);
     // Saved without the setting, or with anything but false in it, it's made safe: pages give a setting left out its
     // starting value, sanitize: true, and null or "false" isn't false.
     for (const props of [{ html }, { html, sanitize: null }, { html, sanitize: "false" }]) {
@@ -206,6 +223,21 @@ describe("blocks", () => {
     expect(held.replace(/<template[\s\S]*?<\/template>/g, "")).not.toMatch(/<iframe|window\.ran/);
     // HTML that loads nothing shows at once.
     expect(await render({ html: "<p>Plain</p>" })).toContain('<div class="gf-custom-html"><p>Plain</p></div>');
+    // Anything that loads from another site, or runs, waits too: images, media, styles, and event handlers.
+    for (const html of [
+      '<img src="https://tracker.example/pixel.gif" alt="">',
+      '<picture><source srcset="https://tracker.example/a.png"></picture>',
+      '<p onclick="track()">Hi</p>',
+      '<details open ontoggle="track()"><summary>x</summary></details>',
+      "<style>@import 'https://tracker.example/a.css';</style>",
+      '<div style="background:url(https://tracker.example/a.png)">x</div>',
+      '<video><source src="https://tracker.example/a.mp4"></video>',
+      '<noscript><img src="https://tracker.example/p.gif"></noscript>',
+      '<meta http-equiv="refresh" content="0;url=https://elsewhere.example">',
+      '<svg><image href="https://tracker.example/a.png"/></svg>',
+    ]) {
+      expect(await render({ html }), html).toContain(`<template data-gf-consent-code="body">${html}</template>`);
+    }
   });
 });
 
@@ -269,6 +301,13 @@ describe("the parish site's blocks", () => {
     expect(readFeedItems(atom)).toEqual([
       { title: "Episode 2", link: "https://podcast.example/2", date: "2026-10-02T00:00:00Z" },
     ]);
+  });
+
+  it("reads references to no character in a feed's titles as browsers do, never throwing", async () => {
+    const { readFeedItems } = await import("../site/blocks/installed/feed-list/block.js");
+    const rss =
+      "<rss><channel><item><title>A &#x110000; B &#9999999999;</title><link>https://news.example/1</link></item></channel></rss>";
+    expect(readFeedItems(rss)).toEqual([{ title: "A \ufffd B \ufffd", link: "https://news.example/1", date: "" }]);
   });
 
   it("reads feeds whose tags never end quickly", async () => {

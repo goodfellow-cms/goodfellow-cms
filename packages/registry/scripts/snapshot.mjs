@@ -9,6 +9,10 @@ const SHADCN = "https://ui.shadcn.com/r/styles/new-york-v4/{name}.json";
 const here = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
 const FOLDERS = { "registry:ui": "components/ui", "registry:lib": "lib", "registry:hook": "hooks" };
 
+/** shadcn's item names, and the files' names, as the snapshot takes them: nothing that could name another path. */
+const ITEM_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(?:tsx?|jsx?|css)$/;
+
 const registry = JSON.parse(await readFile(here("registry.json"), "utf8"));
 const wanted = registry.items
   .flatMap((item) => item.registryDependencies ?? [])
@@ -19,6 +23,7 @@ const queue = [...new Set(wanted)];
 while (queue.length > 0) {
   const name = queue.shift();
   if (items.has(name)) continue;
+  if (!ITEM_NAME.test(name)) throw new Error(`${JSON.stringify(name)} isn't a shadcn item's name.`);
   const response = await fetch(SHADCN.replace("{name}", name));
   if (!response.ok) throw new Error(`shadcn's registry has no ${name} (${response.status}).`);
   const item = await response.json();
@@ -41,7 +46,11 @@ for (const item of [...items.values()].sort((a, b) => a.name.localeCompare(b.nam
   for (const file of item.files) {
     const folder = FOLDERS[file.type];
     if (!folder) throw new Error(`${item.name} has a ${file.type} file, which the snapshot doesn't handle.`);
-    const path = `site/${folder}/${file.path.slice(file.path.lastIndexOf("/") + 1)}`;
+    const base = file.path.slice(file.path.lastIndexOf("/") + 1);
+    if (!FILE_NAME.test(base) || base.includes("..")) {
+      throw new Error(`${item.name} has a file named ${JSON.stringify(base)}, which the snapshot doesn't take.`);
+    }
+    const path = `site/${folder}/${base}`;
     await mkdir(here(path.slice(0, path.lastIndexOf("/"))), { recursive: true });
     await writeFile(here(path), rewrite(file.content));
     files.push({ path, type: file.type });

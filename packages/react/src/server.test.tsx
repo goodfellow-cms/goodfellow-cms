@@ -223,6 +223,27 @@ describe("renderPage", () => {
     expect(await render(makeContent({ credits }), makePage([]))).not.toContain("gf-credits");
   });
 
+  it("never links a credit to an address that would run code, whatever the credits file says", async () => {
+    const Photo: ComponentConfig<{ src: string }> = { render: ({ src }) => <img src={src} alt="" /> };
+    const render = createPageRenderer({ blocks: { ...config.blocks, Photo } });
+    const credits = {
+      "/media/choir.jpg": {
+        title: "Choir",
+        creator: "Ann",
+        source: "",
+        sourceUrl: "javascript:alert(1)",
+        license: "CC0 1.0",
+        licenseUrl: " JavaScript:alert(2)",
+      },
+    };
+    const html = await render(
+      makeContent({ credits } as never),
+      makePage([{ type: "Photo", props: { id: "p", src: "/media/choir.jpg" } }]),
+    );
+    expect(html).toContain("<li>Choir<!-- --> · <!-- -->Ann<!-- --> · <!-- -->CC0 1.0</li>");
+    expect(html).not.toMatch(/javascript:/i);
+  });
+
   it("adds the site's own code to the head and the end of the body", async () => {
     const html = await renderPage(
       makeContent({

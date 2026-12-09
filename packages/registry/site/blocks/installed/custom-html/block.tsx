@@ -17,8 +17,21 @@ export interface CustomHtmlProps {
   className: string;
 }
 
+/**
+ * Elements that load or run something, or whose content a browser reads otherwise: a site that asks visitors first
+ * holds back HTML with any of them, or with `LOADING_ATTRIBUTES` or CSS addresses, so an image or a style can't reach
+ * another site before they agree.
+ */
+const LOADING_ELEMENTS =
+  /<(?:script|iframe|frame|frameset|object|embed|applet|portal|link|img|image|picture|source|video|audio|track|input|svg|style|noscript|base|meta|template|form)[\s>/]/i;
+
+/** Attributes that load or run something: event handlers, styles, and addresses an element loads by itself. */
+const LOADING_ATTRIBUTES = /[\s/"'](?:on[a-z-]+|style|src|srcset|lowsrc|dynsrc|poster|background|data|ping)\s*=/i;
+
 /** HTML that loads or runs something, which a site that asks visitors first holds back. */
-const LOADS = /<(script|iframe|object|embed|link)[\s>/]/i;
+function loads(html: string): boolean {
+  return LOADING_ELEMENTS.test(html) || LOADING_ATTRIBUTES.test(html) || /url\s*\(|@import/i.test(html);
+}
 
 const escapeText = (text: string) =>
   text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
@@ -76,7 +89,7 @@ const CustomHtml: ComponentConfig<CustomHtmlProps> = withParts(
       if (asWritten && puck.isEditing) return <HtmlPreview html={html} className={className} />;
       // Where pages are built: the admin panel's previews render in the browser and show it at once.
       const consent = typeof document === "undefined" ? settings.consent : undefined;
-      if (asWritten && consent && LOADS.test(html)) {
+      if (asWritten && consent && loads(html)) {
         // HTML that would end the template early would run before the visitor agrees, so it's made safe instead.
         if (endsHeldTemplate(html)) {
           // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized
@@ -91,7 +104,7 @@ const CustomHtml: ComponentConfig<CustomHtmlProps> = withParts(
         );
       }
       // Only HTML with scripts needs the browser's help, which loads React on the page.
-      if (asWritten && /<script[\s>]/i.test(html)) return <HtmlWithScripts html={html} className={className} />;
+      if (asWritten && /<script[\s>/]/i.test(html)) return <HtmlWithScripts html={html} className={className} />;
       return (
         <div
           className={className}

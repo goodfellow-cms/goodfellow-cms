@@ -49,6 +49,7 @@ import {
   resolveListingFields,
   selectedEntries,
 } from "./listing.js";
+import { madeHere, wasMadeHere } from "./made-html.js";
 import { options } from "./options.js";
 import { COLLECTION_LIST_PARTS, ENTRY_FIELD_PARTS } from "./parts.js";
 
@@ -105,7 +106,7 @@ function MarkdownBody({
             // biome-ignore lint/suspicious/noArrayIndexKey: as above
             key={index}
             className="contents"
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: markdownParts() escapes HTML and leaves out unsafe addresses
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: markdownParts() escapes HTML and leaves out unsafe addresses, and only what it made here is used
             dangerouslySetInnerHTML={{ __html: piece.html }}
           />
         ),
@@ -139,7 +140,17 @@ function EntryFieldView({ field, style, value, markdown, copyLabel, className }:
   const raw = entry.content.fields[field];
   if (!definition || isEmptyValue(raw)) return null;
 
-  if (markdown) return <MarkdownBody parts={markdown} copyLabel={copyLabel} className={className} />;
+  if (markdown) {
+    // Only what resolveData made here, never what the page's file says; until then, the Markdown without highlighting.
+    const parts = markdown.every((piece) => wasMadeHere(piece.html))
+      ? markdown
+      : typeof raw === "string"
+        ? markdownParts(raw, {
+            externalLinks: { newTab: settings.externalLinksInNewTab === true, siteUrl: settings.url },
+          })
+        : [];
+    return <MarkdownBody parts={parts} copyLabel={copyLabel} className={className} />;
+  }
 
   switch (definition.type) {
     case "richtext":
@@ -341,7 +352,7 @@ const entryField: ComponentConfig<EntryFieldProps> = {
         externalLinks: { newTab: settings?.externalLinksInNewTab === true, siteUrl: settings?.url },
       };
       if (shiki) markdownOptions.highlight = (code, language) => highlightCode(shiki, code, language, "page", style);
-      const markdown = markdownParts(raw, markdownOptions);
+      const markdown = markdownParts(raw, markdownOptions).map((piece) => ({ ...piece, html: madeHere(piece.html) }));
       return { props: { ...props, value: undefined, markdown } };
     }
     return {
