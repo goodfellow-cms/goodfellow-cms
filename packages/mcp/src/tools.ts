@@ -269,7 +269,11 @@ function onlyClaudesSettings(before: string | undefined, after: string | undefin
   let old: Record<string, unknown>;
   let changed: Record<string, unknown>;
   try {
-    old = JSON.parse(before ?? "{}") as Record<string, unknown>;
+    // As update_settings reads it, with what Site settings leaves out filled in from its defaults, since what it writes
+    // has them.
+    const parsed = JSON.parse(before ?? "{}") as unknown;
+    const normal = siteSettingsSchema.safeParse(parsed);
+    old = (normal.success ? normal.data : parsed) as Record<string, unknown>;
     changed = JSON.parse(after ?? "") as Record<string, unknown>;
   } catch {
     return false;
@@ -511,7 +515,9 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
         if (!("content" in change) || !onlyClaudesSettings(await read(path), change.content)) refused.add(path);
       } else if (isSettingsPath(path) && path !== REDIRECTS_FILE) refused.add(path);
     }
-    const blocks = site.pageConfig.components as Readonly<Record<string, { fields?: Record<string, unknown> }>>;
+    // Templates' blocks, which have every block, those only templates may have included: a synced block can place
+    // those, and templates show it.
+    const blocks = site.templateConfig.components as Readonly<Record<string, { fields?: Record<string, unknown> }>>;
     for (const path of await ownersOnlyChanges(changes, ownersOnlyFields(blocks), read)) refused.add(path);
     for (const path of await visibilityChanges(changes, read)) refused.add(path);
     return [...refused];

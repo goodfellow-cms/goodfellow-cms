@@ -1152,18 +1152,21 @@ Content files are the product's data format; treat changes to them like API chan
   the computer's own Chrome or Edge through `playwright-core`, an optional dependency, each in a browser of its own
   without the GPU, in Chrome's sandbox (`sandbox: false` only for CI's container) with only the variables a browser
   needs in its environment (`browserEnvironment()`, an allowlist), loading only the site's own address and public
-  `https://` ones, and from a development server's API only what pages read (`pictureMayLoad()`), with service workers
-  blocked, other windows closed, no picture of a page redirected onto this computer or its network, and a draft's files
-  (`previewFiles()`, without `content/permissions.json`) handed only to the site's own preview page, as the connector
-  service's screenshots do too, settled on load, fonts, images, and a moment's quiet rather than `networkidle`, at most
-  `MAX_SCREENSHOT_HEIGHT` tall and `SCREENSHOT_TIME` long, tried again in a fresh browser, the other one where there are
-  both, when one closes, with `browserSaid()` passing on what it said), and as the Claude Desktop extension, whose
-  settings (`user_config` in `pack-extension.mjs`) are the sites, folders (a `directory` setting whose folders are
-  arguments) and a token for each host, which `pnpm --filter @goodfellow-cms/mcp pack-extension`
-  (`scripts/pack-extension.mjs`) bundles into `goodfellow.mcpb` and `docs.yml` publishes on the docs site.
-  `packages/connector` is the connector service, a Cloudflare Worker like the sign-in worker, for organizations to run
-  (Goodfellow Cloud, planned, would run one for its sites): private, in Changesets' `ignore`, deployed with
-  `wrangler.jsonc`, and set up with `pnpm run setup` (`scripts/setup.mjs`, its testable parts in `src/setup.ts`).
+  `https://` ones, and from a development server's API only what pages read (`pictureMayLoad()`, reading paths without
+  case or percent-encoding, as Next.js's rewrites do), every request, redirects included, through a proxy of its own on
+  this computer (`pictureProxy()` in `picture-proxy.ts`) that resolves each host and connects only to addresses outside
+  this computer and private networks, or to the site's own, with service workers blocked, other windows closed, no
+  picture of a page redirected onto this computer or its network, and a draft's files (`previewFiles()`, without
+  `content/permissions.json`) handed only to the site's own preview page, as the connector service's screenshots do too,
+  settled on load, fonts, images, and a moment's quiet rather than `networkidle`, at most `MAX_SCREENSHOT_HEIGHT` tall
+  and `SCREENSHOT_TIME` long, tried again in a fresh browser, the other one where there are both, when one closes, with
+  `browserSaid()` passing on what it said), and as the Claude Desktop extension, whose settings (`user_config` in
+  `pack-extension.mjs`) are the sites, folders (a `directory` setting whose folders are arguments) and a token for each
+  host, which `pnpm --filter @goodfellow-cms/mcp pack-extension` (`scripts/pack-extension.mjs`) bundles into
+  `goodfellow.mcpb` and `docs.yml` publishes on the docs site. `packages/connector` is the connector service, a
+  Cloudflare Worker like the sign-in worker, for organizations to run (Goodfellow Cloud, planned, would run one for its
+  sites): private, in Changesets' `ignore`, deployed with `wrangler.jsonc`, and set up with `pnpm run setup`
+  (`scripts/setup.mjs`, its testable parts in `src/setup.ts`).
 - **What a site has:** the tools don't have the site's code, so every build publishes `goodfellow-site.json`
   (`SITE_DESCRIPTION_PATH`, `SiteDescription` in `@goodfellow-cms/core`'s `site-description.ts`): its blocks' fields as
   JSON (`describeSite()` in `@goodfellow-cms/react`, from the site's config), the content versions it reads and its
@@ -3124,7 +3127,9 @@ pnpm test:e2e
   part of every task's hash (`globalEnv`), so the builds and tests CI runs through it check every page rather than read
   a live site's record (see Site checks), and a build made without it is never used in its place. Unit tests also get
   `CI` and where Playwright's browsers are (`PLAYWRIGHT_BROWSERS_PATH`, `PLAYWRIGHT_CHROMIUM_EXECUTABLE`), so the Claude
-  connector's screenshot tests run in a real browser, which in CI they must find.
+  connector's screenshot tests run in a real browser, which in CI they must find. Whether they find one isn't part of a
+  task's hash, so `packages/mcp/turbo.json` never caches the connector's tests, which would otherwise keep a run that
+  skipped them once a browser is there.
 - **Overrides:** `pnpm-workspace.yaml`'s `overrides` leave out Puppeteer's browser downloader, which
   `@cloudflare/puppeteer` depends on but Workers never run, since it brings in packages with security advisories, and
   move packages with advisories to their fixed releases. Sites are installed with npm, which reads overrides only in

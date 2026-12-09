@@ -15,6 +15,7 @@ import { isPrivateHost } from "@goodfellow-cms/core";
 import { DEV_API_PREFIX } from "@goodfellow-cms/core/node";
 import { ToolError } from "./content.js";
 import { imagePage } from "./image-page.js";
+import { pictureProxy } from "./picture-proxy.js";
 import type { Screenshotter } from "./site.js";
 
 interface PreviewWindow {
@@ -67,13 +68,37 @@ const DEV_API_READS = /^(?:editor|plugins|registry)(?:\/|$)|^admin-site\/?$|^(?:
 export function pictureMayLoad(target: URL, site: URL, method = "GET"): boolean {
   if (["data:", "blob:", "about:"].includes(target.protocol)) return true;
   if (target.origin === site.origin) {
-    if (!target.pathname.includes(`${DEV_API_PREFIX}/`)) return true;
-    const endpoint = target.pathname.slice(target.pathname.indexOf(`${DEV_API_PREFIX}/`) + DEV_API_PREFIX.length + 1);
+    // As a development server may read the path: Next.js matches its rewrites without case, after percent-decoding.
+    const path = readPath(target.pathname);
+    if (!path.includes(`${DEV_API_PREFIX}/`)) return true;
+    const endpoint = path.slice(path.indexOf(`${DEV_API_PREFIX}/`) + DEV_API_PREFIX.length + 1);
     return (method === "GET" || method === "HEAD") && DEV_API_READS.test(endpoint);
   }
   return target.protocol === "https:" && !isPrivateHost(target.hostname);
 }
+/** A path in lowercase, with its percent-encodings spelled out and runs of slashes as one, however often encoded. */
+function readPath(pathname: string): string {
+  let path = pathname;
+  for (let round = 0; round < 3; round++) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(path);
+    } catch {
+      decoded = path.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+    }
+    if (decoded === path) break;
+    path = decoded;
+  }
+  return path.toLowerCase().replace(/[/\\]+/g, "/");
+}
+
 type Request = Parameters<Screenshotter["take"]>[0];
+
+function refusedError(host: string): never {
+  throw new ToolError(
+    `There's no picture: the page was sent to ${host}, on this computer or a private network, which pictures never show.`,
+  );
+}
 
 /** A browser that closed, or a page that crashed, while a picture was being taken. */
 class BrowserClosed extends Error {
@@ -103,6 +128,18 @@ async function settle(page: Page, inFlight: () => number, until: number): Promis
 }
 
 async function picture(browser: Browser, request: Request, until: number): Promise<Uint8Array> {
+  const site = new URL(request.url);
+  // Every request goes through it, redirects and every host's own addresses included, which the routes below can't
+  // see. Playwright sends this computer's addresses through it too (`<-loopback>`).
+  const proxy = await pictureProxy(site);
+  try {
+    return await pictureThrough(browser, request, until, proxy.server);
+  } finally {
+    await proxy.close();
+  }
+}
+
+async function pictureThrough(browser: Browser, request: Request, until: number, proxy: string): Promise<Uint8Array> {
   const { url, width, preview, image, dark } = request;
   const site = new URL(url);
   // The page runs the site's scripts, unasked by the person: they may load what the page needs, but nothing on
@@ -112,6 +149,7 @@ async function picture(browser: Browser, request: Request, until: number): Promi
     viewport: { width, height: 900 },
     colorScheme: dark ? "dark" : "light",
     serviceWorkers: "block",
+    proxy: { server: proxy },
   });
   const page = await context.newPage();
   context.on("page", (opened) => {
@@ -147,6 +185,8 @@ async function picture(browser: Browser, request: Request, until: number): Promi
   try {
     if (image) await page.setContent(imagePage(url), { waitUntil: "load", timeout: left() });
     else await page.goto(url, { waitUntil: "load", timeout: left() });
+    // A page the proxy refused is never shown, so there's nothing to wait for.
+    if (refused) refusedError(refused);
     if (preview) {
       await page.waitForFunction(() => typeof (window as PreviewWindow).goodfellowPreview === "function", null, {
         timeout: left(),
@@ -162,11 +202,7 @@ async function picture(browser: Browser, request: Request, until: number): Promi
       }
     }
     await settle(page, () => inFlight, until);
-    if (refused) {
-      throw new ToolError(
-        `There's no picture: the page was sent to ${refused}, on this computer or a private network, which pictures never show.`,
-      );
-    }
+    if (refused) refusedError(refused);
     const height = await page.evaluate(() =>
       Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0),
     );

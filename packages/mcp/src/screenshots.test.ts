@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, connect } from "node:net";
 import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
+import { pictureProxy } from "./picture-proxy.js";
 import { browserEnvironment, browserSaid, localScreenshots, pictureMayLoad, sandboxFailed } from "./screenshots.js";
 
 describe("screenshots", () => {
@@ -107,6 +108,16 @@ describe("pictureMayLoad", () => {
     expect(may("http://localhost:4321/__goodfellow/api/write", "POST")).toBe(false);
     expect(may("http://localhost:4321/__goodfellow/api/task", "POST")).toBe(false);
     expect(may("http://localhost:4321/__goodfellow/api/editor/index.html", "POST")).toBe(false);
+    // However a development server would read the path: Next.js matches its rewrites without case.
+    for (const address of [
+      "http://localhost:4321/__GOODFELLOW/api/file?path=content/permissions.json",
+      "http://localhost:4321/__goodfellow/API/files?dir=content",
+      "http://localhost:4321/%5F%5Fgoodfellow/api/file?path=content/site.json",
+      "http://localhost:4321/__goodfellow%2Fapi/file?path=content/site.json",
+      "http://localhost:4321/__goodfellow//api//file?path=content/site.json",
+    ]) {
+      expect(may(address), address).toBe(false);
+    }
   });
 });
 
@@ -166,7 +177,7 @@ describe.runIf(executablePath || process.env.CI)("localScreenshots, in a browser
     }
   });
 
-  it("gives no picture of a page sent to another address on this computer", async () => {
+  it("gives no picture of a page sent to another address on this computer, and never asks for it", async () => {
     const site = await serve({
       "/": (port) => ({ status: 302, headers: { location: `http://localhost:${port}/inside` } }),
       "/inside": () => ({ body: "<p>Only for this computer</p>" }),
@@ -175,6 +186,7 @@ describe.runIf(executablePath || process.env.CI)("localScreenshots, in a browser
       await expect(screenshots.take({ url: `http://127.0.0.1:${site.port}/`, width: 390 })).rejects.toThrow(
         /localhost/,
       );
+      expect(site.asked.filter((line) => line.includes("/inside"))).toEqual([]);
     } finally {
       await site.close();
     }
@@ -197,10 +209,56 @@ describe.runIf(executablePath || process.env.CI)("localScreenshots, in a browser
           width: 390,
           preview: { files: { "content/pages/secret.json": "{}" }, path: "/" },
         }),
-      ).rejects.toThrow(/another site/);
-      expect(site.asked.filter((line) => line.includes("/took"))).toEqual([]);
+      ).rejects.toThrow(/localhost/);
+      expect(site.asked.filter((line) => line.includes("/took") || line.includes("/elsewhere"))).toEqual([]);
     } finally {
       await site.close();
+    }
+  });
+});
+
+describe("pictureProxy", () => {
+  /** What the proxy answers a CONNECT request for `target`: its status line. */
+  async function connectTo(proxy: string, target: string): Promise<string> {
+    const { port } = new URL(proxy);
+    return new Promise((done, fail) => {
+      const socket = connect(Number(port), "127.0.0.1", () => socket.write(`CONNECT ${target} HTTP/1.1\r\n\r\n`));
+      socket.once("data", (data) => {
+        done(data.toString().split("\r\n")[0] ?? "");
+        socket.destroy();
+      });
+      socket.on("error", fail);
+    });
+  }
+
+  it("connects only where every address a host resolves to is outside this computer and private networks", async () => {
+    const listener = createServer();
+    await new Promise<void>((done) => listener.listen(0, "127.0.0.1", done));
+    const local = (listener.address() as AddressInfo).port;
+    const lookups: Record<string, string[]> = {
+      "rebind.example": ["192.168.1.10"],
+      "half.example": ["93.184.215.14", "127.0.0.1"],
+      "public.example": ["93.184.215.14"],
+      "v6.example": ["fd00::1"],
+    };
+    const proxy = await pictureProxy(new URL(`http://127.0.0.1:${local}/`), async (host) => lookups[host] ?? []);
+    try {
+      for (const target of [
+        "rebind.example:443",
+        "half.example:443",
+        "v6.example:443",
+        "localhost:443",
+        "10.0.0.1:443",
+      ]) {
+        expect(await connectTo(proxy.server, target), target).toMatch(/ 403 /);
+      }
+      // The site's own address is the one place on this computer it reaches.
+      expect(await connectTo(proxy.server, `127.0.0.1:${local}`)).toMatch(/ 200 /);
+      expect(await connectTo(proxy.server, `localhost:${local}`)).toMatch(/ 403 /);
+      expect(await connectTo(proxy.server, "nowhere.example:443")).toMatch(/ 403 /);
+    } finally {
+      await proxy.close();
+      await new Promise((done) => listener.close(done));
     }
   });
 });

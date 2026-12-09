@@ -5,7 +5,7 @@ import { blocks } from "@goodfellow-cms/blocks";
 import type { FileChange, StorageLike } from "@goodfellow-cms/core";
 import { github } from "@goodfellow-cms/github";
 import { fakeGitHub } from "@goodfellow-cms/github/testing";
-import { describeSite } from "@goodfellow-cms/react";
+import { describeSite, templateOnly } from "@goodfellow-cms/react";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
@@ -689,6 +689,42 @@ describe("changing a site", () => {
     // What update_settings itself writes is Claude's to publish.
     const published = await call("publish", { draft: settings.draft, message: "Name" });
     expect(published.isError, published.text).toBe(false);
+  });
+
+  it("publishes what update_settings writes where Site settings leaves out what has a default", async () => {
+    const files = starterFiles();
+    files["content/site.json"] = '{\n  "version": 1,\n  "url": "https://parish.example"\n}\n';
+    const { call } = await connect({ files });
+    const { draft } = (await call("update_settings", { settings: { title: "St. Joseph's" } })).json();
+    const published = await call("publish", { draft, message: "Name" });
+    expect(published.isError, published.text).toBe(false);
+  });
+
+  it("keeps owners' settings of blocks only templates have, which a synced block can place", async () => {
+    const card = templateOnly({
+      label: "Entry card",
+      fields: {
+        html: { type: "textarea" },
+        sanitize: { type: "radio", options: [{ label: "Yes", value: true }], metadata: { owners: true } },
+      },
+      defaultProps: { html: "", sanitize: true },
+      render: () => null,
+    } as never);
+    const { call, fake } = await connect({
+      description: describeSite({ blocks: { ...blocks, Card: card } as never }),
+    });
+    const { draft } = (await call("save_page", { address: "/contact", blocks: [heading("Mine")] })).json();
+    const synced = {
+      version: 1,
+      title: "Card",
+      data: { root: { props: {} }, content: [{ type: "Card", props: { id: "c1", html: "<b>", sanitize: false } }] },
+    };
+    fake.repo.commit([{ path: "content/synced-blocks/card.json", content: JSON.stringify(synced) }], "Add", {
+      branch: `goodfellow-draft-${draft}`,
+    });
+    const refused = await call("publish", { draft, message: "Mine" });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("content/synced-blocks/card.json");
   });
 
   it("leaves deleting and moving pages only members see to the site's owners", async () => {
