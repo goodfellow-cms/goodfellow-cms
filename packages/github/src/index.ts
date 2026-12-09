@@ -209,9 +209,10 @@ export function github(options: GitHubOptions): GitHost {
       user: { login: user.login, name: user.name, avatarUrl: user.avatarUrl },
       author: { name: user.name || user.login, email: user.email },
       onSignOut: () => {
-        // The worker kept nothing, so forgetting the session is signing out; the tokens it gave stop working too.
+        // The worker kept nothing, so forgetting the session is signing out; the tokens it gave stop working too,
+        // and any a renewal brings later, which is never saved again.
         storage.clear();
-        revokeIssued(source.current());
+        source.stop(revokeIssued);
       },
       ownerTokenLink: { url: links.owner, label: "owner.token.create" },
       commentsTokenLink: { url: links.comments, label: "comments.token.create" },
@@ -236,11 +237,7 @@ export function github(options: GitHubOptions): GitHost {
     try {
       const issued = await worker.session(grant, verifier, codeName());
       const source = renewingToken(worker, issued, () => {}, codeName());
-      backend.useOwnerSignIn(
-        source.token,
-        () => revokeIssued(source.current()),
-        codeName() ? source.codeToken : undefined,
-      );
+      backend.useOwnerSignIn(source.token, () => source.stop(revokeIssued), codeName() ? source.codeToken : undefined);
     } catch (error) {
       backend.ownerSignInFailed(error);
     }
