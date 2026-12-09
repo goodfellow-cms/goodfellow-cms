@@ -39,28 +39,34 @@ function rewrite(content) {
     .replaceAll("@/registry/new-york-v4/hooks/", "@/hooks/");
 }
 
-await rm(here("site/components/ui"), { recursive: true, force: true });
-const manifest = [];
-for (const item of [...items.values()].sort((a, b) => a.name.localeCompare(b.name))) {
-  const files = [];
-  for (const file of item.files) {
+// Every file is checked before anything is removed or written, so a name the snapshot refuses leaves it as it was.
+const sorted = [...items.values()].sort((a, b) => a.name.localeCompare(b.name));
+const planned = sorted.map((item) => ({
+  item,
+  files: item.files.map((file) => {
     const folder = FOLDERS[file.type];
     if (!folder) throw new Error(`${item.name} has a ${file.type} file, which the snapshot doesn't handle.`);
     const base = file.path.slice(file.path.lastIndexOf("/") + 1);
     if (!FILE_NAME.test(base) || base.includes("..")) {
       throw new Error(`${item.name} has a file named ${JSON.stringify(base)}, which the snapshot doesn't take.`);
     }
-    const path = `site/${folder}/${base}`;
-    await mkdir(here(path.slice(0, path.lastIndexOf("/"))), { recursive: true });
-    await writeFile(here(path), rewrite(file.content));
-    files.push({ path, type: file.type });
+    return { path: `site/${folder}/${base}`, type: file.type, content: file.content };
+  }),
+}));
+
+await rm(here("site/components/ui"), { recursive: true, force: true });
+const manifest = [];
+for (const { item, files } of planned) {
+  for (const file of files) {
+    await mkdir(here(file.path.slice(0, file.path.lastIndexOf("/"))), { recursive: true });
+    await writeFile(here(file.path), rewrite(file.content));
   }
   manifest.push({
     name: item.name,
     type: item.type,
     dependencies: item.dependencies ?? [],
     registryDependencies: (item.registryDependencies ?? []).map((name) => `@goodfellow/${name}`),
-    files,
+    files: files.map(({ path, type }) => ({ path, type })),
   });
 }
 await writeFile(here("shadcn.json"), `${JSON.stringify({ source: SHADCN, items: manifest }, null, 2)}\n`);

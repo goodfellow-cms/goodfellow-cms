@@ -557,6 +557,7 @@ export {
   type SiteContent,
   type SyncedBlock,
 } from "./content/load.js";
+export { madeFrom, madeHere, wasMadeHere } from "./content/made-html.js";
 export {
   canFormatMarkdown,
   headingSlug,

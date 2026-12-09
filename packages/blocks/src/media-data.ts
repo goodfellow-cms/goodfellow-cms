@@ -15,11 +15,13 @@ export interface DocumentProps {
 
 /**
  * Whether an address's path could mean another folder than it reads as: a backslash, which browsers read as a slash,
- * or a dot, slash, or backslash written as a percent-encoding, which a server may read as one.
+ * a dot, slash, or backslash written as a percent-encoding, which a server may read as one, or a tab, line break, or
+ * other control character, which browsers take out, so it can split such an encoding where this would miss it.
  */
 function hidesItsFolder(address: string): boolean {
   const path = address.split(/[?#]/)[0] ?? "";
-  return path.includes("\\") || /%(?:2e|2f|5c)/i.test(path);
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it looks for
+  return path.includes("\\") || /[\u0000-\u001f\u007f]/.test(path) || /%(?:2e|2f|5c)/i.test(path);
 }
 
 /** Whether `address`'s path, as a browser reads it, is still under `/media/`, on the site. */

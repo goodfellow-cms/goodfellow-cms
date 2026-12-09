@@ -164,6 +164,10 @@ describe("the Document viewer's addresses", () => {
       "/media/%2e%2e/other.pdf",
       "/media/..\\other.pdf",
       "/media/../other.pdf",
+      // A browser takes out tabs and line breaks, which would otherwise split an encoding this reads.
+      "https://storage.example/site-a/%2\ne%2\ne%2\nfother/evil.pdf",
+      "https://storage.example/site-a/%2\te%2\te/other/evil.pdf",
+      "/media/%2\re%2\re/other.pdf",
     ]) {
       expect(isFramedDocument(address, storage), address).toBe(false);
     }

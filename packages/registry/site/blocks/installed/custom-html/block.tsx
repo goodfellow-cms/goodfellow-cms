@@ -90,16 +90,20 @@ const CustomHtml: ComponentConfig<CustomHtmlProps> = withParts(
       // Where pages are built: the admin panel's previews render in the browser and show it at once.
       const consent = typeof document === "undefined" ? settings.consent : undefined;
       if (asWritten && consent && loads(html)) {
-        // HTML that would end the template early would run before the visitor agrees, so it's made safe instead.
-        if (endsHeldTemplate(html)) {
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized
-          return <div className={className} dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />;
+        // HTML that would end the template early would run before the visitor agrees, so it's made safe first, and
+        // what's left that still loads anything, such as another site's image, waits all the same.
+        const shown = endsHeldTemplate(html) ? sanitizeHtml(html) : html;
+        if (!loads(shown)) {
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized, and loads nothing
+          return <div className={className} dangerouslySetInnerHTML={{ __html: shown }} />;
         }
+        // Made safe, it still can't be held: it shows nothing rather than load before the visitor agrees.
+        if (endsHeldTemplate(shown)) return <div className={className || undefined} />;
         return (
           <div
             className={className || undefined}
             // biome-ignore lint/security/noDangerouslySetInnerHtml: the editor chose to use this HTML as written; it waits for the visitor's agreement
-            dangerouslySetInnerHTML={{ __html: heldHtml(html, consent) }}
+            dangerouslySetInnerHTML={{ __html: heldHtml(shown, consent) }}
           />
         );
       }

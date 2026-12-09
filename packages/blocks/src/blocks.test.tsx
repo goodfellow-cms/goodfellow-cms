@@ -675,7 +675,7 @@ describe("built-in blocks", () => {
             version: 1,
             fields: {
               title: "Install",
-              body: "## Install it\n\n```sh\nnpm i goodfellow\n```\n\n| Host | Free |\n|---|---|\n| GitLab | Yes |\n\n<script>alert(1)</script> [x](javascript:alert(1))",
+              body: "## Install it\n\nSee [the guide](/docs/install).\n\n```sh\nnpm i goodfellow\n```\n\n| Host | Free |\n|---|---|\n| GitLab | Yes |\n\n<script>alert(1)</script> [x](javascript:alert(1))",
             },
           },
         },
@@ -689,9 +689,13 @@ describe("built-in blocks", () => {
         content: { version: 1, data: docs.settings.template },
         entry: { collection: "docs", slug: "install" },
       },
+      // Preparing the page rewrites the Markdown's links, with the base path, after the block made its HTML.
+      {},
+      { base: "/site/" },
     );
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     expect(main).toContain('<h2 id="install-it">Install it</h2>');
+    expect(main).toContain('href="/site/docs/install/"');
     expect(main).toContain("<td>GitLab</td>");
     // Light-only sites' code needs only the light colors.
     expect(main).toContain('<pre class="shiki github-light"');

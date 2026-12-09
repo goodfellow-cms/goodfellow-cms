@@ -238,6 +238,14 @@ describe("blocks", () => {
     ]) {
       expect(await render({ html }), html).toContain(`<template data-gf-consent-code="body">${html}</template>`);
     }
+    // HTML that would end the template early is made safe, and what still loads waits all the same.
+    const breakout = await render({ html: '<img src="https://tracker.example/pixel.gif" alt=""></template><p>Hi</p>' });
+    expect(breakout).toContain('<template data-gf-consent-code="body">');
+    expect(breakout.replace(/<template[\s\S]*?<\/template>/g, "")).not.toContain("https://tracker.example");
+    // Made safe, what loads nothing shows at once.
+    expect(await render({ html: "<script>track()</script></template><p>Hi</p>" })).toContain(
+      '<div class="gf-custom-html"><p>Hi</p></div>',
+    );
   });
 });
 
