@@ -68,18 +68,44 @@ function publishing(ci: string | undefined): "keyed" | "job-token" | "missing" {
 /**
  * The access levels the main branch already has where only wildcard protections cover it, such as `*` for
  * Maintainers: GitLab lets through whatever any of them does, so a protection of the branch's own made at those
- * levels changes nothing, where one for Developers would let more people push than before.
+ * levels changes nothing, where one for Developers would let more people push than before. Where the wildcards
+ * covering it let no role through ("No one", 0), neither does the new one; Developers only where none covers it.
  */
 function levelsCovering(protections: readonly ProtectedBranch[], branch: string): { push: number; merge: number } {
+  const covering = protections.filter((protection) => protects(protection.name, branch));
   const lowest = (kind: "push_access_levels" | "merge_access_levels") => {
-    const levels = protections
-      .filter((protection) => protects(protection.name, branch))
+    const levels = covering
       .flatMap((protection) => protection[kind] ?? [])
       .map((level) => level.access_level)
-      .filter((level): level is number => level !== null && level > 0);
-    return levels.length > 0 ? Math.min(...levels) : DEVELOPER;
+      .filter((level): level is number => level !== null);
+    const roles = levels.filter((level) => level > 0);
+    if (roles.length > 0) return Math.min(...roles);
+    return covering.length > 0 ? 0 : DEVELOPER;
   };
   return { push: lowest("push_access_levels"), merge: lowest("merge_access_levels") };
+}
+
+/** How many pages of the project's protected branches are read, at most, before giving up. */
+const PROTECTION_PAGES = 20;
+
+/**
+ * Every protected branch of the project, page by page, since a wildcard covering the main branch may be on any of
+ * them: where there are more than can be read, nothing is protected anew, rather than for Developers.
+ */
+async function everyProtection(api: ApiOptions, base: string): Promise<ProtectedBranch[]> {
+  const all: ProtectedBranch[] = [];
+  for (let page = 1; page <= PROTECTION_PAGES; page++) {
+    const found = await gitlabJson<ProtectedBranch[]>(
+      api,
+      `${base}/protected_branches?per_page=100&page=${page}`,
+    ).catch(notAllowed);
+    all.push(...found);
+    if (found.length < 100) return all;
+  }
+  throw new UpdatesError(
+    "publishing",
+    "The project protects too many branches to tell how its main branch is protected. Protect the main branch in GitLab's settings, then try again.",
+  );
 }
 
 /**
@@ -152,10 +178,7 @@ export async function addPublishingKey(api: ApiOptions, project: string, branch:
     if (!protection.ok) {
       // As the wildcard protections covering it allow, or for Developers where none does, as protected variables
       // need the branch protected.
-      const covering = await gitlabJson<ProtectedBranch[]>(api, `${base}/protected_branches?per_page=100`).catch(
-        notAllowed,
-      );
-      const levels = levelsCovering(covering, branch);
+      const levels = levelsCovering(await everyProtection(api, base), branch);
       await gitlabRequest(api, `${base}/protected_branches`, {
         method: "POST",
         body: {

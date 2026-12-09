@@ -77,7 +77,8 @@ export function gitlabPages(api: ApiOptions, project: string): PagesDomains {
   const pagesPath = `/projects/${id}/pages`;
   // Only a domain as it's written, never `..`, which would reach the Pages settings themselves.
   const domainPath = (domain: string) => {
-    if (normalizeDomain(domain) !== domain) throw new DomainError("invalid", "That isn't a domain.");
+    // GitLab may give a domain's name with capitals, which is still the same domain.
+    if (normalizeDomain(domain) !== domain.toLowerCase()) throw new DomainError("invalid", "That isn't a domain.");
     return `${pagesPath}/domains/${encodeURIComponent(domain)}`;
   };
 

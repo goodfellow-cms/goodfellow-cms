@@ -11,6 +11,7 @@ import {
   type FileChange,
   GOODFELLOW_REGISTRY,
   HOSTS,
+  hostAddress,
   NETLIFY_BUILD_HOOK,
   newSiteSource,
   planBroker,
@@ -146,10 +147,29 @@ export function fileChanges(files: SiteFiles, which: "code" | "content"): FileCh
   });
 }
 
+/**
+ * Why the sign-in service's address in the block's settings can't be used, or `undefined` where it can, or there's
+ * none: sign-ins go only to `https://` addresses (`hostAddress()`), and the page signs in with tokens meanwhile.
+ */
+export function signInAddressProblem(githubSignIn: string): string | undefined {
+  const address = githubSignIn.trim();
+  if (!address) return undefined;
+  try {
+    hostAddress(address, "signIn");
+    return undefined;
+  } catch {
+    return `The sign-in service's address in this page's settings, ${address}, isn't one sign-ins can be sent to: it must be an https:// address. Paste a token instead, or correct the address.`;
+  }
+}
+
+/** The setup page's GitHub sign-in, through the sign-in service only where its address can be used. */
+export function githubSetupFor(githubSignIn: string): SetupHost {
+  const address = githubSignIn.trim();
+  return githubSetup({ signIn: address && !signInAddressProblem(address) ? address : undefined });
+}
+
 function setupHost(git: GitHostName, githubSignIn: string, gitlabClientId: string): SetupHost {
-  return git === "github"
-    ? githubSetup({ signIn: githubSignIn.trim() || undefined })
-    : gitlabSetup({ clientId: gitlabClientId || undefined });
+  return git === "github" ? githubSetupFor(githubSignIn) : gitlabSetup({ clientId: gitlabClientId || undefined });
 }
 
 export function signInMessage(error: unknown): string {
@@ -631,6 +651,9 @@ function CreateSite({
         </Question>
       )}
 
+      {choices.git === "github" && signInAddressProblem(githubSignIn) && (
+        <Note tone="warning">{signInAddressProblem(githubSignIn)}</Note>
+      )}
       {error && <Note tone="warning">{error}</Note>}
 
       {account && (

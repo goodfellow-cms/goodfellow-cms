@@ -125,6 +125,17 @@ export function gitlab(options: GitLabOptions): GitHost {
     // each tab's own (sessionStorage), so a tab copied from another signs in again once the other renews. Handing
     // tokens between tabs some other way (BroadcastChannel) would hand them to every page at the admin panel's origin.
     let renewing: Promise<string> | undefined;
+    /** Set once the person signs out: no tokens are given or kept after that, even ones a renewal brings later. */
+    let signedOut = false;
+    /** Ends a sign-in at GitLab, with its refresh token, which ends its access token too. Best effort. */
+    const revoke = (refresh: string) => {
+      if (!options.clientId) return;
+      void fetcher(`${webUrl}/oauth/revoke`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ client_id: options.clientId, token: refresh, token_type_hint: "refresh_token" }),
+      }).catch(() => {});
+    };
     /** The tokens another tab saved for this same sign-in since this one last had them. */
     const savedNewer = (current: OAuthTokens): OAuthTokens | undefined => {
       try {
@@ -165,6 +176,11 @@ export function gitlab(options: GitLabOptions): GitHost {
           credentials = renewedElsewhere;
           return renewedElsewhere.access;
         }
+        // Signed out while GitLab was answering: the tokens it gave are ended, never kept.
+        if (signedOut) {
+          if (response.refresh_token) revoke(response.refresh_token);
+          throw new SignInError("invalid", "Signed out.");
+        }
         credentials = toTokens(response, using.verifier);
         storage.save(JSON.stringify(credentials), remember);
         return credentials.access;
@@ -172,6 +188,7 @@ export function gitlab(options: GitLabOptions): GitHost {
         renewing = undefined;
       }));
     const token: ApiOptions["token"] = async ({ refresh, stale } = {}) => {
+      if (signedOut) throw new SignInError("invalid", "Signed out.");
       if (credentials.type === "token") return credentials.token;
       if (renewing) return renewing;
       // Another request renewed it since this one was sent with the token GitLab refused.
@@ -219,20 +236,11 @@ export function gitlab(options: GitLabOptions): GitHost {
       ...(options.contentOnly && options.code && { code: { project: options.code, webUrl } }),
       user: { login: user.username, name: user.name, avatarUrl: user.avatar_url },
       onSignOut: () => {
+        signedOut = true;
         storage.clear();
         // GitLab ends the access token with the refresh token it came with, so neither works once the person has
-        // signed out, wherever a copy was kept. Best effort: signing out here never waits for GitLab.
-        if (credentials.type === "oauth" && options.clientId) {
-          void fetcher(`${webUrl}/oauth/revoke`, {
-            method: "POST",
-            headers: { "content-type": "application/x-www-form-urlencoded" },
-            body: new URLSearchParams({
-              client_id: options.clientId,
-              token: credentials.refresh,
-              token_type_hint: "refresh_token",
-            }),
-          }).catch(() => {});
-        }
+        // signed out, wherever a copy was kept, as long as GitLab can be reached: signing out never waits for it.
+        if (credentials.type === "oauth") revoke(credentials.refresh);
       },
     });
   }

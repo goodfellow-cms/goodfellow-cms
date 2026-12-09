@@ -251,7 +251,11 @@ export function fakeGitLab(options: FakeGitLabOptions) {
       allow_force_push: branch.forcePush,
     });
     if (rest === "/protected_branches" && request.method === "GET") {
-      return json([...protectedBranches].map(([name, branch]) => shownProtection(name, branch)));
+      const query = new URL(request.url).searchParams;
+      const size = Number(query.get("per_page") ?? 20);
+      const page = Number(query.get("page") ?? 1);
+      const all = [...protectedBranches].map(([name, branch]) => shownProtection(name, branch));
+      return json(all.slice((page - 1) * size, page * size));
     }
     const protection = rest.match(/^\/protected_branches\/([^/]+)$/);
     if (protection) {

@@ -16,10 +16,13 @@ describe("GitLab Pages domains", () => {
   it("takes only domains as they're written, since `..` would reach the Pages settings themselves", async () => {
     const { fake, pages } = await signIn();
     const asked = fake.requests.length;
-    for (const domain of ["..", ".", "Example.org", "example.org/x"]) {
+    for (const domain of ["..", ".", "example.org/x"]) {
       await expect(pages.disconnect(domain)).rejects.toMatchObject({ problem: "invalid" });
     }
     expect(fake.requests.length).toBe(asked);
+    // GitLab may name a domain with capitals, which is still one: it's asked about as GitLab named it.
+    await pages.disconnect("Example.org").catch(() => {});
+    expect(fake.requests.slice(asked).some((request) => request.url.includes("/pages/domains/Example.org"))).toBe(true);
   });
 
   it("says where Pages publishes the site, and nothing when it doesn't", async () => {
