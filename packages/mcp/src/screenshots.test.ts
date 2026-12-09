@@ -130,7 +130,8 @@ describe.runIf(executablePath || process.env.CI)("localScreenshots, in a browser
     const known = new Map(Object.entries(pages));
     const server = createServer((request, response) => {
       asked.push(`${request.method} ${request.headers.host} ${request.url}`);
-      const page = known.get(request.url ?? "")?.(port) ?? { status: 404 };
+      const answer = known.get(request.url ?? "");
+      const page = typeof answer === "function" ? answer(port) : { status: 404 };
       response.writeHead(page.status ?? 200, { "content-type": "text/html", ...page.headers });
       response.end(page.body ?? "");
     });
