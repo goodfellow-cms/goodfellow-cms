@@ -829,7 +829,10 @@ export function createWorker(options: WorkerOptions = {}) {
 
     /** Whether the person still may, asked with an installation token, since the worker keeps no token of theirs. */
     async function checkStillAllowed(session: SessionData, repo: string, token: string): Promise<void> {
-      let found: { permission?: string; user?: { permissions?: { push?: boolean; admin?: boolean } } };
+      let found: {
+        permission?: string;
+        user?: { id?: number; permissions?: { push?: boolean; admin?: boolean } };
+      };
       try {
         found = await githubJson(
           config,
@@ -842,6 +845,9 @@ export function createWorker(options: WorkerOptions = {}) {
         }
         throw error;
       }
+      // GitHub gives a login up when its account is renamed or deleted, and another account can take it: the
+      // session is the account it was made for, by its number, never whoever has its login now.
+      if (found.user?.id !== session.user.id) throw new Problem("no-access", 403);
       const permission = found.permission ?? "none";
       allowed(session.purpose, {
         push: found.user?.permissions?.push ?? ["admin", "maintain", "write"].includes(permission),
@@ -920,12 +926,13 @@ export function createWorker(options: WorkerOptions = {}) {
     /** Whether the person may use the code repository as the token would, asked with that token. */
     async function mayUseCode(session: SessionData, code: string, token: string): Promise<boolean> {
       const auth = { bearer: token };
-      const found = await githubJson<{ permission?: string }>(
+      const found = await githubJson<{ permission?: string; user?: { id?: number } }>(
         config,
         `/repos/${repoPath(code)}/collaborators/${encodeURIComponent(session.user.login)}/permission`,
         { auth },
       );
-      const permission = found.permission ?? "none";
+      // The account the session was made for, as `checkStillAllowed()` asks, not whoever has its login now.
+      const permission = found.user?.id === session.user.id ? (found.permission ?? "none") : "none";
       if (session.purpose === "owner") return ["admin", "maintain", "write"].includes(permission);
       if (permission !== "none") return true;
       // Anyone can see a public repository's updates.

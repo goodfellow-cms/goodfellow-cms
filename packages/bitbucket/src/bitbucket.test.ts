@@ -106,6 +106,11 @@ describe("signing in with a token", () => {
       problem: "cant-publish",
     });
     await expect(host.signInWithToken("nope", false)).rejects.toMatchObject({ problem: "invalid" });
+    // Anyone can see a public repository: someone Bitbucket lists no permission for can't publish to it either.
+    const outsider = setup({ tokens: { "outsider@example.org:token": { nickname: "outsider", listed: false } } });
+    await expect(outsider.host.signInWithToken("outsider@example.org:token", false)).rejects.toMatchObject({
+      problem: "cant-publish",
+    });
     const other = bitbucket({ repo: "parish/other", fetch: setup().fake.fetch });
     await expect(other.signInWithToken(TOKEN, false)).rejects.toMatchObject({ problem: "no-access" });
   });
@@ -382,6 +387,20 @@ describe("version history", () => {
   });
 });
 
+describe("what changed between revisions", () => {
+  it("says it can't list everything, rather than leave files out, past the pages it reads", async () => {
+    // One file a page: more pages than the backend reads, so the list it could give would miss some.
+    const { fake, host } = setup({ maxPageLength: 1 });
+    const backend = await host.signInWithToken(TOKEN, false);
+    const before = await backend.revision();
+    fake.repo.commit(
+      Array.from({ length: 21 }, (_, index) => ({ path: `content/pages/p${index}.json`, content: "{}" })),
+      "Many pages",
+    );
+    await expect(backend.changedPaths(before, fake.repo.head())).rejects.toThrow("than Bitbucket lists");
+  });
+});
+
 describe("addresses", () => {
   it("refuses revisions that aren't commits and paths with `.` or `..` parts, asking Bitbucket nothing", async () => {
     const fake = fakeBitbucket({ repo: "parish/site", files: FILES });
@@ -408,6 +427,12 @@ describe("addresses", () => {
     await expect(backend.filesAt("..").list("content")).rejects.toMatchObject(refused);
     await expect(backend.filesAt("../../x").read("content/site.json")).rejects.toMatchObject(refused);
     expect(await backend.deployStatus("../../pipelines")).toEqual({ state: "unknown" });
+    // Nor writes a path written any other way than plainly, which Bitbucket could take for a workflow.
+    for (const path of ["./bitbucket-pipelines.yml", "content/../bitbucket-pipelines.yml", "content//site.json"]) {
+      await expect(
+        backend.write([{ path, content: "" }], { message: "x", expectedRevision: commit }),
+      ).rejects.toMatchObject(refused);
+    }
     expect(asked).toEqual([]);
     expect(await backend.readAt("content/site.json", commit)).toBe(FILES["content/site.json"]);
   });

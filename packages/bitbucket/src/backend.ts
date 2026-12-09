@@ -489,6 +489,8 @@ export class BitbucketBackend implements GitBackend {
   }
 
   async write(changes: FileChange[], { message, expectedRevision }: WriteOptions): Promise<{ revision: string }> {
+    // Only paths written one way: `./.gitlab-ci.yml` or `content/../x` could reach a file no check saw.
+    if (changes.some((change) => !isPlainPath(change.path))) throw new GitApiError(400, "That isn't a file's path.");
     if (this.contentOnly) assertContentChanges(changes);
     const existing = await this.tree(expectedRevision);
     const form = new FormData();
@@ -575,10 +577,13 @@ export class BitbucketBackend implements GitBackend {
   async changedPaths(from: string, to: string): Promise<string[]> {
     // Bitbucket's diffstat names the newer commit first, the opposite of git's order.
     const query = new URLSearchParams({ topic: "false", pagelen: "500" });
-    const diffs = await allPages<{ old?: { path: string } | null; new?: { path: string } | null }>(
-      this.api,
-      this.path(`/diffstat/${commitId(to)}..${commitId(from)}?${query}`),
-    );
+    const { items: diffs, complete } = await pagesOf<{
+      old?: { path: string } | null;
+      new?: { path: string } | null;
+    }>(this.api, this.path(`/diffstat/${commitId(to)}..${commitId(from)}?${query}`));
+    // A list missing some files would let a publish write over someone else's change to one of them, as GitHub's
+    // and GitLab's backends never do.
+    if (!complete) throw new GitApiError(0, `More files changed between ${from} and ${to} than Bitbucket lists.`);
     const paths = diffs.flatMap((diff) => [diff.old?.path, diff.new?.path]);
     return [...new Set(paths.filter((path): path is string => Boolean(path)))];
   }

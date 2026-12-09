@@ -241,6 +241,18 @@ function toFileChange(value: unknown, pathOf: (value: unknown) => string = edita
   throw new BadRequest("That isn't a change.");
 }
 
+/**
+ * The changes a body sends, each `toFileChange()`, with no path twice: hosts write the last of two changes to one
+ * file, while every check here reads the first, so a harmless first change could carry a refused second one.
+ */
+function toFileChanges(values: unknown[], pathOf?: (value: unknown) => string): FileChange[] {
+  const changes = values.map((value) => toFileChange(value, pathOf));
+  if (new Set(changes.map((change) => change.path)).size !== changes.length) {
+    throw new BadRequest("That changes one file twice.");
+  }
+  return changes;
+}
+
 /** Files the site's content is read from as text: content's JSON and Markdown, and the site's code. */
 function isTextContentPath(path: string): boolean {
   return !path.startsWith(`${MEDIA_DIR}/`) && /\.(json|md|tsx?|jsx?|css|html)$/i.test(path);
@@ -274,9 +286,10 @@ async function refusedChanges(
     }
   }
   if (editor.role !== "owner") {
-    const storage = changes.find((change) => change.path === MEDIA_STORAGE_FILE);
-    if (storage && !(await keepsStorageSettings(await read(MEDIA_STORAGE_FILE), storage))) {
-      return json(403, { error: "owners-only", paths: [MEDIA_STORAGE_FILE] });
+    for (const storage of changes.filter((change) => change.path === MEDIA_STORAGE_FILE)) {
+      if (!(await keepsStorageSettings(await read(MEDIA_STORAGE_FILE), storage))) {
+        return json(403, { error: "owners-only", paths: [MEDIA_STORAGE_FILE] });
+      }
     }
   }
   return undefined;
@@ -437,7 +450,7 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
       const { message } = body;
       const expectedRevision = revisionParam(body.expectedRevision);
       if (!Array.isArray(body.changes) || typeof message !== "string") throw new BadRequest("That isn't a save.");
-      const changes = body.changes.map((change) => toFileChange(change));
+      const changes = toFileChanges(body.changes);
       // Checked here, whatever the admin panel shows: the browser can't be trusted to leave settings alone.
       if (editor.role !== "owner" && changes.some((change) => isSettingsPath(change.path))) {
         return json(403, { error: "owners-only" });
@@ -488,7 +501,7 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
         return typeof path === "string" && (!isEditablePath(path) || isInstalledPluginsPath(path));
       });
       if (plugins && editor.role !== "owner") return json(403, { error: "owners-only" });
-      const changes = body.changes.map((change) => toFileChange(change, plugins ? reviewPath : editablePath));
+      const changes = toFileChanges(body.changes, plugins ? reviewPath : editablePath);
       if (options.git.contentOnly && changes.some((change) => !isContentPath(change.path))) {
         throw new BadRequest("The site's code is kept in a repository of its own.");
       }
@@ -496,6 +509,9 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
       if (editor.role !== "owner" && changes.some((change) => isSettingsPath(change.path))) {
         return json(403, { error: "owners-only" });
       }
+      // Only from the live branch as it is, as a publish is: every check below reads the site at `from`, so an older
+      // revision would check the changes against settings, limits, and reviewers the site no longer has.
+      if (from !== (await options.git.revision())) return json(409, { error: "conflict" });
       const backend = await options.git.at(from, { name: editor.name, email: editor.email });
       if (!backend.drafts) throw new BadRequest("This site's repository can't take changes for review.");
       const code = changes.some((change) => isCodePath(change.path));

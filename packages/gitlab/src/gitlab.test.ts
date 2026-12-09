@@ -397,6 +397,8 @@ describe("publishing", () => {
       backend.write([{ path: "content/site.json", content: "mine" }], { message: "Mine", expectedRevision: start }),
     ).rejects.toBeInstanceOf(ConflictError);
     expect(fake.repo.files().get("content/site.json")).toBe("theirs");
+    // Reads still see the site as the editor loaded it, until it's loaded again.
+    expect(await backend.read("content/site.json")).toBe(FILES["content/site.json"]);
   });
 
   it("saves on top of changes to other files", async () => {
@@ -468,6 +470,11 @@ describe("publishing", () => {
     // Nor a path that isn't plain, which would reach another of GitLab's addresses with the token.
     await expect(backend.readAt("..", revision0)).rejects.toMatchObject({ status: 400 });
     await expect(backend.readAt("content/../../x", revision0)).rejects.toMatchObject({ status: 400 });
+    for (const path of ["./.gitlab-ci.yml", "content/../.gitlab-ci.yml", "content//site.json"]) {
+      await expect(
+        backend.write([{ path, content: "" }], { message: "x", expectedRevision: revision0 }),
+      ).rejects.toMatchObject({ status: 400 });
+    }
     expect(fake.requests.length).toBe(asked);
     const { revision } = await backend.write([{ path: "content/site.json", content: "{}" }], {
       message: "Publish",
@@ -788,6 +795,9 @@ describe("updates", () => {
     expect(fake.updateRuns[0]?.variables).toEqual([
       { key: "GOODFELLOW_UPDATE", variable_type: "env_var", value: "0.5.0" },
     ]);
+    // Only a release's name or kind, since GitLab would expand a $VARIABLE in what it's sent.
+    await expect(updates.start("$GOODFELLOW_DEPLOY_KEY")).rejects.toThrow("isn't a release");
+    expect(fake.updateRuns).toHaveLength(1);
     expect(await updates.lastRun()).toMatchObject({ state: "running" });
 
     fake.addUpdateRun({
@@ -924,9 +934,13 @@ describe("drafts", () => {
     };
     fake.repo.reviews.push(forked);
     expect(await drafts.reviews()).toHaveLength(1);
+    // Forks' merge requests with the draft's branch name, listed first, don't hide the site's own past a first page.
+    fake.repo.reviews.unshift(
+      ...Array.from({ length: 25 }, (_, index) => ({ ...forked, number: 100 + index, state: "open" as const })),
+    );
     // GitLab keeps a merge request open when its branch goes, so publishing closes it.
     await draft.publish("Update About");
-    expect(fake.repo.reviews[0]?.state).toBe("closed");
+    expect(fake.repo.reviews.find((review) => !review.fork)?.state).toBe("closed");
     expect(forked.state).toBe("open");
     expect(await drafts.reviews()).toEqual([]);
   });

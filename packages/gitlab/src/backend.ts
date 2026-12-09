@@ -199,11 +199,12 @@ export class GitLabBackend implements GitBackend {
     // Merge requests from forks can use a draft's branch name too, so only the project's own are drafts' reviews.
     const own = (request: { source_project_id?: number; target_project_id?: number }) =>
       request.source_project_id !== undefined && request.source_project_id === request.target_project_id;
+    // Every page, since other projects' merge requests can fill the first.
     const openRequests = async (branch: string) =>
       (
-        await gitlabJson<
-          Array<{ iid: number; web_url: string; source_project_id?: number; target_project_id?: number }>
-        >(this.api, `${project}/merge_requests?${new URLSearchParams({ source_branch: branch, state: "opened" })}`)
+        await this.everyPage<{ iid: number; web_url: string; source_project_id?: number; target_project_id?: number }>(
+          `${project}/merge_requests?${new URLSearchParams({ source_branch: branch, state: "opened" })}`,
+        )
       ).filter(own);
     /**
      * Asks people to review a merge request, by their usernames. GitLab's free
@@ -499,10 +500,13 @@ export class GitLabBackend implements GitBackend {
   }
 
   async write(changes: FileChange[], { message, expectedRevision }: WriteOptions): Promise<{ revision: string }> {
+    // Only paths written one way: `./.gitlab-ci.yml` or `content/../x` could reach a file no check saw.
+    if (changes.some((change) => !isPlainPath(change.path))) throw new GitApiError(400, "That isn't a file's path.");
     if (this.contentOnly) assertContentChanges(changes);
     // GitLab has no "only if the branch hasn't moved" option, so check first. The
     // per-file last_commit_id below still protects the files being saved from races.
-    if ((await this.revision()) !== expectedRevision) throw new ConflictError();
+    // The branch's newest commit, leaving the revision reads are pinned to where it is when it has moved.
+    if ((await this.head()) !== expectedRevision) throw new ConflictError();
 
     const existing = await this.tree(expectedRevision);
     const actions = await Promise.all(

@@ -704,6 +704,12 @@ describe("drafts", () => {
       await expect(backend.deployStatus(bad)).rejects.toMatchObject({ status: 400 });
     }
     expect(await backend.changedPaths(revision, revision)).toEqual([]);
+    // Nor writes a path written any other way than plainly, which GitHub could take for a workflow.
+    for (const path of ["./.github/workflows/x.yml", "content/../.github/workflows/x.yml", "content//site.json"]) {
+      await expect(
+        backend.write([{ path, content: "" }], { message: "x", expectedRevision: revision }),
+      ).rejects.toMatchObject({ status: 400 });
+    }
   });
 
   it("publishes nothing from a draft that changes files outside the editable folders", async () => {

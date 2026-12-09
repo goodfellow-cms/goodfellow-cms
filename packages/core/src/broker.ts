@@ -11,7 +11,7 @@ import { adminOrigin, startsAsMarkup } from "./admin-domain.js";
 import { CommentsError } from "./comments.js";
 import { extensionOf, mediaKind } from "./content/media-files.js";
 import { CONTENT_DIR, MEDIA_DIR } from "./content/paths.js";
-import { CodeChangeError, ConflictError, type FileChange, isContentPath } from "./content/store.js";
+import { CodeChangeError, ConflictError, type FileChange, isContentPath, isPlainPath } from "./content/store.js";
 import { DomainError } from "./domains.js";
 import { DraftError } from "./drafts.js";
 import { EditorsError } from "./editors.js";
@@ -360,7 +360,8 @@ export function brokerChangeCheck(changes: readonly FileChange[], siteUrl: strin
   const check: BrokerChangeCheck = { refused: [], confirm: [] };
   for (const change of changes) {
     const { path } = change;
-    if (isWorkflowPath(path) || path.startsWith("/") || path.split("/").includes("..")) check.refused.push(path);
+    // Only a path written one way is checked against the workflows: `./.github/…` or `.github//…` is refused too.
+    if (!isPlainPath(path) || isWorkflowPath(path)) check.refused.push(path);
     else if (path.startsWith(`${CONTENT_DIR}/code/`)) check.confirm.push({ path, kind: "custom-code" });
     else if (!isContentPath(path)) check.confirm.push({ path, kind: "code" });
     // The media library's own kinds can't run on the site's address, but for SVGs, whose cleaning the broker can't

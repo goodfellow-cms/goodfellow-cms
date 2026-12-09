@@ -6,6 +6,7 @@ import {
   findUpdateResult,
   GitApiError,
   type GitBackend,
+  isUpdateTarget,
   NIGHTLY_VARIABLE,
   type NightlyBuilds,
   type NightlyMode,
@@ -346,6 +347,8 @@ export function gitlabUpdates(
     },
 
     async start(target) {
+      // Hosts such as GitLab expand $VARIABLES in what they're sent, so only a release's name or kind is.
+      if (!isUpdateTarget(target)) throw new Error("That isn't a release to update to.");
       await gitlabRequest(api, `${base}/pipeline`, {
         method: "POST",
         body: { ref: branch, variables: [{ key: "GOODFELLOW_UPDATE", variable_type: "env_var", value: target }] },

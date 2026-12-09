@@ -139,7 +139,9 @@ export function bitbucket(options: BitbucketOptions): GitHost {
         (permissions) => permissions.values[0]?.permission,
         () => undefined,
       );
-      if (permission === "read") {
+      // Only someone Bitbucket says may write, as GitHub and GitLab check: anyone can see a public repository,
+      // and a list Bitbucket doesn't give means nothing.
+      if (permission !== "write" && permission !== "admin") {
         throw new SignInError(
           "cant-publish",
           `The Bitbucket account ${login} can see ${options.repo} but can't publish to it.`,

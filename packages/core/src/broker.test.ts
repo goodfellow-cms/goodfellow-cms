@@ -87,6 +87,24 @@ describe("what the broker publishes without asking", () => {
     expect(brokerChangeCheck([{ path: "public/media/page.html", delete: true }], undefined).confirm).toEqual([]);
   });
 
+  it("refuses paths written any other way than plainly, so no spelling of a workflow's path is only asked about", () => {
+    const paths = [
+      "./.github/workflows/ci.yml",
+      ".github//workflows/ci.yml",
+      "./.gitlab-ci.yml",
+      "./bitbucket-pipelines.yml",
+      ".github\\workflows\\ci.yml",
+      "content/./pages/a.json",
+      "content/pages/",
+    ];
+    const check = brokerChangeCheck(
+      paths.map((path) => ({ path, content: "" })),
+      undefined,
+    );
+    expect(check.refused).toEqual(paths);
+    expect(check.confirm).toEqual([]);
+  });
+
   it("publishes content and media, asks about code, custom code, and the Site address, and never changes workflows", () => {
     const check = brokerChangeCheck(
       [

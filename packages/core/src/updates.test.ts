@@ -9,6 +9,7 @@ import {
   EARLIER_SITE_OVERRIDES,
   findUpdateResult,
   formatUpdateResult,
+  isUpdateTarget,
   PUCK_CLI,
   parseUpdateSettings,
   releaseVersions,
@@ -21,6 +22,17 @@ import {
 } from "./updates.js";
 
 const versions = ["0.3.0", "0.4.0", "0.4.1", "0.4.2-beta.1", "0.4.3", "0.5.0", "0.5.1", "1.0.0-rc.1"];
+
+describe("what the update job can be asked to install", () => {
+  it("is a release's kind or name, never anything a host could read variables into", () => {
+    for (const target of ["fixes", "automatic", "latest", "0.16.0", "1.0.0-rc.1"])
+      expect(isUpdateTarget(target)).toBe(true);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: GitLab's syntax for a variable, as a host would read it.
+    for (const target of ["$GOODFELLOW_DEPLOY_KEY", "${CI_JOB_TOKEN}", "0.16", "^0.16.0", "0.16.0 ", "", 16]) {
+      expect(isUpdateTarget(target), String(target)).toBe(false);
+    }
+  });
+});
 
 describe("choosing an update", () => {
   it("finds the newest fixes for the site's release, and the newest release", () => {
