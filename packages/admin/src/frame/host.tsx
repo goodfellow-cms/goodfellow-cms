@@ -19,7 +19,7 @@ import { MEDIA_URL_PREFIX } from "../media.js";
 import type { MediaPreviews } from "../media-previews.js";
 import { isForwardedShortcut, runShortcut } from "../shortcuts.js";
 import type { DrawTarget, RenderTarget, SiteCodeService } from "../site-code.js";
-import { type Channel, CONNECT_MESSAGE, createChannel } from "./channel.js";
+import { type Channel, CONNECT_MESSAGE, createChannel, isReadyMessage, keyedFrameUrl, newFrameKey } from "./channel.js";
 import type { AdminRequests, FrameEvents, FrameInit, FrameMode, FrameRequests } from "./protocol.js";
 import { READY_MESSAGE } from "./protocol.js";
 
@@ -55,8 +55,8 @@ export function frameClient(channel: Channel): FrameClient {
 }
 
 /**
- * Whether a message came from `frame` while it shows one of the admin panel's sandboxed pages, whose origin is
- * `null`: a frame that has gone to a page of another site's can't take its place.
+ * Whether a message came from `frame`, sandboxed, whose origin is `null`. A sandboxed frame that has gone to a page of
+ * another site's is still `null`, so what tells the admin panel's own pages apart is the frame's key (`isReadyMessage()`).
  */
 export function fromSandboxedFrame(event: Pick<MessageEvent, "source" | "origin">, frame: unknown): boolean {
   return frame != null && event.source === frame && event.origin === "null";
@@ -137,6 +137,8 @@ export interface FrameConnection {
 export function useFrame({ mode, onConnect, media }: FrameOptions): FrameConnection {
   const services = useFrameServices();
   const element = useRef<HTMLIFrameElement | null>(null);
+  // A frame's own pages send its key back as they start: a page of another site's it goes to can't.
+  const [key] = useState(newFrameKey);
   const [client, setClient] = useState<FrameClient>();
   const [failed, setFailed] = useState(false);
   // The latest of each, so the connection, made once, always uses them.
@@ -178,7 +180,7 @@ export function useFrame({ mode, onConnect, media }: FrameOptions): FrameConnect
     };
     const onMessage = (event: MessageEvent) => {
       const frame = element.current?.contentWindow;
-      if (!frame || !fromSandboxedFrame(event, frame) || event.data !== READY_MESSAGE) return;
+      if (!frame || !fromSandboxedFrame(event, frame) || !isReadyMessage(event.data, READY_MESSAGE, key)) return;
       current?.close();
       setClient(undefined);
       connections += 1;
@@ -212,7 +214,7 @@ export function useFrame({ mode, onConnect, media }: FrameOptions): FrameConnect
     const reload = () => {
       connections = 0;
       setFailed(false);
-      if (element.current) element.current.src = latest.current.services.source.url;
+      if (element.current) element.current.src = keyedFrameUrl(latest.current.services.source.url, key);
     };
     reloaders.add(reload);
     window.addEventListener("message", onMessage);
@@ -223,7 +225,7 @@ export function useFrame({ mode, onConnect, media }: FrameOptions): FrameConnect
       stopRemembering?.();
       current?.close();
     };
-  }, [mode]);
+  }, [mode, key]);
 
   const { source } = services;
   const ref = useCallback((frame: HTMLIFrameElement | null) => {
@@ -235,7 +237,7 @@ export function useFrame({ mode, onConnect, media }: FrameOptions): FrameConnect
     frameProps: {
       ref,
       sandbox: FRAME_SANDBOX,
-      src: source.url,
+      src: keyedFrameUrl(source.url, key),
     },
   };
 }

@@ -2028,9 +2028,11 @@ Content files are the product's data format; treat changes to them like API chan
   after that they speak only through `createChannel()` (`frame/channel.ts`) in `frame/protocol.ts`'s terms: `init`,
   `site`, `theme`, `editor.*`, `render.show`, `code.*`, and `media.remember` for the frame, and only `navigate`,
   `media.choose`, and `media.bytes` for the page, which checks everything a frame sends as the site's code may have
-  written it. A frame that starts again more than `MAX_CONNECTIONS` times is given up on, and only a frame whose origin
-  is `null` (`fromSandboxedFrame()`), so one that has gone to another site's page can't connect. Plugins' admin frames
-  are sandboxed the same way, with protocols of their own (see Plugins).
+  written it. A frame that starts again more than `MAX_CONNECTIONS` times is given up on. Only the page's own frame,
+  whose origin is `null` (`fromSandboxedFrame()`), with the key the page put in its address after `#` (`newFrameKey()`,
+  `keyedFrameUrl()`), which it sends back with `READY_MESSAGE` (`readyMessage()`, `isReadyMessage()`), connects: a
+  sandboxed frame that has gone to another site's page is `null` too, but never has the key. Plugins' admin frames are
+  sandboxed the same way, with protocols of their own (see Plugins).
 - **Frames:** the editor (`PuckEditor` in the page draws the header, Undo, Redo, the sidebars' buttons, preview widths,
   the AI panel, and Publish; `FrameEditor` in the frame is Puck with its own header hidden, which `Bridge` reports as
   `editor.state`); render frames for previews (`PreviewFrame`, `FrameRender`); and one hidden frame for the site's code

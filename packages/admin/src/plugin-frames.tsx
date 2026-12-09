@@ -31,7 +31,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { type Channel, CONNECT_MESSAGE, createChannel } from "./frame/channel.js";
+import {
+  type Channel,
+  CONNECT_MESSAGE,
+  createChannel,
+  isReadyMessage,
+  keyedFrameUrl,
+  newFrameKey,
+} from "./frame/channel.js";
 import { FRAME_SANDBOX, fromSandboxedFrame } from "./frame/host.js";
 import {
   PLUGIN_READY_MESSAGE,
@@ -310,6 +317,7 @@ export function usePluginFrame(
   editor?: PluginEditorHooks,
 ): PluginFrameConnection {
   const element = useRef<HTMLIFrameElement | null>(null);
+  const [key] = useState(newFrameKey);
   const [channel, setChannel] = useState<Channel>();
   const [failed, setFailed] = useState(false);
   const [height, setHeight] = useState<number>();
@@ -325,7 +333,9 @@ export function usePluginFrame(
     let stopRemembering: (() => void) | undefined;
     const onMessage = (event: MessageEvent) => {
       const frame = element.current?.contentWindow;
-      if (!frame || !fromSandboxedFrame(event, frame) || event.data !== PLUGIN_READY_MESSAGE) return;
+      if (!frame || !fromSandboxedFrame(event, frame) || !isReadyMessage(event.data, PLUGIN_READY_MESSAGE, key)) {
+        return;
+      }
       current?.close();
       stopRemembering?.();
       stopRemembering = undefined;
@@ -385,7 +395,7 @@ export function usePluginFrame(
       stopRemembering?.();
       current?.close();
     };
-  }, [plugin, mode, screen]);
+  }, [plugin, mode, screen, key]);
 
   useEffect(() => {
     void channel?.call("theme", host.theme).catch(() => {});
@@ -400,7 +410,7 @@ export function usePluginFrame(
     frameProps: {
       ref,
       sandbox: FRAME_SANDBOX,
-      src: pluginFrameUrl(host.editorUrl, plugin.id),
+      src: keyedFrameUrl(pluginFrameUrl(host.editorUrl, plugin.id), key),
       ...(height !== undefined && { style: { height } }),
     },
   };
