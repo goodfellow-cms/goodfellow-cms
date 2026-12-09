@@ -2635,6 +2635,13 @@ of it.
   in words. GitLab's backend also lists its own commit's files from the commit it made them on and what it wrote
   (`carryTree()`, with git's blob ids, which `FakeRepo` uses too, `gitBlobSha()`), sharing what it has read with its
   drafts' backends (`caches`), so a run of saves to a draft doesn't list every folder again each time.
+- **Addresses:** anything that goes into a host's API addresses is checked first, since `encodeURIComponent()` leaves
+  `.` and `..` as they are: paths and branches with `isPlainPath()`, repositories' `owner/name` with
+  `isRepositoryName()` (both in core's `content/store.ts`), domains with `normalizeDomain()`, and update targets with
+  `isUpdateTarget()`. A backend's own addresses (`apiUrl`, `webUrl`, GitLab's `url`, the sign-in service) go through
+  `hostAddress()` (`hosts.ts`): `https://`, or `http://` on this computer, with nothing that could send tokens
+  elsewhere. Every backend's `write()` refuses a path `isPlainPath()` doesn't take. Redirect sign-ins read what the tab
+  kept with `pendingSignIn()`, which forgets what it can't read, after taking the code or token out of the address.
 - **Sign-in problems** throw `SignInError` with a `problem` the admin panel turns into text. Backends never supply UI
   text; token links name string-table keys instead.
 - **Fakes:** each backend package exports a fake of its host's API from `@goodfellow-cms/<host>/testing`, built on
