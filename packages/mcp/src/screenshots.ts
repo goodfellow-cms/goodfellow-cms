@@ -11,6 +11,7 @@
  * part-way is tried once more, with the other browser where there is one, and
  * what it said is passed on.
  */
+import { isPrivateHost } from "@goodfellow-cms/core";
 import { DEV_API_PREFIX } from "@goodfellow-cms/core/node";
 import { ToolError } from "./content.js";
 import { imagePage } from "./image-page.js";
@@ -50,6 +51,28 @@ export function browserSaid(message: string): string {
 type Chromium = typeof import("playwright-core").chromium;
 type Browser = Awaited<ReturnType<Chromium["launch"]>>;
 type Page = Awaited<ReturnType<Browser["newPage"]>>;
+
+/**
+ * What a development server's API gives pages being pictured: the admin panel's frames and description, the
+ * registry, and feeds and calendar files, which the built site has too. Never the site's files, which a page's
+ * script could send anywhere.
+ */
+const DEV_API_READS = /^(?:editor|plugins|registry)(?:\/|$)|^admin-site\/?$|^(?:[a-z0-9-]+\/)?(?:feeds|calendars)\//;
+
+/**
+ * Whether the browser may ask for `target` while picturing a page at `site`: the site's own address, and
+ * otherwise only `https://` addresses outside this computer and private networks, since what a page loads ends up
+ * in the picture Claude is given. A development server's API only for reading what pages need.
+ */
+export function pictureMayLoad(target: URL, site: URL, method = "GET"): boolean {
+  if (["data:", "blob:", "about:"].includes(target.protocol)) return true;
+  if (target.origin === site.origin) {
+    if (!target.pathname.includes(`${DEV_API_PREFIX}/`)) return true;
+    const endpoint = target.pathname.slice(target.pathname.indexOf(`${DEV_API_PREFIX}/`) + DEV_API_PREFIX.length + 1);
+    return (method === "GET" || method === "HEAD") && DEV_API_READS.test(endpoint);
+  }
+  return target.protocol === "https:" && !isPrivateHost(target.hostname);
+}
 type Request = Parameters<Screenshotter["take"]>[0];
 
 /** A browser that closed, or a page that crashed, while a picture was being taken. */
@@ -81,13 +104,37 @@ async function settle(page: Page, inFlight: () => number, until: number): Promis
 
 async function picture(browser: Browser, request: Request, until: number): Promise<Uint8Array> {
   const { url, width, preview, image, dark } = request;
-  const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: dark ? "dark" : "light" });
-  // The page runs the site's scripts, unasked by the person, where a development server's API takes any page on
-  // this computer at its word: it may read, as the developer's own browser may, but never write.
-  await page.route(
-    (address) => address.pathname.includes(`${DEV_API_PREFIX}/`),
-    (route) => (["GET", "HEAD"].includes(route.request().method()) ? route.continue() : route.abort("blockedbyclient")),
-  );
+  const site = new URL(url);
+  // The page runs the site's scripts, unasked by the person: they may load what the page needs, but nothing on
+  // this computer or its network (such as a development server's API, which takes any page here at its word), and
+  // nothing a service worker or another window would load out of sight of the checks below.
+  const context = await browser.newContext({
+    viewport: { width, height: 900 },
+    colorScheme: dark ? "dark" : "light",
+    serviceWorkers: "block",
+  });
+  const page = await context.newPage();
+  context.on("page", (opened) => {
+    if (opened !== page) void opened.close().catch(() => {});
+  });
+  await context.route("**/*", (route) => {
+    const asked = route.request();
+    const target = new URL(asked.url());
+    // A draft's files are handed only to the site's own preview page.
+    const leaves = preview && asked.isNavigationRequest() && asked.frame() === page.mainFrame();
+    if (!pictureMayLoad(target, site, asked.method()) || (leaves && target.origin !== site.origin)) {
+      return route.abort("blockedbyclient");
+    }
+    return route.continue();
+  });
+  // Browsers follow redirects without asking the routes above again: a page redirected where it may not load has
+  // already been asked for, but is never pictured.
+  let refused: string | undefined;
+  page.on("request", (asked) => {
+    if (asked.redirectedFrom() && !pictureMayLoad(new URL(asked.url()), site, asked.method())) {
+      refused ??= new URL(asked.url()).host;
+    }
+  });
   let inFlight = 0;
   page.on("request", () => inFlight++);
   page.on("requestfinished", () => inFlight--);
@@ -104,6 +151,9 @@ async function picture(browser: Browser, request: Request, until: number): Promi
       await page.waitForFunction(() => typeof (window as PreviewWindow).goodfellowPreview === "function", null, {
         timeout: left(),
       });
+      if (new URL(page.url()).origin !== site.origin) {
+        throw new ToolError("The draft couldn't be shown: the site's preview page sent the browser to another site.");
+      }
       const result = await page.evaluate((handed) => (window as PreviewWindow).goodfellowPreview?.(handed), preview);
       if (!result?.ok) {
         throw new ToolError(
@@ -112,6 +162,11 @@ async function picture(browser: Browser, request: Request, until: number): Promi
       }
     }
     await settle(page, () => inFlight, until);
+    if (refused) {
+      throw new ToolError(
+        `There's no picture: the page was sent to ${refused}, on this computer or a private network, which pictures never show.`,
+      );
+    }
     const height = await page.evaluate(() =>
       Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0),
     );
@@ -139,19 +194,66 @@ async function picture(browser: Browser, request: Request, until: number): Promi
   }
 }
 
-/** Variables that hold credentials, such as `GOODFELLOW_GITHUB_TOKEN`, which the browser never gets. */
-const SECRET_VARIABLE = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|_KEY$|^KEY$|API_?KEY/i;
+/**
+ * The variables a browser needs to start and draw pages on Linux, macOS, and Windows: where programs, the home
+ * folder, and temporary files are, the display, language, time zone, and fonts. Names are compared without case,
+ * as Windows does.
+ */
+const BROWSER_VARIABLES = new Set([
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "LANG",
+  "LANGUAGE",
+  "TZ",
+  "DISPLAY",
+  "WAYLAND_DISPLAY",
+  "XAUTHORITY",
+  "DBUS_SESSION_BUS_ADDRESS",
+  "FONTCONFIG_FILE",
+  "FONTCONFIG_PATH",
+  "__CF_USER_TEXT_ENCODING",
+  "SYSTEMROOT",
+  "SYSTEMDRIVE",
+  "WINDIR",
+  "COMSPEC",
+  "PATHEXT",
+  "PROGRAMFILES",
+  "PROGRAMFILES(X86)",
+  "PROGRAMW6432",
+  "PROGRAMDATA",
+  "COMMONPROGRAMFILES",
+  "COMMONPROGRAMFILES(X86)",
+  "LOCALAPPDATA",
+  "APPDATA",
+  "USERPROFILE",
+  "HOMEDRIVE",
+  "HOMEPATH",
+  "USERNAME",
+  "COMPUTERNAME",
+  "OS",
+  "NUMBER_OF_PROCESSORS",
+  "PROCESSOR_ARCHITECTURE",
+]);
 
 /**
- * The environment the browser starts with: this one's, without the
- * connector's sign-ins or anything else named like a credential, since the
- * pages it shows are the site's, which anyone who can edit it writes.
+ * The environment the browser starts with: only what it needs from this one (`BROWSER_VARIABLES`, and the
+ * language's `LC_` and the desktop's `XDG_` variables), never the connector's sign-ins or anything else this
+ * computer keeps in its environment, such as databases' addresses, since the pages it shows are the site's, which
+ * anyone who can edit it writes.
  */
 export function browserEnvironment(env: NodeJS.ProcessEnv): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(env).flatMap(([name, value]) =>
-      value === undefined || name.startsWith("GOODFELLOW_") || SECRET_VARIABLE.test(name) ? [] : [[name, value]],
-    ),
+    Object.entries(env).flatMap(([name, value]) => {
+      const upper = name.toUpperCase();
+      const needed = BROWSER_VARIABLES.has(upper) || /^(?:LC|XDG)_[A-Z_]+$/.test(upper);
+      return value === undefined || !needed ? [] : [[name, value]];
+    }),
   );
 }
 

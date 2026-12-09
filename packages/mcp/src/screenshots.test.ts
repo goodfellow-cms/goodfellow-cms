@@ -1,5 +1,9 @@
+import { existsSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
-import { browserEnvironment, browserSaid, sandboxFailed } from "./screenshots.js";
+import { browserEnvironment, browserSaid, localScreenshots, pictureMayLoad, sandboxFailed } from "./screenshots.js";
 
 describe("screenshots", () => {
   it("passes on what the browser said when it closed, without Playwright's own lines", () => {
@@ -53,8 +57,147 @@ describe("browserEnvironment", () => {
         AWS_SECRET_ACCESS_KEY: "x",
         ANTHROPIC_API_KEY: "x",
         NPM_AUTH: "x",
+        DATABASE_URL: "postgres://user:pass@db/site",
+        REDIS_URL: "redis://cache",
+        HTTPS_PROXY: "http://user:pass@proxy:8080",
+        GH_PAT: "x",
+        PRIVATE_KEY_PEM: "x",
+        LC_ALL: "en_US.UTF-8",
+        SystemRoot: "C:\\Windows",
         EMPTY: undefined,
       }),
-    ).toEqual({ PATH: "/usr/bin", HOME: "/home/olive", DISPLAY: ":0" });
+    ).toEqual({
+      PATH: "/usr/bin",
+      HOME: "/home/olive",
+      DISPLAY: ":0",
+      LC_ALL: "en_US.UTF-8",
+      SystemRoot: "C:\\Windows",
+    });
+  });
+});
+
+describe("pictureMayLoad", () => {
+  const site = new URL("http://localhost:4321/about");
+  const may = (address: string, method?: string) => pictureMayLoad(new URL(address), site, method);
+  it("loads the site's own pages and public https addresses, and nothing on this computer or its network", () => {
+    expect(may("http://localhost:4321/media/a.png")).toBe(true);
+    expect(may("https://fonts.googleapis.com/css2")).toBe(true);
+    expect(may("data:image/png;base64,AA")).toBe(true);
+    for (const address of [
+      "http://example.com/",
+      "http://localhost:3000/",
+      "https://127.0.0.1/",
+      "https://169.254.169.254/latest/meta-data/",
+      "https://10.0.0.1/",
+      "https://[::1]/",
+      "https://[::ffff:127.0.0.1]/",
+      "file:///etc/passwd",
+    ]) {
+      expect(may(address), address).toBe(false);
+    }
+  });
+
+  it("reads only what pages need from a development server's API, and never writes", () => {
+    expect(may("http://localhost:4321/__goodfellow/api/editor/index.html")).toBe(true);
+    expect(may("http://localhost:4321/__goodfellow/api/admin-site")).toBe(true);
+    expect(may("http://localhost:4321/__goodfellow/api/es/feeds/news.rss")).toBe(true);
+    expect(may("http://localhost:4321/__goodfellow/api/calendars/events.ics")).toBe(true);
+    expect(may("http://localhost:4321/__goodfellow/api/files?dir=content")).toBe(false);
+    expect(may("http://localhost:4321/__goodfellow/api/file?path=content/site.json")).toBe(false);
+    expect(may("http://localhost:4321/__goodfellow/api/write", "POST")).toBe(false);
+    expect(may("http://localhost:4321/__goodfellow/api/task", "POST")).toBe(false);
+    expect(may("http://localhost:4321/__goodfellow/api/editor/index.html", "POST")).toBe(false);
+  });
+});
+
+const executablePath = (() => {
+  if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE) return process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
+  try {
+    const path = chromium.executablePath();
+    return existsSync(path) ? path : undefined;
+  } catch {
+    return undefined;
+  }
+})();
+
+describe.runIf(executablePath)("localScreenshots, in a browser", () => {
+  /** A site on this computer whose pages are `pages`, recording every request it gets. */
+  async function serve(
+    pages: Record<string, (port: number) => { status?: number; headers?: Record<string, string>; body?: string }>,
+  ) {
+    const asked: string[] = [];
+    const server = createServer((request, response) => {
+      asked.push(`${request.method} ${request.headers.host} ${request.url}`);
+      const page = pages[request.url ?? ""]?.(port) ?? { status: 404 };
+      response.writeHead(page.status ?? 200, { "content-type": "text/html", ...page.headers });
+      response.end(page.body ?? "");
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const port = (server.address() as AddressInfo).port;
+    return { asked, port, close: () => new Promise((done) => server.close(done)) };
+  }
+  const screenshots = localScreenshots({ executablePath, sandbox: false });
+
+  it("never lets a page write through a development server's API, from the page, a window it opens, or a service worker", async () => {
+    const site = await serve({
+      "/": () => ({
+        body: `<p>Hello</p><script>
+          fetch("/__goodfellow/api/write", { method: "POST", body: "{}" }).catch(() => {});
+          fetch("/__goodfellow/api/files?dir=content").catch(() => {});
+          const opened = window.open("about:blank");
+          opened?.fetch?.("/__goodfellow/api/task", { method: "POST", body: "{}" }).catch(() => {});
+          navigator.serviceWorker?.register("/sw.js").catch(() => {});
+        </script>`,
+      }),
+      "/sw.js": () => ({
+        headers: { "content-type": "text/javascript" },
+        body: `fetch("/__goodfellow/api/write", { method: "POST", body: "{}" });`,
+      }),
+    });
+    try {
+      const png = await screenshots.take({ url: `http://127.0.0.1:${site.port}/`, width: 390 });
+      expect([...png.slice(1, 4)]).toEqual([0x50, 0x4e, 0x47]);
+      expect(site.asked.filter((line) => line.includes("/__goodfellow/api/"))).toEqual([]);
+    } finally {
+      await site.close();
+    }
+  });
+
+  it("gives no picture of a page sent to another address on this computer", async () => {
+    const site = await serve({
+      "/": (port) => ({ status: 302, headers: { location: `http://localhost:${port}/inside` } }),
+      "/inside": () => ({ body: "<p>Only for this computer</p>" }),
+    });
+    try {
+      await expect(screenshots.take({ url: `http://127.0.0.1:${site.port}/`, width: 390 })).rejects.toThrow(
+        /localhost/,
+      );
+    } finally {
+      await site.close();
+    }
+  });
+
+  it("hands a draft only to the site's own preview page", async () => {
+    const site = await serve({
+      "/admin/": (port) => ({ status: 302, headers: { location: `http://localhost:${port}/elsewhere` } }),
+      "/elsewhere": () => ({
+        body: `<script>window.goodfellowPreview = async (request) => {
+          await fetch("/took", { method: "POST", body: JSON.stringify(request) }).catch(() => {});
+          return { ok: true };
+        };</script>`,
+      }),
+    });
+    try {
+      await expect(
+        screenshots.take({
+          url: `http://127.0.0.1:${site.port}/admin/#/preview`,
+          width: 390,
+          preview: { files: { "content/pages/secret.json": "{}" }, path: "/" },
+        }),
+      ).rejects.toThrow(/another site/);
+      expect(site.asked.filter((line) => line.includes("/took"))).toEqual([]);
+    } finally {
+      await site.close();
+    }
   });
 });

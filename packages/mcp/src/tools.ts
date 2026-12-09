@@ -66,7 +66,6 @@ import type { ComponentConfig, Config, Content, Data, Fields } from "@puckeditor
 import { z } from "zod";
 import {
   collectionSettingsOf,
-  contentFiles,
   entryAddresses,
   entryLanguages,
   isMediaAddress,
@@ -77,6 +76,7 @@ import {
   loadWholeSite,
   mediaImage,
   pageAddress,
+  previewFiles,
   readCollection,
   readEntry,
   readLayout,
@@ -847,10 +847,11 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
       const source = await reading(site, draft);
       const main = await readSyncedBlock(source, name);
       if (!main) throw new ToolError(`The site has no synced block "${name}". list_synced_blocks lists them.`);
-      const own =
-        language !== undefined && language !== mainLanguage(site.settings)
-          ? await readSyncedBlock(source, name, language)
-          : undefined;
+      const other = language !== undefined && language !== mainLanguage(site.settings);
+      if (other && !isOtherLanguage(site.settings, language)) {
+        throw new ToolError(`${language} isn't one of the site's languages. get_site lists them.`);
+      }
+      const own = other ? await readSyncedBlock(source, name, language) : undefined;
       const shown = own ?? main;
       return text({
         name,
@@ -1268,7 +1269,7 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
               url: `${site.url}/admin/#/preview`,
               width,
               dark,
-              preview: { files: await contentFiles((await draftOf(site, name)).store), path, dark },
+              preview: { files: await previewFiles(shown(site, (await draftOf(site, name)).store)), path, dark },
             })
           : await screenshots.take({ url: `${site.url}${path === "/" ? "/" : path}`, width, dark });
         return { content: [{ type: "image", data: base64(png), mimeType: "image/png" }] };

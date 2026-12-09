@@ -16,6 +16,7 @@ import {
   HEADER_FILE,
   hasLanguages,
   isAddressSegment,
+  isLanguageCode,
   type LayoutFile,
   layoutFileSchema,
   loadSiteContent,
@@ -29,6 +30,7 @@ import {
   normalizePagePath,
   PAGES_DIR,
   type PageFile,
+  PERMISSIONS_FILE,
   type PhotoCredit,
   pageFileSchema,
   pageFileToPath,
@@ -112,7 +114,8 @@ export async function readSyncedBlock(
   name: string,
   language?: string,
 ): Promise<SyncedBlockFile | undefined> {
-  if (!isAddressSegment(name)) return undefined;
+  // Both go into the file's path, where `..` would reach another file.
+  if (!isAddressSegment(name) || (language !== undefined && !isLanguageCode(language))) return undefined;
   const file = syncedBlockFile(name, language);
   const text = await source.read(file);
   return text === undefined ? undefined : parsed(parseContentFile("synced-block", syncedBlockFileSchema, file, text));
@@ -382,4 +385,11 @@ export async function loadWholeSite(source: ContentSource): Promise<SiteContent>
 /** Every content file, as text: what the preview page needs to show a draft as the site would. */
 export async function contentFiles(source: ContentSource): Promise<Record<string, string>> {
   return Object.fromEntries(await readTextFiles(source, await source.list("content")));
+}
+
+/** The content files a page needs to be drawn, for the preview page: not who may change what. */
+export async function previewFiles(source: ContentSource): Promise<Record<string, string>> {
+  const files = await contentFiles(source);
+  delete files[PERMISSIONS_FILE];
+  return files;
 }
