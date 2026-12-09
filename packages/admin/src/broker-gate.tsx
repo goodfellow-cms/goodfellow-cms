@@ -11,6 +11,7 @@ import {
   remoteBackend,
 } from "@goodfellow-cms/core";
 import { type ReactNode, useEffect, useState } from "react";
+import { forgetAiKeys } from "./ai-settings.js";
 import { useStrings } from "./strings.js";
 import { ErrorMessage } from "./ui.js";
 
@@ -44,11 +45,10 @@ export function BrokerGate({
   const [state, setState] = useState<GateState>({ status: "connecting" });
 
   useEffect(() => {
-    // Tokens kept here from before the broker are within the site's pages' reach: forget them.
-    void host
-      ?.restore()
-      .then((backend) => backend?.signOut())
-      .catch(() => undefined);
+    // Tokens and AI keys kept here from before the broker are within the site's pages' reach: forget them. Signing
+    // out ends the sign-in at the host where it can, and whatever it couldn't reach, they're forgotten here anyway.
+    forgetAiKeys();
+    void forgetSignIn(host);
   }, [host]);
 
   useEffect(() => {
@@ -104,4 +104,19 @@ export function BrokerGate({
     );
   }
   return children(state.backend, { ...state.account, fetch: state.fetch });
+}
+
+/**
+ * Signs out of a sign-in kept in this browser from before the site had a token broker, then forgets it whatever
+ * happened, since signing out needs the host, which may not answer.
+ */
+export async function forgetSignIn(host: GitHost | undefined): Promise<void> {
+  if (!host) return;
+  try {
+    await (await host.restore())?.signOut();
+  } catch {
+    // Forgotten below all the same.
+  } finally {
+    host.forget?.();
+  }
 }

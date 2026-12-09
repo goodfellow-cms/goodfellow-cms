@@ -183,6 +183,44 @@ export function transferPaths(archivePaths: readonly string[]): Map<string, stri
   return found;
 }
 
+/** The most files an export's archive may hold. */
+export const MAX_TRANSFER_FILES = 20_000;
+/** The most bytes an export's files may unpack to, all together. */
+export const MAX_TRANSFER_BYTES = 1_000_000_000;
+
+/** How fflate's `unzipSync()` is called, given so core needn't load it. */
+export type TransferUnzip = (
+  data: Uint8Array,
+  options: { filter: (file: { name: string; originalSize: number }) => boolean },
+) => Record<string, Uint8Array>;
+
+/**
+ * Unpacks an export's archive: only the files `transferPaths()` finds in it, by their paths in the archive, and none
+ * at all where there'd be more than `MAX_TRANSFER_FILES` or they'd unpack to more than `MAX_TRANSFER_BYTES`
+ * (`SiteImportError` `too-large`), so a small file can't fill the memory of the tab or computer reading it.
+ */
+export function unzipTransfer(data: Uint8Array, unzip: TransferUnzip): Record<string, Uint8Array> {
+  const names: string[] = [];
+  unzip(data, {
+    filter: (file) => {
+      names.push(file.name);
+      if (names.length > MAX_TRANSFER_FILES * 2) throw new SiteImportError("too-large");
+      return false;
+    },
+  });
+  const wanted = new Set(transferPaths(names).values());
+  if (wanted.size > MAX_TRANSFER_FILES) throw new SiteImportError("too-large");
+  let total = 0;
+  return unzip(data, {
+    filter: (file) => {
+      if (!wanted.has(file.name)) return false;
+      total += file.originalSize;
+      if (total > MAX_TRANSFER_BYTES) throw new SiteImportError("too-large");
+      return true;
+    },
+  });
+}
+
 /** The files of an export, by their paths in the site. */
 export interface TransferFiles {
   paths: readonly string[];
@@ -273,8 +311,13 @@ export type SiteImportNote =
   | { kind: "languages"; codes: string[] }
   /** The export's plugins, which aren't installed. */
   | { kind: "plugins"; names: string[] }
-  /** Custom code comes in, which runs on every page: in `content/code/`, or a visit counter's script. */
+  /**
+   * Custom code comes in, which runs on every page: in `content/code/`, a visit counter's or comments service's
+   * script, or another form service, which visitors' answers are sent to.
+   */
   | { kind: "code" }
+  /** The admin panel's words in these languages come in, which editors read when they sign in and publish. */
+  | { kind: "admin-text"; codes: string[] }
   /** Files that come in with blocks set as only owners would, such as Custom HTML used exactly as written. */
   | { kind: "owners-blocks"; files: string[] }
   /** What stays as the site has it, whatever the export says. */
@@ -310,7 +353,8 @@ export interface SiteImport {
   manifest?: TransferManifest;
 }
 
-export type SiteImportProblem = "not-a-site" | "newer" | "invalid";
+/** `too-large`: the archive holds more files, or more bytes, than an export could (`MAX_TRANSFER_FILES`, `MAX_TRANSFER_BYTES`). */
+export type SiteImportProblem = "not-a-site" | "newer" | "invalid" | "too-large";
 
 /** Why an export can't be brought in, for the admin panel to explain. */
 export class SiteImportError extends Error {
@@ -324,7 +368,9 @@ export class SiteImportError extends Error {
         ? "This isn't an export of a Goodfellow site: it has no content/site.json or content/pages/."
         : problem === "newer"
           ? `This export was made with a newer release of Goodfellow${detail && /^\d/.test(detail) ? ` (${detail})` : ""}. Update this site first.`
-          : `Some of the export's content files can't be read${detail ? `: ${detail}` : "."}`,
+          : problem === "too-large"
+            ? "This export has more files, or larger ones, than an export of a site can."
+            : `Some of the export's content files can't be read${detail ? `: ${detail}` : "."}`,
     );
   }
 }
@@ -912,16 +958,27 @@ export async function planSiteImport(
   } catch {
     // A record that can't be read names no plugins.
   }
-  // A visit counter's script loads on every page too, from its service's address.
-  const statsCome = (() => {
+  // A visit counter's or comments service's script loads on every page too, from its service's address, and forms
+  // send visitors' answers to their service.
+  const servicesCome = (() => {
     const change = out.get(SITE_FILE);
     if (!change || !("content" in change)) return false;
-    const next = (parsed(SITE_FILE, change.content) as { stats?: unknown } | undefined)?.stats;
-    return next !== undefined && !sameJson(next, siteSettings.stats);
+    const next = parsed(SITE_FILE, change.content) as Record<string, unknown> | undefined;
+    return ["stats", "comments", "forms"].some(
+      (key) => next?.[key] !== undefined && !sameJson(next[key], siteSettings[key]),
+    );
   })();
-  if (statsCome || [...out.values()].some((change) => "content" in change && change.path.startsWith("content/code/"))) {
+  if (
+    servicesCome ||
+    [...out.values()].some((change) => "content" in change && change.path.startsWith("content/code/"))
+  ) {
     notes.push({ kind: "code" });
   }
+  const adminText = [...out.values()]
+    .filter((change) => "content" in change && change.path.startsWith("content/admin-text/"))
+    .map((change) => change.path.slice("content/admin-text/".length).replace(/\.json$/, ""))
+    .sort();
+  if (adminText.length > 0) notes.push({ kind: "admin-text", codes: adminText });
   if (options.ownersOnly) {
     const owned = await ownersOnlyChanges([...out.values()], options.ownersOnly, async (path) =>
       siteFiles.has(path) ? site.read(path) : undefined,

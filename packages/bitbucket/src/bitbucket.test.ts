@@ -76,6 +76,17 @@ async function signedIn(options: Partial<Parameters<typeof fakeBitbucket>[0]> = 
   return { ...context, backend: await context.host.signInWithToken(TOKEN, false) };
 }
 
+describe("forgetting a sign-in", () => {
+  it("forgets a saved sign-in, and one on its way back, without asking Bitbucket", async () => {
+    const { host, local, session } = setup();
+    await host.signInWithToken(TOKEN, true);
+    session.setItem("goodfellow:bitbucket:pending:parish/site", "{}");
+    host.forget?.();
+    expect([...local.items.keys(), ...session.items.keys()].filter((key) => key.startsWith("goodfellow:"))).toEqual([]);
+    expect(await host.restore()).toBeNull();
+  });
+});
+
 describe("signing in with a token", () => {
   it("signs in with an API token and its email address, loads the site, and saves it where asked", async () => {
     const { host, local, session } = setup();

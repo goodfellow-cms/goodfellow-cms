@@ -43,6 +43,50 @@ export function browserDraftKeeper(key: string): DraftKeeper {
   };
 }
 
+/** Empties the table `browserDraftKeeper()` keeps drafts in, for every site at this address. */
+async function clearDraftTable(): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = indexedDB.open(DATABASE, 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore(TABLE);
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = () => reject(opening.error);
+  });
+  try {
+    await request(database.transaction(TABLE, "readwrite").objectStore(TABLE).clear());
+  } finally {
+    database.close();
+  }
+}
+
+/**
+ * Forgets the drafts kept in this browser, and which draft it was working in, as signing out does, so the next
+ * person to sign in on this computer, who may be someone with less access, doesn't find them. Drafts kept by the
+ * site's host aren't touched: they're only no longer opened by themselves.
+ */
+export async function forgetBrowserDrafts(
+  storage: Pick<Storage, "length" | "key" | "removeItem"> | undefined = localStorageOrNone(),
+  clearTable: () => Promise<void> = clearDraftTable,
+): Promise<void> {
+  if (storage) {
+    const keys: string[] = [];
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index);
+      if (key?.startsWith(`${CURRENT_KEY}:`)) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+  }
+  await clearTable().catch(() => undefined);
+}
+
+function localStorageOrNone(): Storage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The draft this browser was working in on a site, so it opens again when the admin panel does. */
 export function rememberedDraft(site: string): string | undefined {
   try {

@@ -45,11 +45,12 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin, useCanChangeSettings, useSiteContent } from "./admin-context.js";
 import { AppServerError } from "./app-server.js";
+import { fetchOutside } from "./outside-fetch.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { Button, Dialog, ErrorMessage, TextField } from "./ui.js";
 import { AppLink } from "./use-link.js";
 
-const packageFetch: PackageFetch = (url) => window.fetch(url);
+const packageFetch: PackageFetch = (url) => fetchOutside(url);
 
 type Translate = ReturnType<typeof useStrings>;
 
@@ -538,6 +539,8 @@ function PluginDetails({
   const [pluginError, setPluginError] = useState<unknown>();
   const [reviews, setReviews] = useState<PackageReview[]>([]);
   const [reviewed, setReviewed] = useState(false);
+  // Where the code couldn't be read, nothing says it's harmless, so the plugin can't be installed from here.
+  const [reviewFailed, setReviewFailed] = useState(false);
   const [confirming, setConfirming] = useState<PluginPlan>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -577,6 +580,7 @@ function PluginDetails({
     setPluginError(undefined);
     setReviews([]);
     setReviewed(false);
+    setReviewFailed(false);
     fetchPluginPackage(name, release, { fetch: packageFetch }).then(
       async (read) => {
         if (!current) return;
@@ -587,12 +591,16 @@ function PluginDetails({
           ({ packageJson }) => Object.keys((JSON.parse(packageJson) as { dependencies?: object }).dependencies ?? {}),
           () => [],
         );
-        await reviewPluginPackages(name, release, {
-          fetch: packageFetch,
-          known: [...known, ...KNOWN_PACKAGES],
-          onPackage: (review) => current && setReviews((before) => [...before, review]),
-        }).catch(() => undefined);
-        if (current) setReviewed(true);
+        const outcome = await reviewOutcome(() =>
+          reviewPluginPackages(name, release, {
+            fetch: packageFetch,
+            known: [...known, ...KNOWN_PACKAGES],
+            onPackage: (review) => current && setReviews((before) => [...before, review]),
+          }),
+        );
+        if (!current) return;
+        setReviewFailed(outcome === "failed");
+        setReviewed(true);
       },
       (problem: unknown) => current && setPluginError(problem),
     );
@@ -758,6 +766,7 @@ function PluginDetails({
               {t("plugins.code.reading")}
             </p>
           )}
+          {reviewFailed && <ErrorMessage message={t("plugins.code.failed")} />}
 
           {error !== undefined && (
             <ErrorMessage
@@ -767,7 +776,11 @@ function PluginDetails({
           )}
           {canInstall && (
             <div className="gfa-dialog-actions">
-              <Button variant="primary" disabled={!reviewed || busy || sameRelease} onClick={() => void askInstall()}>
+              <Button
+                variant="primary"
+                disabled={!reviewed || reviewFailed || busy || sameRelease}
+                onClick={() => void askInstall()}
+              >
                 {sameRelease
                   ? t("plugins.upToDate")
                   : installed
@@ -826,6 +839,16 @@ const KNOWN_PACKAGES = [
   "@goodfellow-cms/blocks",
   "@goodfellow-cms/admin",
 ];
+
+/** Whether reading a plugin's packages' code finished, or failed part way, which leaves nothing to install on. */
+export async function reviewOutcome(review: () => Promise<unknown>): Promise<"done" | "failed"> {
+  try {
+    await review();
+    return "done";
+  } catch {
+    return "failed";
+  }
+}
 
 const NOTE_KINDS = ["network", "programs", "eval", "native", "install-script"] as const;
 

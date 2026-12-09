@@ -1,27 +1,8 @@
 import { type ContentStore, type MediaStorage, storedMediaUrl, trimChars } from "@goodfellow-cms/core";
-import { extensionOf, MEDIA_URL_PREFIX, mediaPath } from "./media.js";
+import { MEDIA_URL_PREFIX, mediaPath, mediaType } from "./media.js";
+import { cleanSvg } from "./upload.js";
 
-const TYPES: Record<string, string> = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  gif: "image/gif",
-  webp: "image/webp",
-  avif: "image/avif",
-  svg: "image/svg+xml",
-  ico: "image/x-icon",
-  pdf: "application/pdf",
-  mp3: "audio/mpeg",
-  m4a: "audio/mp4",
-  mp4: "video/mp4",
-  webm: "video/webm",
-  vtt: "text/vtt",
-};
-
-/** The type to show a file as, from its name. Needed so browsers display SVGs from memory. */
-export function mediaType(name: string): string {
-  return TYPES[extensionOf(name)] ?? "application/octet-stream";
-}
+export { mediaType } from "./media.js";
 
 /**
  * Where the admin panel shows media from. Content refers to files as
@@ -57,7 +38,11 @@ export function createMediaPreviews(
   const loading = new Map<string, Promise<string | undefined>>();
   const base = trimChars(siteUrl, "/", { start: false });
 
-  const remember = (url: string, bytes: Uint8Array) => {
+  const remember = (url: string, given: Uint8Array) => {
+    // The admin panel's page holds the sign-in, and a picture shown from memory opened in a tab of its own is a page
+    // at its address, so an SVG is shown only as `cleanSvg()` leaves it, whatever it came from.
+    const bytes = mediaType(url) === "image/svg+xml" ? cleanSvgBytes(given) : given;
+    if (!bytes) return;
     const previous = local.get(url);
     if (previous) URL.revokeObjectURL(previous);
     remembered.set(url, bytes);
@@ -181,4 +166,13 @@ export function showMediaInPreview(
     observer.disconnect();
     doc.removeEventListener("error", onError, true);
   };
+}
+
+function cleanSvgBytes(bytes: Uint8Array): Uint8Array | undefined {
+  try {
+    const cleaned = cleanSvg(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    return cleaned === undefined ? undefined : new TextEncoder().encode(cleaned);
+  } catch {
+    return undefined;
+  }
 }

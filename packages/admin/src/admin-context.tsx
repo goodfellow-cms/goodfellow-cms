@@ -70,6 +70,7 @@ import { type NewerSite, useNewerSite } from "./live-changes.js";
 import { allMedia, mediaUrl } from "./media.js";
 import { MediaPickerDialog } from "./media-library.js";
 import { createMediaPreviews, type MediaPreviews } from "./media-previews.js";
+import { trackedOwnerAccess } from "./owner-access.js";
 import { type PluginHost, PluginServices } from "./plugin-frames.js";
 import { pluginSecretsHelp } from "./plugin-secrets.js";
 import { REGISTRY_VERSION } from "./registry-version.js";
@@ -467,24 +468,10 @@ export function AdminProvider({
   // The backend's owner access, with whether it's in use as state, so every screen showing it updates together.
   const backendOwner = isGitBackend(store) ? store.ownerAccess : undefined;
   const [ownerActive, setOwnerActive] = useState(backendOwner?.active ?? false);
+  // A new sign-in brings a new backend, whose owner access starts as it is, not as the last one's was.
+  useEffect(() => setOwnerActive(backendOwner?.active ?? false), [backendOwner]);
   const ownerAccess = useMemo<OwnerAccess | undefined>(
-    () =>
-      backendOwner && {
-        tokenLink: backendOwner.tokenLink,
-        active: ownerActive,
-        problem: backendOwner.problem,
-        ...(backendOwner.startRedirect && {
-          startRedirect: (options) => backendOwner.startRedirect?.(options) ?? Promise.resolve(),
-        }),
-        async applyToken(token) {
-          await backendOwner.applyToken(token);
-          setOwnerActive(true);
-        },
-        forget() {
-          backendOwner.forget();
-          setOwnerActive(false);
-        },
-      },
+    () => backendOwner && trackedOwnerAccess(backendOwner, ownerActive, setOwnerActive),
     [backendOwner, ownerActive],
   );
 

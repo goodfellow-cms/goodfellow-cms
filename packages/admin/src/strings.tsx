@@ -962,6 +962,8 @@ export const defaultStrings = {
   "ai.provider.custom": "Another service (OpenAI-compatible)",
   "ai.noKey": "(free, no key needed)",
   "ai.siteKey": "(provided by this site)",
+  "ai.keyInBroker":
+    "Add your {service} key under AI keys on the page you signed in on, which keeps it where the site's pages can't reach it.",
   "ai.siteKeyHint": "This site provides {service}, so you don't need a key of your own.",
   "ai.baseUrl": "Address of the service's API",
   "ai.baseUrlHint": "Such as https://example.org/v1.",
@@ -1777,6 +1779,8 @@ export const defaultStrings = {
   "plugins.code": "What its code does",
   "plugins.code.intro":
     "The plugin's code, and the code of the packages it needs, read as text for things to look at. Code can hide what it does, so this is a place to start, not a promise.",
+  "plugins.code.failed":
+    "Its code couldn't be read, so nothing says what it could do, and it can't be installed from here. Try again later.",
   "plugins.code.reading": "Reading its code…",
   "plugins.code.via": "needed by {via}",
   "plugins.code.none": "Nothing to look at was found.",
@@ -2126,7 +2130,10 @@ export const defaultStrings = {
     "The other site's languages are added to Site Settings, so its pages in them work: {codes}.",
   "siteTransfer.note.plugins":
     "The other site used plugins this site doesn't have: {names}. Add them on Plugins if you need them.",
-  "siteTransfer.note.code": "Custom code comes in. It runs on every page, so check it first.",
+  "siteTransfer.note.code":
+    "Custom code, or a service that pages load or send visitors' answers to, comes in. It reaches every page, so check it first.",
+  "siteTransfer.note.adminText":
+    "The admin panel's words in {codes} come in. Editors read them when they sign in and publish, so check them first.",
   "siteTransfer.note.ownersBlocks":
     "Blocks set as only owners would come in with {items}, such as Custom HTML used exactly as written, whose scripts run on the page. Check them first.",
   "siteTransfer.note.kept": "Stays as this site has it: {things}.",
@@ -2139,6 +2146,8 @@ export const defaultStrings = {
   "siteTransfer.error.newer":
     "This file was made with a newer release of Goodfellow. Update this site on the Updates screen, then try again.",
   "siteTransfer.error.invalid": "Some of the file's content can't be read, so it can't be imported.",
+  "siteTransfer.error.tooLarge":
+    "This file has more files in it, or larger ones, than an export of a site could, so it isn't read.",
   "siteTransfer.error.other": "The file couldn't be read.",
   "siteTransfer.error.blocks":
     "The blocks couldn't be added from Goodfellow's block registry. Check your connection and try again.",

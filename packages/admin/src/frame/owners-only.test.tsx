@@ -37,3 +37,34 @@ describe("owners-only settings in the editor", () => {
     expect(locked.components.Text).toBe(config.components.Text);
   });
 });
+
+describe("owners-only settings in lists, groups, and resolved settings", () => {
+  it("are locked wherever a block has them", async () => {
+    const owners = { type: "radio", options: [], metadata: { owners: true } } as const;
+    const nested: Config = {
+      components: {
+        Cards: {
+          fields: {
+            cards: { type: "array", arrayFields: { html: { type: "textarea" }, sanitize: owners } },
+            more: { type: "object", objectFields: { sanitize: owners } },
+          },
+          resolveFields: async () => ({ title: { type: "text" }, sanitize: owners }),
+          render: () => <div />,
+        },
+      },
+    };
+    const locked = withOwnersOnlyLocked(nested).components.Cards as unknown as {
+      fields: Record<
+        string,
+        { arrayFields?: Record<string, { type: string }>; objectFields?: Record<string, { type: string }> }
+      >;
+      resolveFields: () => Promise<Record<string, { type: string }>>;
+    };
+    expect(locked.fields.cards?.arrayFields?.sanitize?.type).toBe("custom");
+    expect(locked.fields.cards?.arrayFields?.html?.type).toBe("textarea");
+    expect(locked.fields.more?.objectFields?.sanitize?.type).toBe("custom");
+    const resolved = await locked.resolveFields();
+    expect(resolved.sanitize?.type).toBe("custom");
+    expect(resolved.title?.type).toBe("text");
+  });
+});

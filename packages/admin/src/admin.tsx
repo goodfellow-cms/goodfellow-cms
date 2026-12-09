@@ -39,7 +39,7 @@ import { CollectionsScreen } from "./collections-screen.js";
 import { CommentsScreen } from "./comments-screen.js";
 import { createDemoStore } from "./demo.js";
 import { DomainScreen } from "./domain-screen.js";
-import { draftStarted } from "./drafts.js";
+import { draftStarted, forgetBrowserDrafts } from "./drafts.js";
 import { LayoutEditorScreen, PageEditorScreen } from "./editor-screens.js";
 import { EditorTextContext } from "./editor-text.js";
 import { EditorsScreen } from "./editors-screen.js";
@@ -536,8 +536,8 @@ function AccountMenu() {
         <Button
           variant="ghost"
           onClick={async () => {
-            // Changes kept in this browser go too, so the next person on this computer doesn't find them.
-            await forgetKeptEdits();
+            // Changes and drafts kept in this browser go too, so the next person on this computer doesn't find them.
+            await Promise.all([forgetKeptEdits(), forgetBrowserDrafts()]);
             account.signOut?.();
           }}
         >
@@ -849,8 +849,12 @@ export function Admin({ site, frames, store, host, server, preview, siteUrl = "/
             ...(account.aiServices.length > 0 && {
               ai: { server: BROKER_AI_ADDRESS, services: account.aiServices, fetch: account.fetch },
             }),
-            // The broker forgets the sign-in and its AI keys, and asks again.
-            signOut: () => backend.signOut(),
+            // The broker forgets the sign-in and its AI keys, and asks again. Any key kept here, which the AI panel
+            // doesn't offer with a broker, goes too.
+            signOut: () => {
+              forgetAiKeys();
+              return backend.signOut();
+            },
           }}
           preview={preview}
           siteUrl={siteUrl}

@@ -54,6 +54,14 @@ export function frameClient(channel: Channel): FrameClient {
   };
 }
 
+/**
+ * Whether a message came from `frame` while it shows one of the admin panel's sandboxed pages, whose origin is
+ * `null`: a frame that has gone to a page of another site's can't take its place.
+ */
+export function fromSandboxedFrame(event: Pick<MessageEvent, "source" | "origin">, frame: unknown): boolean {
+  return frame != null && event.source === frame && event.origin === "null";
+}
+
 /** How many times a frame may start again, such as after the development server reloads it, before it's given up on. */
 const MAX_CONNECTIONS = 5;
 
@@ -170,7 +178,7 @@ export function useFrame({ mode, onConnect, media }: FrameOptions): FrameConnect
     };
     const onMessage = (event: MessageEvent) => {
       const frame = element.current?.contentWindow;
-      if (!frame || event.source !== frame || event.data !== READY_MESSAGE) return;
+      if (!frame || !fromSandboxedFrame(event, frame) || event.data !== READY_MESSAGE) return;
       current?.close();
       setClient(undefined);
       connections += 1;

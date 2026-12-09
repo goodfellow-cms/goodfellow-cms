@@ -1,7 +1,7 @@
 import { SignInError, type SiteContent } from "@goodfellow-cms/core";
 import { describe, expect, it, vi } from "vitest";
 import type { LoadState } from "./admin-context.js";
-import { draftAndLive } from "./drafts.js";
+import { draftAndLive, forgetBrowserDrafts } from "./drafts.js";
 
 const ready: LoadState = { status: "ready", content: {} as SiteContent, revision: "abc", media: [] };
 const changes = async () => [{ path: "content/pages/about.json", content: "{}" }];
@@ -66,5 +66,26 @@ describe("draftAndLive", () => {
     ).toEqual({ error: other });
     expect(await draftAndLive(changes, async () => ({ status: "loading" }), onSignInError)).toEqual({ error: false });
     expect(onSignInError).not.toHaveBeenCalled();
+  });
+});
+
+describe("forgetBrowserDrafts", () => {
+  it("forgets which draft each site was in, and empties the drafts kept in this browser", async () => {
+    const items = new Map([
+      ["goodfellow.draft:https://parish.example", "20261209-abc"],
+      ["goodfellow.draft:https://other.example", "20261208-def"],
+      ["goodfellow.ai", "{}"],
+    ]);
+    const storage = {
+      get length() {
+        return items.size;
+      },
+      key: (index: number) => [...items.keys()][index] ?? null,
+      removeItem: (key: string) => void items.delete(key),
+    };
+    const cleared = vi.fn(async () => {});
+    await forgetBrowserDrafts(storage, cleared);
+    expect([...items.keys()]).toEqual(["goodfellow.ai"]);
+    expect(cleared).toHaveBeenCalledOnce();
   });
 });

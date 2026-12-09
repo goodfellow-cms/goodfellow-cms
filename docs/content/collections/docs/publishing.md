@@ -89,7 +89,7 @@ A draft stays when you close the tab, and the admin panel opens it again next ti
 
 Drafts are kept on branches of the site's repository named `goodfellow-draft-…`, which the starters' setups never build. Cloudflare Pages, Cloudflare Workers, Netlify, and Vercel can build previews of other branches, so their [setup steps](/docs/put-it-online#3-choose-a-host) turn previews off.
 
-On a [full-stack Next.js site](/docs/full-stack-nextjs), in a [demo](/docs/demo-mode) and when the site runs on your own computer, there are no branches to keep it on, so the draft is kept in your browser instead: it stays when the tab closes, but other editors don't see it, it can't be submitted for review, and another browser or computer doesn't have it. A full-stack site's server can still take changes outside someone's [limits](/docs/sign-in#limiting-what-editors-can-change) for review.
+On a [full-stack Next.js site](/docs/full-stack-nextjs), in a [demo](/docs/demo-mode) and when the site runs on your own computer, there are no branches to keep it on, so the draft is kept in your browser instead: it stays when the tab closes, but other editors don't see it, it can't be submitted for review, and another browser or computer doesn't have it. Signing out forgets it, so the next person on the computer doesn't find it. A full-stack site's server can still take changes outside someone's [limits](/docs/sign-in#limiting-what-editors-can-change) for review.
 
 ## Unpublished changes
 

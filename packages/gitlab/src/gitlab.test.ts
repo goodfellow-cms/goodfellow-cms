@@ -58,6 +58,17 @@ function setup(options: Partial<Parameters<typeof fakeGitLab>[0]> = {}, clientId
   return { fake, host, local, session, location };
 }
 
+describe("forgetting a sign-in", () => {
+  it("forgets a saved sign-in, and one on its way back, without asking GitLab", async () => {
+    const { host, local, session } = setup();
+    await host.signInWithToken("test-token", true);
+    session.setItem("goodfellow:gitlab:pending:parish/web/site", "{}");
+    host.forget?.();
+    expect([...local.items.keys(), ...session.items.keys()].filter((key) => key.startsWith("goodfellow:"))).toEqual([]);
+    expect(await host.restore()).toBeNull();
+  });
+});
+
 describe("signing in with a token", () => {
   it("signs in, loads the site, and saves the token where asked", async () => {
     const { host, local, session } = setup();

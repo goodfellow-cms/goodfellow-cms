@@ -33,6 +33,7 @@ import {
 } from "./media.js";
 import { CropDialog, MediaDetailsDialog, TagFilesDialog, TagFilter } from "./media-details.js";
 import { mediaType } from "./media-previews.js";
+import { fetchOutside } from "./outside-fetch.js";
 import { type PluginMediaClient, type PluginMediaUpload, usePluginMedia } from "./plugin-frames.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { useOutsideHost } from "./site-host.js";
@@ -608,9 +609,12 @@ function MoveBackDialog({ plugin, onClose }: { plugin: string; onClose: (done?: 
       const from = storedMediaUrl(storage, url);
       if (!path || !from || file.size > MAX_UPLOAD_BYTES) continue;
       try {
-        const response = await fetch(from, { cache: "no-store" });
+        const response = await fetchOutside(from, { cache: "no-store" });
         if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
-        changes.push({ path, bytes: new Uint8Array(await response.arrayBuffer()) });
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        // The storage's list says how large each file is, but only what came back counts.
+        if (bytes.length > MAX_UPLOAD_BYTES) throw new Error(`${fileName(url)} is too large.`);
+        changes.push({ path, bytes });
         moved.push(url);
       } catch (error) {
         setBusy(false);

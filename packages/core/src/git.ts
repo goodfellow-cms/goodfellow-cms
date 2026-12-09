@@ -140,6 +140,12 @@ export interface GitHost {
    * just come back from the host. Returns `null` when nobody is signed in.
    */
   restore(): Promise<GitBackend | null>;
+  /**
+   * Forgets any sign-in saved in this browser, and any on its way back from the
+   * host, without asking the host anything, so it works offline too. Unlike
+   * signing out, it can't end the sign-in at the host.
+   */
+  forget?(): void;
   /** Signs in with an access token. `remember` keeps it after the browser closes. */
   signInWithToken(token: string, remember: boolean): Promise<GitBackend>;
   /** Sends the browser to the host to sign in. Only when `canRedirect`. */

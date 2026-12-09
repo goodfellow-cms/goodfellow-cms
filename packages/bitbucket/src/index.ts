@@ -241,6 +241,10 @@ export function bitbucket(options: BitbucketOptions): GitHost {
 
   return {
     name: "Bitbucket",
+    forget() {
+      storage.clear();
+      pending.clear();
+    },
     source: hostSource("@goodfellow-cms/bitbucket", "bitbucket", options, ["fetch", "storage", "location"]),
     canRedirect: Boolean(options.clientId),
     // The OAuth consumer's callback URL is listed in Bitbucket, so a new domain must be added there.

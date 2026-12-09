@@ -285,6 +285,10 @@ export function gitlab(options: GitLabOptions): GitHost {
 
   return {
     name: "GitLab",
+    forget() {
+      storage.clear();
+      pending.clear();
+    },
     source: hostSource("@goodfellow-cms/gitlab", "gitlab", options, ["fetch", "storage", "location"]),
     canRedirect: Boolean(options.clientId),
     // With a token only, so its sign-in never meets the admin panel's own coming back from GitLab.

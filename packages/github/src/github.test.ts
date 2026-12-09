@@ -45,6 +45,16 @@ async function signedIn(options?: Partial<Parameters<typeof fakeGitHub>[0]>) {
 }
 
 describe("signing in", () => {
+  it("forgets a saved sign-in, and one on its way back, without asking GitHub", async () => {
+    const { host, local, session } = setup();
+    await host.signInWithToken("test-token", true);
+    session.setItem("goodfellow:github:pending:parish/site", "{}");
+    host.forget?.();
+    expect([...local.items.keys(), ...session.items.keys()].filter((key) => key.startsWith("goodfellow:"))).toEqual([]);
+    expect(await host.restore()).toBeNull();
+  });
+
+
   it("links to a token page with the right permissions filled in", () => {
     const { fineGrained, classic } = githubTokenLinks("parish/site");
     const url = new URL(fineGrained);
