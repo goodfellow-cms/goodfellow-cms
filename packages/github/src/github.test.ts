@@ -492,6 +492,9 @@ describe("updates", () => {
     await nightly.set("changed");
     expect(fake.variables.has("GOODFELLOW_NIGHTLY")).toBe(false);
     expect(await nightly.get()).toBe("changed");
+    // Only the workflow's own values are written, whatever a caller passes.
+    await expect(nightly.set("off\nother" as never)).rejects.toThrow();
+    expect(fake.variables.has("GOODFELLOW_NIGHTLY")).toBe(false);
   });
 
   it("tells an update that published a new version from one with nothing to do, and a failed one", async () => {

@@ -192,6 +192,17 @@ describe("publishingAppToken", () => {
     now += 55 * 60_000;
     expect(await problemOf(token())).toBe("other-repositories");
   });
+
+  it("never gives out a token again once making another has failed", async () => {
+    const { github, app, options } = await setUp();
+    github.install(app.slug, "someone", [CONTENT]);
+    const token = publishingAppToken(options);
+    await token();
+    // GitHub refused the token, and the app has been put on more repositories since: no token at all.
+    github.install(app.slug, "someone", ["someone/acme"]);
+    expect(await problemOf(token({ refresh: true }))).toBe("other-repositories");
+    expect(await problemOf(token())).toBe("other-repositories");
+  });
 });
 
 describe("checkPublishingApp", () => {

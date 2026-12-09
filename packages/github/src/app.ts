@@ -320,7 +320,13 @@ export function publishingAppToken(
     making ??= publishingToken(options).finally(() => {
       making = undefined;
     });
-    current = await making;
+    try {
+      current = await making;
+    } catch (error) {
+      // A token GitHub refused, or one made before the app stopped passing its checks, is never given out again.
+      current = undefined;
+      throw error;
+    }
     return current.token;
   };
 }

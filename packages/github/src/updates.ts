@@ -8,6 +8,7 @@ import {
   NIGHTLY_VARIABLE,
   type NightlyBuilds,
   type NightlyMode,
+  NIGHTLY_MODES,
   nightlyMode,
   SignInError,
   type SiteUpdates,
@@ -174,6 +175,8 @@ function githubNightly(
       return nightlyMode(((await response.json()) as { value?: string }).value);
     },
     async set(mode: NightlyMode) {
+      // The broker passes this on unasked, so only the workflow's own values are written into the variable.
+      if (!NIGHTLY_MODES.includes(mode)) throw new Error("That isn't when the site rebuilds.");
       const api = manage() ?? read;
       if (mode === "changed") {
         // The workflow's default, so the variable isn't needed.

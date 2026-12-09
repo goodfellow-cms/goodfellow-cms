@@ -242,6 +242,44 @@ describe("signing in with GitHub through the worker", () => {
     ).rejects.toMatchObject({ problem: "not-installed" });
   });
 
+  it("gives the setup page only https links from the sign-in service, as the admin panel's sign-in takes them", async () => {
+    const site = setup();
+    const worker = site.worker.fetch.bind(site.worker);
+    // A sign-in service that answers with links that would run code where the setup page shows them.
+    site.worker.fetch = async (request, env) => {
+      const answer = await worker(request, env);
+      const path = new URL(request.url).pathname;
+      if (path !== "/github/setup/owners" && path !== "/github/setup/repository") return answer;
+      const body = (await answer.json()) as Record<string, unknown>;
+      return Response.json(
+        { ...body, installUrl: "javascript:alert(1)", ...(body.repo ? { editInstallUrl: "javascript:alert(2)" } : {}) },
+        { status: answer.status, headers: answer.headers },
+      );
+    };
+    const page = browser(site, "https://setup.example/new-site/");
+    await page.setupHost().startRedirect();
+    await page.signInOnGitHub("olivia");
+    const olivia = await page.setupHost().restore();
+    const [own] = (await olivia?.owners()) ?? [];
+    expect(own?.installUrl).toBeUndefined();
+
+    const other = browser(site, "https://setup.example/new-site/");
+    await other.setupHost().startRedirect();
+    await other.signInOnGitHub("maria");
+    const maria = await other.setupHost().restore();
+    const [mine] = (await maria?.owners()) ?? [];
+    if (!mine || !maria) throw new Error("Not signed in");
+    const created = await maria.createSite({
+      owner: mine,
+      name: "new-site",
+      private: false,
+      pages: false,
+      files: [{ path: "index.md", content: "Hello\n" }],
+      message: "Create the site",
+    });
+    expect(created.signInInstallUrl).toBeUndefined();
+  });
+
   it("follows the updates of a site's code repository, where its content is in a repository of its own", async () => {
     const site = setup({ repositories: ["parish/site-code"] });
     const code = site.fake.addRepo("parish/site-code", {

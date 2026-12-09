@@ -419,9 +419,10 @@ function workerCreator(service: SignInService, apiUrl: string, fetcher: typeof f
         "/github/setup/owners",
         {},
       );
+      const installUrl = httpsLink(found.installUrl);
       return (found.owners ?? []).map(({ installed, ...owner }) => ({
         ...owner,
-        ...(!installed && found.installUrl && { installUrl: found.installUrl }),
+        ...(!installed && installUrl && { installUrl }),
       }));
     },
     async isAvailable(owner, name) {
@@ -453,10 +454,11 @@ function workerCreator(service: SignInService, apiUrl: string, fetcher: typeof f
       );
       if (!created.repo || !created.token) throw new SignInError("unavailable", "The sign-in service didn't answer.");
       onCreated?.(created.repo.full_name);
+      const signInInstallUrl = httpsLink(created.editInstallUrl);
       return {
         repo: created.repo,
         api: { apiUrl, token: created.token, fetch: fetcher },
-        ...(created.editInstallUrl && { signInInstallUrl: created.editInstallUrl }),
+        ...(signInInstallUrl && { signInInstallUrl }),
       };
     },
   };
@@ -477,7 +479,7 @@ function setupProblem(answer: WorkerProblem): Error {
     case "not-allowed":
       return new SetupError("not-allowed", "This sign-in can't create repositories there.");
     case "not-installed":
-      return new SetupError("not-installed", "Goodfellow isn't installed there.", answer.installUrl);
+      return new SetupError("not-installed", "Goodfellow isn't installed there.", httpsLink(answer.installUrl));
     default:
       return signInProblem(answer);
   }
@@ -528,4 +530,9 @@ export function githubSetup(options: GitHubSetupOptions = {}): SetupHost {
       );
     },
   };
+}
+
+/** A link the sign-in worker gave, where it's an `https://` address, as `signInProblem()` takes them. */
+function httpsLink(value: unknown): string | undefined {
+  return typeof value === "string" && /^https:\/\//.test(value) ? value : undefined;
 }
