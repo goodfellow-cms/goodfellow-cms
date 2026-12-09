@@ -236,6 +236,48 @@ export function exposureCheck(
   };
 }
 
+/** A port number, from text, or `undefined` where it isn't one. */
+function portOf(value: string | undefined): number | undefined {
+  if (value === undefined || !/^\d{1,5}$/.test(value.trim())) return undefined;
+  const port = Number(value);
+  return port >= 1 && port <= 65535 ? port : undefined;
+}
+
+/**
+ * The ports `next dev` may be answering on, as far as its process knows: `PORT`, `-p` or `--port` among its
+ * arguments, or else Next.js's own default.
+ */
+export function nextDevPorts(argv: readonly string[], env: Record<string, string | undefined>): number[] {
+  const ports = new Set<number>();
+  const fromEnv = portOf(env.PORT);
+  if (fromEnv) ports.add(fromEnv);
+  argv.forEach((arg, index) => {
+    const given =
+      arg === "-p" || arg === "--port"
+        ? argv[index + 1]
+        : /^--port=/.test(arg)
+          ? arg.slice("--port=".length)
+          : /^-p\d+$/.test(arg)
+            ? arg.slice(2)
+            : undefined;
+    const port = portOf(given);
+    if (port) ports.add(port);
+  });
+  return ports.size > 0 ? [...ports] : [3000];
+}
+
+/**
+ * The port a request reached `next dev` on, from the headers Next.js adds as it passes it on: where `next dev`
+ * moved to another port because its own was taken, or was given one in a way its process can't see.
+ */
+export function forwardedPort(headers: Record<string, string | string[] | undefined>): number | undefined {
+  const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value)?.split(",")[0];
+  const port = portOf(first(headers["x-forwarded-port"]));
+  if (port) return port;
+  const host = first(headers["x-forwarded-host"])?.trim() ?? "";
+  return portOf(/:(\d+)$/.exec(host)?.[1]);
+}
+
 /**
  * The admin panel's local backend, which reads and writes the site's files on
  * disk. It runs beside `next dev`, on this computer only, and Next.js passes
@@ -265,11 +307,26 @@ function startDevApi(root: string): Promise<number> {
       const { readCollectionSources } = await import("./plugins.js");
       return loadSourcedContent(files, readCollectionSources(root));
     };
-    // Asked once Next.js is answering, at the first request, which comes through it, and again after.
-    const exposed = exposureCheck(Number(process.env.PORT) || 3000);
+    // Asked once Next.js is answering, at the first request, which comes through it, and again after, on every
+    // port it may be answering on: the ones its process names, and the one each request says it came in on.
+    const checks = new Map<number, () => Promise<boolean>>();
+    const known = nextDevPorts(process.argv, process.env);
+    const exposed = async (headers: Record<string, string | string[] | undefined>) => {
+      const ports = new Set(known);
+      const port = forwardedPort(headers);
+      // Asked about a few ports at most, whatever requests name.
+      if (port && (checks.has(port) || checks.size < 8)) ports.add(port);
+      const answers = await Promise.all(
+        [...ports].map((each) => {
+          if (!checks.has(each)) checks.set(each, exposureCheck(each));
+          return (checks.get(each) as () => Promise<boolean>)();
+        }),
+      );
+      return answers.some(Boolean);
+    };
     let said = false;
     const server = createServer(async (req, res) => {
-      if (await exposed()) {
+      if (await exposed(req.headers)) {
         if (!said) console.error(EXPOSED_MESSAGE);
         said = true;
         res.writeHead(403, { "content-type": "application/json" }).end(JSON.stringify({ error: EXPOSED_MESSAGE }));

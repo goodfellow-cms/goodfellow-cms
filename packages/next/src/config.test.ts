@@ -6,7 +6,15 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { editorPolicy, vercelHeaders } from "@goodfellow-cms/core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { answersNetwork, exposureCheck, networkAddresses, redirectDestination, withGoodfellow } from "./config.js";
+import {
+  answersNetwork,
+  exposureCheck,
+  forwardedPort,
+  networkAddresses,
+  nextDevPorts,
+  redirectDestination,
+  withGoodfellow,
+} from "./config.js";
 import { IMAGE_SIZES_ENV, IMAGE_SIZES_MARK, SITE_SERVING } from "./image-sizes-mark.js";
 
 describe("withGoodfellow", () => {
@@ -452,6 +460,19 @@ describe("answersNetwork", () => {
     answers = false;
     expect(await exposed()).toBe(true);
     expect(probed).toHaveLength(2);
+  });
+
+  it("knows the ports next dev answers on, from its arguments and the requests Next.js passes on", () => {
+    expect(nextDevPorts(["node", "next", "dev"], {})).toEqual([3000]);
+    expect(nextDevPorts(["node", "next", "dev", "-p", "4000"], {})).toEqual([4000]);
+    expect(nextDevPorts(["node", "next", "dev", "--port=4001"], { PORT: "4002" })).toEqual([4002, 4001]);
+    expect(nextDevPorts(["node", "next", "dev", "--port", "4003", "-p4004"], {})).toEqual([4003, 4004]);
+    expect(nextDevPorts(["node", "next", "dev", "-p", "99999"], { PORT: "x" })).toEqual([3000]);
+    // Where 3000 was taken and Next.js moved to 3001, only the requests say so.
+    expect(forwardedPort({ "x-forwarded-port": "3001" })).toBe(3001);
+    expect(forwardedPort({ "x-forwarded-host": "192.0.2.2:3001" })).toBe(3001);
+    expect(forwardedPort({ "x-forwarded-host": "localhost" })).toBeUndefined();
+    expect(forwardedPort({ "x-forwarded-port": "3001, 80" })).toBe(3001);
   });
 
   it("asks once when several requests come as the addresses change, keeping a yes", async () => {
