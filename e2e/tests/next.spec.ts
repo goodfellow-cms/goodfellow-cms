@@ -171,7 +171,7 @@ test("edits a page in Puck with the site's styles", async ({ page }) => {
 test("runs the site's blocks in a sandbox in next dev too, from a bundle of their own", async ({ page }) => {
   await page.goto(`${BASE}/admin/#/pages/edit?path=${encodeURIComponent("/about")}`);
   await expect(editor(page).locator(".gf-canvas").first().getByRole("heading", { name: "About us" })).toBeVisible();
-  await expect(page.locator("iframe.gfa-editor-frame")).toHaveAttribute("src", "/__goodfellow/api/editor/");
+  await expect(page.locator("iframe.gfa-editor-frame")).toHaveAttribute("src", /^\/__goodfellow\/api\/editor\/#gf-frame=[\w-]+$/);
   await expectSandboxed(page);
 });
 
