@@ -633,6 +633,79 @@ describe("changing a site", () => {
     expect((await call("get_page", { address: "/about" })).text).toContain("About us");
   });
 
+  it("publishes only what its own tools write, whoever put the rest in the draft", async () => {
+    const raw = {
+      label: "Raw HTML",
+      fields: {
+        html: { type: "textarea" },
+        sanitize: { type: "radio", options: [{ label: "Yes", value: true }], metadata: { owners: true } },
+      },
+      defaultProps: { html: "", sanitize: true },
+      render: () => null,
+    };
+    const files = starterFiles();
+    files["content/pages/members.json"] =
+      '{"version":1,"data":{"root":{"props":{"title":"Members","visibility":"members"}},"content":[]}}\n';
+    const { call, fake } = await connect({
+      files,
+      description: describeSite({ blocks: { ...blocks, Raw: raw } as never }),
+    });
+    const settings = (await call("update_settings", { settings: { title: "St. Joseph's" } })).json();
+    const branch = `goodfellow-draft-${settings.draft}`;
+    const site = JSON.parse(fake.repo.files(branch).get("content/site.json") ?? "{}");
+    const tries: Array<[string, Array<{ path: string; content?: string; delete?: true }>]> = [
+      ["blocks/installed/raw/block.tsx", [{ path: "blocks/installed/raw/block.tsx", content: "export {};" }]],
+      ["content/code/head.html", [{ path: "content/code/head.html", content: "<script></script>" }]],
+      ["content/permissions.json", [{ path: "content/permissions.json", content: '{"version":1,"editors":{}}' }]],
+      [
+        "content/site.json",
+        [{ path: "content/site.json", content: `${JSON.stringify({ ...site, noAiTraining: true })}\n` }],
+      ],
+      [
+        "content/pages/about.json",
+        [
+          {
+            path: "content/pages/about.json",
+            content: JSON.stringify({
+              version: 1,
+              data: {
+                root: { props: {} },
+                content: [{ type: "Raw", props: { id: "r1", html: "<b>", sanitize: false } }],
+              },
+            }),
+          },
+        ],
+      ],
+      ["content/pages/members.json", [{ path: "content/pages/members.json", delete: true }]],
+    ];
+    for (const [named, changes] of tries) {
+      const { draft } = (await call("save_page", { address: "/contact", blocks: [heading("Mine")] })).json();
+      fake.repo.commit(changes, "Add", { branch: `goodfellow-draft-${draft}` });
+      const refused = await call("publish", { draft, message: "Mine" });
+      expect(refused.isError, named).toBe(true);
+      expect(refused.text).toContain(named);
+      expect(refused.text).toContain("submit_for_review");
+    }
+    // What update_settings itself writes is Claude's to publish.
+    const published = await call("publish", { draft: settings.draft, message: "Name" });
+    expect(published.isError, published.text).toBe(false);
+  });
+
+  it("leaves deleting and moving pages only members see to the site's owners", async () => {
+    const files = starterFiles();
+    files["content/pages/members.json"] =
+      '{"version":1,"data":{"root":{"props":{"title":"Members","visibility":"members"}},"content":[]}}\n';
+    const { call } = await connect({ files });
+    for (const [tool, args] of [
+      ["delete_page", { address: "/members" }],
+      ["move_page", { address: "/members", to: "/everyone" }],
+    ] as const) {
+      const refused = await call(tool, args);
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain("only for members");
+    }
+  });
+
   it("only submits for review on sites whose config turns publishing off", async () => {
     const { call } = await connect({ description: describeSite({ blocks, claude: { publish: false } }) });
     expect((await call("get_site")).json().cantPublish).toContain("turned off publishing");
