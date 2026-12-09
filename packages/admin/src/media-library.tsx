@@ -613,7 +613,7 @@ function MoveBackDialog({ plugin, onClose }: { plugin: string; onClose: (done?: 
         if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
         const bytes = new Uint8Array(await response.arrayBuffer());
         // The storage's list says how large each file is, but only what came back counts.
-        if (bytes.length > MAX_UPLOAD_BYTES) throw new Error(`${fileName(url)} is too large.`);
+        if (bytes.length > MAX_UPLOAD_BYTES) throw new Error(t("media.error.size", { name: fileName(url) }));
         changes.push({ path, bytes });
         moved.push(url);
       } catch (error) {

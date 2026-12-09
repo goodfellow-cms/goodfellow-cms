@@ -964,6 +964,8 @@ export const defaultStrings = {
   "ai.siteKey": "(provided by this site)",
   "ai.keyInBroker":
     "Add your {service} key under AI keys on the page you signed in on, which keeps it where the site's pages can't reach it.",
+  "ai.customInBroker":
+    "Your own service can't be used here, since the page you signed in on keeps keys only for the services listed. Choose one of them instead.",
   "ai.siteKeyHint": "This site provides {service}, so you don't need a key of your own.",
   "ai.baseUrl": "Address of the service's API",
   "ai.baseUrlHint": "Such as https://example.org/v1.",

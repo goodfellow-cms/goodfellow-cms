@@ -54,7 +54,6 @@ describe("signing in", () => {
     expect(await host.restore()).toBeNull();
   });
 
-
   it("links to a token page with the right permissions filled in", () => {
     const { fineGrained, classic } = githubTokenLinks("parish/site");
     const url = new URL(fineGrained);

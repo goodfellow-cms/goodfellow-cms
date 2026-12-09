@@ -954,6 +954,8 @@ export const strings: Strings = {
   "ai.siteKey": "(lo ofrece este sitio)",
   "ai.keyInBroker":
     "Añade tu clave de {service} en «AI keys», en la página donde iniciaste sesión, que la guarda donde las páginas del sitio no pueden llegar.",
+  "ai.customInBroker":
+    "Aquí no se puede usar tu propio servicio, porque la página donde iniciaste sesión solo guarda claves de los servicios de la lista. Elige uno de ellos.",
   "ai.siteKeyHint": "Este sitio ofrece {service}, así que no necesitas una clave propia.",
   "ai.baseUrl": "Dirección de la API del servicio",
   "ai.baseUrlHint": "Como https://example.org/v1.",

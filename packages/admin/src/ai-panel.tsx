@@ -227,11 +227,12 @@ export function ServiceSettings({
   siteAi?: { server: string; services: string[]; fetch?: typeof fetch };
 }) {
   const t = useStrings();
-  const { site } = useAdmin();
+  const { account } = useAdmin();
   const info = PROVIDERS[settings.provider];
   const sitePays = siteAi?.services.includes(settings.provider) ?? false;
-  // With a token broker, keys go only in the broker's page, out of the site's pages' reach.
-  const keysInBroker = site.broker !== undefined;
+  // Signed in at a token broker, keys go only in the broker's page, out of the site's pages' reach. The development
+  // servers' admin panel of a site with one signs in nowhere, so keys are kept here there.
+  const keysInBroker = account?.broker === true;
   const service = serviceName(settings.provider, t);
   const [models, setModels] = useState<string[]>(info.models ?? []);
   const listId = useRef(`gfa-ai-models-${Math.random().toString(36).slice(2)}`).current;
@@ -295,12 +296,10 @@ export function ServiceSettings({
         />
       )}
 
-      {settings.provider !== "manual" &&
-        !sitePays &&
-        keysInBroker &&
-        (info.needsKey || settings.provider === "custom") && (
-          <p className="gfa-hint">{t("ai.keyInBroker", { service })}</p>
-        )}
+      {keysInBroker && settings.provider === "custom" && <p className="gfa-hint">{t("ai.customInBroker")}</p>}
+      {settings.provider !== "manual" && !sitePays && keysInBroker && info.needsKey && (
+        <p className="gfa-hint">{t("ai.keyInBroker", { service })}</p>
+      )}
 
       {settings.provider !== "manual" &&
         !sitePays &&

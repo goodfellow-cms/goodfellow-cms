@@ -27,12 +27,21 @@ function LockedField({ field, value }: { field: Field; value: unknown }) {
   );
 }
 
+/** A locked field carries the field it shows, so locking it again, as `resolveFields` given it may, keeps that. */
+type Locked = CustomField<unknown> & { lockedField: Field };
+
+function isLocked(field: Field): field is Field & Locked {
+  return field.type === "custom" && "lockedField" in field;
+}
+
 function lockedField(field: Field): Field {
+  if (isLocked(field)) return field;
   if (isOwnersOnlyField(field)) {
-    const shown: CustomField<unknown> = {
+    const shown: Locked = {
       type: "custom",
       ...(field.label !== undefined && { label: field.label }),
       ...(field.metadata !== undefined && { metadata: field.metadata }),
+      lockedField: field,
       render: ({ value }) => <LockedField field={field} value={value} />,
     };
     return shown as Field;

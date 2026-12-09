@@ -846,6 +846,7 @@ export function Admin({ site, frames, store, host, server, preview, siteUrl = "/
             user: backend.user,
             hostName: account.hostName,
             redirectAddressesListed: account.redirectAddressesListed,
+            broker: true,
             ...(account.aiServices.length > 0 && {
               ai: { server: BROKER_AI_ADDRESS, services: account.aiServices, fetch: account.fetch },
             }),

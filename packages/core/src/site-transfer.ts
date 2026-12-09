@@ -191,7 +191,9 @@ export const MAX_TRANSFER_BYTES = 1_000_000_000;
 /** How fflate's `unzipSync()` is called, given so core needn't load it. */
 export type TransferUnzip = (
   data: Uint8Array,
-  options: { filter: (file: { name: string; originalSize: number }) => boolean },
+  options: {
+    filter: (file: { name: string; size: number; originalSize: number; compression: number }) => boolean;
+  },
 ) => Record<string, Uint8Array>;
 
 /**
@@ -214,7 +216,10 @@ export function unzipTransfer(data: Uint8Array, unzip: TransferUnzip): Record<st
   return unzip(data, {
     filter: (file) => {
       if (!wanted.has(file.name)) return false;
-      total += file.originalSize;
+      // An archive says each file's sizes itself. fflate copies a stored file (`compression` 0) by its compressed
+      // size, whatever it says it unpacks to, so the two must agree, and the larger is what's counted.
+      if (file.compression === 0 && file.size !== file.originalSize) throw new SiteImportError("too-large");
+      total += Math.max(file.size, file.originalSize);
       if (total > MAX_TRANSFER_BYTES) throw new SiteImportError("too-large");
       return true;
     },

@@ -21,7 +21,7 @@ function request<T>(pending: IDBRequest<T>): Promise<T> {
  * only while the page is open.
  */
 export function browserDraftKeeper(key: string): DraftKeeper {
-  if (typeof indexedDB === "undefined") return memoryKeeper();
+  if (typeof indexedDB === "undefined") return closedOnSignOut(memoryKeeper());
   let database: Promise<IDBDatabase> | undefined;
   const open = () => {
     database ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -33,12 +33,38 @@ export function browserDraftKeeper(key: string): DraftKeeper {
     return database;
   };
   const table = async (mode: IDBTransactionMode) => (await open()).transaction(TABLE, mode).objectStore(TABLE);
-  return {
+  return closedOnSignOut({
     load: async () => (await request((await table("readonly")).get(key))) as KeptDraft | undefined,
     save: async (draft) => {
       const store = await table("readwrite");
       if (draft) await request(store.put(draft, key));
       else await request(store.delete(key));
+    },
+  });
+}
+
+/** Counts sign-outs, so a keeper made before one keeps nothing after it. */
+let signOuts = 0;
+/** Saves under way, which signing out waits for before it empties the table. */
+const saving = new Set<Promise<void>>();
+
+/**
+ * A keeper that keeps nothing once `forgetBrowserDrafts()` has started, so a save already on its way, such as one
+ * waiting for the live site's files, can't put a draft back after signing out has emptied the table.
+ */
+export function closedOnSignOut(keeper: DraftKeeper): DraftKeeper {
+  const made = signOuts;
+  return {
+    load: async () => (made === signOuts ? keeper.load() : undefined),
+    save: async (draft) => {
+      if (made !== signOuts) return;
+      const saved = keeper.save(draft);
+      saving.add(saved);
+      try {
+        await saved;
+      } finally {
+        saving.delete(saved);
+      }
     },
   };
 }
@@ -68,6 +94,9 @@ export async function forgetBrowserDrafts(
   storage: Pick<Storage, "length" | "key" | "removeItem"> | undefined = localStorageOrNone(),
   clearTable: () => Promise<void> = clearDraftTable,
 ): Promise<void> {
+  // Keepers made before now keep nothing more, and what they're saving now is saved before the table is emptied.
+  signOuts++;
+  await Promise.allSettled(saving);
   if (storage) {
     const keys: string[] = [];
     for (let index = 0; index < storage.length; index++) {

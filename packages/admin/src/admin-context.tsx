@@ -175,6 +175,8 @@ export interface Account {
    * through `fetch`, which sends the requests to the broker.
    */
   ai?: { server: string; services: string[]; fetch?: typeof fetch };
+  /** Whether this session signed in at the site's token broker, which keeps AI keys on its own page. */
+  broker?: boolean;
   /** Creates another repository on the site's host, such as its token broker's, with a token the owner pastes. */
   setup?: () => SetupHost;
   /** On a full-stack site, where its server answers for plugins, such as `https://example.org/api/goodfellow/plugins`. */

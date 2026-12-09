@@ -409,6 +409,16 @@ describe("unzipTransfer", () => {
         filter: (file) => options.filter({ ...file, originalSize: MAX_TRANSFER_BYTES + 1 }),
       })) satisfies TransferUnzip;
     expect(() => unzipTransfer(zip, lying)).toThrow(SiteImportError);
+    // A stored file that says it unpacks to nothing is still copied whole, so it's refused.
+    const stored = zipSync({ "site/content/site.json": new Uint8Array(1000) }, { level: 0 });
+    const forged = ((data, options) =>
+      unzipSync(data, { filter: (file) => options.filter({ ...file, originalSize: 0 }) })) satisfies TransferUnzip;
+    expect(() => unzipTransfer(stored, forged)).toThrow(SiteImportError);
+    const compressed = ((data, options) =>
+      unzipSync(data, {
+        filter: (file) => options.filter({ ...file, size: MAX_TRANSFER_BYTES + 1, originalSize: 0, compression: 8 }),
+      })) satisfies TransferUnzip;
+    expect(() => unzipTransfer(zip, compressed)).toThrow(SiteImportError);
     const many = Object.fromEntries(
       Array.from({ length: MAX_TRANSFER_FILES + 1 }, (_, index) => [`content/pages/p${index}.json`, new Uint8Array()]),
     );

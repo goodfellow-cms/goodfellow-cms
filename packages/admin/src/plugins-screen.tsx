@@ -840,11 +840,17 @@ const KNOWN_PACKAGES = [
   "@goodfellow-cms/admin",
 ];
 
-/** Whether reading a plugin's packages' code finished, or failed part way, which leaves nothing to install on. */
-export async function reviewOutcome(review: () => Promise<unknown>): Promise<"done" | "failed"> {
+/**
+ * Whether reading a plugin's packages' code finished, or failed part way, which leaves nothing to install on: it
+ * threw, or a package's code couldn't be fetched (`unavailable`). Packages left unread by the review's own limits
+ * are listed in the confirmation instead.
+ */
+export async function reviewOutcome(
+  review: () => Promise<readonly Pick<PackageReview, "unread">[]>,
+): Promise<"done" | "failed"> {
   try {
-    await review();
-    return "done";
+    const reviews = await review();
+    return reviews.some((one) => one.unread === "unavailable") ? "failed" : "done";
   } catch {
     return "failed";
   }

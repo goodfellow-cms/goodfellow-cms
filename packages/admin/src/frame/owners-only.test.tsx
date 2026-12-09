@@ -67,4 +67,23 @@ describe("owners-only settings in lists, groups, and resolved settings", () => {
     expect(resolved.sanitize?.type).toBe("custom");
     expect(resolved.title?.type).toBe("text");
   });
+
+  it("stay locked as they were where resolveFields gives back the fields Puck gave it", async () => {
+    const visibility = config.root?.fields?.visibility;
+    const page: Config = {
+      root: {
+        fields: { visibility: visibility as NonNullable<typeof visibility> },
+        resolveFields: (_data: unknown, { fields }: { fields: unknown }) => fields,
+      } as Config["root"],
+      components: {},
+    };
+    const root = withOwnersOnlyLocked(page).root as unknown as {
+      fields: Record<string, unknown>;
+      resolveFields: (data: unknown, params: { fields: unknown }) => Promise<Record<string, unknown>>;
+    };
+    // Puck gives resolveFields the fields it already has, which are locked.
+    const resolved = await root.resolveFields({}, { fields: root.fields });
+    expect(resolved.visibility).toBe(root.fields.visibility);
+    expect((resolved.visibility as { lockedField?: unknown }).lockedField).toBe(visibility);
+  });
 });

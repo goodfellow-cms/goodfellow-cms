@@ -1,7 +1,7 @@
-import { SignInError, type SiteContent } from "@goodfellow-cms/core";
+import { type KeptDraft, memoryKeeper, SignInError, type SiteContent } from "@goodfellow-cms/core";
 import { describe, expect, it, vi } from "vitest";
 import type { LoadState } from "./admin-context.js";
-import { draftAndLive, forgetBrowserDrafts } from "./drafts.js";
+import { closedOnSignOut, draftAndLive, forgetBrowserDrafts } from "./drafts.js";
 
 const ready: LoadState = { status: "ready", content: {} as SiteContent, revision: "abc", media: [] };
 const changes = async () => [{ path: "content/pages/about.json", content: "{}" }];
@@ -87,5 +87,36 @@ describe("forgetBrowserDrafts", () => {
     await forgetBrowserDrafts(storage, cleared);
     expect([...items.keys()]).toEqual(["goodfellow.ai"]);
     expect(cleared).toHaveBeenCalledOnce();
+  });
+
+  it("waits for a save under way, and keeps nothing a keeper made before it is asked to save afterwards", async () => {
+    const inner = memoryKeeper();
+    let finish = () => {};
+    const slow = closedOnSignOut({
+      load: inner.load,
+      save: (draft) => new Promise<void>((resolve) => (finish = () => void inner.save(draft).then(resolve))),
+    });
+    const draft: KeptDraft = { name: "20261209-abc", version: 1, base: "abc", changes: [], originals: {} };
+    const saving = slow.save(draft);
+    let cleared = false;
+    const forgetting = forgetBrowserDrafts(undefined, async () => {
+      cleared = true;
+      await inner.save(undefined);
+    });
+    await Promise.resolve();
+    // The table isn't emptied until the save that had started is done.
+    expect(cleared).toBe(false);
+    finish();
+    await Promise.all([saving, forgetting]);
+    expect(cleared).toBe(true);
+    expect(await inner.load()).toBeUndefined();
+    // A save that comes after signing out, such as one that was waiting for the live site's files, keeps nothing.
+    await slow.save(draft);
+    expect(await inner.load()).toBeUndefined();
+    expect(await slow.load()).toBeUndefined();
+    // A keeper made after signing in again keeps drafts as before.
+    const fresh = closedOnSignOut(inner);
+    await fresh.save(draft);
+    expect(await fresh.load()).toEqual(draft);
   });
 });
