@@ -120,7 +120,8 @@ const executablePath = (() => {
   }
 })();
 
-describe.runIf(executablePath)("localScreenshots, in a browser", () => {
+// CI always has a browser, so there it's an error not to find one, never a reason to skip.
+describe.runIf(executablePath || process.env.CI)("localScreenshots, in a browser", () => {
   /** A site on this computer whose pages are `pages`, recording every request it gets. */
   async function serve(
     pages: Record<string, (port: number) => { status?: number; headers?: Record<string, string>; body?: string }>,

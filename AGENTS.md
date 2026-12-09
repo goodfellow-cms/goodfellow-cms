@@ -3122,7 +3122,9 @@ pnpm test:e2e
 - **Environment:** Turborepo passes `NODE_EXTRA_CA_CERTS` through to tasks (`globalPassThroughEnv`), so builds behind a
   proxy that inspects TLS can still read Google Fonts' stylesheet for `fontPreloads()`, and `GOODFELLOW_CHECK_ALL` as
   part of every task's hash (`globalEnv`), so the builds and tests CI runs through it check every page rather than read
-  a live site's record (see Site checks), and a build made without it is never used in its place.
+  a live site's record (see Site checks), and a build made without it is never used in its place. Unit tests also get
+  `CI` and where Playwright's browsers are (`PLAYWRIGHT_BROWSERS_PATH`, `PLAYWRIGHT_CHROMIUM_EXECUTABLE`), so the Claude
+  connector's screenshot tests run in a real browser, which in CI they must find.
 - **Overrides:** `pnpm-workspace.yaml`'s `overrides` leave out Puppeteer's browser downloader, which
   `@cloudflare/puppeteer` depends on but Workers never run, since it brings in packages with security advisories, and
   move packages with advisories to their fixed releases. Sites are installed with npm, which reads overrides only in
