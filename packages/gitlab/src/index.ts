@@ -3,6 +3,7 @@ import {
   credentialStorage,
   GitApiError,
   type GitHost,
+  hostAddress,
   hostSource,
   isPlainPath,
   type ServerGit,
@@ -92,7 +93,8 @@ export function gitlab(options: GitLabOptions): GitHost {
   ] as const) {
     if (value !== undefined && !isPlainPath(value)) throw new Error(`That isn't a GitLab ${what}: ${value}`);
   }
-  const webUrl = (options.url ?? "https://gitlab.com").replace(/\/$/, "");
+  // Tokens are sent here, so only an https:// address, with nothing that could send them elsewhere.
+  const webUrl = hostAddress(options.url ?? "https://gitlab.com", "gitlab({ url })");
   const apiUrl = `${webUrl}/api/v4`;
   // Many changes in a row, such as Claude's, can reach the host's limits: wait for them rather than fail.
   const fetcher: typeof fetch = withRateLimits(options.fetch ?? ((input, init) => globalThis.fetch(input, init)), {

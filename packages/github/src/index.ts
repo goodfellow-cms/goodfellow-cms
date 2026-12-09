@@ -3,6 +3,7 @@ import {
   credentialStorage,
   GitApiError,
   type GitHost,
+  hostAddress,
   hostSource,
   isRepositoryName,
   type RedirectOptions,
@@ -132,12 +133,13 @@ export function github(options: GitHubOptions): GitHost {
   if (options.code !== undefined && !isRepositoryName(options.code)) {
     throw new Error(`github({ code }) must look like "owner/name" (got "${options.code}").`);
   }
-  const apiUrl = (options.apiUrl ?? "https://api.github.com").replace(/\/$/, "");
-  const webUrl = (options.webUrl ?? "https://github.com").replace(/\/$/, "");
+  // Tokens are sent to these, so only https:// addresses, with nothing that could send them elsewhere.
+  const apiUrl = hostAddress(options.apiUrl ?? "https://api.github.com", "github({ apiUrl })");
+  const webUrl = hostAddress(options.webUrl ?? "https://github.com", "github({ webUrl })");
   /** The code repository, where the content is in a repository of its own, read with `api`. */
   const codeRepository = (api: ApiOptions | undefined) =>
     options.contentOnly && options.code ? { code: { repo: options.code, webUrl, ...(api && { api }) } } : {};
-  const links = githubTokenLinks(options.repo, options.webUrl);
+  const links = githubTokenLinks(options.repo, webUrl);
   const storage = credentialStorage(`goodfellow:github:${options.repo}`, options.storage);
   const pending = credentialStorage(`goodfellow:github:pending:${options.repo}`, options.storage);
   // Many changes in a row, such as Claude's, can reach the host's limits: wait for them rather than fail.
@@ -145,7 +147,7 @@ export function github(options: GitHubOptions): GitHost {
     host: "GitHub",
   });
   const location = options.location ?? browserLocation();
-  const signInUrl = options.signIn;
+  const signInUrl = options.signIn && hostAddress(options.signIn, "github({ signIn })");
   // Never on this computer: the worker doesn't give tokens there, and `goodfellow dev` doesn't need one.
   const service =
     signInUrl && location && !isLocalAddress(location.href()) ? new SignInService(signInUrl, fetcher) : undefined;

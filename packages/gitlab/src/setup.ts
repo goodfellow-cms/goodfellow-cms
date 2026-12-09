@@ -3,6 +3,7 @@ import {
   credentialStorage,
   encodeBase64Bytes,
   GitApiError,
+  hostAddress,
   type NewSiteRepository,
   type RepositoryLink,
   type SetupAccount,
@@ -55,7 +56,7 @@ function browserLocation(): BrowserLocation {
 
 /** Signing in to GitLab to create a site's project, with GitLab Pages if wanted. */
 export function gitlabSetup(options: GitLabSetupOptions = {}): SetupHost {
-  const webUrl = (options.url ?? "https://gitlab.com").replace(/\/$/, "");
+  const webUrl = hostAddress(options.url ?? "https://gitlab.com", "gitlabSetup({ url })");
   const apiUrl = `${webUrl}/api/v4`;
   const fetcher = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   // Only what's needed to finish signing in is kept, and only until it's finished: tokens stay in memory.

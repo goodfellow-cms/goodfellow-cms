@@ -5,6 +5,7 @@ import {
   encodeBase64Bytes,
   GitApiError,
   type GitUser,
+  hostAddress,
   type NewSiteRepository,
   type RepositoryLink,
   type SetupAccount,
@@ -484,11 +485,11 @@ function setupProblem(answer: WorkerProblem): Error {
 
 /** Signing in to GitHub to create a site's repository, with GitHub Pages if wanted. */
 export function githubSetup(options: GitHubSetupOptions = {}): SetupHost {
-  const apiUrl = (options.apiUrl ?? "https://api.github.com").replace(/\/$/, "");
-  const links = githubSetupTokenLinks(options.webUrl);
+  const apiUrl = hostAddress(options.apiUrl ?? "https://api.github.com", "githubSetup({ apiUrl })");
+  const links = githubSetupTokenLinks(hostAddress(options.webUrl ?? "https://github.com", "githubSetup({ webUrl })"));
   const fetcher: typeof fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const location = options.location ?? browserLocation();
-  const signInUrl = options.signIn;
+  const signInUrl = options.signIn && hostAddress(options.signIn, "githubSetup({ signIn })");
   const service =
     signInUrl && location && !isLocalAddress(location.href()) ? new SignInService(signInUrl, fetcher) : undefined;
   // Only this tab's verifier, while the browser is at GitHub: tokens are kept in memory only.

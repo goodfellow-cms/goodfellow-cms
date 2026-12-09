@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLoopbackHost, isPrivateHost, type RemoteFetch, readRemoteText } from "./hosts.js";
+import { hostAddress, isLoopbackHost, isPrivateHost, type RemoteFetch, readRemoteText } from "./hosts.js";
 
 const host = (address: string) => new URL(address).hostname;
 
@@ -22,6 +22,29 @@ describe("isLoopbackHost", () => {
     }
     expect(isLoopbackHost(host("https://example.org/"))).toBe(false);
     expect(isLoopbackHost(host("https://localhost.example.org/"))).toBe(false);
+  });
+});
+
+describe("hostAddress", () => {
+  it("takes https:// addresses, and http:// only on this computer, as they'd be fetched, without a trailing slash", () => {
+    expect(hostAddress("https://gitlab.example.org/", "url")).toBe("https://gitlab.example.org");
+    expect(hostAddress("https://Code.Example.org/gitlab/", "url")).toBe("https://code.example.org/gitlab");
+    expect(hostAddress("http://127.0.0.1:8080", "url")).toBe("http://127.0.0.1:8080");
+  });
+
+  it("refuses addresses that would send tokens in the clear, run code, or go somewhere else", () => {
+    for (const value of [
+      "http://gitlab.example.org",
+      "javascript:alert(1)",
+      "//gitlab.example.org",
+      "https://evil.example?",
+      "https://evil.example?x=1",
+      "https://gitlab.example.org#x",
+      "https://user:pass@gitlab.example.org",
+      "gitlab.example.org",
+    ]) {
+      expect(() => hostAddress(value, "gitlab({ url })"), value).toThrow("gitlab({ url })");
+    }
   });
 });
 

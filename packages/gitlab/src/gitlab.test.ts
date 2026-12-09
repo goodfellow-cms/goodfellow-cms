@@ -473,6 +473,7 @@ describe("publishing", () => {
     // Nor a project or branch that would reach another of GitLab's addresses, such as the project's own.
     expect(() => gitlab({ project: ".." })).toThrow();
     expect(() => gitlab({ project: "parish/site", branch: ".." })).toThrow();
+    expect(() => gitlab({ project: "parish/site", url: "http://gitlab.example.org" })).toThrow("url");
     for (const path of ["./.gitlab-ci.yml", "content/../.gitlab-ci.yml", "content//site.json"]) {
       await expect(
         backend.write([{ path, content: "" }], { message: "x", expectedRevision: revision0 }),

@@ -1078,6 +1078,7 @@ export {
   sitemapPages,
 } from "./head.js";
 export {
+  hostAddress,
   isLoopbackHost,
   isPrivateHost,
   type RemoteBytesOptions,
