@@ -332,6 +332,8 @@ export function fakeGitLab(options: FakeGitLabOptions) {
   }
   const codes = new Map<string, { challenge: string; redirectUri: string }>();
   const refreshTokens = new Map<string, FakeGitLabUser>();
+  /** Each refresh token's access token, which GitLab ends with it. */
+  const paired = new Map<string, string>();
   const pipelines = new Map<string, { checks: number }>();
   /** The project's settings for updates: whether job tokens may push, and its pipeline schedules. */
   const updateSettings = {
@@ -672,6 +674,7 @@ export function fakeGitLab(options: FakeGitLabOptions) {
     const refresh = `oauth-refresh-${counter}`;
     tokens.set(access, user);
     refreshTokens.set(refresh, user);
+    paired.set(refresh, access);
     return {
       access_token: access,
       refresh_token: refresh,
@@ -721,6 +724,18 @@ export function fakeGitLab(options: FakeGitLabOptions) {
         return user ? json(issueTokens(user)) : json({ error: "invalid_grant" }, 400);
       }
       return json({ error: "unsupported_grant_type" }, 400);
+    }
+
+    if (url.pathname === "/oauth/revoke" && request.method === "POST") {
+      const body = new URLSearchParams(await request.text());
+      if (body.get("client_id") !== options.oauth?.clientId || !options.oauth) {
+        return json({ error: "invalid_client" }, 401);
+      }
+      const token = body.get("token") ?? "";
+      tokens.delete(token);
+      if (refreshTokens.delete(token)) tokens.delete(paired.get(token) ?? "");
+      // GitLab answers 200 whether or not it knew the token, as OAuth's revocation asks.
+      return json({});
     }
 
     if (url.pathname === "/api/graphql" && request.method === "POST") {

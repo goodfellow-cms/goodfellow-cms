@@ -297,6 +297,29 @@ export function credentialStorage(
   };
 }
 
+/**
+ * A redirect sign-in's details, kept while the browser was at the host, or `undefined` where there are none or they
+ * can't be read (not JSON, or without each of `strings` as text), which are forgotten, so a sign-in coming back still
+ * has its address cleaned.
+ */
+export function pendingSignIn<T extends object>(
+  pending: { load(): string | null; clear(): void },
+  strings: readonly (keyof T & string)[],
+): T | undefined {
+  const saved = pending.load();
+  if (saved === null) return undefined;
+  try {
+    const value = JSON.parse(saved) as Record<string, unknown> | null;
+    if (value && typeof value === "object" && strings.every((key) => typeof value[key] === "string")) {
+      return value as T;
+    }
+  } catch {
+    // Not JSON: forgotten below.
+  }
+  pending.clear();
+  return undefined;
+}
+
 function defaultStorages(): { local?: StorageLike; session?: StorageLike } {
   const scope = globalThis as { localStorage?: StorageLike; sessionStorage?: StorageLike };
   try {

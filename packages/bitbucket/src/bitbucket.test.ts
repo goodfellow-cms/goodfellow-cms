@@ -147,6 +147,18 @@ describe("signing in with Bitbucket", () => {
     expect(location.current).not.toContain("live-token");
   });
 
+  it("takes the token out of the address where the sign-in it kept can't be read", async () => {
+    const { host, location, session, local } = setup({ oauth }, "consumer-key");
+    await host.startRedirect(false);
+    for (const storage of [session, local]) {
+      for (const key of storage.items.keys()) if (key.includes("pending")) storage.items.set(key, "{not json");
+    }
+    location.current = "https://parish.example/admin/#access_token=live-token&state=s&expires_in=7200";
+    expect(await host.restore()).toBeNull();
+    expect(location.current).not.toContain("live-token");
+    expect([...session.items.keys(), ...local.items.keys()].filter((key) => key.includes("pending"))).toEqual([]);
+  });
+
   it("refuses a return whose state doesn't match", async () => {
     const { host, location } = setup({ oauth }, "consumer-key");
     await host.startRedirect(false);

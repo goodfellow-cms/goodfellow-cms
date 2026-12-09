@@ -6,6 +6,7 @@ import {
   hostAddress,
   hostSource,
   isRepositoryName,
+  pendingSignIn,
   type RedirectOptions,
   type ServerGit,
   type ServerGitOptions,
@@ -250,9 +251,8 @@ export function github(options: GitHubOptions): GitHost {
     if (!grant && !failed) return undefined;
     // Remove the sign-in's details from the address bar, staying on the screen it started from.
     location.replace(cleaned);
-    const saved = pending.load();
+    const redirect = pendingSignIn<PendingRedirect>(pending, ["verifier", "purpose"]);
     pending.clear();
-    const redirect = saved ? (JSON.parse(saved) as PendingRedirect) : undefined;
     if (!redirect || !service) {
       throw new SignInError("redirect-failed", "Signing in with GitHub didn't finish in this tab.");
     }

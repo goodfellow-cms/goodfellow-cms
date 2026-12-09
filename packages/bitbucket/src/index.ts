@@ -4,6 +4,7 @@ import {
   type GitHost,
   hostSource,
   isRepositoryName,
+  pendingSignIn,
   type ServerGit,
   type ServerGitOptions,
   SignInError,
@@ -177,12 +178,11 @@ export function bitbucket(options: BitbucketOptions): GitHost {
     // Take the token out of the address bar, history, and bookmarks first, even where this tab
     // didn't start the sign-in, and go back to the screen sign-in started from.
     for (const key of ["error", "error_description"]) url.searchParams.delete(key);
-    const saved = pending.load();
-    url.hash = saved ? (JSON.parse(saved) as PendingRedirect).hash : "";
+    const redirect = pendingSignIn<PendingRedirect>(pending, ["state", "hash"]);
+    url.hash = redirect?.hash ?? "";
     location().replace(url.toString());
-    if (!saved) return null;
+    if (!redirect) return null;
     pending.clear();
-    const redirect = JSON.parse(saved) as PendingRedirect;
 
     // The state must match, so another site can't finish a sign-in it started.
     if (error || !access || fragment.get("state") !== redirect.state) {

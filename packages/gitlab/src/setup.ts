@@ -5,6 +5,7 @@ import {
   GitApiError,
   hostAddress,
   type NewSiteRepository,
+  pendingSignIn,
   type RepositoryLink,
   type SetupAccount,
   SetupError,
@@ -310,13 +311,13 @@ export function gitlabSetup(options: GitLabSetupOptions = {}): SetupHost {
       const code = url.searchParams.get("code");
       const error = url.searchParams.get("error");
       if (!code && !error) return null;
-      const saved = pending.load();
-      if (!saved) return null;
-      pending.clear();
-      const redirect = JSON.parse(saved) as PendingRedirect;
       const returnedState = url.searchParams.get("state");
+      // Take the sign-in's code out of the address bar and history first, even where this tab didn't start it.
       for (const key of ["code", "state", "error", "error_description"]) url.searchParams.delete(key);
       location().replace(url.toString());
+      const redirect = pendingSignIn<PendingRedirect>(pending, ["state", "verifier"]);
+      if (!redirect) return null;
+      pending.clear();
       // The state must match, so another site can't finish a sign-in it started.
       if (error || !code || returnedState !== redirect.state) {
         throw new SignInError("redirect-failed", "Signing in with GitLab was cancelled or didn't finish.");

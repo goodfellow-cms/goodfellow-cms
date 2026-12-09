@@ -6,6 +6,7 @@ import {
   hostAddress,
   hostSource,
   isPlainPath,
+  pendingSignIn,
   type ServerGit,
   type ServerGitOptions,
   SignInError,
@@ -217,7 +218,22 @@ export function gitlab(options: GitLabOptions): GitHost {
       ...(options.contentOnly && { contentOnly: true }),
       ...(options.contentOnly && options.code && { code: { project: options.code, webUrl } }),
       user: { login: user.username, name: user.name, avatarUrl: user.avatar_url },
-      onSignOut: () => storage.clear(),
+      onSignOut: () => {
+        storage.clear();
+        // GitLab ends the access token with the refresh token it came with, so neither works once the person has
+        // signed out, wherever a copy was kept. Best effort: signing out here never waits for GitLab.
+        if (credentials.type === "oauth" && options.clientId) {
+          void fetcher(`${webUrl}/oauth/revoke`, {
+            method: "POST",
+            headers: { "content-type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              client_id: options.clientId,
+              token: credentials.refresh,
+              token_type_hint: "refresh_token",
+            }),
+          }).catch(() => {});
+        }
+      },
     });
   }
 
@@ -231,12 +247,11 @@ export function gitlab(options: GitLabOptions): GitHost {
     // Remove the sign-in details from the address bar first, even where this tab didn't start the
     // sign-in, and return to the screen sign-in started from.
     for (const key of ["code", "state", "error", "error_description"]) url.searchParams.delete(key);
-    const saved = pending.load();
-    if (saved) url.hash = (JSON.parse(saved) as PendingRedirect).hash;
+    const redirect = pendingSignIn<PendingRedirect>(pending, ["state", "verifier", "hash"]);
+    if (redirect) url.hash = redirect.hash;
     location().replace(url.toString());
-    if (!saved) return null;
+    if (!redirect) return null;
     pending.clear();
-    const redirect = JSON.parse(saved) as PendingRedirect;
 
     // The state must match, so another site can't complete a sign-in it started.
     if (error || !code || returnedState !== redirect.state) {

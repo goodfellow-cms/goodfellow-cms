@@ -7,7 +7,7 @@ import {
   type StorageLike,
   writeChanges,
 } from "@goodfellow-cms/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GitLabBackend } from "./backend.js";
 import { type BrowserLocation, gitlab, redirectUri } from "./index.js";
 import { fakeGitLab } from "./testing.js";
@@ -106,6 +106,39 @@ describe("signing in with GitLab (OAuth with PKCE)", () => {
     // The saved sign-in now works without redirecting again.
     expect(session.items.size).toBe(1);
     expect((await host.restore())?.user.login).toBe("oauth-editor");
+  });
+
+  it("takes the code out of the address where the sign-in it kept can't be read", async () => {
+    const { fake, host, location, session, local } = setup(
+      { oauth: { clientId: "app-1", user: { username: "u" } } },
+      "app-1",
+    );
+    await host.startRedirect(false);
+    for (const storage of [session, local]) {
+      for (const key of storage.items.keys()) if (key.includes("pending")) storage.items.set(key, "{not json");
+    }
+    location.current = fake.authorize(location.assigned[0] ?? "");
+    expect(await host.restore()).toBeNull();
+    expect(location.current).not.toContain("code=");
+    expect([...session.items.keys(), ...local.items.keys()].filter((key) => key.includes("pending"))).toEqual([]);
+  });
+
+  it("ends the sign-in at GitLab when the editor signs out, so a copy of its tokens stops working", async () => {
+    const { fake, host, location, session } = setup({ oauth: { clientId: "app-1", user: { username: "u" } } }, "app-1");
+    await host.startRedirect(false);
+    location.current = fake.authorize(location.assigned[0] ?? "");
+    const backend = await host.restore();
+    const kept = JSON.parse([...session.items.values()][0] ?? "{}") as { access: string; refresh: string };
+    const works = async () =>
+      (await fake.fetch("https://gitlab.com/api/v4/user", { headers: { authorization: `Bearer ${kept.access}` } })).ok;
+    expect(await works()).toBe(true);
+    backend?.signOut();
+    await vi.waitFor(async () => expect(await works()).toBe(false));
+    const refreshed = await fake.fetch("https://gitlab.com/oauth/token", {
+      method: "POST",
+      body: new URLSearchParams({ client_id: "app-1", grant_type: "refresh_token", refresh_token: kept.refresh }),
+    });
+    expect(refreshed.ok).toBe(false);
   });
 
   it("rejects a return whose state doesn't match", async () => {

@@ -125,6 +125,18 @@ describe("signing in with GitHub through the worker", () => {
     await vi.waitFor(() => expect(site.fake.issued.at(-1)).toMatchObject({ kind: "installation", revoked: true }));
   });
 
+  it("says a sign-in didn't finish where what this tab kept of it can't be read, cleaning the address first", async () => {
+    const site = setup();
+    const page = browser(site);
+    await page.host().startRedirect(false);
+    await page.signInOnGitHub("maria");
+    for (const storage of [page.storage.session, page.storage.local]) {
+      for (const key of storage.values.keys()) if (key.includes("pending")) storage.values.set(key, "{not json");
+    }
+    await expect(page.host().restore()).rejects.toMatchObject({ problem: "redirect-failed" });
+    expect(page.href()).not.toContain("goodfellow_sign_in");
+  });
+
   it("is offered only on the site's own address, never on this computer", async () => {
     const site = setup();
     expect(browser(site, "http://localhost:4321/admin/").host().canRedirect).toBe(false);

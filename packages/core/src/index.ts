@@ -1028,6 +1028,7 @@ export {
   type HistoryOptions,
   type HostSource,
   hostSource,
+  pendingSignIn,
   type RedirectOptions,
   type RevisionFiles,
   type ServerGit,
