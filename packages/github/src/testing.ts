@@ -1250,6 +1250,18 @@ export function fakeGitHub(options: FakeGitHubOptions) {
     const app = await appFromJwt(authorization.slice("Bearer ".length));
     if (!app) return json({ message: "A JSON web token could not be decoded" }, 401);
 
+    if (path === "/app/installations" && request.method === "GET") {
+      const perPage = Number(new URL(request.url).searchParams.get("per_page") ?? "30");
+      return json(
+        app.installations.slice(0, perPage).map((installation) => ({
+          id: installation.id,
+          account: { login: installation.account },
+          app_slug: app.slug,
+          repository_selection: installation.repositories === "all" ? "all" : "selected",
+        })),
+      );
+    }
+
     const installed = path.match(/^\/repos\/([^/]+\/[^/]+)\/installation$/);
     if (installed) {
       const fullName = decodeURIComponent(installed[1] ?? "");

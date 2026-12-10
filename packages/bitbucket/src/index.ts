@@ -3,6 +3,7 @@ import {
   credentialStorage,
   type GitHost,
   hostSource,
+  isPlainPath,
   isRepositoryName,
   pendingSignIn,
   type ServerGit,
@@ -104,6 +105,10 @@ export function bitbucket(options: BitbucketOptions): GitHost {
   }
   if (options.code !== undefined && !isRepositoryName(options.code)) {
     throw new Error(`bitbucket({ code }) must look like "workspace/repository" (got "${options.code}").`);
+  }
+  // The branch goes into Bitbucket's addresses, where `..` would reach another of them.
+  if (options.branch !== undefined && !isPlainPath(options.branch)) {
+    throw new Error(`bitbucket({ branch }) isn't a branch's name (got "${options.branch}").`);
   }
   // Many changes in a row, such as Claude's, can reach the host's limits: wait for them rather than fail.
   const fetcher: typeof fetch = withRateLimits(options.fetch ?? ((input, init) => globalThis.fetch(input, init)), {

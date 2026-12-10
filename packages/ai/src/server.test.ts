@@ -99,7 +99,9 @@ describe("aiServer", () => {
         service,
         path,
       );
-    expect((await post("anthropic", "v1/files")).status).toBe(404);
+    const refused = await post("anthropic", "v1/files");
+    expect(refused.status).toBe(404);
+    expect(refused.headers.get("x-content-type-options")).toBe("nosniff");
     expect((await post("openai", "images/generations")).status).toBe(404);
     expect((await post("groq", "chat/completions")).status).toBe(404);
     expect(fake.requests).toHaveLength(0);
@@ -209,7 +211,11 @@ describe("aiServer", () => {
       ["text/html", 502, "text/plain; charset=utf-8"],
       ["image/svg+xml", 200, "text/plain; charset=utf-8"],
       ["application/json; charset=utf-8", 200, "application/json; charset=utf-8"],
+      ["application/json", 200, "application/json; charset=utf-8"],
       ["text/event-stream", 200, "text/event-stream"],
+      // A header given twice, which browsers read as its last kind: never passed on as it came.
+      ["application/json; charset=utf-8, text/html", 200, "application/json; charset=utf-8"],
+      ["text/event-stream, text/html", 200, "text/plain; charset=utf-8"],
     ] as const) {
       const server = aiServer(
         { openai: "sk-site" },

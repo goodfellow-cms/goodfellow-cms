@@ -32,6 +32,7 @@
  * open any more.
  */
 
+import { isLoopbackHost, isPrivateHost } from "@goodfellow-cms/core";
 import { pkcs8Key } from "@goodfellow-cms/github/app";
 import githubAppJwt from "universal-github-app-jwt";
 import { boundedText } from "./bounded.js";
@@ -304,52 +305,29 @@ class AfterCreated extends Error {
 
 const CHALLENGE = /^[\w-]{43}$/;
 
-/** The IPv4 address an IPv6 one maps (`[::ffff:7f00:1]`, as `URL` writes `[::ffff:127.0.0.1]`), as text. */
-function mappedIpv4(host: string): string | undefined {
-  const mapped = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/.exec(host);
-  if (!mapped) return undefined;
-  const [high, low] = [Number.parseInt(mapped[1] ?? "0", 16), Number.parseInt(mapped[2] ?? "0", 16)];
-  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
-}
-
-/** Addresses on the computer itself: tokens are never given to them, since `goodfellow dev` and `next dev` don't need one. */
+/**
+ * Addresses on the computer itself: tokens are never given to them, since `goodfellow dev` and `next dev` don't need
+ * one. Read by core's `isLoopbackHost()`, as everything else that keeps out this computer's addresses does, so a
+ * trailing dot (`localhost.`) or another spelling of `127.0.0.1` reads the same.
+ */
 export function isLocalAddress(origin: string): boolean {
-  let host: string;
   try {
-    host = new URL(origin).hostname.toLowerCase();
+    return isLoopbackHost(new URL(origin).hostname);
   } catch {
     return true;
   }
-  const v4 = mappedIpv4(host) ?? host;
-  return (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host === "[::1]" ||
-    host === "[::]" ||
-    /^0(\.\d{1,3}){3}$/.test(v4) ||
-    /^127(\.\d{1,3}){3}$/.test(v4)
-  );
 }
 
 /**
- * Addresses on a private network (RFC 1918, link-local, shared, and unique local IPv6), as well as the computer's
- * own, which the worker never asks for a site's description, since what's there isn't the public site.
+ * Addresses on a private network, or not on the internet at all, as well as the computer's own (core's
+ * `isPrivateHost()`), which the worker never asks for a site's description, since what's there isn't the public site.
  */
 export function isPrivateAddress(origin: string): boolean {
-  if (isLocalAddress(origin)) return true;
-  const host = new URL(origin).hostname.toLowerCase();
-  const v4 = (mappedIpv4(host) ?? host).split(".").map(Number);
-  if (v4.length === 4 && v4.every((part) => Number.isInteger(part) && part >= 0 && part <= 255)) {
-    const [a = 0, b = 0] = v4;
-    return (
-      a === 10 ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 169 && b === 254) ||
-      (a === 100 && b >= 64 && b <= 127)
-    );
+  try {
+    return isPrivateHost(new URL(origin).hostname);
+  } catch {
+    return true;
   }
-  return /^\[f[cd][0-9a-f]{0,2}:/.test(host) || /^\[fe[89ab][0-9a-f]?:/.test(host);
 }
 
 /**

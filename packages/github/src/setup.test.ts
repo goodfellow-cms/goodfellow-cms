@@ -192,6 +192,28 @@ describe("githubSetup", () => {
     }
   });
 
+  it("makes no key for a secret named so that it would reach another of GitHub's addresses", async () => {
+    const { fake, host } = setup({ repo: "someone/existing", paidPlan: true, tokens: { t: { login: "someone" } } });
+    const account = await host.signInWithToken("t");
+    const owner = (await account.owners())[0];
+    if (!owner) throw new Error("no owner");
+    const base = { owner, private: true, files, message: "Create" };
+    await account.createSite({ ...base, name: "site", pages: false, more: true });
+    const links = separateSetupLinks({ git: "github", host: "github-pages", build: "content" });
+    const bad = { ...links, reads: links.reads.map((read) => ({ ...read, secret: "../../keys" })) };
+    await account
+      .createSite({
+        ...base,
+        name: "site-content",
+        pages: false,
+        link: { code: "someone/site", content: "someone/site-content", private: true, links: bad },
+      })
+      .catch(() => undefined);
+    expect(fake.created.get("someone/site")?.deployKeys).toEqual([]);
+    expect(fake.created.get("someone/site-content")?.deployKeys).toEqual([]);
+    expect(fake.requests.some((request) => request.url.includes("/actions/secrets/.."))).toBe(false);
+  });
+
   it("warns when the sign-in can't connect the repositories, and leaves public ones as they are", async () => {
     const { fake, host } = setup({
       repo: "someone/existing",
@@ -264,6 +286,15 @@ describe("githubSetup", () => {
     expect(await account.startWorkflow?.("someone/site", "branch.yml")).toBe(false);
     expect(await account.readFile?.("someone/site", "package.json")).toBe("{}\n");
     expect(await account.readFile?.("someone/site", "wrangler.jsonc")).toBeUndefined();
+    // Never a path or workflow that would reach another of GitHub's addresses with the token.
+    const asked = fake.requests.length;
+    for (const path of ["../../../user", "..", "a/../../b"]) {
+      await expect(account.readFile?.("someone/site", path), path).rejects.toThrow(/isn't a file/);
+    }
+    for (const workflow of ["..", ".", "../../hooks"]) {
+      expect(await account.startWorkflow?.("someone/site", workflow), workflow).toBe(false);
+    }
+    expect(fake.requests.length).toBe(asked);
     // Not one it created.
     await expect(account.saveSecrets?.("someone/existing", { A: "b" })).rejects.toThrow(/wasn't created/);
     await expect(account.saveSecrets?.("someone/site", { "bad name": "b" })).rejects.toThrow(/isn't a secret/);
