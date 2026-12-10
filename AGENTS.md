@@ -2747,14 +2747,17 @@ of it.
   (`isPluginWritePath()`: plain relative paths outside `RESERVED_WRITES`, the admin panel's and the builds' own folders
   and files, such as `admin/` and `_headers`) hold its build steps, each a Node process of its own with `--permission`
   (`runPluginBuildSteps()` in `@goodfellow-cms/core/node`'s `node-plugins.ts`, which makes declared write folders first,
-  since Node takes a missing path for a file, and gives no reserved variables such as `GITHUB_TOKEN`, `GOODFELLOW_*`, or
-  `NODE_OPTIONS`; `read` takes no patterns, `.git`, or files of secrets, `.npmrc` and `.netrc` among them, in any letter
-  case or Windows short name, `isPluginReadPath()`, and no path part ending in a dot or a space or holding a `:`, which
-  Windows reads otherwise, and no path that is really such a file, outside the site, or a link to nowhere, and no folder
-  holding such a file or a link out of it or that can't be read through, `secretsUnder()`, since Node gives a folder's
-  every file and follows links; it checks the declared paths and, for a plugin of the site's own, the folder its step is
-  in (`ownFolder()`), never a package in `node_modules`, which is given too). Server modules, steps' network requests,
-  and blocks on the site's pages can't be held to anything, and the docs say so.
+  since Node takes a missing path for a file, refuses a write path with a link on the way to it or anywhere under it, or
+  a file under it with another name (`linkOnTheWay()`, `linkWithin()`), since Node grants a path as it's spelled, and
+  gives no reserved variables such as `GITHUB_TOKEN`, `GOODFELLOW_*`, or `NODE_OPTIONS`; `read` takes no patterns,
+  `.git`, or files of secrets, `.npmrc` and `.netrc` among them, in any letter case or Windows short name,
+  `isPluginReadPath()`, and no path part ending in a dot or a space or holding a `:`, which Windows reads otherwise, and
+  no path that is really such a file, outside the site, or a link to nowhere, and no folder holding such a file or a
+  link out of it or that can't be read through, `secretsUnder()`, since Node gives a folder's every file and follows
+  links; it checks the declared paths and, for a plugin of the site's own, the folder its step is in (`ownFolder()`), or
+  only the step's file for a step at the site's root, which is all it's given then, never a package in `node_modules`,
+  which is given too). Server modules, steps' network requests, and blocks on the site's pages can't be held to
+  anything, and the docs say so.
 - **Admin frames:** each plugin's admin module is bundled with `pluginFrameEntry()` and `mountPluginFrame()` from
   `@goodfellow-cms/admin/plugin` (`plugin.ts`, with `plugin.css`, the admin panel's `--gfa-*` colors), as one classic
   script starting with `EDITOR_PRELUDE`, at `admin/plugins/<id>/` (`PLUGINS_PATH`, `pluginId()`, beside the editor's

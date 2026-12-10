@@ -216,6 +216,28 @@ async function linkOnTheWay(outDir: string, path: string): Promise<string | unde
 }
 
 /**
+ * The first link under `path` in `outDir`, or a file there with another name elsewhere (a hard link), which writing
+ * would change too, or nothing. Node grants a folder with everything in it as it's spelled, so a link inside one the
+ * step may write in (`media/linked` → `../admin`) would let it write wherever the link leads.
+ */
+async function linkWithin(outDir: string, path: string): Promise<string | undefined> {
+  const named = (at: string) => relative(outDir, at).split(sep).join("/");
+  const visit = async (at: string): Promise<string | undefined> => {
+    const found = await lstat(at).catch(() => undefined);
+    if (!found) return undefined;
+    if (found.isSymbolicLink()) return named(at);
+    if (found.isFile()) return found.nlink > 1 ? named(at) : undefined;
+    if (!found.isDirectory()) return named(at);
+    for (const entry of await readdir(at)) {
+      const linked = await visit(join(at, entry));
+      if (linked) return linked;
+    }
+    return undefined;
+  };
+  return visit(join(outDir, path));
+}
+
+/**
  * Runs every plugin's build steps, in order, each in a Node process of its
  * own with Node's permission model on: it can read only the built site, its
  * own package, the site's `node_modules`, and what its plugin declared in
@@ -246,7 +268,7 @@ export async function runPluginBuildSteps(options: PluginBuildOptions): Promise<
       // Node grants a path as it's spelled, so a link on the way to it (`media` → `admin`, kept from an earlier
       // build) would let the step write wherever the link leads.
       for (const path of permissions.write ?? []) {
-        const linked = await linkOnTheWay(outDir, path);
+        const linked = (await linkOnTheWay(outDir, path)) ?? (await linkWithin(outDir, path));
         if (linked) {
           throw new PluginBuildError(
             plugin.name,

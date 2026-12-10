@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -197,6 +197,38 @@ export default (context) => writeFileSync(context.outDir + "/media/index.html", 
     await expect(
       runPluginBuildSteps({ root, outDir, base: "/", plugins: [plugin], env: { PATH: process.env.PATH } }),
     ).rejects.toThrow(/media in the built site is a link/);
+    expect(await readFile(join(outDir, "admin/index.html"), "utf8")).toBe("admin");
+  });
+
+  it("never write through a link inside a folder they may write in, or a file with another name", async () => {
+    await mkdir(join(outDir, "admin"), { recursive: true });
+    await writeFile(join(outDir, "admin/index.html"), "admin");
+    await mkdir(join(outDir, "media"), { recursive: true });
+    await symlink(join(outDir, "admin"), join(outDir, "media/linked"), "dir");
+    await writeFile(
+      join(root, "plugins/storage/over.mjs"),
+      `import { writeFileSync } from "node:fs";
+export default (context) => writeFileSync(context.outDir + "/media/linked/index.html", "replaced");`,
+    );
+    const plugin = definePlugin({
+      name: "goodfellow-plugin-storage",
+      title: "Storage",
+      permissions: { write: ["media/"] },
+      build: [{ id: "over", module: "./plugins/storage/over.mjs" }],
+    });
+    const run = () =>
+      runPluginBuildSteps({ root, outDir, base: "/", plugins: [plugin], env: { PATH: process.env.PATH } });
+    await expect(run()).rejects.toThrow(/media\/linked in the built site is a link/);
+    expect(await readFile(join(outDir, "admin/index.html"), "utf8")).toBe("admin");
+
+    await rm(join(outDir, "media/linked"));
+    await link(join(outDir, "admin/index.html"), join(outDir, "media/copy.html"));
+    await writeFile(
+      join(root, "plugins/storage/over.mjs"),
+      `import { writeFileSync } from "node:fs";
+export default (context) => writeFileSync(context.outDir + "/media/copy.html", "replaced");`,
+    );
+    await expect(run()).rejects.toThrow(/media\/copy\.html in the built site is a link/);
     expect(await readFile(join(outDir, "admin/index.html"), "utf8")).toBe("admin");
   });
 
