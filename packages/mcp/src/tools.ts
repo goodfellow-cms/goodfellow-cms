@@ -24,9 +24,11 @@ import {
   HEADER_FILE,
   hasLanguages,
   isAddressSegment,
+  isContentPath,
   isEmptyValue,
   isOtherLanguage,
   isReservedPagePath,
+  isSettingsPath,
   languagePrefix,
   layoutFileChange,
   limitsContent,
@@ -34,6 +36,7 @@ import {
   linkedItems,
   loadSiteContent,
   MEDIA_DIR,
+  MEDIA_STORAGE_FILE,
   type MenuItem,
   mainLanguage,
   mayBeUnreadPage,
@@ -42,18 +45,24 @@ import {
   movePageChanges,
   newDraftName,
   outsideLimits,
+  ownersOnlyChanges,
+  ownersOnlyFields,
   pageFileChange,
   pageFileToPath,
   publishProblems,
   RateLimitError,
+  REDIRECTS_FILE,
   readPermissions,
   reviewersFor,
+  SITE_FILE,
   SignInError,
   SYNCED_BLOCK,
   siteLanguages,
   siteSettingsFileChange,
   siteSettingsSchema,
   syncedBlockFileChange,
+  VISIBILITY_PROP,
+  visibilityChanges,
   wallClock,
   withoutUnreadLinks,
   withSchedule,
@@ -66,7 +75,6 @@ import type { ComponentConfig, Config, Content, Data, Fields } from "@puckeditor
 import { z } from "zod";
 import {
   collectionSettingsOf,
-  contentFiles,
   entryAddresses,
   entryLanguages,
   isMediaAddress,
@@ -77,6 +85,7 @@ import {
   loadWholeSite,
   mediaImage,
   pageAddress,
+  previewFiles,
   readCollection,
   readEntry,
   readLayout,
@@ -229,6 +238,55 @@ const CLAUDE_SETTINGS: ReadonlySet<string> = new Set([
 ]);
 const CLAUDE_SETTINGS_WORDS =
   "name, description, title template, icon, logo, picture for shared links, contact details, theme, time zone, and whether links to other sites open in a new tab";
+
+/**
+ * Refuses to delete or move a page only members see: its address could then be given to a page for everyone, which
+ * only owners decide.
+ */
+function refuseMembersPage(data: { root?: { props?: Record<string, unknown> } }, path: string): void {
+  if (data.root?.props?.[VISIBILITY_PROP] === "members") {
+    throw new ToolError(`${path} is only for members, so only the site's owners can delete or move it.`);
+  }
+}
+
+/** Whether two values read from JSON are the same. */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(b, key) && sameJson((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    )
+  );
+}
+
+/** Whether `after` changes only the settings `update_settings` may, from `before`, both `content/site.json`'s text. */
+function onlyClaudesSettings(before: string | undefined, after: string | undefined): boolean {
+  let old: Record<string, unknown>;
+  let changed: Record<string, unknown>;
+  try {
+    // As update_settings reads it, with what Site settings leaves out filled in from its defaults, since what it writes
+    // has them.
+    // A site without the file reads as the defaults, as readSettings() gives them.
+    const parsed = (before === undefined ? { version: 1 } : JSON.parse(before)) as unknown;
+    const normal = siteSettingsSchema.safeParse(parsed);
+    old = (normal.success ? normal.data : parsed) as Record<string, unknown>;
+    changed = JSON.parse(after ?? "") as Record<string, unknown>;
+  } catch {
+    return false;
+  }
+  if (typeof changed !== "object" || changed === null || Array.isArray(changed)) return false;
+  const others = (settings: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(settings).filter(([key]) => !CLAUDE_SETTINGS.has(key)));
+  const fonts = (settings: Record<string, unknown>) =>
+    (settings.theme as { fonts?: { custom?: unknown } } | undefined)?.fonts?.custom;
+  // The site's own fonts are files only an owner adds, so they stay as update_settings leaves them.
+  return sameJson(others(old), others(changed)) && sameJson(fonts(old), fonts(changed));
+}
 
 /** A media file's address, as content uses it, from its path in the repository. */
 function mediaAddress(path: string): string {
@@ -441,6 +499,29 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
     return outsideLimits(await limitsContent(site.backend, changes), limits, changes).map((problem) =>
       problem.kind === "page" ? `the page ${problem.address}` : problem.path,
     );
+  }
+
+  /**
+   * The files of a draft's `changes` that Claude's own tools never write, which only people publish: code, owners'
+   * settings (Site Settings beyond `CLAUDE_SETTINGS`, custom CSS and code, collections' settings, limits, updates, and
+   * media storage), block settings only owners choose, and who can see a page.
+   */
+  async function notClaudesToPublish(site: OpenedSite, changes: readonly FileChange[]): Promise<string[]> {
+    const read = (path: string) => site.backend.read(path);
+    const refused = new Set<string>();
+    for (const change of changes) {
+      const { path } = change;
+      if (!isContentPath(path) || path === MEDIA_STORAGE_FILE) refused.add(path);
+      else if (path === SITE_FILE) {
+        if (!("content" in change) || !onlyClaudesSettings(await read(path), change.content)) refused.add(path);
+      } else if (isSettingsPath(path) && path !== REDIRECTS_FILE) refused.add(path);
+    }
+    // Templates' blocks, which have every block, those only templates may have included: a synced block can place
+    // those, and templates show it.
+    const blocks = site.templateConfig.components as Readonly<Record<string, { fields?: Record<string, unknown> }>>;
+    for (const path of await ownersOnlyChanges(changes, ownersOnlyFields(blocks), read)) refused.add(path);
+    for (const path of await visibilityChanges(changes, read)) refused.add(path);
+    return [...refused];
   }
 
   /** Who's asked to review: the people the site's permissions name, else its owners where the sign-in can list them. */
@@ -728,6 +809,7 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
       const draft = await changing(site, name);
       const page = await readPage(draft.store, path);
       if (!page) throw new ToolError(`The site has no page at ${path}.`);
+      refuseMembersPage(page.content.data, path);
       // Its translations stay, as pages of their own, as the admin panel leaves them.
       const translations = await pageTranslationChanges(draft.store, path);
       await save(draft, [{ path: page.file, delete: true }, ...translations], `Delete page ${path}`);
@@ -772,6 +854,7 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
       const content = await loadWholeSite(shown(site, draft.store));
       const page = content.pages.find((candidate) => candidate.path === from);
       if (!page) throw new ToolError(`The site has no page at ${from}. get_site lists its pages.`);
+      refuseMembersPage(page.content.data, from);
       if (
         content.pages.some((candidate) => candidate.path === to) ||
         (await takenAddresses(shown(site, draft.store))).has(to)
@@ -847,15 +930,18 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
       const source = await reading(site, draft);
       const main = await readSyncedBlock(source, name);
       if (!main) throw new ToolError(`The site has no synced block "${name}". list_synced_blocks lists them.`);
-      const own =
-        language !== undefined && language !== mainLanguage(site.settings)
-          ? await readSyncedBlock(source, name, language)
-          : undefined;
+      // The languages of what's read: a draft's, which may add one, as save_synced_block reads them.
+      const settings = draft === undefined ? site.settings : await readSettings(source);
+      const other = language !== undefined && language !== mainLanguage(settings);
+      if (other && !isOtherLanguage(settings, language)) {
+        throw new ToolError(`${language} isn't one of the site's languages. get_site lists them.`);
+      }
+      const own = other ? await readSyncedBlock(source, name, language) : undefined;
       const shown = own ?? main;
       return text({
         name,
         title: shown.title,
-        ...(language !== undefined && !own && language !== mainLanguage(site.settings) && { sameAsMainLanguage: true }),
+        ...(other && !own && { sameAsMainLanguage: true }),
         blocks: toFlatBlocks(shown.data.content, site.pageConfig),
       });
     },
@@ -1268,7 +1354,7 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
               url: `${site.url}/admin/#/preview`,
               width,
               dark,
-              preview: { files: await contentFiles((await draftOf(site, name)).store), path, dark },
+              preview: { files: await previewFiles(shown(site, (await draftOf(site, name)).store)), path, dark },
             })
           : await screenshots.take({ url: `${site.url}${path === "/" ? "/" : path}`, width, dark });
         return { content: [{ type: "image", data: base64(png), mimeType: "image/png" }] };
@@ -1300,6 +1386,13 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
         );
       }
       const changes = await draft.changes();
+      // Anyone who can push a branch can put any file in a draft: Claude publishes only what its own tools write.
+      const notClaudes = await notClaudesToPublish(site, changes);
+      if (notClaudes.length > 0) {
+        throw new ToolError(
+          `This draft changes things only people publish, such as the site's code, owners' settings, or who can see a page: ${notClaudes.slice(0, 10).join(", ")}. Submit it for review instead (submit_for_review), and someone who looks after the site publishes it.`,
+        );
+      }
       const outside = await outsideTheirLimits(site, changes);
       if (outside.length > 0) {
         throw new ToolError(

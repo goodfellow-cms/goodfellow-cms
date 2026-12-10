@@ -87,6 +87,16 @@ export function isPlainPath(path: unknown): path is string {
   return path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 }
 
+/**
+ * Whether a value is a repository's `owner/name`, as GitHub and Bitbucket name them, with no part a host's address
+ * would read as leaving its folder (`.`, `..`), so it's safe in an address with each part encoded.
+ */
+export function isRepositoryName(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const parts = value.split("/");
+  return parts.length === 2 && parts.every((part) => /^[\w.-]+$/.test(part) && part !== "." && part !== "..");
+}
+
 /** Whether a revision is a commit's id as hosts give it, 7 to 64 hexadecimal digits, so it's safe in an address. */
 export function isCommitId(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{7,64}$/i.test(value);

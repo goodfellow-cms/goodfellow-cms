@@ -33,7 +33,12 @@ async function setup(page: Page, options: { installed?: boolean } = {}) {
     deployAfterChecks: 0,
     apps: [kit.apps.edit, kit.apps.owner],
   });
-  const worker = kit.worker(fake.fetch);
+  // The worker reads the site's description from the built site, as it would from the Site address.
+  const worker = kit.worker(async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.origin !== new URL(SITE).origin) return fake.fetch(input, init);
+    return fetch(`${GITHUB_SITE}${url.pathname}${url.search}`, { ...init, redirect: "manual" });
+  });
   let login = "maria";
 
   // The built site, at its own address.

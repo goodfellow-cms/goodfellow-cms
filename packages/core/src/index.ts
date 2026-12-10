@@ -825,6 +825,7 @@ export {
   isContentPath,
   isEditablePath,
   isPlainPath,
+  isRepositoryName,
   type WriteOptions,
   writeChanges,
 } from "./content/store.js";
@@ -1027,6 +1028,7 @@ export {
   type HistoryOptions,
   type HostSource,
   hostSource,
+  pendingSignIn,
   type RedirectOptions,
   type RevisionFiles,
   type ServerGit,
@@ -1077,6 +1079,7 @@ export {
   sitemapPages,
 } from "./head.js";
 export {
+  hostAddress,
   isLoopbackHost,
   isPrivateHost,
   type RemoteBytesOptions,
@@ -1221,6 +1224,7 @@ export {
   sealTaskAnswer,
   TASK_BRANCH_PREFIX,
   TASK_EVENT,
+  TASK_INPUT_BASE64_VARIABLE,
   TASK_INPUT_LIMIT,
   TASK_JOB,
   TASK_OUTPUT_LIMIT,
@@ -1232,6 +1236,8 @@ export {
   type TaskPrivateKey,
   type TaskResultFile,
   type TaskSecretsPlace,
+  taskInputBase64,
+  taskInputFrom,
   taskKeys,
   taskRequestProblem,
 } from "./plugin-tasks.js";
@@ -1603,6 +1609,7 @@ export {
   formatUpdateResult,
   GOODFELLOW_RELEASE_SOURCE,
   inRange,
+  isUpdateTarget,
   NIGHTLY_MODES,
   NIGHTLY_VARIABLE,
   type NightlyBuilds,

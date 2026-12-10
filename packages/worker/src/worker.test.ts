@@ -4,6 +4,7 @@ import { base64, editKey, SITE, setup } from "./test-setup.js";
 import {
   CODE_PERMISSIONS,
   isLocalAddress,
+  isPrivateAddress,
   MISSED_INSTALLATION_MS,
   NEW_REPOSITORY_WAITS,
   PERMISSIONS,
@@ -72,6 +73,67 @@ describe("signing in", () => {
     expect(await (await call("/github/check?repo=parish/site", { origin: SITE })).json()).toEqual({ ok: true });
     expect(isLocalAddress("https://site.localhost")).toBe(true);
     expect(isLocalAddress("https://parish.example")).toBe(false);
+    for (const local of ["http://[::]:4321", "http://[::ffff:127.0.0.1]", "http://[::ffff:0:0]", "http://0.0.0.0"]) {
+      expect(isLocalAddress(local), local).toBe(true);
+      expect(isPrivateAddress(local), local).toBe(true);
+    }
+    for (const inside of ["https://10.0.0.5", "https://192.168.1.2", "https://169.254.169.254", "https://[fd00::1]"]) {
+      expect(isLocalAddress(inside), inside).toBe(false);
+      expect(isPrivateAddress(inside), inside).toBe(true);
+    }
+    expect(isPrivateAddress("https://[::ffff:10.0.0.1]")).toBe(true);
+    expect(isPrivateAddress("https://parish.example")).toBe(false);
+  });
+
+  it("gives no tokens to a site on a private network, and never asks there for its description", async () => {
+    const asked: string[] = [];
+    const { call, fake } = setup({
+      answer: async (_method, url) => {
+        if (url.endsWith("/goodfellow-site.json")) asked.push(url);
+        return undefined;
+      },
+    });
+    fake.repo.write("content/site.json", JSON.stringify({ version: 1, url: "https://10.0.0.5/" }));
+    const checked = await call("/github/check?repo=parish/site", { origin: "https://10.0.0.5" });
+    expect(await checked.json()).toEqual({ problem: "no-address" });
+    expect(asked).toEqual([]);
+  });
+
+  it("gives no tokens while the site's description can't be read, since it may name a token broker", async () => {
+    for (const answer of [
+      () => new Response("Server error", { status: 500 }),
+      () => new Response('{"broker":', { status: 200 }),
+      () => new Response(JSON.stringify({ broker: { url: "http://localhost:4413/" } }), { status: 200 }),
+      // Every build writes a description, so a refusal kept it from the worker, and may hide a token broker.
+      () => new Response("Forbidden", { status: 403 }),
+      () => new Response("Unauthorized", { status: 401 }),
+      // Neither is a page in place of a description, nor says anything of a token broker.
+      () => new Response("", { status: 200 }),
+      () => new Response("null", { status: 200 }),
+      () => new Response("[]", { status: 200 }),
+      () => {
+        throw new TypeError("fetch failed");
+      },
+    ]) {
+      const { call } = setup({
+        answer: async (_method, url) => (url === `${SITE}/goodfellow-site.json` ? answer() : undefined),
+      });
+      const checked = await call("/github/check?repo=parish/site", { origin: SITE });
+      expect(checked.status).toBe(503);
+      expect(await checked.json()).toEqual({ problem: "unavailable" });
+    }
+  });
+
+  it("reads a site's page in place of a description as no description", async () => {
+    for (const answer of [
+      () => new Response("<!doctype html><title>Parish</title>", { status: 200 }),
+      () => new Response("\n  <html><title>Parish</title>", { status: 200 }),
+    ]) {
+      const { call } = setup({
+        answer: async (_method, url) => (url === `${SITE}/goodfellow-site.json` ? answer() : undefined),
+      });
+      expect(await (await call("/github/check?repo=parish/site", { origin: SITE })).json()).toEqual({ ok: true });
+    }
   });
 
   it("reads a site's addresses for checks anyone can ask for at most every couple of minutes", async () => {
@@ -152,6 +214,16 @@ describe("signing in", () => {
     expect(await (await call("/github/check?repo=parish/site", { origin: SITE })).json()).toEqual({
       problem: "wrong-address",
     });
+  });
+
+  it("takes only repositories' names, never one with `..` that would reach another of GitHub's addresses", async () => {
+    const { call, fake } = setup();
+    const asked = fake.requests.length;
+    for (const repo of ["../user", "parish/..", "./site"]) {
+      const response = await call(`/github/check?repo=${encodeURIComponent(repo)}`, { origin: SITE });
+      expect(response.status, repo).toBe(400);
+    }
+    expect(fake.requests.length).toBe(asked);
   });
 
   it("says when the app isn't installed, or the site has no address yet", async () => {
@@ -314,6 +386,17 @@ describe("staying signed in", () => {
     expect(removed.status).toBe(403);
     expect(await removed.json()).toEqual({ problem: "cant-publish" });
     // The token made before the check was revoked straight away.
+    expect(fake.issued.at(-1)).toMatchObject({ kind: "installation", revoked: true });
+  });
+
+  it("stops giving tokens once the person's login belongs to another account", async () => {
+    const { fake, signIn, post } = setup();
+    const { body } = await signIn();
+    // Maria renamed her account, and someone else, added to the repository, took the login she gave up.
+    fake.accountIds.set("maria", 424242);
+    const taken = await post("/github/token", { session: body.session });
+    expect(taken.status).toBe(403);
+    expect(await taken.json()).toEqual({ problem: "no-access" });
     expect(fake.issued.at(-1)).toMatchObject({ kind: "installation", revoked: true });
   });
 
@@ -576,13 +659,19 @@ describe("a site whose code is in a repository of its own", () => {
   const CONFIG = 'export default defineConfig({ backend: github({ repo: "parish/site", contentOnly: true }) });\n';
 
   function withCode(
-    code: { config?: string; private?: boolean; collaborators?: Record<string, "admin" | "write" | "read"> } = {},
+    code: {
+      config?: string;
+      private?: boolean;
+      collaborators?: Record<string, "admin" | "write" | "read">;
+      accountIds?: Record<string, number>;
+    } = {},
   ) {
     const context = setup({ repositories: ["parish/site-code"] });
     context.fake.addRepo("parish/site-code", {
       files: { "goodfellow.config.tsx": code.config ?? CONFIG },
       private: code.private ?? true,
       collaborators: code.collaborators ?? { maria: "read", olivia: "write" },
+      ...(code.accountIds && { accountIds: code.accountIds }),
     });
     return context;
   }
@@ -607,6 +696,14 @@ describe("a site whose code is in a repository of its own", () => {
     expect(renewed.code?.token).not.toBe(code.token);
     // Without asking, there's none.
     expect(await (await post("/github/token", { session: body.session })).json()).not.toHaveProperty("code");
+  });
+
+  it("gives none where the person's login on the code repository belongs to another account", async () => {
+    // GitHub says the code repository's collaborator with Maria's login is another account, which took it.
+    const { signIn } = withCode({ accountIds: { maria: 424242 } });
+    const { body } = await signIn("maria", "edit", { code: "parish/site-code" });
+    expect(body.token).toMatch(/^ghs_/);
+    expect(body).not.toHaveProperty("code");
   });
 
   it("gives owners one that can run its workflows, once they can publish to it", async () => {

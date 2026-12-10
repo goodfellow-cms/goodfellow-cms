@@ -11,11 +11,15 @@ export interface FakeBitbucketUser {
   displayName?: string;
   /** What they can do in the site's repository. Defaults to `admin`. */
   permission?: "admin" | "write" | "read";
+  /** `false` where Bitbucket lists no permission of theirs, as for someone outside a public repository's workspace. */
+  listed?: boolean;
 }
 
 export interface FakeBitbucketOptions {
   /** `workspace/repository`. */
   repo: string;
+  /** The most items a page lists, whatever's asked for, so tests reach the end of what a list reads. */
+  maxPageLength?: number;
   files?: Record<string, string>;
   /**
    * Tokens and who they are: an account's API token, sent with its email
@@ -181,7 +185,7 @@ export function fakeBitbucket(options: FakeBitbucketOptions) {
 
   /** A list's page: `pagelen` items, and the address of the next page. */
   function page<T>(url: URL, items: T[]): Response {
-    const size = Number(url.searchParams.get("pagelen") ?? 10);
+    const size = Math.min(Number(url.searchParams.get("pagelen") ?? 10), options.maxPageLength ?? Infinity);
     const at = Number(url.searchParams.get("page") ?? 1);
     const values = items.slice((at - 1) * size, at * size);
     const next = new URL(url);
@@ -716,6 +720,7 @@ export function fakeBitbucket(options: FakeBitbucketOptions) {
     const permissionsMatch = path.match(/^\/user\/workspaces\/([^/]+)\/permissions\/repositories$/);
     if (permissionsMatch) {
       if (user.access) return error(401, "Not supported for access tokens.");
+      if (user.listed === false) return page(url, []);
       return page(url, [{ permission: permissionOf(user), repository: { full_name: options.repo } }]);
     }
     const membersMatch = path.match(/^\/workspaces\/([^/]+)\/members$/);

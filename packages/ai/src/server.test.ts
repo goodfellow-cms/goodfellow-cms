@@ -203,4 +203,28 @@ describe("aiServer", () => {
     expect(response.status).toBe(401);
     expect(await response.text()).toBe("Bad key [key]");
   });
+
+  it("sends an answer on only as a kind the assistant reads, never as a page the site's address would show", async () => {
+    for (const [given, status, sent] of [
+      ["text/html", 502, "text/plain; charset=utf-8"],
+      ["image/svg+xml", 200, "text/plain; charset=utf-8"],
+      ["application/json; charset=utf-8", 200, "application/json; charset=utf-8"],
+      ["text/event-stream", 200, "text/event-stream"],
+    ] as const) {
+      const server = aiServer(
+        { openai: "sk-site" },
+        {
+          fetch: (async () =>
+            new Response("<script>alert(1)</script>", {
+              status,
+              headers: { "content-type": given },
+            })) as unknown as typeof fetch,
+        },
+      );
+      const response = await server.forward(new Request(`${SERVER}/openai/models`), "openai", "models");
+      const type = response.headers.get("content-type");
+      expect(type, given).toBe(sent);
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    }
+  });
 });

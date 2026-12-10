@@ -5,6 +5,7 @@ import {
   encodeBase64Bytes,
   GitApiError,
   type GitUser,
+  hostAddress,
   type NewSiteRepository,
   type RepositoryLink,
   type SetupAccount,
@@ -418,9 +419,10 @@ function workerCreator(service: SignInService, apiUrl: string, fetcher: typeof f
         "/github/setup/owners",
         {},
       );
+      const installUrl = httpsLink(found.installUrl);
       return (found.owners ?? []).map(({ installed, ...owner }) => ({
         ...owner,
-        ...(!installed && found.installUrl && { installUrl: found.installUrl }),
+        ...(!installed && installUrl && { installUrl }),
       }));
     },
     async isAvailable(owner, name) {
@@ -452,10 +454,11 @@ function workerCreator(service: SignInService, apiUrl: string, fetcher: typeof f
       );
       if (!created.repo || !created.token) throw new SignInError("unavailable", "The sign-in service didn't answer.");
       onCreated?.(created.repo.full_name);
+      const signInInstallUrl = httpsLink(created.editInstallUrl);
       return {
         repo: created.repo,
         api: { apiUrl, token: created.token, fetch: fetcher },
-        ...(created.editInstallUrl && { signInInstallUrl: created.editInstallUrl }),
+        ...(signInInstallUrl && { signInInstallUrl }),
       };
     },
   };
@@ -476,7 +479,7 @@ function setupProblem(answer: WorkerProblem): Error {
     case "not-allowed":
       return new SetupError("not-allowed", "This sign-in can't create repositories there.");
     case "not-installed":
-      return new SetupError("not-installed", "Goodfellow isn't installed there.", answer.installUrl);
+      return new SetupError("not-installed", "Goodfellow isn't installed there.", httpsLink(answer.installUrl));
     default:
       return signInProblem(answer);
   }
@@ -484,11 +487,11 @@ function setupProblem(answer: WorkerProblem): Error {
 
 /** Signing in to GitHub to create a site's repository, with GitHub Pages if wanted. */
 export function githubSetup(options: GitHubSetupOptions = {}): SetupHost {
-  const apiUrl = (options.apiUrl ?? "https://api.github.com").replace(/\/$/, "");
-  const links = githubSetupTokenLinks(options.webUrl);
+  const apiUrl = hostAddress(options.apiUrl ?? "https://api.github.com", "githubSetup({ apiUrl })");
+  const links = githubSetupTokenLinks(hostAddress(options.webUrl ?? "https://github.com", "githubSetup({ webUrl })"));
   const fetcher: typeof fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const location = options.location ?? browserLocation();
-  const signInUrl = options.signIn;
+  const signInUrl = options.signIn && hostAddress(options.signIn, "githubSetup({ signIn })");
   const service =
     signInUrl && location && !isLocalAddress(location.href()) ? new SignInService(signInUrl, fetcher) : undefined;
   // Only this tab's verifier, while the browser is at GitHub: tokens are kept in memory only.
@@ -527,4 +530,9 @@ export function githubSetup(options: GitHubSetupOptions = {}): SetupHost {
       );
     },
   };
+}
+
+/** A link the sign-in worker gave, where it's an `https://` address, as `signInProblem()` takes them. */
+function httpsLink(value: unknown): string | undefined {
+  return typeof value === "string" && /^https:\/\//.test(value) ? value : undefined;
 }

@@ -3,7 +3,10 @@ import {
   credentialStorage,
   GitApiError,
   type GitHost,
+  hostAddress,
   hostSource,
+  isPlainPath,
+  pendingSignIn,
   type ServerGit,
   type ServerGitOptions,
   SignInError,
@@ -83,7 +86,16 @@ function browserLocation(): BrowserLocation {
 
 /** Sign-in and storage for a site whose repository is on GitLab. */
 export function gitlab(options: GitLabOptions): GitHost {
-  const webUrl = (options.url ?? "https://gitlab.com").replace(/\/$/, "");
+  // The project and branch go into GitLab's addresses, where `..` would reach another of them.
+  for (const [what, value] of [
+    ["project", options.project],
+    ["code project", options.code],
+    ["branch", options.branch],
+  ] as const) {
+    if (value !== undefined && !isPlainPath(value)) throw new Error(`That isn't a GitLab ${what}: ${value}`);
+  }
+  // Tokens are sent here, so only an https:// address, with nothing that could send them elsewhere.
+  const webUrl = hostAddress(options.url ?? "https://gitlab.com", "gitlab({ url })");
   const apiUrl = `${webUrl}/api/v4`;
   // Many changes in a row, such as Claude's, can reach the host's limits: wait for them rather than fail.
   const fetcher: typeof fetch = withRateLimits(options.fetch ?? ((input, init) => globalThis.fetch(input, init)), {
@@ -113,6 +125,17 @@ export function gitlab(options: GitLabOptions): GitHost {
     // each tab's own (sessionStorage), so a tab copied from another signs in again once the other renews. Handing
     // tokens between tabs some other way (BroadcastChannel) would hand them to every page at the admin panel's origin.
     let renewing: Promise<string> | undefined;
+    /** Set once the person signs out: no tokens are given or kept after that, even ones a renewal brings later. */
+    let signedOut = false;
+    /** Ends a sign-in at GitLab, with its refresh token, which ends its access token too. Best effort. */
+    const revoke = (refresh: string) => {
+      if (!options.clientId) return;
+      void fetcher(`${webUrl}/oauth/revoke`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ client_id: options.clientId, token: refresh, token_type_hint: "refresh_token" }),
+      }).catch(() => {});
+    };
     /** The tokens another tab saved for this same sign-in since this one last had them. */
     const savedNewer = (current: OAuthTokens): OAuthTokens | undefined => {
       try {
@@ -153,19 +176,31 @@ export function gitlab(options: GitLabOptions): GitHost {
           credentials = renewedElsewhere;
           return renewedElsewhere.access;
         }
+        // Signed out while GitLab was answering: the tokens it gave are ended, never kept.
+        if (signedOut) {
+          if (response.refresh_token) revoke(response.refresh_token);
+          throw new SignInError("invalid", "Signed out.");
+        }
         credentials = toTokens(response, using.verifier);
         storage.save(JSON.stringify(credentials), remember);
         return credentials.access;
       }).finally(() => {
         renewing = undefined;
       }));
-    const token: ApiOptions["token"] = async ({ refresh, stale } = {}) => {
+    const current: ApiOptions["token"] = async ({ refresh, stale } = {}) => {
       if (credentials.type === "token") return credentials.token;
       if (renewing) return renewing;
       // Another request renewed it since this one was sent with the token GitLab refused.
       if (refresh && stale !== undefined && stale !== credentials.access) return credentials.access;
       if (refresh || credentials.expiresAt - 60_000 < Date.now()) return renew(credentials);
       return credentials.access;
+    };
+    const token: ApiOptions["token"] = async (asked) => {
+      if (signedOut) throw new SignInError("invalid", "Signed out.");
+      const access = await current(asked);
+      // Signed out while waiting, as for another tab's renewal: whatever it brought isn't sent anywhere.
+      if (signedOut) throw new SignInError("invalid", "Signed out.");
+      return access;
     };
     const api: ApiOptions = { apiUrl, token, canRefresh: credentials.type === "oauth", fetch: fetcher };
 
@@ -206,7 +241,17 @@ export function gitlab(options: GitLabOptions): GitHost {
       ...(options.contentOnly && { contentOnly: true }),
       ...(options.contentOnly && options.code && { code: { project: options.code, webUrl } }),
       user: { login: user.username, name: user.name, avatarUrl: user.avatar_url },
-      onSignOut: () => storage.clear(),
+      onSignOut: () => {
+        signedOut = true;
+        // Another tab may have renewed this sign-in since this one last had its tokens: that tab's newest refresh
+        // token is ended too, so its next renewal fails rather than saving the sign-in again.
+        const newer = credentials.type === "oauth" ? savedNewer(credentials) : undefined;
+        storage.clear();
+        // GitLab ends the access token with the refresh token it came with, so neither works once the person has
+        // signed out, wherever a copy was kept, as long as GitLab can be reached: signing out never waits for it.
+        if (credentials.type === "oauth") revoke(credentials.refresh);
+        if (newer) revoke(newer.refresh);
+      },
     });
   }
 
@@ -220,12 +265,11 @@ export function gitlab(options: GitLabOptions): GitHost {
     // Remove the sign-in details from the address bar first, even where this tab didn't start the
     // sign-in, and return to the screen sign-in started from.
     for (const key of ["code", "state", "error", "error_description"]) url.searchParams.delete(key);
-    const saved = pending.load();
-    if (saved) url.hash = (JSON.parse(saved) as PendingRedirect).hash;
+    const redirect = pendingSignIn<PendingRedirect>(pending, ["state", "verifier", "hash"]);
+    if (redirect) url.hash = redirect.hash;
     location().replace(url.toString());
-    if (!saved) return null;
+    if (!redirect) return null;
     pending.clear();
-    const redirect = JSON.parse(saved) as PendingRedirect;
 
     // The state must match, so another site can't complete a sign-in it started.
     if (error || !code || returnedState !== redirect.state) {

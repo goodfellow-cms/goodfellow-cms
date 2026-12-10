@@ -125,7 +125,7 @@ export function githubSites(
       throw error;
     }
     issued.push(token);
-    let found: { permission?: string; user?: { permissions?: { push?: boolean } } };
+    let found: { permission?: string; user?: { id?: number; permissions?: { push?: boolean } } };
     try {
       found = await githubJson(
         config,
@@ -136,7 +136,11 @@ export function githubSites(
       if (error instanceof GitHubError && (error.status === 403 || error.status === 404)) found = {};
       else throw error;
     }
-    const push = found.user?.permissions?.push ?? ["admin", "maintain", "write"].includes(found.permission ?? "");
+    // GitHub gives a login up when its account is renamed or deleted: the connection is the account it was made
+    // for, by its number, never whoever has its login now.
+    const same = found.user?.id === user.id;
+    const push =
+      same && (found.user?.permissions?.push ?? ["admin", "maintain", "write"].includes(found.permission ?? ""));
     if (!push) throw new ToolError(`The GitHub account ${user.login} can't edit ${site.repo} any more.`);
     return new GitHubBackend({
       api: { apiUrl: config.api, token, fetch: config.fetch },

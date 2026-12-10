@@ -117,6 +117,11 @@ describe("signing in with a token", () => {
       problem: "cant-publish",
     });
     await expect(host.signInWithToken("nope", false)).rejects.toMatchObject({ problem: "invalid" });
+    // Anyone can see a public repository: someone Bitbucket lists no permission for can't publish to it either.
+    const outsider = setup({ tokens: { "outsider@example.org:token": { nickname: "outsider", listed: false } } });
+    await expect(outsider.host.signInWithToken("outsider@example.org:token", false)).rejects.toMatchObject({
+      problem: "cant-publish",
+    });
     const other = bitbucket({ repo: "parish/other", fetch: setup().fake.fetch });
     await expect(other.signInWithToken(TOKEN, false)).rejects.toMatchObject({ problem: "no-access" });
   });
@@ -151,6 +156,18 @@ describe("signing in with Bitbucket", () => {
     location.current = "https://parish.example/admin/#access_token=live-token&state=s&expires_in=7200";
     expect(await host.restore()).toBeNull();
     expect(location.current).not.toContain("live-token");
+  });
+
+  it("takes the token out of the address where the sign-in it kept can't be read", async () => {
+    const { host, location, session, local } = setup({ oauth }, "consumer-key");
+    await host.startRedirect(false);
+    for (const storage of [session, local]) {
+      for (const key of storage.items.keys()) if (key.includes("pending")) storage.items.set(key, "{not json");
+    }
+    location.current = "https://parish.example/admin/#access_token=live-token&state=s&expires_in=7200";
+    expect(await host.restore()).toBeNull();
+    expect(location.current).not.toContain("live-token");
+    expect([...session.items.keys(), ...local.items.keys()].filter((key) => key.includes("pending"))).toEqual([]);
   });
 
   it("refuses a return whose state doesn't match", async () => {
@@ -393,6 +410,20 @@ describe("version history", () => {
   });
 });
 
+describe("what changed between revisions", () => {
+  it("says it can't list everything, rather than leave files out, past the pages it reads", async () => {
+    // One file a page: more pages than the backend reads, so the list it could give would miss some.
+    const { fake, host } = setup({ maxPageLength: 1 });
+    const backend = await host.signInWithToken(TOKEN, false);
+    const before = await backend.revision();
+    fake.repo.commit(
+      Array.from({ length: 21 }, (_, index) => ({ path: `content/pages/p${index}.json`, content: "{}" })),
+      "Many pages",
+    );
+    await expect(backend.changedPaths(before, fake.repo.head())).rejects.toThrow("than Bitbucket lists");
+  });
+});
+
 describe("addresses", () => {
   it("refuses revisions that aren't commits and paths with `.` or `..` parts, asking Bitbucket nothing", async () => {
     const fake = fakeBitbucket({ repo: "parish/site", files: FILES });
@@ -419,6 +450,12 @@ describe("addresses", () => {
     await expect(backend.filesAt("..").list("content")).rejects.toMatchObject(refused);
     await expect(backend.filesAt("../../x").read("content/site.json")).rejects.toMatchObject(refused);
     expect(await backend.deployStatus("../../pipelines")).toEqual({ state: "unknown" });
+    // Nor writes a path written any other way than plainly, which Bitbucket could take for a workflow.
+    for (const path of ["./bitbucket-pipelines.yml", "content/../bitbucket-pipelines.yml", "content//site.json"]) {
+      await expect(
+        backend.write([{ path, content: "" }], { message: "x", expectedRevision: commit }),
+      ).rejects.toMatchObject(refused);
+    }
     expect(asked).toEqual([]);
     expect(await backend.readAt("content/site.json", commit)).toBe(FILES["content/site.json"]);
   });
@@ -964,6 +1001,10 @@ describe("creating a repository", () => {
     if (!owner) throw new Error("No owner");
     expect(owner).toMatchObject({ path: "editor", kind: "personal" });
     expect(await account.isAvailable(owner, "broker")).toBe(true);
+    // Only a repository's name, never one that would reach another of Bitbucket's addresses.
+    for (const name of ["..", "x/../../../user", "x?y"]) {
+      await expect(account.isAvailable(owner, name)).rejects.toMatchObject({ problem: "name-invalid" });
+    }
     const created = await account.createSite({
       owner,
       name: "broker",

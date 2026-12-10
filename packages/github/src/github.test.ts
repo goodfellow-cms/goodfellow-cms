@@ -501,6 +501,9 @@ describe("updates", () => {
     await nightly.set("changed");
     expect(fake.variables.has("GOODFELLOW_NIGHTLY")).toBe(false);
     expect(await nightly.get()).toBe("changed");
+    // Only the workflow's own values are written, whatever a caller passes.
+    await expect(nightly.set("off\nother" as never)).rejects.toThrow();
+    expect(fake.variables.has("GOODFELLOW_NIGHTLY")).toBe(false);
   });
 
   it("tells an update that published a new version from one with nothing to do, and a failed one", async () => {
@@ -713,6 +716,19 @@ describe("drafts", () => {
       await expect(backend.deployStatus(bad)).rejects.toMatchObject({ status: 400 });
     }
     expect(await backend.changedPaths(revision, revision)).toEqual([]);
+    // Nor a repository's name with `..` in it, which would reach another of GitHub's addresses.
+    for (const repo of ["../user", "parish/..", "./site"]) expect(() => github({ repo }), repo).toThrow();
+    // Nor sends tokens to an address that isn't https://, or that carries anything besides the address.
+    const repo = "parish/site";
+    expect(() => github({ repo, apiUrl: "http://api.example.org" })).toThrow("apiUrl");
+    expect(() => github({ repo, webUrl: "javascript:alert(1)" })).toThrow("webUrl");
+    expect(() => github({ repo, signIn: "https://evil.example?" })).toThrow("signIn");
+    // Nor writes a path written any other way than plainly, which GitHub could take for a workflow.
+    for (const path of ["./.github/workflows/x.yml", "content/../.github/workflows/x.yml", "content//site.json"]) {
+      await expect(
+        backend.write([{ path, content: "" }], { message: "x", expectedRevision: revision }),
+      ).rejects.toMatchObject({ status: 400 });
+    }
   });
 
   it("publishes nothing from a draft that changes files outside the editable folders", async () => {

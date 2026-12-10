@@ -63,6 +63,7 @@ describe("the Deploy to Cloudflare copy's update", async () => {
       tags?: { latest?: string; deprecated?: string[] },
     ): string | undefined;
     provenanceProblem(answer: unknown, integrity: string, chain?: string): string | undefined;
+    attestationsAddress(value: unknown): string | undefined;
     FULCIO_CHAIN: string;
     recordRelease(packageJson: string, release: string): string;
   };
@@ -128,6 +129,27 @@ describe("the Deploy to Cloudflare copy's update", async () => {
     expect(update.provenanceProblem(ours, integrity, "")).toBe("its provenance's certificate isn't Sigstore's");
     expect(update.provenanceProblem({ attestations: [] }, integrity)).toBe("it has no provenance");
     expect(update.provenanceProblem(undefined, integrity)).toBe("it has no provenance");
+  });
+
+  it("reads a release's attestations only from npm's registry, and only an in-toto statement's own type", () => {
+    const address = "https://registry.npmjs.org/-/npm/v1/attestations/create-goodfellow@0.13.0";
+    expect(update.attestationsAddress(address)).toBe(address);
+    for (const given of [
+      "--output=/tmp/x",
+      "file:///etc/passwd",
+      "http://registry.npmjs.org/-/npm/v1/attestations/x",
+      "https://registry.npmjs.org.evil.example/x",
+      "https://user@registry.npmjs.org/x",
+      undefined,
+    ]) {
+      expect(update.attestationsAddress(given), String(given)).toBeUndefined();
+    }
+    // The signed envelope must say it holds a statement: a signature over anything else is never read as one.
+    const ours = fixture("create-goodfellow-0.13.0-attestations.json");
+    const integrity = "sha512-qXapZ02b3Jd3mXG4MdGvhX5y+92LPp+KOEDuJ+pbych8zSz/RiFoJ5h9BRt5r5p9utNIToDV54mAkUOlLe01uw==";
+    const other = structuredClone(ours);
+    other.attestations[0].bundle.dsseEnvelope.payloadType = "application/octet-stream";
+    expect(update.provenanceProblem(other, integrity)).toBe("its provenance isn't a statement");
   });
 });
 

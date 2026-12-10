@@ -55,7 +55,7 @@ github({ repo: "owner/name", branch: "main" })
 - `signIn`: the address of a [sign-in service](/docs/sign-in-service) you run, for **Sign in with GitHub**. Without it, editors sign in with tokens.
 - `contentOnly`: `true` where the repository holds only the site's content, with its code in a repository of its own (see [Content in a repository of its own](/docs/content-repository)).
 - `code`: with `contentOnly`, the code's repository, as `owner/name`, whose updates the Updates screen follows.
-- `apiUrl`, `webUrl`: for GitHub Enterprise.
+- `apiUrl`, `webUrl`: for GitHub Enterprise. Like `signIn`, they must be `https://` addresses (`http://` only on this computer), since sign-ins are sent there.
 
 ## GitLab
 
@@ -67,7 +67,7 @@ gitlab({ project: "group/site", clientId: "…" })
 - `clientId`: the Application ID of the site's OAuth application, for one-click **Sign in with GitLab**. Without it, editors sign in with a token.
 - `branch`: the branch the live site is built from.
 - `contentOnly` and `code`: as for GitHub, with the code project's path.
-- `url`: for self-managed GitLab. Defaults to `https://gitlab.com`.
+- `url`: for self-managed GitLab, an `https://` address (`http://` only on this computer). Defaults to `https://gitlab.com`.
 
 ## Bitbucket
 

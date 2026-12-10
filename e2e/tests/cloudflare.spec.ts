@@ -104,7 +104,7 @@ test("follows a Cloudflare Worker's build of a site kept on GitHub, and explains
     repo: "parish/site",
     files: cloudflareFiles("github", true),
     tokens: { "good-token": { login: "maria", name: "Maria" } },
-    cloudflare: { afterChecks: 2, workers: "site" },
+    cloudflare: { afterChecks: 1, workers: "site" },
   });
   await routeToFake(page, "https://api.github.com", fake.handle);
   await page.goto(`${GITHUB_SITE}/admin/`);

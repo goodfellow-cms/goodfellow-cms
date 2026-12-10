@@ -243,21 +243,38 @@ export function renewingToken(
   /** The code repository's token, renewed with the site's. Throws `no-access` while the worker gives none. */
   codeToken: (options?: { refresh?: boolean }) => Promise<string>;
   current: () => IssuedToken;
+  /**
+   * Stops renewing, as signing out does: `revoke` is given the tokens there are, and those a renewal already asked
+   * for brings when it lands, which are never kept or handed to `onRenew`, so none outlives the sign-in.
+   */
+  stop: (revoke: (issued: IssuedToken) => void) => void;
 } {
   let current = first;
   let renewing: Promise<IssuedToken> | undefined;
+  let stopped = false;
+  const signedOut = () => new SignInError("invalid", "Signed out.");
   async function token({ refresh = false } = {}) {
+    if (stopped) throw signedOut();
     if (refresh || Date.parse(current.expiresAt) - 5 * 60_000 < Date.now()) {
       renewing ??= service.token(current.session, code).finally(() => {
         renewing = undefined;
       });
-      current = await renewing;
+      const renewed = await renewing;
+      // Signed out while it was on its way: `stop()` revokes it, and nothing keeps it.
+      if (stopped) throw signedOut();
+      current = renewed;
       onRenew(current);
     }
     return current.token;
   }
   return {
     current: () => current,
+    stop(revoke) {
+      if (stopped) return;
+      stopped = true;
+      revoke(current);
+      renewing?.then(revoke, () => {});
+    },
     token,
     async codeToken(options) {
       await token(options);

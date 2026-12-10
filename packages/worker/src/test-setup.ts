@@ -121,6 +121,8 @@ export function setup(
         ...(options.copies && { copies: options.copies }),
       });
     }
+    // Other sites, such as one a site's address moved to, have no description.
+    if (url.endsWith("/goodfellow-site.json")) return new Response("Not found", { status: 404 });
     return fake.fetch(input, init);
   };
   /** How long the worker waited each time, and what it logged. */

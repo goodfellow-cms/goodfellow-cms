@@ -81,6 +81,8 @@ Claude never changes the live site straight away. The first change it makes star
 
 Where an owner has [limited what you can change](/docs/sign-in#limiting-what-editors-can-change), Claude keeps to the same limits: it won't publish a draft that changes anything outside them, and submits it for review instead.
 
+Claude publishes only the kinds of change its own tools make. A draft that someone else's changes have made into more, such as changes to the site's code, to settings only owners change, to block settings only owners choose, or to who can see a page, goes for review instead, and Claude won't delete or move a page only members see.
+
 Before publishing, Claude runs the admin panel's checks, and won't publish a draft that would break a link or use a file the site doesn't have; Claude on a [connector service](/docs/claude-connector) skips them, since they read the whole site, and the site's build checks it instead. If someone publishes changes to the same pages in the admin panel while Claude's draft is open, publishing the draft stops rather than overwriting them, and Claude says so. It can make its changes again on top of theirs in a new draft.
 
 ### Turning off publishing
@@ -97,7 +99,7 @@ Once the site has been rebuilt with it, which publishing anything does, Claude c
 
 Claude can look at a page as visitors see it, at a phone's or a computer's width, light or, on sites with dark mode, dark, live or with its draft's changes. Screenshots of drafts use a preview page in the site's admin panel, which shows the draft's files without publishing them. Claude can look at the photos and pictures in the media library the same way, to choose ones that fit.
 
-On your computer, screenshots use your own browser, Chrome or else Edge, without a window. If it closes while taking a picture, Claude tries again, with the other browser where you have both, then says what the browser said. Security software that stops browsers running without a window, or an update waiting for the browser to restart, can cause that. A connector service uses Cloudflare's browsers, which Cloudflare's free plan allows for a few minutes a day for everyone using it. When they're used up, Claude says screenshots aren't available until later; everything else keeps working.
+On your computer, screenshots use your own browser, Chrome or else Edge, without a window. If it closes while taking a picture, Claude tries again, with the other browser where you have both, then says what the browser said. The browser shows the site's pages and what they load from the web, but nothing on your computer or your network, even through a web address that leads there, and takes no picture of a page that sends it there. Security software that stops browsers running without a window, or an update waiting for the browser to restart, can cause that. A connector service uses Cloudflare's browsers, which Cloudflare's free plan allows for a few minutes a day for everyone using it. When they're used up, Claude says screenshots aren't available until later; everything else keeps working.
 
 ## What Claude can do
 
