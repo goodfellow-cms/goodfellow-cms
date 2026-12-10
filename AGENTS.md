@@ -2303,11 +2303,11 @@ Content files are the product's data format; treat changes to them like API chan
   check, since a website can point its name at this computer (DNS rebinding) and its pages are then same-origin. Next.js
   passes every header on as the client sent it, so the next dev backend can't tell another computer's requests from this
   one's: it turns itself off, answering 403, while `next dev` answers on this computer's network addresses
-  (`answersNetwork()` through `exposureCheck()`, on each port it may answer on, `exposureChecker()`: `nextDevPorts()`
-  from its arguments and `PORT`, read on every request, since Next.js sets it once it's listening, and
-  `forwardedPorts()`, every port a request names, which only add ports to check, asked at its first request and again
-  whenever this computer's network addresses change, until it does), which the starters' `next dev -H 127.0.0.1` never
-  does.
+  (`answersNetwork()` through `exposureCheck()`, refusing a request that names more than `MAX_FORWARDED_PORTS` ports, on
+  each port it may answer on, `exposureChecker()`: `nextDevPorts()` from its arguments and `PORT`, read on every
+  request, since Next.js sets it once it's listening, and `forwardedPorts()`, every port a request names, which only add
+  ports to check, asked at its first request and again whenever this computer's network addresses change, until it
+  does), which the starters' `next dev -H 127.0.0.1` never does.
 - **Base path:** `withGoodfellow()` takes `basePath`, or `GOODFELLOW_BASE`, and passes it to pages and the admin panel
   as `GOODFELLOW_BASE_PATH`. `goodfellow build` rewrites finished HTML instead (`applyBasePath`), so it leaves
   `useSite().base` unset; Next.js can't rewrite its output, so pages get `base` and blocks add it through `SiteLink`,

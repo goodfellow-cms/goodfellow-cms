@@ -104,6 +104,13 @@ describe("signing in", () => {
       () => new Response("Server error", { status: 500 }),
       () => new Response('{"broker":', { status: 200 }),
       () => new Response(JSON.stringify({ broker: { url: "http://localhost:4413/" } }), { status: 200 }),
+      // Every build writes a description, so a refusal kept it from the worker, and may hide a token broker.
+      () => new Response("Forbidden", { status: 403 }),
+      () => new Response("Unauthorized", { status: 401 }),
+      // Neither is a page in place of a description, nor says anything of a token broker.
+      () => new Response("", { status: 200 }),
+      () => new Response("null", { status: 200 }),
+      () => new Response("[]", { status: 200 }),
       () => {
         throw new TypeError("fetch failed");
       },
@@ -117,11 +124,10 @@ describe("signing in", () => {
     }
   });
 
-  it("reads a site's page in place of a description, or a refusal, as no description", async () => {
+  it("reads a site's page in place of a description as no description", async () => {
     for (const answer of [
       () => new Response("<!doctype html><title>Parish</title>", { status: 200 }),
-      () => new Response("Forbidden", { status: 403 }),
-      () => new Response("Unauthorized", { status: 401 }),
+      () => new Response("\n  <html><title>Parish</title>", { status: 200 }),
     ]) {
       const { call } = setup({
         answer: async (_method, url) => (url === `${SITE}/goodfellow-site.json` ? answer() : undefined),

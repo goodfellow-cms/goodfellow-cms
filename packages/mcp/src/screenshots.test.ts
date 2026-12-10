@@ -281,6 +281,23 @@ describe("pictureProxy", () => {
     }
   });
 
+  it("gives up on a lookup of the site's name that outlasts the screenshot's time, before it listens", async () => {
+    const started = Date.now();
+    const stalled = pictureProxy(new URL("http://site.test/"), {
+      lookup: () => new Promise<string[]>(() => {}),
+      until: Date.now() + 100,
+    });
+    const settled = await Promise.race([
+      stalled.then(
+        () => "listening",
+        () => "refused",
+      ),
+      new Promise((done) => setTimeout(() => done("still waiting"), 3_000)),
+    ]);
+    expect(settled).toBe("refused");
+    expect(Date.now() - started).toBeLessThan(2_000);
+  });
+
   it("reaches the site where its name pointed as it started, and asks it only for what pictures may load", async () => {
     const asked: string[] = [];
     const site = createServer((request, response) => {

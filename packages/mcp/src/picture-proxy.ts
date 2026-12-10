@@ -84,6 +84,17 @@ export interface PictureProxyOptions {
   lookup?: Lookup;
   /** Whether the browser may ask the site for `target` with `method`; anything else is refused. */
   mayLoad?: (target: URL, method: string) => boolean;
+  /** When, in `Date.now()`'s terms, looking the site's host up must have finished, so a stalled lookup can't hold the screenshot past its time. */
+  until?: number;
+}
+
+/** A refusal once `ms` milliseconds have passed, if `promise` hasn't settled by then. */
+function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Looking up the site's address took too long.")), Math.max(0, ms));
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
 /** Headers for the next hop: without the ones only the proxy is for. */
@@ -98,7 +109,11 @@ export async function pictureProxy(site: URL, options: PictureProxyOptions = {})
   const lookup = options.lookup ?? systemLookup;
   const mayLoad = options.mayLoad ?? (() => true);
   const siteHost = bare(site.hostname);
-  const siteAddresses = isIP(siteHost) ? [siteHost] : await lookup(siteHost).catch(() => []);
+  const asked = lookup(siteHost).catch(() => []);
+  // A lookup past the deadline fails here, before there's a listener, so nothing is left to close.
+  const siteAddresses = isIP(siteHost)
+    ? [siteHost]
+    : await (options.until === undefined ? asked : within(asked, options.until - Date.now()));
   // Every connection, the browser's and the proxy's own, so closing ends them all.
   const sockets = new Set<Socket>();
   const keep = (socket: Socket) => {

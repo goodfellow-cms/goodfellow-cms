@@ -11,6 +11,7 @@ import {
   exposureCheck,
   exposureChecker,
   forwardedPorts,
+  MAX_FORWARDED_PORTS,
   networkAddresses,
   nextDevPorts,
   redirectDestination,
@@ -501,6 +502,25 @@ describe("answersNetwork", () => {
     for (let port = 4000; port < 4010; port++) expect(await fresh({ "x-forwarded-port": String(port) })).toBe(false);
     expect(await fresh({ "x-forwarded-port": "3001" })).toBe(true);
     expect(probed).toContain(3001);
+  });
+
+  it("refuses a request that names more ports than Next.js ever does, checking none of them", async () => {
+    const probed: number[] = [];
+    const exposed = exposureChecker({
+      argv: ["node", "next", "dev"],
+      env: {},
+      check: (port) => async () => {
+        probed.push(port);
+        return false;
+      },
+    });
+    const many = Array.from({ length: MAX_FORWARDED_PORTS + 1 }, (_, i) => String(4000 + i)).join(",");
+    expect(await exposed({ "x-forwarded-port": many })).toBe(true);
+    expect(probed).toEqual([]);
+    // As many as it allows are checked, with the port `next dev` has.
+    const few = Array.from({ length: MAX_FORWARDED_PORTS }, (_, i) => String(4000 + i)).join(",");
+    expect(await exposed({ "x-forwarded-port": few })).toBe(false);
+    expect(probed.sort()).toEqual([3000, 4000, 4001, 4002, 4003]);
   });
 
   it("asks once when several requests come as the addresses change, keeping a yes", async () => {

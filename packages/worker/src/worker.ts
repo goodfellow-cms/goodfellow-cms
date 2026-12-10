@@ -726,8 +726,9 @@ export function createWorker(options: WorkerOptions = {}) {
           redirect: "manual",
           signal: AbortSignal.timeout(DESCRIPTION_TIMEOUT_MS),
         });
-        // Answers that say there's no description: not there, sent elsewhere, or not given to anyone.
-        if ([401, 403, 404, 410].includes(response.status) || (response.status >= 300 && response.status < 400)) {
+        // Answers that say there's no description: not there, or sent elsewhere. Every build writes one, so a refusal
+        // (401, 403) means the host kept it from the worker, which may hide a token broker, and is `unavailable`.
+        if ([404, 410].includes(response.status) || (response.status >= 300 && response.status < 400)) {
           await response.body?.cancel().catch(() => {});
           return {};
         }
@@ -737,9 +738,13 @@ export function createWorker(options: WorkerOptions = {}) {
       }
       if (text === undefined) throw new Problem("unavailable", 503);
       // Hosts that answer every address with the site's own page (a single-page app's rewrite) have no description.
-      if (!text.trimStart().startsWith("{")) return {};
+      // Anything else must be a description: an empty answer, `null`, or a list says nothing of a token broker.
+      if (text.trimStart().startsWith("<")) return {};
       try {
-        const description = JSON.parse(text) as {
+        const parsed: unknown = JSON.parse(text);
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+          throw new Error("Not a description.");
+        const description = parsed as {
           admin?: { url?: unknown };
           broker?: { url?: unknown };
           copies?: unknown;

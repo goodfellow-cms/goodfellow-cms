@@ -142,7 +142,7 @@ async function picture(browser: Browser, request: Request, until: number): Promi
   const site = new URL(request.url);
   // Every request goes through it, redirects and every host's own addresses included, which the routes below can't
   // see. Playwright sends this computer's addresses through it too (`<-loopback>`).
-  const proxy = await pictureProxy(site, { mayLoad: (target, method) => pictureMayLoad(target, site, method) });
+  const proxy = await pictureProxy(site, { mayLoad: (target, method) => pictureMayLoad(target, site, method), until });
   try {
     return await pictureThrough(browser, request, until, proxy.server);
   } finally {

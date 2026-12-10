@@ -280,8 +280,14 @@ export function forwardedPorts(headers: Record<string, string | string[] | undef
   return [...new Set(ports.filter((port): port is number => port !== undefined))];
 }
 
-/** How many ports' answers are kept; ports past it are asked about on each request instead. */
+/** How many ports' answers are kept for ports requests name; ports past it are asked about on each request instead. */
 const KEPT_CHECKS = 8;
+
+/**
+ * The most ports a request may name as the one it reached `next dev` on. Next.js names one; a request naming more is
+ * refused as if `next dev` answered other computers, so no request can start many checks at once.
+ */
+export const MAX_FORWARDED_PORTS = 4;
 
 /**
  * Whether `next dev` answers other computers on any port it may be answering on: the ones its process names, read
@@ -295,13 +301,17 @@ export function exposureChecker({
 } = {}): (headers: Record<string, string | string[] | undefined>) => Promise<boolean> {
   const checks = new Map<number, () => Promise<boolean>>();
   return async (headers) => {
-    const ports = new Set([...nextDevPorts(argv, env), ...forwardedPorts(headers)]);
+    const forwarded = forwardedPorts(headers);
+    if (forwarded.length > MAX_FORWARDED_PORTS) return true;
+    const own = nextDevPorts(argv, env);
+    const ports = new Set([...own, ...forwarded]);
     const answers = await Promise.all(
       [...ports].map((port) => {
         let asked = checks.get(port);
         if (!asked) {
           asked = check(port);
-          if (checks.size < KEPT_CHECKS) checks.set(port, asked);
+          // The ports `next dev` has are always kept; ports requests name, while there's room.
+          if (own.includes(port) || checks.size < KEPT_CHECKS) checks.set(port, asked);
         }
         return asked();
       }),
