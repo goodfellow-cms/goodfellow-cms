@@ -87,7 +87,7 @@ export async function addBroker(root: string, options: AddBrokerOptions): Promis
   const fetcher = options.fetch ?? ((url: string) => fetch(url));
   if (!options.release && !options.digests) {
     throw new BrokerSetupError(
-      "The token broker's files can't be checked, since this copy of Goodfellow was built without their digests. Update Goodfellow, or give --release the address of a release you trust.",
+      "The token broker's files can't be checked, since this copy of Goodfellow was built without their digests. Install Goodfellow from npm, whose releases have them, or update it.",
     );
   }
   const release = await fetchBrokerRelease(options.release ?? brokerReleaseUrl(GOODFELLOW_VERSION), fetcher, {

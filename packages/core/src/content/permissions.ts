@@ -249,14 +249,13 @@ function entryOf(path: string): { collection: string; slug: string } | undefined
  * Both are read and checked, so a second file at a page's address can't skip the limits on the page that has it.
  */
 function pageFilesAt(file: string): string[] {
+  let address: string;
   try {
-    const address = pageFileToPath(file);
-    const plain = pagePathToFile(address);
-    const index = address === "/" ? plain : `${plain.slice(0, -".json".length)}/index.json`;
-    return [...new Set([file, plain, index])];
+    address = pageFileToPath(file);
   } catch {
     return [file];
   }
+  return [...new Set([file, ...pageFiles(address)])];
 }
 
 /** An item as a change leaves it, for its language, or as it was. */

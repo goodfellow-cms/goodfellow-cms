@@ -623,15 +623,21 @@ export function isPluginReadPath(path: string): boolean {
 
 /**
  * The built site's files and folders a plugin's build step may never write, whatever it declares: the admin panel
- * and the scripts it loads (Vite's `assets/`, Next.js's `_next/`), the host's rules (`_headers`, `_redirects`), and
- * Goodfellow's own records, which the sign-in service, the Claude connector, and the nightly check trust.
+ * and the scripts it loads (Vite's `assets/`, Next.js's `_next/`), the host's rules and code (`_headers`, `_redirects`,
+ * Cloudflare's `_worker.js` and `_routes.json`), and Goodfellow's own records, which the sign-in service, the Claude
+ * connector, and the nightly check trust.
  */
 const RESERVED_WRITES = new Set([
   "admin",
+  // Where a Next.js export without trailing slashes puts the admin panel's page.
+  "admin.html",
   "assets",
   "_next",
   "_headers",
   "_redirects",
+  // Cloudflare Pages runs `_worker.js` (a file or a folder) on every request, as `_routes.json` says.
+  "_worker.js",
+  "_routes.json",
   "goodfellow-site.json",
   "goodfellow-build.json",
   "goodfellow-checks.json",

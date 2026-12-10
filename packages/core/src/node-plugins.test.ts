@@ -162,6 +162,22 @@ export default (context) => {
     expect(JSON.parse(await readFile(join(outDir, "media/root.json"), "utf8"))).toEqual({ env: "ERR_ACCESS_DENIED" });
   });
 
+  it("aren't given their own folder where it holds secrets, whatever it's called", async () => {
+    // A name that starts with two dots is still a folder in the site.
+    await mkdir(join(root, "..shared"), { recursive: true });
+    await writeFile(join(root, "..shared/.env"), "STORAGE_KEY=secret");
+    await writeFile(join(root, "..shared/step.mjs"), "export default () => {};");
+    const plugin = definePlugin({
+      name: "goodfellow-plugin-storage",
+      title: "Storage",
+      permissions: { write: ["media/"] },
+      build: [{ id: "shared", module: "./..shared/step.mjs" }],
+    });
+    await expect(
+      runPluginBuildSteps({ root, outDir, base: "/", plugins: [plugin], env: { PATH: process.env.PATH } }),
+    ).rejects.toThrow(/\.\.shared/);
+  });
+
   it("aren't run for a plugin that asks for more than a plugin may, however they're called", async () => {
     const plugin = definePlugin({
       name: "goodfellow-plugin-storage",

@@ -305,9 +305,17 @@ describe("checkEarlyTheme", () => {
       { version: "1.0.0", provenance: true, repository: `https://github.com/example/${THEME}` },
       { version: "1.1.0", provenance: true, repository: `https://github.com/example/${THEME}`, age },
     ];
-    await expect(checkEarlyTheme(shallow, themeNpm(releases(1)))).rejects.toThrow(/no history/);
+    await expect(checkEarlyTheme(shallow, themeNpm(releases(1)))).rejects.toThrow(/shallow clone.*fetch-depth: 0/);
     expect(await checkEarlyTheme(shallow, themeNpm(releases(30)))).toMatchObject({ release: "1.1.0" });
     expect(await checkEarlyTheme(full, themeNpm(releases(1)))).toMatchObject({ release: "1.1.0" });
+
+    // Without a git repository, or with the record not committed yet, it says so, rather than ask for more history.
+    const copy = join(dir, "copy");
+    await mkdir(join(copy, "content/styles"), { recursive: true });
+    await writeFile(join(copy, "content/styles/theme.json"), record("1.1.0", { early }));
+    await expect(checkEarlyTheme(copy, themeNpm(releases(1)))).rejects.toThrow(/isn't a git repository/);
+    execFileSync("git", ["init", "--quiet"], { cwd: copy });
+    await expect(checkEarlyTheme(copy, themeNpm(releases(1)))).rejects.toThrow(/isn't in git's history yet: commit it/);
   });
 });
 

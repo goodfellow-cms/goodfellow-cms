@@ -56,9 +56,10 @@ describe("addBroker", { timeout: GIT_TIMEOUT }, () => {
   });
 
   it("copies the released page only where each file is as it was released", async () => {
-    await expect(addBroker(site, { source, host: "gitlab-pages", fetch: fakeFetch })).rejects.toThrow(
-      "can't be checked",
-    );
+    const unchecked = addBroker(site, { source, host: "gitlab-pages", fetch: fakeFetch });
+    await expect(unchecked).rejects.toThrow("can't be checked");
+    // `goodfellow broker add` has no option to name a release, so the words never ask for one.
+    await expect(unchecked).rejects.not.toThrow("--release");
     const changed = { ...digests, "assets/index.js": "0".repeat(64) };
     await expect(addBroker(site, { source, host: "gitlab-pages", digests: changed, fetch: fakeFetch })).rejects.toThrow(
       "as it was released",

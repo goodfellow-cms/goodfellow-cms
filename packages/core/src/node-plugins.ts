@@ -55,7 +55,8 @@ function packageDir(file: string, root: string): string {
 /** A plugin's own folder in the site, outside `node_modules`, as a path from its root, which is checked as `read` is. */
 function ownFolder(folder: string, root: string): string[] {
   const path = relative(resolve(root), folder);
-  if (path === "" || path.startsWith("..") || isAbsolute(path)) return [];
+  // `..shared` is a folder in the site; only `..` itself, or a path through it, leaves.
+  if (path === "" || path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) return [];
   const parts = path.split(sep);
   return parts.includes("node_modules") ? [] : [parts.join("/")];
 }
