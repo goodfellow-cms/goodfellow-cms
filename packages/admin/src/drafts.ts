@@ -9,11 +9,28 @@ const UNCLEARED_KEY = "goodfellow.drafts-uncleared";
 
 type MarkStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-/** Where the table's emptying is tracked, and how it's emptied, which tests replace. */
+/** Runs `run` while no other tab at this address runs anything under the same lock. */
+export type ClearLock = (run: () => Promise<void>) => Promise<void>;
+
+/** Where the table's emptying is tracked, how it's emptied, and how tabs take turns at it, which tests replace. */
 export interface ClearOptions {
   storage?: MarkStorage;
   clearTable?: () => Promise<void>;
+  lock?: ClearLock;
 }
+
+const CLEAR_LOCK = "goodfellow-drafts-clear";
+
+/**
+ * Tabs at this address take turns at emptying the table (the Web Locks API), so one that saw the mark can't empty the
+ * table after another has emptied it, taken the mark away, and kept a new draft. Browsers without it run `run` at
+ * once, as they always did.
+ */
+const webLock: ClearLock = async (run) => {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  if (!locks) return run();
+  await locks.request(CLEAR_LOCK, run);
+};
 
 function request<T>(pending: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -64,19 +81,19 @@ const saving = new Set<Promise<void>>();
  */
 export function closedOnSignOut(keeper: DraftKeeper, options: ClearOptions = {}): DraftKeeper {
   const made = signOuts;
-  const { storage = localStorageOrNone(), clearTable = clearDraftTable } = options;
+  const { storage = localStorageOrNone(), clearTable = clearDraftTable, lock = webLock } = options;
   return {
     load: async () => {
       if (made !== signOuts) return undefined;
       // An earlier sign-out that couldn't empty the table: try again, and show none of what it kept until it can.
-      if (!(await clearedSinceSignOut(storage, clearTable)) || made !== signOuts) return undefined;
+      if (!(await clearedSinceSignOut(storage, clearTable, lock)) || made !== signOuts) return undefined;
       return keeper.load();
     },
     save: async (draft) => {
       if (made !== signOuts) return;
       // Under way from the start, so a sign-out meanwhile waits for it before emptying the table.
       const saved = (async () => {
-        if (!(await clearedSinceSignOut(storage, clearTable)) || made !== signOuts) return;
+        if (!(await clearedSinceSignOut(storage, clearTable, lock)) || made !== signOuts) return;
         await keeper.save(draft);
       })();
       saving.add(saved);
@@ -89,18 +106,34 @@ export function closedOnSignOut(keeper: DraftKeeper, options: ClearOptions = {})
   };
 }
 
-/** Whether the table holds nothing from before the last sign-out, emptying it now where that sign-out couldn't. */
-async function clearedSinceSignOut(storage: MarkStorage | undefined, clearTable: () => Promise<void>) {
+/**
+ * Whether the table holds nothing from before the last sign-out, emptying it now where that sign-out couldn't. The
+ * mark is read again once this tab's turn comes, since another tab may have emptied the table meanwhile, and kept a
+ * new draft in it since.
+ */
+async function clearedSinceSignOut(
+  storage: MarkStorage | undefined,
+  clearTable: () => Promise<void>,
+  lock: ClearLock,
+): Promise<boolean> {
   if (!storage || readMark(storage) === null) return true;
-  try {
-    await clearTable();
-  } catch {
-    return false;
-  }
-  try {
-    storage.removeItem(UNCLEARED_KEY);
-  } catch {}
-  return true;
+  let cleared = false;
+  await lock(async () => {
+    if (readMark(storage) === null) {
+      cleared = true;
+      return;
+    }
+    try {
+      await clearTable();
+    } catch {
+      return;
+    }
+    try {
+      storage.removeItem(UNCLEARED_KEY);
+    } catch {}
+    cleared = true;
+  });
+  return cleared;
 }
 
 function readMark(storage: MarkStorage): string | null {
@@ -121,7 +154,15 @@ async function clearDraftTable(): Promise<void> {
     opening.onerror = () => reject(opening.error);
   });
   try {
-    await request(database.transaction(TABLE, "readwrite").objectStore(TABLE).clear());
+    // Done once the transaction has committed, not when the request succeeds, which is before: the mark mustn't go
+    // while a transaction that's then aborted could leave the drafts in the table.
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(TABLE, "readwrite");
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error ?? new Error("The drafts couldn't be cleared."));
+      transaction.onerror = () => reject(transaction.error);
+      transaction.objectStore(TABLE).clear();
+    });
   } finally {
     database.close();
   }
@@ -136,6 +177,7 @@ async function clearDraftTable(): Promise<void> {
 export async function forgetBrowserDrafts(
   storage: (Pick<Storage, "length" | "key"> & MarkStorage) | undefined = localStorageOrNone(),
   clearTable: () => Promise<void> = clearDraftTable,
+  lock: ClearLock = webLock,
 ): Promise<void> {
   // Keepers made before now keep nothing more, and what they're saving now is saved before the table is emptied.
   signOuts++;
@@ -147,20 +189,24 @@ export async function forgetBrowserDrafts(
       if (key?.startsWith(`${CURRENT_KEY}:`)) keys.push(key);
     }
     for (const key of keys) storage.removeItem(key);
+  }
+  // In this tab's turn, so another tab emptying the table for an earlier sign-out can't take this one's mark away
+  // before this has emptied it.
+  await lock(async () => {
     // Marked first, so a table this can't empty, or a tab closed while it does, still shows nothing it kept to
     // whoever signs in next: keepers empty it before they load anything (`clearedSinceSignOut()`).
     try {
-      storage.setItem(UNCLEARED_KEY, "1");
+      storage?.setItem(UNCLEARED_KEY, "1");
     } catch {}
-  }
-  try {
-    await clearTable();
-  } catch {
-    return;
-  }
-  try {
-    storage?.removeItem(UNCLEARED_KEY);
-  } catch {}
+    try {
+      await clearTable();
+    } catch {
+      return;
+    }
+    try {
+      storage?.removeItem(UNCLEARED_KEY);
+    } catch {}
+  });
 }
 
 function localStorageOrNone(): Storage | undefined {

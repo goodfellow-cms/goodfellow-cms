@@ -1,7 +1,7 @@
 import { type KeptDraft, memoryKeeper, SignInError, type SiteContent } from "@goodfellow-cms/core";
 import { describe, expect, it, vi } from "vitest";
 import type { LoadState } from "./admin-context.js";
-import { closedOnSignOut, draftAndLive, forgetBrowserDrafts } from "./drafts.js";
+import { type ClearLock, closedOnSignOut, draftAndLive, forgetBrowserDrafts } from "./drafts.js";
 
 const ready: LoadState = { status: "ready", content: {} as SiteContent, revision: "abc", media: [] };
 const changes = async () => [{ path: "content/pages/about.json", content: "{}" }];
@@ -122,21 +122,31 @@ describe("forgetBrowserDrafts", () => {
     expect(await next.load()).toEqual(draft);
   });
 
-  it("waits for a save under way, and keeps nothing a keeper made before it is asked to save afterwards", async () => {
+  it("waits for a save under way before emptying the table, and keeps nothing a keeper is asked to save afterwards", async () => {
     const inner = memoryKeeper();
     let finish = () => {};
-    const slow = closedOnSignOut({
-      load: inner.load,
-      save: (draft) => new Promise<void>((resolve) => (finish = () => void inner.save(draft).then(resolve))),
-    });
+    let started = () => {};
+    const saveStarted = new Promise<void>((resolve) => (started = resolve));
+    const slow = closedOnSignOut(
+      {
+        load: inner.load,
+        save: (draft) => {
+          started();
+          return new Promise<void>((resolve) => (finish = () => void inner.save(draft).then(resolve)));
+        },
+      },
+      { storage: noMarks() },
+    );
     const draft: KeptDraft = { name: "20261209-abc", version: 1, base: "abc", changes: [], originals: {} };
     const saving = slow.save(draft);
+    // Signing out only once the save is really in the keeper's hands.
+    await saveStarted;
     let cleared = false;
     const forgetting = forgetBrowserDrafts(undefined, async () => {
       cleared = true;
       await inner.save(undefined);
     });
-    await Promise.resolve();
+    for (let tick = 0; tick < 10; tick++) await Promise.resolve();
     // The table isn't emptied until the save that had started is done.
     expect(cleared).toBe(false);
     finish();
@@ -148,8 +158,114 @@ describe("forgetBrowserDrafts", () => {
     expect(await inner.load()).toBeUndefined();
     expect(await slow.load()).toBeUndefined();
     // A keeper made after signing in again keeps drafts as before.
-    const fresh = closedOnSignOut(inner);
+    const fresh = closedOnSignOut(inner, { storage: noMarks() });
     await fresh.save(draft);
     expect(await fresh.load()).toEqual(draft);
   });
+
+  it("keeps nothing from a save asked for before signing out that hadn't reached the keeper yet", async () => {
+    const inner = memoryKeeper();
+    const save = vi.fn(inner.save);
+    const keeper = closedOnSignOut({ load: inner.load, save }, { storage: noMarks() });
+    const draft: KeptDraft = { name: "20261209-abc", version: 1, base: "abc", changes: [], originals: {} };
+    const saving = keeper.save(draft);
+    await forgetBrowserDrafts(undefined, async () => {});
+    await saving;
+    expect(save).not.toHaveBeenCalled();
+    expect(await inner.load()).toBeUndefined();
+  });
+
+  it("doesn't empty the table once another tab has emptied it and kept a new draft", async () => {
+    const items = new Map([["goodfellow.drafts-uncleared", "1"]]);
+    const storage = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+    };
+    const inner = memoryKeeper();
+    const old: KeptDraft = { name: "20261208-old", version: 1, base: "abc", changes: [], originals: {} };
+    const draft: KeptDraft = { name: "20261210-new", version: 1, base: "def", changes: [], originals: {} };
+    await inner.save(old);
+    const lock = turns();
+    // Another tab is emptying the table for the sign-out that left the mark.
+    let release = () => {};
+    const otherTab = lock(() => new Promise<void>((resolve) => (release = resolve)));
+    const clearTable = vi.fn(() => inner.save(undefined));
+    const loading = closedOnSignOut(inner, { storage, clearTable, lock }).load();
+    for (let tick = 0; tick < 10; tick++) await Promise.resolve();
+    // It empties the table, takes the mark away, and keeps a new draft, before this tab's turn comes.
+    await inner.save(undefined);
+    storage.removeItem("goodfellow.drafts-uncleared");
+    await inner.save(draft);
+    release();
+    await otherTab;
+    expect(await loading).toEqual(draft);
+    expect(clearTable).not.toHaveBeenCalled();
+  });
+
+  it("keeps the mark where the table's emptying is aborted after its request succeeded", async () => {
+    const items = new Map<string, string>();
+    const storage = {
+      get length() {
+        return items.size;
+      },
+      key: (index: number) => [...items.keys()][index] ?? null,
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+    };
+    vi.stubGlobal("indexedDB", abortingIndexedDB());
+    try {
+      await forgetBrowserDrafts(storage, undefined, turns());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(items.get("goodfellow.drafts-uncleared")).toBe("1");
+  });
 });
+
+/** Storage with no mark in it, so a keeper never tries to empty the table. */
+function noMarks() {
+  return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+}
+
+/** A lock as tabs share one: each run waits for the one before it to finish. */
+function turns(): ClearLock {
+  let last: Promise<void> = Promise.resolve();
+  return (run) => {
+    const next = last.then(run);
+    last = next.catch(() => {});
+    return next;
+  };
+}
+
+/** IndexedDB whose clearing request succeeds, and whose transaction is then aborted, so nothing is cleared. */
+function abortingIndexedDB() {
+  const transaction: {
+    error: Error;
+    oncomplete?: () => void;
+    onabort?: () => void;
+    onerror?: () => void;
+    objectStore: () => { clear: () => { onsuccess?: () => void; onerror?: () => void } };
+  } = {
+    error: new Error("aborted"),
+    objectStore: () => ({
+      clear: () => {
+        const clearing: { onsuccess?: () => void; onerror?: () => void } = {};
+        setTimeout(() => {
+          clearing.onsuccess?.();
+          setTimeout(() => transaction.onabort?.());
+        });
+        return clearing;
+      },
+    }),
+  };
+  const database = { transaction: () => transaction, close: () => {} };
+  return {
+    open: () => {
+      const opening: { result: typeof database; onsuccess?: () => void } = { result: database };
+      setTimeout(() => opening.onsuccess?.());
+      return opening;
+    },
+  };
+}

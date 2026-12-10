@@ -4,7 +4,7 @@ import { templateOnly, useSite } from "@goodfellow-cms/react";
 import type { ComponentConfig, ComponentData } from "@puckeditor/core";
 import { createElement, type ElementType } from "react";
 import { describe, expect, it } from "vitest";
-import { localSiteCode } from "./local-code.js";
+import { cleanDrawing, localSiteCode } from "./local-code.js";
 
 const page = (title: string) => JSON.stringify({ version: 1, data: { root: { props: { title } }, content: [] } });
 
@@ -130,6 +130,17 @@ describe("a drawing an editor plugin gets", () => {
       block: block("Columns", { id: "Columns-1", gap: "" }),
     });
     expect(columns).toContain('<gf-slot data-slot="main"></gf-slot>');
+  });
+});
+
+describe("cleanDrawing", () => {
+  it("cleans an SVG `<template>`, which has no content of its own, as any other element", () => {
+    const root = document.createElement("div");
+    root.innerHTML = '<svg><template><image href="/media/c.jpg" onload="alert(3)"></image></template></svg>';
+    const svgTemplate = root.querySelector("template");
+    expect(svgTemplate?.namespaceURI).toBe("http://www.w3.org/2000/svg");
+    cleanDrawing(root, "mark");
+    expect(root.querySelector("image")?.hasAttribute("onload")).toBe(false);
   });
 });
 

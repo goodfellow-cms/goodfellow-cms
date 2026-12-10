@@ -48,6 +48,8 @@ const drawnSlot = {
 /** Elements a drawing never gives an editor plugin: what would style, run, or change the plugin's page, not the block. */
 const ACTIVE = "style, link, meta, base, script, object, embed";
 
+const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
+
 /**
  * A drawing as an editor plugin gets it: only drawing's own places for slots, without the mark, and without what
  * would style or run in the plugin's page rather than draw the block (`ACTIVE`, `on…` attributes, frames' `srcdoc`),
@@ -55,7 +57,7 @@ const ACTIVE = "style, link, meta, base, script, object, embed";
  * frame, which a drawing has none of. A `<template>`'s content is a document fragment of its own, which queries don't
  * reach into, so each is cleaned the same way.
  */
-function cleanDrawing(root: Element | DocumentFragment, mark: string) {
+export function cleanDrawing(root: Element | DocumentFragment, mark: string) {
   for (const place of [...root.querySelectorAll(DRAWN_SLOT_ELEMENT)]) {
     if (place.getAttribute(DRAWN_MARK) === mark) place.removeAttribute(DRAWN_MARK);
     else place.remove();
@@ -67,7 +69,10 @@ function cleanDrawing(root: Element | DocumentFragment, mark: string) {
       if (name.startsWith("on") || name === "srcdoc") element.removeAttribute(attribute.name);
     }
   }
-  for (const template of root.querySelectorAll("template")) cleanDrawing(template.content, mark);
+  // Only HTML's templates have content: an SVG `<template>` is an element like any other, cleaned above.
+  for (const template of root.querySelectorAll("template")) {
+    if (template.namespaceURI === HTML_NAMESPACE) cleanDrawing((template as HTMLTemplateElement).content, mark);
+  }
 }
 
 /** The block as it's drawn: each of its slots holding only the block that marks its place. */
