@@ -9,8 +9,11 @@ const UNCLEARED_KEY = "goodfellow.drafts-uncleared";
 
 type MarkStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-/** Runs `run` while no other tab at this address runs anything under the same lock. */
-export type ClearLock = (run: () => Promise<void>) => Promise<void>;
+/**
+ * Runs `run` while no other tab at this address runs anything under the same lock, and says it did, or runs nothing
+ * and gives `false` where tabs can't take turns.
+ */
+export type ClearLock = (run: () => Promise<void>) => Promise<boolean>;
 
 /** Where the table's emptying is tracked, how it's emptied, and how tabs take turns at it, which tests replace. */
 export interface ClearOptions {
@@ -25,14 +28,15 @@ const CLEAR_LOCK = "goodfellow-drafts-clear";
  * Tabs at this address take turns at emptying the table (the Web Locks API), so one that saw the mark can't empty the
  * table after another has emptied it, taken the mark away, and kept a new draft. Every browser that draws the admin
  * panel has it (its styles need `light-dark()`, which came later), so it's missing only at an `http://` address other
- * than this computer, which browsers don't count as secure: there `run` runs at once, and a tab that saw the mark may
- * still empty the table after another tab has kept a new draft in it, losing that draft but never showing an earlier
- * one.
+ * than this computer, which browsers don't count as secure. There, keepers don't empty the table for an earlier
+ * sign-out at all, and show and keep nothing until a sign-out has emptied it, rather than risk emptying it after
+ * another tab has kept a new draft in it.
  */
 const webLock: ClearLock = async (run) => {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
-  if (!locks) return run();
+  if (!locks) return false;
   await locks.request(CLEAR_LOCK, run);
+  return true;
 };
 
 function request<T>(pending: IDBRequest<T>): Promise<T> {
@@ -112,7 +116,7 @@ export function closedOnSignOut(keeper: DraftKeeper, options: ClearOptions = {})
 /**
  * Whether the table holds nothing from before the last sign-out, emptying it now where that sign-out couldn't. The
  * mark is read again once this tab's turn comes, since another tab may have emptied the table meanwhile, and kept a
- * new draft in it since.
+ * new draft in it since. Where tabs can't take turns, it isn't emptied here, and nothing is shown or kept.
  */
 async function clearedSinceSignOut(
   storage: MarkStorage | undefined,
@@ -121,7 +125,7 @@ async function clearedSinceSignOut(
 ): Promise<boolean> {
   if (!storage || readMark(storage) === null) return true;
   let cleared = false;
-  await lock(async () => {
+  const tookTurn = await lock(async () => {
     if (readMark(storage) === null) {
       cleared = true;
       return;
@@ -136,7 +140,7 @@ async function clearedSinceSignOut(
     } catch {}
     cleared = true;
   });
-  return cleared;
+  return tookTurn && cleared;
 }
 
 function readMark(storage: MarkStorage): string | null {
@@ -194,8 +198,9 @@ export async function forgetBrowserDrafts(
     for (const key of keys) storage.removeItem(key);
   }
   // In this tab's turn, so another tab emptying the table for an earlier sign-out can't take this one's mark away
-  // before this has emptied it.
-  await lock(async () => {
+  // before this has emptied it. Where tabs can't take turns, signing out empties it all the same, and no keeper
+  // empties it for an earlier sign-out.
+  const forget = async () => {
     // Marked first, so a table this can't empty, or a tab closed while it does, still shows nothing it kept to
     // whoever signs in next: keepers empty it before they load anything (`clearedSinceSignOut()`).
     try {
@@ -209,7 +214,8 @@ export async function forgetBrowserDrafts(
     try {
       storage?.removeItem(UNCLEARED_KEY);
     } catch {}
-  });
+  };
+  if (!(await lock(forget))) await forget();
 }
 
 function localStorageOrNone(): Storage | undefined {

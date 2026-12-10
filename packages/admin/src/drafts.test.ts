@@ -107,10 +107,11 @@ describe("forgetBrowserDrafts", () => {
     await inner.save(draft);
     let clearing: () => Promise<void> = () => Promise.reject(new Error("blocked"));
     const clearTable = () => clearing();
-    await forgetBrowserDrafts(storage, clearTable);
+    const lock = turns();
+    await forgetBrowserDrafts(storage, clearTable, lock);
     // The next sign-in's keeper finds the table still holding the draft, and can't empty it either: it shows nothing,
     // and keeps nothing over it.
-    const next = closedOnSignOut(inner, { storage, clearTable });
+    const next = closedOnSignOut(inner, { storage, clearTable, lock });
     expect(await next.load()).toBeUndefined();
     await next.save({ ...draft, name: "20261210-new" });
     expect(await inner.load()).toEqual(draft);
@@ -203,6 +204,34 @@ describe("forgetBrowserDrafts", () => {
     expect(clearTable).not.toHaveBeenCalled();
   });
 
+  it("leaves the table to signing out where tabs can't take turns, showing and keeping nothing meanwhile", async () => {
+    const items = new Map<string, string>([["goodfellow.drafts-uncleared", "1"]]);
+    const storage = {
+      get length() {
+        return items.size;
+      },
+      key: (index: number) => [...items.keys()][index] ?? null,
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+    };
+    const inner = memoryKeeper();
+    const old: KeptDraft = { name: "20261208-old", version: 1, base: "abc", changes: [], originals: {} };
+    await inner.save(old);
+    const noTurns: ClearLock = async () => false;
+    const clearTable = vi.fn(() => inner.save(undefined));
+    const keeper = closedOnSignOut(inner, { storage, clearTable, lock: noTurns });
+    expect(await keeper.load()).toBeUndefined();
+    await keeper.save({ ...old, name: "20261210-new" });
+    expect(clearTable).not.toHaveBeenCalled();
+    expect(await inner.load()).toEqual(old);
+    // Signing out empties it all the same.
+    await forgetBrowserDrafts(storage, clearTable, noTurns);
+    expect(clearTable).toHaveBeenCalledOnce();
+    expect(items.has("goodfellow.drafts-uncleared")).toBe(false);
+    expect(await inner.load()).toBeUndefined();
+  });
+
   it("keeps the mark where the table's emptying is aborted after its request succeeded", async () => {
     const items = new Map<string, string>();
     const storage = {
@@ -235,7 +264,7 @@ function turns(): ClearLock {
   return (run) => {
     const next = last.then(run);
     last = next.catch(() => {});
-    return next;
+    return next.then(() => true);
   };
 }
 
