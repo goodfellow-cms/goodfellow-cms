@@ -76,7 +76,7 @@ Content files are the product's data format; treat shape changes like API change
 
 | Purpose | Tool |
 |---|---|
-| Package manager | pnpm 12 (`packageManager`; disable Corepack shim if on) |
+| Package manager | pnpm 12 (`npm install -g pnpm@12`; disable Corepack shim if on) |
 | Task runner | Turborepo |
 | Language & builds | TypeScript (strict, ESM only), tsdown |
 | Lint & format | Biome |
@@ -84,7 +84,8 @@ Content files are the product's data format; treat shape changes like API change
 | Releases | Changesets (one `fixed` version), `scripts/release.mjs`; see [RELEASING.md](RELEASING.md) |
 | Node | 22.23.4, 24.22.1, or 26.12.1+ (`engines`; CVE-2026-111497) |
 
-Run from the repo root before every commit (CI runs the same steps; `pnpm test` also requires `jq`):
+Run from the repo root before every commit (starters/examples use `workspace:*`, so `npm install` inside them fails;
+`pnpm test` also requires `jq`):
 
 ```sh
 pnpm install
@@ -95,12 +96,12 @@ pnpm build
 pnpm test:e2e
 ```
 
-- **Build order and local preview:** tests and typechecks use workspace `dist/`, so run `pnpm build` before running
-  Vitest directly in one package. Try changes live with `pnpm build`, then `pnpm dev` in `templates/starter` or
-  `examples/parish` (`http://localhost:4321` and `/admin`).
-- **Line endings and TS versions:** LF everywhere (`.gitattributes`). tsdown's TS 7 warning is expected;
-  `templates/next` stays on TS 5.9 (commit `tsconfig.json` updates from `next dev`/`next build`).
-- **CI, overrides, audit, and reviews:** see [architecture/tooling-and-ci.md](architecture/tooling-and-ci.md) and
+- **Build order and preview:** tests and typechecks use workspace `dist/`, so run `pnpm build` before running Vitest in
+  one package. Try changes live with `pnpm build`, then `pnpm dev` in `templates/starter` or `examples/parish`
+  (`http://localhost:4321` and `/admin`).
+- **Line endings and TS:** LF everywhere (`.gitattributes`). tsdown's TS 7 warning is expected; `templates/next` stays
+  on TS 5.9 (commit `tsconfig.json` updates from `next dev`/`next build`).
+- **CI, setup, overrides, and reviews:** see [architecture/tooling-and-ci.md](architecture/tooling-and-ci.md) and
   [e2e/AGENTS.md](e2e/AGENTS.md).
 
 ## Repository layout
@@ -124,9 +125,9 @@ A pnpm workspace managed with Turborepo. Linked paths have package-level `AGENTS
 | [`packages/blocks`](packages/blocks/AGENTS.md) | `@goodfellow-cms/blocks` | Built-in Tailwind-only blocks and `/native` versions |
 | `packages/cli` | `goodfellow` | CLI (`dev`, `build`, `preview`, `update`, `import`, `export`) |
 | [`packages/next`](packages/next/AGENTS.md) | `@goodfellow-cms/next` | Next.js Server Components, static export, full-stack API |
-| [`packages/registry`](packages/registry/AGENTS.md) | `@goodfellow-cms/registry` | shadcn/ui block registry and registry format |
-| `packages/create-goodfellow` | `create-goodfellow` | Scaffolds sites from starters and examples |
-| `templates/`, `examples/`, `docs/`, [`e2e/`](e2e/AGENTS.md) | | Starters, parish/company examples, docs site, Playwright tests |
+| [`packages/registry`](packages/registry/AGENTS.md) | `@goodfellow-cms/registry` | shadcn/ui block registry and format |
+| `packages/create-goodfellow` | `create-goodfellow` | Site scaffolder for starters and examples |
+| `templates/`, `examples/`, `docs/`, [`e2e/`](e2e/AGENTS.md) | | Starters, examples, docs site, Playwright tests |
 
 ## Subsystem guides
 
@@ -158,8 +159,9 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
   inline script values (`jsString()`, `scriptString()`, `scriptValue()`) instead of raw `JSON.stringify()`.
 - **Exports and dependencies:** use named exports from `src/index.ts`. Keep runtime dependencies small (especially in
   browser bundles and `@goodfellow-cms/react`).
-- **Lists:** use the Oxford comma in English ("pages, items, and media"), including generated UI lists; leave external
-  text and non-English punctuation rules alone.
+- **Lists:** use the Oxford comma in English ("pages, items, and media"), including generated lists from three items up
+  (`a, b, c, and 2 more`); translations follow their own rules (e.g., Spanish omits the comma before "y"/"o"); leave
+  external text alone.
 - **Actions:** pin this repo's workflow actions to commit SHAs with version comments. Sites' workflows use GitHub's own
   actions by major tag (`actions/checkout@v5`) and no third-party actions (`site-actions.test.ts`).
 - **Changesets:** any change to a published package needs one (`pnpm changeset`); see [RELEASING.md](RELEASING.md) and
@@ -173,8 +175,10 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
   in comments and docs.
 - **The name:** use **Goodfellow CMS** where search engines and registries look (docs site name/home page, README first
   line, npm descriptions, Desktop extension, structured data); use **Goodfellow** everywhere else.
-- **Docs sync:** update `docs/content/collections/docs/` for user-visible changes, and search docs, `README.md`,
-  `AGENTS.md` files, `architecture/`, and package READMEs for stale mentions or promises ("will", "yet", "planned").
+- **Docs and forms:** keep `README.md` and `CONTRIBUTING.md` short, add new subsystems to `.github/ISSUE_TEMPLATE/`'s
+  bug form ("Where is the problem?"), update `docs/content/collections/docs/` for user-visible changes, and search docs,
+  `README.md`, `AGENTS.md` files, `architecture/`, and package READMEs for stale mentions or promises ("will", "yet",
+  "planned").
 
 ## Terminology
 

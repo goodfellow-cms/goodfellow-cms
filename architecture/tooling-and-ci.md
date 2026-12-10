@@ -166,6 +166,43 @@ CodeRabbit, and Claude's review workflow. See [AGENTS.md](../AGENTS.md) for the 
   pull request once, from the list, and stops after ten minutes rather than holding its group. It isn't a required
   check. Its findings are claims to check, like CodeRabbit's.
 
+## Local setup and conventions
+
+- **Installing pnpm and workspace packages:** get pnpm with `npm install -g pnpm@12`. Any pnpm from 11 on switches to
+  the version `packageManager` names by itself, downloading it first; Corepack can't run pnpm 12, so turn its shim off
+  (`corepack disable pnpm`) if it's on. The starters and examples use the workspace's own packages (`workspace:*`), so
+  run `pnpm install` from the repo root; `npm install` inside them fails.
+- **Vitest timeouts:** every package's `vitest.config.ts` uses `vitest.shared.ts` at the root, which gives tests 30
+  seconds and hooks 60, since Vitest's own 5 and 10 are too short on Windows while every package's tests run at once. A
+  new package's tests use it too; tests that run git or Node processes set longer ones of their own.
+- **Next.js builds:** `pnpm build` runs `next build` for `templates/next`, which writes `out/`. `next dev` and
+  `next build` may rewrite its `tsconfig.json`; commit what they write. `@goodfellow-cms/next` embeds the theme's CSS
+  and Tailwind for the browser as text (`scripts/embed.mjs`, into the ignored `src/generated/`), since Next.js can't
+  import them as text.
+- **Issues and pull requests:** `.github/ISSUE_TEMPLATE/` has forms for bug reports and feature requests,
+  `.github/pull_request_template.md` is the checklist pull requests start from, `SECURITY.md` says how to report
+  security problems privately, and `CONTRIBUTING.md` sends contributors to `AGENTS.md`; keep `CONTRIBUTING.md` short.
+  When a new part of Goodfellow arrives, add it to the bug form's "Where is the problem?" list.
+- **Lists and punctuation:** English uses the Oxford comma everywhere: the admin panel's strings, the docs, READMEs,
+  agent docs, comments, what programs print, commit messages, and changesets ("pages, items, and media"; "GitHub,
+  GitLab, or Bitbucket"). Code that writes a list for people does too (`a, b, c, and 2 more`, and a comma only from
+  three items). Translations follow their own language's rules: Spanish never puts a comma before "y" or "o". Leave text
+  that must match something outside Goodfellow as it is, such as another program's messages, WordPress's labels, Puck's
+  own English, and past changelogs.
+- **Pull request splitting:** when splitting a change over 100 files (such as wording across the repository) into
+  separate pull requests that each pass CI, keep each file with the tests that look for its words, and keep files that a
+  test requires to match together (the starters, the example, and the setup files core writes for them). Give each part
+  its own changeset when it touches published packages.
+- **Docs and README:** update `docs/content/collections/docs/` in the same change when user-visible behavior changes.
+  Keep `README.md` short (what Goodfellow is and how it works, with everything else in the docs or agent docs). Docs
+  pages are Markdown items (see `docs/README.md`); a test checks they're in canonical form and that every link between
+  them, heading links included, goes somewhere.
+- **Naming:** use **Goodfellow CMS** where search engines and package registries look (the docs site's name and title
+  template, the docs home page's title, heading text, and opening sentence, the README's first line, packages' npm
+  descriptions, the Claude Desktop extension's name, and structured data, with `alternateName` Goodfellow). Everywhere
+  else—the admin panel, its string table, and running text—it's Goodfellow; package and command names (`goodfellow`,
+  `create-goodfellow`, `@goodfellow-cms/*`) and the logo stay Goodfellow.
+
 ## Releases
 
 - **Changesets:** any change to a published package needs one (`pnpm changeset`). Every package in `packages/` is in one
