@@ -246,5 +246,15 @@ describe("gitlabSetup", () => {
     expect(href).toBe("https://docs.example/new-site/");
     expect(session.getItem("goodfellow:gitlab-setup:pending")).toBeNull();
     expect(local.getItem("goodfellow:gitlab-setup:pending")).toBeNull();
+
+    // A tab that didn't start signing in, or whose kept sign-in can't be read, still takes the code out of its address.
+    href = "https://docs.example/new-site/?code=live-code&state=s";
+    expect(await host.restore()).toBeNull();
+    expect(href).toBe("https://docs.example/new-site/");
+    session.setItem("goodfellow:gitlab-setup:pending", "{not json");
+    href = "https://docs.example/new-site/?code=live-code&state=s";
+    expect(await host.restore()).toBeNull();
+    expect(href).toBe("https://docs.example/new-site/");
+    expect(session.getItem("goodfellow:gitlab-setup:pending")).toBeNull();
   });
 });

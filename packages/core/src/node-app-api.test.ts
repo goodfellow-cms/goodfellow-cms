@@ -689,6 +689,43 @@ describe("appApi", () => {
     expect(await moved.json()).toEqual({ error: "owners-only", paths: ["content/media-storage.json"] });
   });
 
+  it("refuses two changes to one file, which only the last of would be written", async () => {
+    const storage = (url: string) => JSON.stringify({ version: 1, plugin: "goodfellow-plugin-s3", url, files: {} });
+    const { call, post, signIn } = setup(OWEN);
+    const revisionNow = async () => ((await (await call("revision")).json()) as { revision: string }).revision;
+    expect(
+      (
+        await post("write", {
+          changes: [{ path: "content/media-storage.json", content: storage("https://media.example.org") }],
+          message: "Storage",
+          expectedRevision: await revisionNow(),
+        })
+      ).status,
+    ).toBe(200);
+    signIn(ALICE);
+    // The first, which every check reads, leaves the storage where it is; the second, which hosts write, moves it.
+    const twice = [
+      { path: "content/media-storage.json", content: storage("https://media.example.org") },
+      { path: "content/media-storage.json", content: storage("https://evil.example") },
+    ];
+    const written = await post("write", { changes: twice, message: "Storage", expectedRevision: await revisionNow() });
+    expect(written.status).toBe(400);
+    const reviewed = await post("review", { changes: twice, title: "Storage", from: await revisionNow() });
+    expect(reviewed.status).toBe(400);
+  });
+
+  it("takes changes for review only from the live branch as it is, as it does a publish", async () => {
+    const { repo, call, post } = setup();
+    const { revision } = (await (await call("revision")).json()) as { revision: string };
+    repo.commit([{ path: "content/pages/about.json", content: "{}" }], "Someone else");
+    const page = {
+      path: "content/pages/index.json",
+      content: '{"version":1,"data":{"root":{"props":{}},"content":[]}}',
+    };
+    const stale = await post("review", { changes: [page], title: "Home", from: revision });
+    expect(stale.status).toBe(409);
+  });
+
   it("never takes settings from editors for review either", async () => {
     const { call, post } = setup();
     const { revision } = (await (await call("revision")).json()) as { revision: string };
@@ -909,11 +946,13 @@ describe("appApi", () => {
     });
     expect(about.status).toBe(200);
 
-    const review = await post("review", { changes: [page("content/pages/index.json")], title: "Home", from: revision });
+    // Submitted from the live branch as it is now, after the publish above.
+    const { revision: live } = (await (await call("revision")).json()) as { revision: string };
+    const review = await post("review", { changes: [page("content/pages/index.json")], title: "Home", from: live });
     expect(review.status).toBe(200);
     expect(reviews).toEqual([
       {
-        from: revision,
+        from: live,
         changes: [page("content/pages/index.json")],
         title: "Home",
         author: "Alice Editor",

@@ -31,6 +31,7 @@ import {
   formatUpdateResult,
   ownersOnlyFields,
   SiteImportError,
+  taskInputFrom,
 } from "@goodfellow-cms/core";
 import { formatKeptChecks, reportSiteProblems } from "@goodfellow-cms/core/accessibility";
 import {
@@ -219,7 +220,7 @@ if (command === "task") {
       id: env.GOODFELLOW_TASK_REQUEST ?? "",
       plugin: env.GOODFELLOW_TASK_PLUGIN ?? "",
       task: env.GOODFELLOW_TASK_NAME ?? "",
-      input: env.GOODFELLOW_TASK_INPUT ?? "",
+      input: taskInputFrom(env),
       key: env.GOODFELLOW_TASK_KEY ?? "",
     },
     values.out,

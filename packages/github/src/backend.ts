@@ -15,6 +15,7 @@ import {
   type GitBackend,
   type GitUser,
   type HistoryOptions,
+  isPlainPath,
   type OwnerAccess,
   type PagesDomains,
   type PluginTasks,
@@ -505,6 +506,8 @@ export class GitHubBackend implements GitBackend {
   }
 
   async write(changes: FileChange[], options: WriteOptions): Promise<{ revision: string }> {
+    // Only paths written one way: `./.gitlab-ci.yml` or `content/../x` could reach a file no check saw.
+    if (changes.some((change) => !isPlainPath(change.path))) throw new GitApiError(400, "That isn't a file's path.");
     if (this.contentOnly) assertContentChanges(changes);
     return this.author ? this.writeCommit(changes, options, this.author) : this.writeGraphQL(changes, options);
   }

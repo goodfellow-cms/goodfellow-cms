@@ -3,6 +3,7 @@ import {
   BITBUCKET_SCHEDULES,
   findUpdateResult,
   GitApiError,
+  isUpdateTarget,
   NIGHTLY_VARIABLE,
   type NightlyBuilds,
   type NightlyMode,
@@ -205,6 +206,8 @@ export function bitbucketUpdates(
     },
 
     async start(target) {
+      // Hosts such as GitLab expand $VARIABLES in what they're sent, so only a release's name or kind is.
+      if (!isUpdateTarget(target)) throw new Error("That isn't a release to update to.");
       await runPipeline(api(), repo, branch, update, { GOODFELLOW_UPDATE: target }).catch(notAllowed);
     },
 

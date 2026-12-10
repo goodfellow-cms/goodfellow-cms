@@ -14,7 +14,6 @@ import {
   withBase,
   workerName,
 } from "@goodfellow-cms/core";
-import { githubSetup } from "@goodfellow-cms/github";
 import { SiteLink, useSite } from "@goodfellow-cms/react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { PutOnline } from "./server-site-online";
@@ -22,12 +21,15 @@ import {
   createMessage,
   decodeBase64,
   fileChanges,
+  githubSetupFor,
   namedLockfile,
   RepoLink,
   STEP_LABELS,
+  signInAddressProblem,
   signInMessage,
   TOKEN_PROBLEMS,
   TokenForm,
+  tokenFormShown,
 } from "./site-create-form";
 import { CHOOSE_PATH, contentName, VISIBILITIES, type Visibility } from "./site-setup-choices";
 import { button, Choice, fetchJson, input, LockfileWarning, link, Note, Question, type Starter } from "./site-setup-ui";
@@ -176,7 +178,7 @@ export interface ServerSiteFormProps {
 export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
   const { base } = useSite();
   const id = useId();
-  const host = useMemo(() => githubSetup({ signIn: githubSignIn.trim() || undefined }), [githubSignIn]);
+  const host = useMemo(() => githubSetupFor(githubSignIn), [githubSignIn]);
   const [loading, setLoading] = useState(true);
   const [account, setAccount] = useState<SetupAccount>();
   const [withToken, setWithToken] = useState(false);
@@ -503,7 +505,7 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
                 )}
               </div>
             )}
-            {showToken && (
+            {tokenFormShown(showToken, host) && (
               <TokenForm
                 id={id}
                 host={host}
@@ -652,6 +654,7 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
           </button>
         </div>
       )}
+      {signInAddressProblem(githubSignIn) && <Note tone="warning">{signInAddressProblem(githubSignIn)}</Note>}
       {error && <Note tone="warning">{error}</Note>}
 
       {account && (

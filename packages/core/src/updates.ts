@@ -297,6 +297,17 @@ export function availableUpdates(
 }
 
 /**
+ * Whether `target` is something the update job can install: `fixes`, `automatic`, `latest`, or a release such as
+ * `0.16.0`. Hosts' `start()` send nothing else, since a host such as GitLab expands `$VARIABLES` in what it's sent.
+ */
+export function isUpdateTarget(target: unknown): target is string {
+  return (
+    typeof target === "string" &&
+    (["fixes", "automatic", "latest"].includes(target) || /^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(target))
+  );
+}
+
+/**
  * The release to update to: `fixes` for the newest release with the same
  * major and minor version, `latest` for the newest of all, leaving out the
  * releases in `skip`, or a release itself, which may be older to go back to

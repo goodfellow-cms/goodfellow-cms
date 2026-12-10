@@ -79,6 +79,8 @@ describe("GitHub comments", () => {
     fake.addRepo("maria/secret", { private: true, discussions: true });
     await expect(comments.find("maria/secret")).rejects.toMatchObject({ problem: "not-public" });
     await expect(comments.find("maria/nothing")).rejects.toMatchObject({ problem: "not-found" });
+    // `..` would reach another of GitHub's addresses with the token, such as the person's own.
+    await expect(comments.find("../user")).rejects.toMatchObject({ problem: "not-found" });
     fake.addRepo("maria/theirs", { collaborators: { anne: "admin" } });
     await expect(comments.find("maria/theirs", { turnOn: true })).rejects.toMatchObject({ problem: "no-discussions" });
   });

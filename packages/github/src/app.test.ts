@@ -122,6 +122,15 @@ describe("publishingToken", () => {
     expect(await problemOf(publishingToken(options))).toBe("not-installed");
   });
 
+  it("refuses a repository's name with `.` or `..`, which would reach another of GitHub's addresses", async () => {
+    const { options, github } = await setUp();
+    const asked = github.requests.length;
+    for (const repo of ["../user", "acme/..", "./site"]) {
+      expect(await problemOf(publishingToken({ ...options, repo })), repo).toBe("unavailable");
+    }
+    expect(github.requests.length).toBe(asked);
+  });
+
   it("refuses an installation on all of the account's repositories, which would reach the code", async () => {
     const { github, app, options } = await setUp();
     app.installations.push({ id: 77, account: "someone", repositories: "all" });
@@ -181,6 +190,17 @@ describe("publishingAppToken", () => {
     // Installed on more since: no new token.
     github.install(app.slug, "someone", ["someone/acme"]);
     now += 55 * 60_000;
+    expect(await problemOf(token())).toBe("other-repositories");
+  });
+
+  it("never gives out a token again once making another has failed", async () => {
+    const { github, app, options } = await setUp();
+    github.install(app.slug, "someone", [CONTENT]);
+    const token = publishingAppToken(options);
+    await token();
+    // GitHub refused the token, and the app has been put on more repositories since: no token at all.
+    github.install(app.slug, "someone", ["someone/acme"]);
+    expect(await problemOf(token({ refresh: true }))).toBe("other-repositories");
     expect(await problemOf(token())).toBe("other-repositories");
   });
 });

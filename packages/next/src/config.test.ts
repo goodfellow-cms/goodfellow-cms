@@ -6,7 +6,17 @@ import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { editorPolicy, vercelHeaders } from "@goodfellow-cms/core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { answersNetwork, exposureCheck, networkAddresses, redirectDestination, withGoodfellow } from "./config.js";
+import {
+  answersNetwork,
+  exposureCheck,
+  exposureChecker,
+  forwardedPorts,
+  MAX_FORWARDED_PORTS,
+  networkAddresses,
+  nextDevPorts,
+  redirectDestination,
+  withGoodfellow,
+} from "./config.js";
 import { IMAGE_SIZES_ENV, IMAGE_SIZES_MARK, SITE_SERVING } from "./image-sizes-mark.js";
 
 describe("withGoodfellow", () => {
@@ -456,6 +466,65 @@ describe("answersNetwork", () => {
     answers = false;
     expect(await exposed()).toBe(true);
     expect(probed).toHaveLength(2);
+  });
+
+  it("knows the ports next dev answers on, from its arguments and the requests Next.js passes on", () => {
+    expect(nextDevPorts(["node", "next", "dev"], {})).toEqual([3000]);
+    expect(nextDevPorts(["node", "next", "dev", "-p", "4000"], {})).toEqual([4000]);
+    expect(nextDevPorts(["node", "next", "dev", "--port=4001"], { PORT: "4002" })).toEqual([4002, 4001]);
+    expect(nextDevPorts(["node", "next", "dev", "--port", "4003", "-p4004"], {})).toEqual([4003, 4004]);
+    expect(nextDevPorts(["node", "next", "dev", "-p", "99999"], { PORT: "x" })).toEqual([3000]);
+    // Requests may name others, which are checked as well.
+    expect(forwardedPorts({ "x-forwarded-port": "3001" })).toEqual([3001]);
+    expect(forwardedPorts({ "x-forwarded-host": "192.0.2.2:3001" })).toEqual([3001]);
+    expect(forwardedPorts({ "x-forwarded-host": "localhost" })).toEqual([]);
+    expect(forwardedPorts({ "x-forwarded-port": "3000, 3001", "x-forwarded-host": "a:3002" })).toEqual([
+      3000, 3001, 3002,
+    ]);
+  });
+
+  it("checks the port Next.js says it took, whatever a request names, and however many ports requests name", async () => {
+    const env: Record<string, string | undefined> = {};
+    const probed: number[] = [];
+    const exposed = exposureChecker({
+      argv: ["node", "next", "dev"],
+      env,
+      check: (port) => async () => {
+        probed.push(port);
+        return port === 3001;
+      },
+    });
+    // 3000 was taken, so Next.js answers the network on 3001, which it puts in PORT once it's listening.
+    env.PORT = "3001";
+    expect(await exposed({ "x-forwarded-port": "3000" })).toBe(true);
+    // Made-up ports fill the kept answers, and the real one is still asked about.
+    const fresh = exposureChecker({
+      argv: ["node", "next", "dev"],
+      env: {},
+      check: (port) => async () => port === 3001,
+    });
+    for (let port = 4000; port < 4010; port++) expect(await fresh({ "x-forwarded-port": String(port) })).toBe(false);
+    expect(await fresh({ "x-forwarded-port": "3001" })).toBe(true);
+    expect(probed).toContain(3001);
+  });
+
+  it("refuses a request that names more ports than Next.js ever does, checking none of them", async () => {
+    const probed: number[] = [];
+    const exposed = exposureChecker({
+      argv: ["node", "next", "dev"],
+      env: {},
+      check: (port) => async () => {
+        probed.push(port);
+        return false;
+      },
+    });
+    const many = Array.from({ length: MAX_FORWARDED_PORTS + 1 }, (_, i) => String(4000 + i)).join(",");
+    expect(await exposed({ "x-forwarded-port": many })).toBe(true);
+    expect(probed).toEqual([]);
+    // As many as it allows are checked, with the port `next dev` has.
+    const few = Array.from({ length: MAX_FORWARDED_PORTS }, (_, i) => String(4000 + i)).join(",");
+    expect(await exposed({ "x-forwarded-port": few })).toBe(false);
+    expect(probed.sort()).toEqual([3000, 4000, 4001, 4002, 4003]);
   });
 
   it("asks once when several requests come as the addresses change, keeping a yes", async () => {

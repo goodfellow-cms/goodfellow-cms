@@ -40,27 +40,84 @@ export function isLoopbackHost(input: string): boolean {
 }
 
 /**
+ * An IPv6 address in brackets, as `new URL()` and `asHost()` write it, as its
+ * eight 16-bit groups, with a zone (`%eth0`) left out and a dotted IPv4 end
+ * read as two groups; `undefined` for anything else.
+ */
+function ipv6Groups(host: string): number[] | undefined {
+  const inside = /^\[([0-9a-f:.]+)(?:%[^\]]*)?\]$/.exec(host)?.[1];
+  if (!inside) return undefined;
+  let text = inside;
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(text);
+  let tail: number[] = [];
+  if (dotted?.[1]) {
+    const v4 = ipv4(dotted[1]);
+    if (!v4 || !text.endsWith(`:${dotted[1]}`)) return undefined;
+    tail = [((v4[0] ?? 0) << 8) | (v4[1] ?? 0), ((v4[2] ?? 0) << 8) | (v4[3] ?? 0)];
+    text = text.slice(0, -dotted[1].length - 1) || ":";
+    if (text.endsWith(":") && !text.endsWith("::")) text = `${text}:`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return undefined;
+  const read = (part: string | undefined) => (part ? part.split(":") : []);
+  const head = read(halves[0]);
+  const rest = read(halves[1]);
+  if (![...head, ...rest].every((group) => /^[0-9a-f]{1,4}$/.test(group))) return undefined;
+  const missing = 8 - head.length - rest.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return undefined;
+  const groups = [...head, ...Array(Math.max(0, missing)).fill("0"), ...rest].map((group) =>
+    Number.parseInt(group, 16),
+  );
+  return [...groups, ...tail];
+}
+
+/** The IPv4 address the last two of an IPv6 address's groups spell. */
+const lastIpv4 = (groups: number[]) => {
+  const [high = 0, low = 0] = groups.slice(6);
+  return [high >> 8, high & 255, low >> 8, low & 255];
+};
+
+/** Whether an IPv4 address is this computer, a private network's, or not one on the internet. */
+function isPrivateIpv4([a = 0, b = 0]: number[]): boolean {
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 169 && b === 254) ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 198 && (b === 18 || b === 19)) ||
+    a >= 224
+  );
+}
+
+/**
  * Whether a host name is this computer or a private network's address:
  * loopback, `0.0.0.0/8`, `10/8`, `172.16/12`, `192.168/16`, link-local
- * (`169.254/16`, where clouds keep their metadata, and `fe80::/10`), shared
- * (`100.64/10`) and unique local (`fc00::/7`) addresses.
+ * (`169.254/16`, where clouds keep their metadata), shared (`100.64/10`),
+ * benchmarking (`198.18/15`), multicast and reserved (`224/3`) IPv4
+ * addresses, and every IPv6 address outside global unicast (`2000::/3`),
+ * reading the IPv4 address in one that carries one: IPv4-mapped and
+ * compatible (`::ffff:a.b.c.d`, `::a.b.c.d`), NAT64 (`64:ff9b::/96`), and
+ * 6to4 (`2002::/16`). NAT64's local-use `64:ff9b:1::/48` is private too.
  */
 export function isPrivateHost(input: string): boolean {
   if (isLoopbackHost(input)) return true;
   const host = hostName(input);
   const v4 = ipv4(host) ?? mappedIpv4(host);
-  if (v4) {
-    const [a = 0, b = 0] = v4;
-    return (
-      a === 0 ||
-      a === 10 ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 169 && b === 254) ||
-      (a === 100 && b >= 64 && b <= 127)
-    );
+  if (v4) return isPrivateIpv4(v4);
+  const groups = ipv6Groups(host);
+  if (!groups) return false;
+  const [g0 = 0, g1 = 0, g2 = 0, g3 = 0, g4 = 0, g5 = 0] = groups;
+  const zeros = g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0;
+  // IPv4-mapped and IPv4-compatible.
+  if (zeros && (g5 === 0xffff || g5 === 0)) return isPrivateIpv4(lastIpv4(groups));
+  if (g0 === 0x64 && g1 === 0xff9b) {
+    return g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0 ? isPrivateIpv4(lastIpv4(groups)) : true;
   }
-  return /^\[f[cd][0-9a-f]{0,2}:/.test(host) || /^\[fe[89ab][0-9a-f]?:/.test(host);
+  if (g0 === 0x2002) return isPrivateIpv4([g1 >> 8, g1 & 255, g2 >> 8, g2 & 255]);
+  return g0 >> 13 !== 0b001;
 }
 
 /** Why another site's file couldn't be read, in plain words. */
@@ -208,4 +265,28 @@ async function readLimited(
     }
     take(value);
   }
+}
+
+/**
+ * The address of a git host or sign-in service given in a site's config, such as a GitLab of an organization's own,
+ * which tokens are sent to: `https://` only (`http://` only for this computer, for tests), with no name, password,
+ * query, or fragment that would send them anywhere else, and no trailing slash. Throws, naming `option`, otherwise.
+ */
+export function hostAddress(value: string, option: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${option} isn't an address: ${value}`);
+  }
+  const local = isLoopbackHost(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
+    throw new Error(`${option} must be an https:// address: ${value}`);
+  }
+  // An empty query or fragment (`https://host?`) isn't in `search` or `hash`, but still turns what's added after
+  // the address into a query.
+  if (url.username || url.password || url.href.includes("?") || url.href.includes("#")) {
+    throw new Error(`${option} must be only an address, with no name, password, query, or fragment: ${value}`);
+  }
+  return trimChars(url.href, "/", { start: false });
 }

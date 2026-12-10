@@ -1,4 +1,4 @@
-import { GitApiError, SignInError } from "@goodfellow-cms/core";
+import { GitApiError, isRepositoryName, SignInError } from "@goodfellow-cms/core";
 
 /** A token that renews itself, such as one from the sign-in worker. `refresh` asks for a new one even if it hasn't expired. */
 export type TokenSource = (options?: { refresh?: boolean }) => Promise<string>;
@@ -50,8 +50,12 @@ export async function githubJson<T>(
   return (await (await githubRequest(options, path, init)).json()) as T;
 }
 
-/** Path segments of a repository name, encoded for URLs: `owner/name` stays `owner/name`. */
+/**
+ * Path segments of a repository name, encoded for URLs: `owner/name` stays `owner/name`. Anything else, such as
+ * `../user`, which `encodeURIComponent()` leaves as it is, would reach another of GitHub's addresses, so it's refused.
+ */
 export function repoPath(repo: string): string {
+  if (!isRepositoryName(repo)) throw new GitApiError(400, "That isn't a repository's name.");
   return repo
     .split("/")
     .map((part) => encodeURIComponent(part))

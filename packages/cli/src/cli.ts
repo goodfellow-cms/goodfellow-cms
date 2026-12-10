@@ -8,6 +8,7 @@ import {
   ownersOnlyFields,
   SiteImportError,
   TASK_RESULT_FILE,
+  taskInputFrom,
 } from "@goodfellow-cms/core";
 import { formatKeptChecks, reportSiteProblems } from "@goodfellow-cms/core/accessibility";
 import {
@@ -308,7 +309,7 @@ async function main(): Promise<void> {
         request: env.GOODFELLOW_TASK_REQUEST ?? "",
         plugin: env.GOODFELLOW_TASK_PLUGIN ?? "",
         task: env.GOODFELLOW_TASK_NAME ?? "",
-        input: env.GOODFELLOW_TASK_INPUT ?? "",
+        input: taskInputFrom(env),
         key: env.GOODFELLOW_TASK_KEY ?? "",
         out: values.out ?? TASK_RESULT_FILE,
       });

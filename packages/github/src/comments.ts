@@ -14,6 +14,7 @@ import {
   GISCUS_APP_URL,
   GitApiError,
   type HideReason,
+  isRepositoryName,
   SignInError,
   type SiteComment,
   type SiteComments,
@@ -281,7 +282,7 @@ export function githubComments(base: ApiOptions, siteRepo: string, tokenLink: To
         .trim()
         .replace(/^https:\/\/github\.com\//i, "")
         .replace(/\/+$/, "");
-      if (!/^[\w.-]+\/[\w.-]+$/.test(wanted)) throw new CommentsError("not-found", "That isn't a repository's name.");
+      if (!isRepositoryName(wanted)) throw new CommentsError("not-found", "That isn't a repository's name.");
       const found = await githubJson<RepositoryAnswer>(api(), `/repos/${repoPath(wanted)}`).catch((error: unknown) => {
         if (isRefused(error)) throw new CommentsError("not-found", "GitHub has no such repository for this sign-in.");
         throw error;

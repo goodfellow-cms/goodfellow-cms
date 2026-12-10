@@ -8,6 +8,7 @@
  * - Dynamic client registration: the client posts its details to `/register`
  *   and gets an id, which is those details sealed.
  */
+import { isPrivateHost } from "@goodfellow-cms/core";
 import type { Sealer } from "@goodfellow-cms/worker/seal";
 import { boundedText } from "./bounded.js";
 
@@ -91,11 +92,21 @@ export async function registerClient(sealer: Sealer, body: Record<string, unknow
   };
 }
 
-/** Whether `id` is a client ID metadata document's address. */
+/**
+ * Whether `id` is a client ID metadata document's address: on the web, never on this computer or a private
+ * network, since anyone can ask the connector to read one.
+ */
 function isDocumentAddress(id: string): boolean {
   try {
     const url = new URL(id);
-    return url.protocol === "https:" && url.pathname !== "/" && !url.hash && !url.username && !url.password;
+    return (
+      url.protocol === "https:" &&
+      url.pathname !== "/" &&
+      !url.hash &&
+      !url.username &&
+      !url.password &&
+      !isPrivateHost(url.hostname)
+    );
   } catch {
     return false;
   }

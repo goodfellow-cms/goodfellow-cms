@@ -1,4 +1,4 @@
-import { newTaskRequestId, openTaskAnswer, sealTaskAnswer, taskKeys } from "@goodfellow-cms/core";
+import { newTaskRequestId, openTaskAnswer, sealTaskAnswer, taskInputFrom, taskKeys } from "@goodfellow-cms/core";
 import { describe, expect, it } from "vitest";
 import { gitlabTasks } from "./tasks.js";
 import { fakeGitLab } from "./testing.js";
@@ -12,7 +12,9 @@ async function request() {
     id: newTaskRequestId(),
     plugin: "goodfellow-plugin-s3",
     task: "sign",
-    input: JSON.stringify({ files: ["/media/sermon.mp4"] }),
+    // GitLab would put its job token in place of $CI_JOB_TOKEN in a variable it was given as it came.
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: GitLab's syntax for a variable, as it would read it.
+    input: JSON.stringify({ files: ["/media/sermon.mp4"], note: "$CI_JOB_TOKEN ${CI_JOB_TOKEN}" }),
     key: keys.publicKey,
   };
   return { keys, sent };
@@ -47,9 +49,11 @@ describe("plugins' tasks on GitLab", () => {
       GOODFELLOW_TASK_REQUEST: sent.id,
       GOODFELLOW_TASK_PLUGIN: "goodfellow-plugin-s3",
       GOODFELLOW_TASK_NAME: "sign",
-      GOODFELLOW_TASK_INPUT: sent.input,
+      GOODFELLOW_TASK_INPUT_B64: expect.stringMatching(/^[A-Za-z0-9+/=]+$/),
       GOODFELLOW_TASK_KEY: sent.key,
     });
+    // Base64 has no $ for GitLab to expand, and Goodfellow's command reads the input back as it was sent.
+    expect(taskInputFrom(variables)).toBe(sent.input);
   });
 
   it("say when the setup can't run them, the job fails, or the sign-in can't start pipelines", async () => {

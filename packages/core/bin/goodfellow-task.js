@@ -4,7 +4,7 @@
 // plugin declared, and writes the answer sealed to the admin panel's key. It never loads the site's config.
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { runDescribedTask, taskSecretsFrom } from "../dist/node.js";
+import { runDescribedTask, taskInputFrom, taskSecretsFrom } from "../dist/node.js";
 
 const { values } = parseArgs({ options: { description: { type: "string" }, out: { type: "string" } } });
 const env = process.env;
@@ -15,7 +15,7 @@ try {
       id: env.GOODFELLOW_TASK_REQUEST ?? "",
       plugin: env.GOODFELLOW_TASK_PLUGIN ?? "",
       task: env.GOODFELLOW_TASK_NAME ?? "",
-      input: env.GOODFELLOW_TASK_INPUT ?? "",
+      input: taskInputFrom(env),
       key: env.GOODFELLOW_TASK_KEY ?? "",
     },
     description: values.description ? await readFile(values.description, "utf8").catch(() => undefined) : undefined,

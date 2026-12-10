@@ -6,6 +6,7 @@ import {
   findUpdateResult,
   GitApiError,
   type GitBackend,
+  isUpdateTarget,
   NIGHTLY_VARIABLE,
   type NightlyBuilds,
   type NightlyMode,
@@ -15,6 +16,7 @@ import {
   PUBLISH_JOB,
   PUBLISH_MARK,
   type SiteUpdates,
+  setupLines,
   type UpdateRun,
   UpdatesError,
 } from "@goodfellow-cms/core";
@@ -50,6 +52,60 @@ interface ProjectDeployKey {
 interface ProtectedBranch {
   name?: string;
   push_access_levels?: Array<{ id?: number; access_level: number | null; deploy_key_id?: number | null }>;
+  merge_access_levels?: Array<{ id?: number; access_level: number | null }>;
+}
+
+/**
+ * How the site's pipeline publishes updates, read without its comments, so a commented-out job counts for
+ * nothing: with the publish job's deploy key (`keyed`), with the job token (`job-token`, from before), or not.
+ */
+function publishing(ci: string | undefined): "keyed" | "job-token" | "missing" {
+  const lines = ci === undefined ? "" : setupLines(ci).join("\n");
+  if (lines.includes(PUBLISH_MARK)) return "keyed";
+  return lines.includes("update --publish") ? "job-token" : "missing";
+}
+
+/**
+ * The access levels the main branch already has where only wildcard protections cover it, such as `*` for
+ * Maintainers: GitLab lets through whatever any of them does, so a protection of the branch's own made at those
+ * levels changes nothing, where one for Developers would let more people push than before. Where the wildcards
+ * covering it let no role through ("No one", 0), neither does the new one; Developers only where none covers it.
+ */
+function levelsCovering(protections: readonly ProtectedBranch[], branch: string): { push: number; merge: number } {
+  const covering = protections.filter((protection) => protects(protection.name, branch));
+  const lowest = (kind: "push_access_levels" | "merge_access_levels") => {
+    const levels = covering
+      .flatMap((protection) => protection[kind] ?? [])
+      .map((level) => level.access_level)
+      .filter((level): level is number => level !== null);
+    const roles = levels.filter((level) => level > 0);
+    if (roles.length > 0) return Math.min(...roles);
+    return covering.length > 0 ? 0 : DEVELOPER;
+  };
+  return { push: lowest("push_access_levels"), merge: lowest("merge_access_levels") };
+}
+
+/** How many pages of the project's protected branches are read, at most, before giving up. */
+const PROTECTION_PAGES = 20;
+
+/**
+ * Every protected branch of the project, page by page, since a wildcard covering the main branch may be on any of
+ * them: where there are more than can be read, nothing is protected anew, rather than for Developers.
+ */
+async function everyProtection(api: ApiOptions, base: string): Promise<ProtectedBranch[]> {
+  const all: ProtectedBranch[] = [];
+  for (let page = 1; page <= PROTECTION_PAGES; page++) {
+    const found = await gitlabJson<ProtectedBranch[]>(
+      api,
+      `${base}/protected_branches?per_page=100&page=${page}`,
+    ).catch(notAllowed);
+    all.push(...found);
+    if (found.length < 100) return all;
+  }
+  throw new UpdatesError(
+    "publishing",
+    "The project protects too many branches to tell how its main branch is protected. Protect the main branch in GitLab's settings, then try again.",
+  );
 }
 
 /**
@@ -120,9 +176,17 @@ export async function addPublishingKey(api: ApiOptions, project: string, branch:
     const protectedPath = `${base}/protected_branches/${encodeURIComponent(branch)}`;
     const protection = await gitlabRequest(api, protectedPath, { allow: [404] }).catch(notAllowed);
     if (!protection.ok) {
+      // As the wildcard protections covering it allow, or for Developers where none does, as protected variables
+      // need the branch protected.
+      const levels = levelsCovering(await everyProtection(api, base), branch);
       await gitlabRequest(api, `${base}/protected_branches`, {
         method: "POST",
-        body: { name: branch, push_access_level: DEVELOPER, merge_access_level: DEVELOPER, allow_force_push: false },
+        body: {
+          name: branch,
+          push_access_level: levels.push,
+          merge_access_level: levels.merge,
+          allow_force_push: false,
+        },
       }).catch(notAllowed);
     }
     const allowed = await gitlabRequest(api, protectedPath, {
@@ -244,9 +308,9 @@ export function gitlabUpdates(
 
   return {
     async setup() {
-      const ci = await readAt(CI_FILE);
-      const keyed = ci?.includes(PUBLISH_MARK) ?? false;
-      if (!keyed && !ci?.includes("update --publish")) return "missing";
+      const setup = publishing(await readAt(CI_FILE));
+      if (setup === "missing") return "missing";
+      const keyed = setup === "keyed";
       try {
         const found = await schedules();
         // The nightly schedule, even where it's been turned off, which the nightly build setting does.
@@ -290,8 +354,10 @@ export function gitlabUpdates(
     },
 
     async enable() {
-      const keyed = (await readAt(CI_FILE))?.includes(PUBLISH_MARK) ?? false;
-      if (keyed) await addPublishingKey(api, project, branch);
+      const setup = publishing(await readAt(CI_FILE));
+      // Never lets job tokens push where the pipeline has no update job to need it: every job would get it.
+      if (setup === "missing") throw new UpdatesError("missing", "The site's .gitlab-ci.yml has no update job.");
+      if (setup === "keyed") await addPublishingKey(api, project, branch);
       else {
         await gitlabRequest(api, base, {
           method: "PUT",
@@ -346,6 +412,8 @@ export function gitlabUpdates(
     },
 
     async start(target) {
+      // Hosts such as GitLab expand $VARIABLES in what they're sent, so only a release's name or kind is.
+      if (!isUpdateTarget(target)) throw new Error("That isn't a release to update to.");
       await gitlabRequest(api, `${base}/pipeline`, {
         method: "POST",
         body: { ref: branch, variables: [{ key: "GOODFELLOW_UPDATE", variable_type: "env_var", value: target }] },
