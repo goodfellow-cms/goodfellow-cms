@@ -20,17 +20,61 @@ export interface CustomHtmlProps {
 /**
  * Elements that load or run something, or whose content a browser reads otherwise: a site that asks visitors first
  * holds back HTML with any of them, or with `LOADING_ATTRIBUTES` or CSS addresses, so an image or a style can't reach
- * another site before they agree.
+ * another site before they agree. Elements that load nothing by themselves, such as a drawing (`<svg>`) or a form,
+ * show at once; what loads in them is caught by its own element or attribute.
  */
 const LOADING_ELEMENTS =
-  /<(?:script|iframe|frame|frameset|object|embed|applet|portal|link|img|image|picture|source|video|audio|track|input|svg|style|noscript|base|meta|template|form)[\s>/]/i;
+  /<(?:script|iframe|frame|frameset|object|embed|applet|portal|link|img|image|use|feimage|picture|source|video|audio|track|style|noscript|base|meta)[\s>/]/i;
 
-/** Attributes that load or run something: event handlers, styles, and addresses an element loads by itself. */
-const LOADING_ATTRIBUTES = /[\s/"'](?:on[a-z-]+|style|src|srcset|lowsrc|dynsrc|poster|background|data|ping)\s*=/i;
+/** Attributes that load or run something: event handlers, and addresses an element loads by itself. */
+const LOADING_ATTRIBUTES = /[\s/"'](?:on[a-z-]+|src|srcset|lowsrc|dynsrc|poster|background|data|ping)\s*=/i;
+
+/** CSS that loads something, in a style element or attribute. */
+const CSS_LOADS = /url\s*\(|image-set\s*\(|@import/i;
+
+/**
+ * The tags in `html`, each without what's in its quoted values, so only attributes count, never text or what a value
+ * says. A value is quoted only right after `=`, as browsers read it; a quote left open runs to the end. One pass, so
+ * any length of HTML takes as long as reading it.
+ */
+function tagsOf(html: string): string[] {
+  const tags: string[] = [];
+  let at = html.indexOf("<");
+  while (at !== -1) {
+    if (!/[a-z]/i.test(html[at + 1] ?? "")) {
+      at = html.indexOf("<", at + 1);
+      continue;
+    }
+    let tag = "";
+    let quote = "";
+    let afterEquals = false;
+    let end = at + 1;
+    for (; end < html.length; end++) {
+      const c = html[end] as string;
+      if (quote) {
+        if (c === quote) {
+          quote = "";
+          tag += c;
+        }
+        continue;
+      }
+      if (c === ">") break;
+      tag += c;
+      if ((c === '"' || c === "'") && afterEquals) quote = c;
+      if (c === "=") afterEquals = true;
+      else if (!/\s/.test(c)) afterEquals = false;
+    }
+    tags.push(`<${tag}>`);
+    at = html.indexOf("<", end + 1);
+  }
+  return tags;
+}
 
 /** HTML that loads or runs something, which a site that asks visitors first holds back. */
 function loads(html: string): boolean {
-  return LOADING_ELEMENTS.test(html) || LOADING_ATTRIBUTES.test(html) || /url\s*\(|@import/i.test(html);
+  return (
+    LOADING_ELEMENTS.test(html) || CSS_LOADS.test(html) || tagsOf(html).some((tag) => LOADING_ATTRIBUTES.test(tag))
+  );
 }
 
 const escapeText = (text: string) =>

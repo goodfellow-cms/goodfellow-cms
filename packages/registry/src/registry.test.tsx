@@ -221,8 +221,18 @@ describe("blocks", () => {
     expect(held).toContain("This comes from google.com, which can set cookies.");
     // Nothing outside the template loads.
     expect(held.replace(/<template[\s\S]*?<\/template>/g, "")).not.toMatch(/<iframe|window\.ran/);
-    // HTML that loads nothing shows at once.
-    expect(await render({ html: "<p>Plain</p>" })).toContain('<div class="gf-custom-html"><p>Plain</p></div>');
+    // HTML that loads nothing shows at once: styles without addresses, drawings, forms, and text that looks like an
+    // attribute, outside a tag or in a value.
+    for (const html of [
+      "<p>Plain</p>",
+      '<div style="color:red">Hello</div>',
+      '<svg viewBox="0 0 2 2"><path d="M0 0h2v2z"/></svg>',
+      '<form><input name="q"><button>Search</button></form>',
+      "<p>Set option = true, and the data = 5.</p>",
+      '<p title="onclick=x src=y">Hi</p>',
+    ]) {
+      expect(await render({ html }), html).toContain(`<div class="gf-custom-html">${html}</div>`);
+    }
     // Anything that loads from another site, or runs, waits too: images, media, styles, and event handlers.
     for (const html of [
       '<img src="https://tracker.example/pixel.gif" alt="">',
@@ -235,6 +245,10 @@ describe("blocks", () => {
       '<noscript><img src="https://tracker.example/p.gif"></noscript>',
       '<meta http-equiv="refresh" content="0;url=https://elsewhere.example">',
       '<svg><image href="https://tracker.example/a.png"/></svg>',
+      '<svg><use href="https://tracker.example/s.svg#i"/></svg>',
+      "<div style=\"background:image-set('https://tracker.example/a.png' 1x)\">x</div>",
+      // A `>` in a value doesn't end the tag.
+      '<table title=">" background="https://tracker.example/a.png"><tr><td>x</td></tr></table>',
     ]) {
       expect(await render({ html }), html).toContain(`<template data-gf-consent-code="body">${html}</template>`);
     }

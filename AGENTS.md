@@ -2348,7 +2348,9 @@ of it.
   JavaScript regex engine; add a language there and to `CODE_LANGUAGES` together. Never highlight in `render`, which
   shows only HTML `highlightCode()` made in this runtime (`madeHere()` and `wasMadeHere()` in core's
   `content/made-html.ts`, since Puck saves what `resolveData` gives with the page, so a page's file can say anything
-  there; preparing a page rewrites its links and base path with `madeFrom()`, which keeps the mark), and otherwise the
+  there; preparing a page rewrites its links and base path with `madeFrom()`, which keeps the mark; only the latest
+  `MAX_MADE_LENGTH` characters are kept, since a server prepares pages for as long as it runs; and the editor's frames
+  run `resolveData` on the saved header, footer, and synced blocks they draw, `useResolvedData()`), and otherwise the
   code as text, as Entry field does with Markdown, making it again without highlighting. Its colors are the site's code
   themes (`theme.code` in `content/site.json`, read with `codeStyle()` from Puck's `metadata.site`): `CODE_THEMES` in
   core lists the ones Site Settings offers, and `CODE_THEME_LOADERS` loads each when it's used, so add a theme to both.
