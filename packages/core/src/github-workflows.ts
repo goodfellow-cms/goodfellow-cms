@@ -81,10 +81,12 @@ const LOCKED_VERSION = "/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.+-]+)?$/";
  *   than its path names, unless the lockfile already installed that package
  *   under that name (an alias such as `string-width-cjs` moving in the tree;
  *   a release that brings a new alias needs a developer to run the update), or
- *   whose tarball isn't npm's own for its name and version, unless it's an
- *   address the lockfile had before or the entry has none, which npm then
- *   fetches from the registry the site's `.npmrc` names, which an update
- *   can't change, so no package's code can be swapped for another's;
+ *   whose tarball isn't npm's own for its name and version, unless the
+ *   lockfile had that address before for the same package or the entry has
+ *   none, which npm then fetches from the registry the site's `.npmrc` names,
+ *   which an update can't change, so no package's code can be swapped for
+ *   another's; and a lockfile npm would read other than by its `packages`
+ *   (`lockfileVersion` 1, whose `dependencies` the check doesn't read);
  * - `RELEASED_SITE_FILES`, unless the text is one the lockfile's release of
  *   `SITE_FILES_PACKAGE` (installed as itself, never an alias) lists in its
  *   `SITE_FILES_RECORD`, read from its tarball on npm, at the address made
@@ -124,13 +126,16 @@ export const UPDATE_CHECK = [
   'const lock = object(json("HEAD", "package-lock.json")); const entries = object(own(lock, "packages"));',
   'const pathName = (path) => path.slice(path.lastIndexOf("node_modules/") + 13);',
   'const tarball = (name, version) => registry + name + "/-/" + name.split("/").pop() + "-" + version + ".tgz";',
-  'if (changed.includes("package-lock.json")) { const was = object(own(json(process.env.BASE, "package-lock.json"), "packages")); const before = new Set(Object.values(was).map((entry) => own(entry, "resolved")));',
+  'const named = (at, entry) => (typeof own(entry, "name") === "string" ? own(entry, "name") : pathName(at));',
+  'if (changed.includes("package-lock.json")) { const was = object(own(json(process.env.BASE, "package-lock.json"), "packages"));',
+  'if (!(typeof own(lock, "lockfileVersion") === "number" && own(lock, "lockfileVersion") >= 2) || !own(lock, "packages") || typeof own(lock, "packages") !== "object" || Array.isArray(own(lock, "packages"))) refuse("package-lock.json", "a lockfile read other than by its packages");',
+  'const before = new Set(Object.entries(was).map(([at, entry]) => named(at, entry) + " " + own(entry, "resolved")));',
   'const aliases = new Set(Object.entries(was).flatMap(([at, entry]) => typeof own(entry, "name") === "string" && own(entry, "name") !== pathName(at) ? [pathName(at) + " " + own(entry, "name")] : []));',
   'for (const [path, item] of Object.entries(entries)) { if (path === "" || same(own(was, path), item)) continue; const entry = object(item);',
   'if (entry.link || typeof entry.version !== "string" || !locked.test(entry.version)) { refuse("package-lock.json", path); continue; }',
-  'const name = typeof entry.name === "string" ? entry.name : pathName(path);',
+  "const name = named(path, entry);",
   'if (name !== pathName(path) && !aliases.has(pathName(path) + " " + name)) { refuse("package-lock.json", path + " installs " + name); continue; }',
-  'if (entry.resolved !== undefined && !before.has(entry.resolved) && entry.resolved !== tarball(name, entry.version)) refuse("package-lock.json", String(entry.resolved)); } }',
+  'if (entry.resolved !== undefined && !before.has(name + " " + entry.resolved) && entry.resolved !== tarball(name, entry.version)) refuse("package-lock.json", String(entry.resolved)); } }',
   "const main = async () => { const site = changed.filter((path) => released.includes(path)); if (site.length === 0) return;",
   `const path = "node_modules/${SITE_FILES_PACKAGE}"; const entry = object(own(entries, path)); let record;`,
   `if ((entry.name === undefined || entry.name === "${SITE_FILES_PACKAGE}") && typeof entry.version === "string" && locked.test(entry.version) && entry.resolved === tarball("${SITE_FILES_PACKAGE}", entry.version) && typeof entry.integrity === "string") {`,

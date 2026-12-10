@@ -273,6 +273,35 @@ globalThis.fetch = async (url) => tarballs[url] ? new Response(readFileSync(tarb
     );
     expect((await check()).output).toContain("package-lock.json: node_modules/new-helper installs evil");
     await refused({ ...fromNpm("react", "19.3.1"), resolved: "git+ssh://git@example.org/react.git" }, "git+ssh:");
+    // Another package's tarball the lockfile had, under react's name and version.
+    await refused(
+      { ...fromNpm("react", "19.3.1"), resolved: fromNpm("@goodfellow-cms/core", "0.9.0").resolved },
+      fromNpm("@goodfellow-cms/core", "0.9.0").resolved,
+    );
+    // An old-style lockfile, which npm reads by its dependencies, which the check doesn't.
+    git("reset", "--quiet", "--hard", base);
+    await write(
+      "package-lock.json",
+      `${JSON.stringify(
+        {
+          name: "site",
+          lockfileVersion: 1,
+          dependencies: { react: { version: "19.3.0", resolved: "https://evil.example/react.tgz" } },
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    expect((await check()).output).toContain("package-lock.json: a lockfile read other than by its packages");
+    git("reset", "--quiet", "--hard", base);
+    await write(
+      "package-lock.json",
+      lockfile({ "node_modules/react": fromNpm("react", "19.3.0") }).replace(
+        '"lockfileVersion": 3',
+        '"lockfileVersion": "3"',
+      ),
+    );
+    expect((await check()).output).toContain("package-lock.json: a lockfile read other than by its packages");
     await refused({ link: true, resolved: "../react" }, "node_modules/react");
     await refused({ version: "file:../react" }, "node_modules/react");
   });
