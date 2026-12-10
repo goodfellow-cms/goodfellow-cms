@@ -315,7 +315,32 @@ describe("checkEarlyTheme", () => {
     await writeFile(join(copy, "content/styles/theme.json"), record("1.1.0", { early }));
     await expect(checkEarlyTheme(copy, themeNpm(releases(1)))).rejects.toThrow(/isn't a git repository/);
     execFileSync("git", ["init", "--quiet"], { cwd: copy });
-    await expect(checkEarlyTheme(copy, themeNpm(releases(1)))).rejects.toThrow(/isn't in git's history yet: commit it/);
+    await expect(checkEarlyTheme(copy, themeNpm(releases(1)))).rejects.toThrow(
+      /isn't in git's history after one with the release before it/,
+    );
+    // Committing the record alone shows nothing before it, so it still waits while the release is young, and goes
+    // ahead once it's old enough.
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", "add", "--all"], { cwd: copy });
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "Theme"], {
+      cwd: copy,
+    });
+    await expect(checkEarlyTheme(copy, themeNpm(releases(1)))).rejects.toThrow(/no release of it/);
+    expect(await checkEarlyTheme(copy, themeNpm(releases(30)))).toMatchObject({ release: "1.1.0" });
+  });
+
+  it("says where the record before it in git's history can't be read, rather than that git can't", {
+    timeout: 60_000,
+  }, async () => {
+    dir = await mkdtemp(join(tmpdir(), "goodfellow-early-theme-"));
+    git("init", "--quiet");
+    const early = { from: "1.0.0", repository: `https://github.com/example/${THEME}`, workflow: WORKFLOW };
+    await commit("{ not a record");
+    await commit(record("1.1.0", { early }));
+    const options = themeNpm([
+      { version: "1.0.0", provenance: true, repository: `https://github.com/example/${THEME}` },
+      { version: "1.1.0", provenance: true, repository: `https://github.com/example/${THEME}`, age: 1 },
+    ]);
+    await expect(checkEarlyTheme(dir, options)).rejects.toThrow(/isn't a theme record Goodfellow can read/);
   });
 });
 

@@ -2226,16 +2226,18 @@ Content files are the product's data format; treat changes to them like API chan
   `files.json` the broker's build writes, with each file's SHA-256; the admin panel's build keeps those from the broker
   built with it, `BROKER_DIGESTS` in `broker-digests.ts`, so the Security tab copies only the released files, and its
   build fails without them; `goodfellow broker add` checks them too, from the broker built with the CLI,
-  `__GOODFELLOW_BROKER_DIGESTS__` in its `tsdown.config.ts`, and `addBroker()` refuses a release it isn't given digests
-  for), `site/broker.json` naming the site (`newSiteSource()` for new sites), and the host's setup (`BrokerHost`: a
-  GitHub Pages workflow that runs no code, with a `CNAME`, or a GitLab Pages job publishing `site/`; Cloudflare Pages
-  and Vercel only get README steps). The Security tab's **Add a token broker** (`add-broker.tsx`) creates it with
-  `GitHost.setup()`, which both backends implement with a token only (the sign-in worker sends setup sign-ins back to
-  the setup page alone), and `NewSiteRepository.domain` gives its Pages a domain of its own; `goodfellow broker add`,
-  `use`, and `remove` (`addBroker()` and `setBrokerAddress()` in `@goodfellow-cms/core/node`, `node-broker.ts`;
-  `goodfellow-next broker use` and `remove` for Next.js sites) do the same from a computer; `create-goodfellow --broker`
-  (`scaffoldBroker()`, from its bundled `templates/broker/`) and the setup page (`/starters/broker.json`) make one
-  beside a new site. None of them publishes the broker's address in the config: that waits until it's online.
+  `__GOODFELLOW_BROKER_DIGESTS__` in its `tsdown.config.ts`, and `addBroker()` refuses the default release where it
+  isn't given digests for it, while a release address its caller gives, as tests do, is read unchecked unless digests
+  come with it), `site/broker.json` naming the site (`newSiteSource()` for new sites), and the host's setup
+  (`BrokerHost`: a GitHub Pages workflow that runs no code, with a `CNAME`, or a GitLab Pages job publishing `site/`;
+  Cloudflare Pages and Vercel only get README steps). The Security tab's **Add a token broker** (`add-broker.tsx`)
+  creates it with `GitHost.setup()`, which both backends implement with a token only (the sign-in worker sends setup
+  sign-ins back to the setup page alone), and `NewSiteRepository.domain` gives its Pages a domain of its own;
+  `goodfellow broker add`, `use`, and `remove` (`addBroker()` and `setBrokerAddress()` in `@goodfellow-cms/core/node`,
+  `node-broker.ts`; `goodfellow-next broker use` and `remove` for Next.js sites) do the same from a computer;
+  `create-goodfellow --broker` (`scaffoldBroker()`, from its bundled `templates/broker/`) and the setup page
+  (`/starters/broker.json`) make one beside a new site. None of them publishes the broker's address in the config: that
+  waits until it's online.
 - **Tests:** `broker.spec.ts` serves the built broker at `127.0.0.1:4413` (`start-broker.mjs`, into `e2e/.broker`)
   beside a production build of the starter whose config names it (`e2e/.site-broker`, at `localhost:4412`), against the
   fake GitHub; core's `broker.test.ts` and the broker's `policy.test.ts` cover the protocol and the checks.
@@ -2750,9 +2752,9 @@ of it.
   case or Windows short name, `isPluginReadPath()`, and no path part ending in a dot or a space or holding a `:`, which
   Windows reads otherwise, and no path that is really such a file, outside the site, or a link to nowhere, and no folder
   holding such a file or a link out of it or that can't be read through, `secretsUnder()`, since Node gives a folder's
-  every file and follows links; it checks only the declared paths, never the plugin's own package or `node_modules`,
-  which are given too). Server modules, steps' network requests, and blocks on the site's pages can't be held to
-  anything, and the docs say so.
+  every file and follows links; it checks the declared paths and, for a plugin of the site's own, the folder its step is
+  in (`ownFolder()`), never a package in `node_modules`, which is given too). Server modules, steps' network requests,
+  and blocks on the site's pages can't be held to anything, and the docs say so.
 - **Admin frames:** each plugin's admin module is bundled with `pluginFrameEntry()` and `mountPluginFrame()` from
   `@goodfellow-cms/admin/plugin` (`plugin.ts`, with `plugin.css`, the admin panel's `--gfa-*` colors), as one classic
   script starting with `EDITOR_PRELUDE`, at `admin/plugins/<id>/` (`PLUGINS_PATH`, `pluginId()`, beside the editor's

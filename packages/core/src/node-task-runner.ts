@@ -223,8 +223,11 @@ export async function runDescribedTask(options: DescribedTaskOptions): Promise<T
     );
     const manifests = new Map<string, PluginManifest | null | undefined>();
     const readManifest = async (name: string) => {
-      const text = await readFile(join(root, "node_modules", name, PLUGIN_MANIFEST), "utf8").catch(() => undefined);
-      if (text === undefined) return undefined;
+      // Only a manifest that isn't there is none; one that's there and can't be read (a folder, say) is refused.
+      const text = await readFile(join(root, "node_modules", name, PLUGIN_MANIFEST), "utf8").catch(
+        (error: NodeJS.ErrnoException) => (error.code === "ENOENT" ? undefined : null),
+      );
+      if (text === undefined || text === null) return text;
       try {
         return pluginManifestSchema.parse(JSON.parse(text)) as PluginManifest;
       } catch {

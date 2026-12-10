@@ -17,6 +17,12 @@ describe("withoutCssComments", () => {
     expect(withoutCssComments("a{b:myurl(/*);c:1*/)}")).toBe("a{b:myurl()}");
   });
 
+  it("carries a string over an escaped CR LF, as one line break", () => {
+    const css = 'a{content:"/*"} b{content:"\\\r\n*/*"} c{background:url(https://tracker.example/x)} d{content:"*/"}';
+    expect(withoutCssComments(css)).toBe(css);
+    expect(themeCssLoads(css)).toContain("https://tracker.example/x");
+  });
+
   it("lets a theme's checks see the address", () => {
     expect(themeCssLoads("a{b:url(/*);c:url(https://tracker.example/x.png);d:url(*/)}")).toContain(
       "https://tracker.example/x.png",

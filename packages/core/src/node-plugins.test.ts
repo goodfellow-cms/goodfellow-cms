@@ -178,6 +178,28 @@ export default (context) => {
     ).rejects.toThrow(/\.\.shared/);
   });
 
+  it("never write through a link in the built site, such as one an earlier build left", async () => {
+    await mkdir(join(outDir, "admin"), { recursive: true });
+    await writeFile(join(outDir, "admin/index.html"), "admin");
+    await rm(join(outDir, "media"), { recursive: true });
+    await symlink(join(outDir, "admin"), join(outDir, "media"), "dir");
+    await writeFile(
+      join(root, "plugins/storage/over.mjs"),
+      `import { writeFileSync } from "node:fs";
+export default (context) => writeFileSync(context.outDir + "/media/index.html", "replaced");`,
+    );
+    const plugin = definePlugin({
+      name: "goodfellow-plugin-storage",
+      title: "Storage",
+      permissions: { write: ["media/"] },
+      build: [{ id: "over", module: "./plugins/storage/over.mjs" }],
+    });
+    await expect(
+      runPluginBuildSteps({ root, outDir, base: "/", plugins: [plugin], env: { PATH: process.env.PATH } }),
+    ).rejects.toThrow(/media in the built site is a link/);
+    expect(await readFile(join(outDir, "admin/index.html"), "utf8")).toBe("admin");
+  });
+
   it("aren't run for a plugin that asks for more than a plugin may, however they're called", async () => {
     const plugin = definePlugin({
       name: "goodfellow-plugin-storage",

@@ -101,11 +101,15 @@ function loadsInCss(value: string): boolean {
 /**
  * Whether an address `url()` names is one of the file's own or the site's. The pattern reads CSS without its
  * comments and strings, so a `url(` in either (`/* url(# *\/`, `content: "url(#"`) would run on to the next `)`,
- * taking a real `url()` after it in as part of its address: an address with a parenthesis, a quote, a space, or a
- * comment in it is never one CSS reads as a single address, so it's taken out with whatever it spans.
+ * taking a real `url()` after it in as part of its address. An unquoted address with a parenthesis, a quote, a space,
+ * or a comment in it is never one CSS reads as a single address, so it's taken out with whatever it spans. A quoted
+ * one may have spaces and parentheses (`url("/media/palette (1).svg")`), but not a quote, a comment, another `url(`,
+ * or the end of a declaration or rule (`;`, `{`, `}`), which a match running from a string into the CSS after it
+ * would need to reach anything that loads.
  */
-function isKeptCssAddress(address: string): boolean {
-  return !/[()'"\s]|\/\*/.test(address) && LOADED_SVG_ADDRESS.test(normalizedSvgValue(address));
+function isKeptCssAddress(address: string, quoted: boolean): boolean {
+  const spans = quoted ? /['"{};]|\/\*|url\s*\(/i : /[()'"\s]|\/\*/;
+  return !spans.test(address) && LOADED_SVG_ADDRESS.test(normalizedSvgValue(address));
 }
 
 /**
@@ -125,7 +129,9 @@ export function cssWithoutOutsideAddresses(css: string): string | undefined {
     previous = cleaned;
     cleaned = cleaned
       .replace(/@import[^;]*;?/gi, "")
-      .replace(kept, (whole, _quote: string, address: string) => (isKeptCssAddress(address) ? whole : "none"));
+      .replace(kept, (whole, quote: string, address: string) =>
+        isKeptCssAddress(address, quote !== "") ? whole : "none",
+      );
   }
   // What's left loads only the file's own and the site's, or the CSS is left out whole, as a `url(` with no end would be.
   const rest = cleaned.replace(kept, "");

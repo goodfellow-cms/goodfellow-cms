@@ -146,5 +146,8 @@ describe("addresses in sanitized HTML", () => {
     for (const address of ["data&#58;image/svg+xml;base64,PHN2Zz4= 1x", "/media/a.jpg 1x, javascript&colon;x 2x"]) {
       expect(sanitizeHtml(`<img srcset="${address}">`), address).toBe("<img srcset>");
     }
+    // Written as it came, so a reference inside a reference is spelled out once, as it was checked, and stays text.
+    const twice = "data&#38;#x3a;image/png;base64,AAAA 1x";
+    expect(sanitizeHtml(`<img srcset="${twice}">`)).toBe(`<img srcset="${twice}">`);
   });
 });

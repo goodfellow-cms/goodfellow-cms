@@ -23,7 +23,8 @@ export function withoutCssComments(css: string): string {
           break;
         }
         if (inside === "\n" || inside === "\r" || inside === "\f") break;
-        at += inside === "\\" ? 2 : 1;
+        // An escaped line break carries the string on to the next line, a CR LF pair being one.
+        at += inside === "\\" ? (css.startsWith("\r\n", at + 1) ? 3 : 2) : 1;
       }
       continue;
     }

@@ -5,6 +5,7 @@
  * `parseHeadCode`), since a React document can't take raw HTML in its head.
  */
 import { isExternalLink } from "../external-links.js";
+import { trimChars } from "../trim.js";
 import { cssImageSetStrings, withoutCssComments } from "./css-comments.js";
 
 /** An element of the head's code: its tag, its attributes in order, and the text inside it. */
@@ -122,14 +123,33 @@ export function storedCode(code: string): string {
 /** The head's elements that run something, which a site that asks visitors first holds back until they agree. */
 const HELD_TAGS = new Set<HeadTag>(["script", "noscript"]);
 
+/** What browsers drop from the ends of an address: C0 controls and spaces. */
+const URL_ENDS = Array.from({ length: 0x21 }, (_, code) => String.fromCharCode(code)).join("");
+
+/** Where addresses are read from on a site without a Site address: no site's. */
+const NO_SITE = "https://site.invalid/";
+
 /**
- * Whether an address is on another site: a full address elsewhere, or one that starts with two slashes, either way
- * round (`//`, `/\`), as browsers read it once they've dropped its tabs and line breaks.
+ * Whether an address is on another site, as browsers read it, with the URL parser browsers follow: without the
+ * controls and spaces at its ends or the tabs and line breaks in it, with backslashes, and however many slashes, after
+ * `http:` or `https:`, and starting with two slashes either way round (`//`, `/\`). Only `http:` and `https:` load
+ * anything.
  */
 function isOtherSite(href: string, siteUrl: string | undefined): boolean {
-  const address = href.trim().replace(/[\t\n\r]/g, "");
-  if (/^[/\\]{2}/.test(address)) return true;
-  return isExternalLink(address, siteUrl);
+  const address = trimChars(href, URL_ENDS).replace(/[\t\n\r]/g, "");
+  let base: URL;
+  try {
+    base = new URL(siteUrl ?? NO_SITE);
+  } catch {
+    base = new URL(NO_SITE);
+  }
+  try {
+    const read = new URL(address, base);
+    return (read.protocol === "http:" || read.protocol === "https:") && read.origin !== base.origin;
+  } catch {
+    // An address the parser can't read loads nothing, unless it names another site as it starts.
+    return /^[/\\]{2}/.test(address) || isExternalLink(address, siteUrl);
+  }
 }
 
 /**

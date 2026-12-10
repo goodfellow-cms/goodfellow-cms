@@ -224,6 +224,25 @@ describe("plugins' tasks in two parts", { timeout: NODE_TIMEOUT }, () => {
     });
   });
 
+  it("refuses a plugin whose manifest is there but can't be read, such as a folder by its name", async () => {
+    const pkg = join(root, "node_modules/goodfellow-plugin-storage");
+    await mkdir(join(pkg, "goodfellow-plugin.json"), { recursive: true });
+    await writeFile(join(pkg, "package.json"), JSON.stringify({ name: "goodfellow-plugin-storage", type: "module" }));
+    await writeFile(join(pkg, "sign.js"), TASK);
+    const { publicKey, privateKey } = await taskKeys();
+    const sealed = await runDescribedTask({
+      root,
+      request: { id: "abcdef123456", ...request, input: "{}", key: publicKey },
+      description: description(),
+      secrets: { STORAGE_KEY: "hush" },
+      out: "goodfellow-task-result.json",
+    });
+    expect(await openTaskAnswer(JSON.stringify(sealed), privateKey)).toEqual({
+      ok: false,
+      error: "Storage's goodfellow-plugin.json can't be read.",
+    });
+  });
+
   it("reads the site's record of approved plugins as data", async () => {
     await mkdir(join(root, "plugins/installed"), { recursive: true });
     await writeFile(

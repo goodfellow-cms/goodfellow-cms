@@ -87,6 +87,9 @@ describe("localFileStore", () => {
       await expect(store.read("content/pages/secret.json")).rejects.toBeInstanceOf(InvalidPathError);
       await expect(store.readBytes("content/pages/secret.json")).rejects.toBeInstanceOf(InvalidPathError);
       await expect(store.list("content/pages/linked")).rejects.toBeInstanceOf(InvalidPathError);
+      // Even where a link in the folder outside leads back inside, which a file in it would be checked through.
+      await symlink(join(root, "content/pages"), join(elsewhere, "x"), "dir");
+      await expect(store.list("content/pages/linked")).rejects.toBeInstanceOf(InvalidPathError);
       const start = await store.revision();
       for (const path of ["content/pages/linked/new.json", "content/pages/secret.json", "content/pages/missing.json"]) {
         await expect(

@@ -203,6 +203,18 @@ const PASSED_ON = [
   "no_proxy",
 ];
 
+/** The first part of `path`, under `outDir`, that's a link, or nothing: parts not made yet are none. */
+async function linkOnTheWay(outDir: string, path: string): Promise<string | undefined> {
+  let at = outDir;
+  for (const part of path.split("/").filter(Boolean)) {
+    at = join(at, part);
+    const found = await lstat(at).catch(() => undefined);
+    if (!found) return undefined;
+    if (found.isSymbolicLink()) return relative(outDir, at).split(sep).join("/");
+  }
+  return undefined;
+}
+
 /**
  * Runs every plugin's build steps, in order, each in a Node process of its
  * own with Node's permission model on: it can read only the built site, its
@@ -231,6 +243,18 @@ export async function runPluginBuildSteps(options: PluginBuildOptions): Promise<
         ...withRealPath(join(root, "node_modules")),
         ...(permissions.read ?? []).flatMap((path) => withRealPath(join(root, path))),
       ];
+      // Node grants a path as it's spelled, so a link on the way to it (`media` → `admin`, kept from an earlier
+      // build) would let the step write wherever the link leads.
+      for (const path of permissions.write ?? []) {
+        const linked = await linkOnTheWay(outDir, path);
+        if (linked) {
+          throw new PluginBuildError(
+            plugin.name,
+            step.id,
+            `${plugin.title} asks to write "${path}", but ${linked} in the built site is a link, which would let it write elsewhere.`,
+          );
+        }
+      }
       const writes = (permissions.write ?? []).map((path) => join(outDir, path));
       // Node takes a path that isn't there yet for a file, so folders the step may write in are made first.
       for (const path of permissions.write ?? []) {

@@ -325,6 +325,40 @@ describe("held-back head code", () => {
     ]);
   });
 
+  it("reads an address as the URL parser does: controls at its ends, backslashes, and slashes after the scheme", () => {
+    const held = (href: string) =>
+      isHeldHeadElement(
+        {
+          tag: "link",
+          attributes: [
+            ["rel", "stylesheet"],
+            ["href", href],
+          ],
+        } as HeadElement,
+        "https://example.org",
+      );
+    for (const href of [
+      "\u0001//tracker.example/x.css",
+      " \u001f\\\\tracker.example/x.css",
+      "https:\\\\tracker.example/x.css",
+      "HTTPS:\\/tracker.example/x.css",
+      "http://example.org/x.css",
+    ]) {
+      expect(held(href), JSON.stringify(href)).toBe(true);
+    }
+    // With one slash, or none, after the site's own scheme, it's a path on the site.
+    for (const href of [
+      "/x.css",
+      "x.css",
+      "https://example.org/x.css",
+      "\u0001/x.css",
+      "https:x.css",
+      "https:/x.css",
+    ]) {
+      expect(held(href), JSON.stringify(href)).toBe(false);
+    }
+  });
+
   it("holds back styles that load from other sites, a base, and a refresh", () => {
     const held = (html: string) => isHeldHeadElement(parseHeadCode(html)[0] as HeadElement, "https://example.org");
     expect(held("<style>@import url(https://tracker.example.com/a.css);</style>")).toBe(true);

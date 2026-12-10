@@ -187,6 +187,12 @@ export async function checkEarlyInstall(
   options: ProvenanceOptions = {},
 ): Promise<EarlyCheck> {
   const { name, release, early } = install;
+  const now = options.now ?? new Date();
+  const next = await verifiedSource(name, release, options);
+  // Old enough, it's no longer early, whatever the site had before it.
+  if (next.published && oldEnough({ published: next.published }, now)) {
+    return { ok: true, published: next.published, young: false };
+  }
   if (installed !== undefined && installed !== early.from) {
     return {
       ok: false,
@@ -196,11 +202,6 @@ export async function checkEarlyInstall(
   }
   if (compareReleases(release, early.from) <= 0) {
     return { ok: false, problem: "not-newer", message: `${name} ${release} isn't newer than ${early.from}.` };
-  }
-  const now = options.now ?? new Date();
-  const next = await verifiedSource(name, release, options);
-  if (next.published && oldEnough({ published: next.published }, now)) {
-    return { ok: true, published: next.published, young: false };
   }
   if (!next.ok) return { ok: false, problem: next.problem, message: next.message };
   const before = await verifiedSource(name, early.from, options);
@@ -359,13 +360,13 @@ export async function writeEarlyLockfile(
 const run = promisify(execFile);
 
 /** Why git's history can't say which theme the site had: see `earlierThemeRecord()`. */
-type HistoryGap = "shallow" | "uncommitted" | "no-git";
+type HistoryGap = "shallow" | "uncommitted" | "no-git" | "unreadable";
 
 /**
  * The theme record as the commit before the one that last changed it had it:
  * `null` where it had none, and why not where git's history can't say: a
  * shallow checkout that starts at that commit, a record not committed yet,
- * or no git repository git can read.
+ * no git repository git can read, or a record before it that isn't one.
  */
 async function earlierThemeRecord(root: string): Promise<ThemeRecord | null | { gap: HistoryGap }> {
   const git = async (...args: string[]) => (await run("git", args, { cwd: root })).stdout.trim();
@@ -382,10 +383,19 @@ async function earlierThemeRecord(root: string): Promise<ThemeRecord | null | { 
     if (!parent) return (await shallow()) ? { gap: "shallow" } : null;
     const text = await git("show", `${parent}:${THEME_FILE}`).catch(() => undefined);
     if (text === undefined) return null;
-    const parsed = themeRecordSchema.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data : null;
+    return earlierRecord(text);
   } catch {
     return { gap: "no-git" };
+  }
+}
+
+/** A theme record from git's history, or why it can't be read: git read it, so a problem is the record's own. */
+function earlierRecord(text: string): ThemeRecord | { gap: HistoryGap } {
+  try {
+    const parsed = themeRecordSchema.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : { gap: "unreadable" };
+  } catch {
+    return { gap: "unreadable" };
   }
 }
 
@@ -393,9 +403,10 @@ async function earlierThemeRecord(root: string): Promise<ThemeRecord | null | { 
 const HISTORY_GAPS: Record<HistoryGap, string> = {
   shallow:
     "this copy of the site is a shallow clone, without the history that shows it: build with the site's whole history (fetch-depth: 0 for actions/checkout, or the host's own setting for how much history it clones)",
-  uncommitted: `its record, ${THEME_FILE}, isn't in git's history yet: commit it`,
+  uncommitted: `its record, ${THEME_FILE}, isn't in git's history after one with the release before it: commit the record with the release before it first, then the update, or build from a clone with that history`,
   "no-git":
     "this copy of the site isn't a git repository git can read: build from a clone of the site with its history",
+  unreadable: `${THEME_FILE} as the commit before it had it isn't a theme record Goodfellow can read`,
 };
 
 /**

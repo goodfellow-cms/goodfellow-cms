@@ -87,11 +87,23 @@ describe("cssWithoutOutsideAddresses", () => {
     );
   });
 
+  it("keeps a quoted address of the site's own with spaces and parentheses, as CSS allows", () => {
+    const css = 'rect{fill:url("/media/palette (1).svg#paint")}';
+    expect(cssWithoutOutsideAddresses(css)).toBe(css);
+    expect(isCleanSvg(svg(`<style>${css}</style><rect width="4" height="4"/>`))).toBe(true);
+    // Unquoted, a space ends it, so it's taken out.
+    expect(cssWithoutOutsideAddresses("rect{fill:url(/media/palette (1).svg)}")).not.toContain("palette");
+  });
+
   it("never keeps another site's address that a url( in a comment or a string runs on to", () => {
     for (const css of [
       "/* url(# */ rect { fill: url(https://tracker.example/x.svg#g); }",
       'text { content: "url(#"; background: url(https://tracker.example/t.png); }',
       "/* url(a */ rect { fill: url(//tracker.example/x.png); }",
+      // A quoted match that runs out of a string into the CSS after it.
+      'a{content:"url("}b{background:url(https://tracker.example/x)}c{d:")"}',
+      'a{content:"url(" url(https://tracker.example/x) ")"}',
+      'a{content:"url(";background:url(https://tracker.example/x);content:")"}',
     ]) {
       const cleaned = cssWithoutOutsideAddresses(css);
       expect(cleaned ?? "", css).not.toContain("tracker.example");
