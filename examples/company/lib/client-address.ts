@@ -38,8 +38,9 @@ export function readAddress(value: string | null | undefined): string | undefine
 let warned = false;
 
 /**
- * What a request's tries are counted by for the site's own limits (signing up, making the first admin): a hash of the
- * visitor's address from `CLIENT_IP_HEADER`, a header the host sets itself, so the database keeps no address and
+ * What a request's tries are counted by for the site's own limits (signing up, making the first admin): an HMAC of the
+ * visitor's address from `CLIENT_IP_HEADER`, a header the host sets itself, keyed with `BETTER_AUTH_SECRET`, so the
+ * database keeps no address, not even one a copy of it could work out by hashing every IPv4 address there is, and
  * nothing a visitor writes becomes part of a row's id. Without that header, or where it holds no single address, every
  * request counts as one (`UNKNOWN_ADDRESS`), which anyone could use up for everyone, so outside development the site
  * says so once in its logs.
@@ -57,6 +58,13 @@ export async function clientAddress(siteEnv: SiteEnv, request: Request): Promise
     }
     return UNKNOWN_ADDRESS;
   }
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(address));
+  const secret = siteEnv.BETTER_AUTH_SECRET;
+  // Signing in needs it too (lib/auth.ts's `sessionSecret()`), so a site without one can't sign anyone up anyway.
+  if (!secret) throw new Error("Set BETTER_AUTH_SECRET, which keys what the site keeps of visitors' addresses.");
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
+    "sign",
+  ]);
+  const digest = await crypto.subtle.sign("HMAC", key, encoder.encode(`client-address.${address}`));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

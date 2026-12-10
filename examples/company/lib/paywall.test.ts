@@ -12,11 +12,13 @@ import {
   isPageRequest,
   MEMBERS_VERSION_PATH,
   membersVersionUrl,
+  onPrivateNetwork,
   openReader,
   PAYWALL_COOKIE,
   PAYWALL_SECONDS,
   readerFor,
   routedPath,
+  routedPaths,
   sealReader,
 } from "./paywall.ts";
 
@@ -197,6 +199,29 @@ describe("readerFor", () => {
     expect((await ask(cookie, Date.now(), "http://www.example.org/handbook/")).cookies.at(-1)).toMatch(/; Secure$/);
     expect((await ask(cookie, Date.now(), `${SITE}/handbook/`)).cookies.at(-1)).not.toMatch(/Secure/);
   });
+
+  it("takes this computer's private network, but no other address, for one the site may be served at over http:", () => {
+    for (const url of [
+      "http://localhost:3000/",
+      "http://127.0.0.2/",
+      "http://0.0.0.0:3000/",
+      "http://192.168.1.5:3000/",
+      "http://10.0.0.8/",
+      "http://172.20.1.1/",
+      "http://[::1]:3000/",
+      "http://[fd12::1]/",
+    ]) {
+      expect(onPrivateNetwork(url), url).toBe(true);
+    }
+    for (const url of [
+      "http://www.example.org/",
+      "http://172.32.0.1/",
+      "http://8.8.8.8/",
+      "http://192.168.example.org/",
+    ]) {
+      expect(onPrivateNetwork(url), url).toBe(false);
+    }
+  });
 });
 
 describe("the cookie's value", () => {
@@ -260,6 +285,20 @@ describe("addresses", () => {
     expect(routedPath("/a/b/../c/./d/.")).toBe("/a/c/d/");
     expect(routedPath("/../../a")).toBe("/a");
     expect(routedPath("/a/...")).toBe("/a/...");
+  });
+
+  it("reads an escaped slash before a dot segment both ways, as the router and as a parser would", () => {
+    // Next.js routes it to the members' version, with "handbook/../.." as its slug.
+    for (const path of [
+      "/members/pages/handbook%2f..%2f..",
+      "/members/pages/x%2F..",
+      "/members/pages/handbook%252f..",
+    ]) {
+      expect(routedPaths(path)?.some(isMembersVersion), path).toBe(true);
+    }
+    expect(routedPaths("/admin/editors%2f..")).toEqual(["/admin/", "/admin/editors/.."]);
+    expect(routedPaths("/handbook/")).toEqual(["/handbook/"]);
+    expect(routedPaths("/members/%E0%A4%A/")).toBeUndefined();
   });
 
   it("tells pages from files and the site's own routes", () => {

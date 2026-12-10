@@ -353,6 +353,8 @@ jobs:
       cancel-in-progress: false
     permissions:
       actions: read
+      # For the checkout of .github/wrangler/ below.
+      contents: read
     environment:
       name: cloudflare-pages
       url: ${{ env.DOCS_URL }}

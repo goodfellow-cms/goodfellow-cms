@@ -1365,12 +1365,13 @@ Content files are the product's data format; treat changes to them like API chan
   Cloudflare.
 - **Signing in:** sign-in tries are limited in the database (`SIGN_IN_LIMIT`, Better Auth's `rateLimit` table), by the
   address `CLIENT_IP_HEADER` names (`cf-connecting-ip` on Workers), which signing up and making the first admin read
-  with `clientAddress()` (`lib/client-address.ts`: one address, never a list, IPv6 by its first 64 bits, kept only as a
-  hash, every request one visitor's without it, which the logs say once), `proxy.ts` checks sessions in the database
-  rather than seeing a cookie or its cached copy, impersonated sessions can't edit, signing out takes the site's own
-  pages (`lib/sign-out.ts`), and `npm run new-admin` makes admins with Better Auth itself (`lib/db/new-admin.ts`, over
-  `createAdmin()` in `lib/admins.ts`), in D1 through wrangler or in Postgres; a site made on the setup page makes its
-  first admin at `/setup/` with its setup code instead (`lib/first-admin.ts`, see Starters and examples).
+  with `clientAddress()` (`lib/client-address.ts`: one address, never a list, IPv6 by its first 64 bits, kept only as an
+  HMAC keyed with `BETTER_AUTH_SECRET`, every request one visitor's without it, which the logs say once), `proxy.ts`
+  checks sessions in the database rather than seeing a cookie or its cached copy, impersonated sessions can't edit,
+  signing out takes the site's own pages (`lib/sign-out.ts`), and `npm run new-admin` makes admins with Better Auth
+  itself (`lib/db/new-admin.ts`, over `createAdmin()` in `lib/admins.ts`), in D1 through wrangler or in Postgres; a site
+  made on the setup page makes its first admin at `/setup/` with its setup code instead (`lib/first-admin.ts`, see
+  Starters and examples).
 - **Readers' sign-up:** readers sign up at `/sign-up/` (`lib/sign-up.ts`, its own route, since Better Auth's sign-up,
   which takes a password before the address is confirmed, is `disableSignUp`, and its confirmation routes are
   `disabledPaths`): as invitations are, an account with a password nobody knows (`MEMBER_ROLE`, in `lib/roles.ts` so the
@@ -1430,10 +1431,11 @@ Content files are the product's data format; treat changes to them like API chan
   `BETTER_AUTH_SECRET` (`sealReader()`, `openReader()`: who it's for, until when, and a hash of the session token, so it
   stops counting at sign-out), read again from the database only once it runs out (`PAYWALL_SECONDS`, or the
   subscription's end), and loads sign-in at all only for requests with a session cookie (`readerFor()`); it answers
-  "Page not found" to the members' version's own address in any spelling (`routedPath()`, `.` and `..` segments
-  resolved, which every check in `proxy.ts` uses), and the cookie is `Secure` everywhere but this computer
-  (`onThisComputer()`), since hosts that end HTTPS first hand the server `http:` addresses. Subscriptions and purchases
-  are Better Auth's `entitlement` model (`lib/entitlements.ts`, the only file that reads it: `can()`,
+  "Page not found" to the members' version's own address in any spelling (`routedPaths()`: `.` and `..` segments
+  resolved, and, where that differs, not, since an escaped slash stays in one segment for the router, every check in
+  `proxy.ts` covering both), and the cookie is `Secure` everywhere but this computer and its private network
+  (`onPrivateNetwork()`), since hosts that end HTTPS first hand the server `http:` addresses. Subscriptions and
+  purchases are Better Auth's `entitlement` model (`lib/entitlements.ts`, the only file that reads it: `can()`,
   `subscribedUntil()`, `grant()`, `giveByHand()`, `currentSubscriptions()`), and the Paywall block is
   `blocks/paywall.tsx`. The header's Sign-in and account links block (`blocks/account-links.tsx`) reads who's signed in
   in the browser (`AccountLinksView`, a Client Component), since every page is the same for everyone.

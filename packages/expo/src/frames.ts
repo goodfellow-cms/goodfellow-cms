@@ -27,8 +27,12 @@ function hostOf(url: string): string | undefined {
  * about the frame itself, and leaves it undefined.
  */
 export function frameRequest(frameUri: string, request: { url: string; isTopFrame?: boolean }): FrameRequest {
-  // A frame inside the page, such as a player's, loads over the web only, never another app's address.
-  if (request.isTopFrame === false) return /^(https:|about:(blank|srcdoc)$)/i.test(request.url) ? "stay" : "refuse";
+  // A frame inside the page, such as a player's, loads over the web, or what a page makes for itself (`about:blank`
+  // with or without a fragment, `about:srcdoc`, `blob:`, and `data:`, which run with no origin of the site's own and
+  // can't open another app), never another app's address.
+  if (request.isTopFrame === false) {
+    return /^(https:|blob:|data:|about:(blank|srcdoc)([?#]|$))/i.test(request.url) ? "stay" : "refuse";
+  }
   const host = hostOf(frameUri);
   if (host !== undefined && hostOf(request.url) === host && /^https:/i.test(request.url)) return "stay";
   return /^https?:/i.test(request.url) ? "open" : "refuse";

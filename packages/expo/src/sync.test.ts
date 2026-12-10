@@ -275,11 +275,44 @@ describe("syncSite", () => {
   });
 });
 
+describe("names an earlier release kept", () => {
+  it("are left alone, so a store that refuses them doesn't stop every sync", async () => {
+    const site = fakeSite();
+    const storage = storageWithMedia();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    // An earlier release kept a picture by its address as it was, escapes and all.
+    storage.files.set("media/caf%C3%A9.jpg", "kept");
+    const remove = storage.remove;
+    storage.remove = async (name) => {
+      if (!isKeptName(name)) throw new Error(`Not a file the app keeps: ${name}`);
+      await remove(name);
+    };
+    const result = await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(result.problem).toBeUndefined();
+    expect(storage.files.get("media/caf%C3%A9.jpg")).toBe("kept");
+  });
+});
+
 describe("kept names", () => {
   it("are plain paths within the copy, never the manifest's own", () => {
     expect(isKeptName("pages/about.json")).toBe(true);
     expect(isKeptName("es/site.json")).toBe(true);
-    for (const name of ["", "/x.json", "x/", "..", ".", "a//b", "a\\b", "a%2fb", "a:b", "a\nb", MANIFEST_FILE, 5]) {
+    for (const name of [
+      "",
+      "/x.json",
+      "x/",
+      "..",
+      ".",
+      "a//b",
+      "a\\b",
+      "a%2fb",
+      "a:b",
+      "a\nb",
+      "pages/a#b.json",
+      "a?b",
+      MANIFEST_FILE,
+      5,
+    ]) {
       expect(isKeptName(name), String(name)).toBe(false);
     }
   });

@@ -1830,6 +1830,14 @@ describe("payments' routes", () => {
     for (const referer of ["https://elsewhere.example/page", `${SITE}//elsewhere.example/page`, undefined]) {
       expect(await paymentsProblem(problem, "Checkout", pressed(referer)).text()).toContain('<a href="/">');
     }
+    // Behind a host that ends HTTPS before the server, which sees an http: address the browser's never matches.
+    const behind = new Request("http://www.example.com/api/checkout/", {
+      method: "POST",
+      headers: { accept: "text/html", referer: "https://www.example.com/subscribe/" },
+    });
+    expect(await paymentsProblem(problem, "Checkout", behind, "https://www.example.com").text()).toContain(
+      '<a href="/subscribe/">',
+    );
   });
 });
 

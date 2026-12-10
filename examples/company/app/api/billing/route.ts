@@ -4,9 +4,11 @@ import { billingAddress, customerOf, paymentsProblem, stripeFor } from "@/lib/st
 
 // Where the account page's "Manage your subscription" goes: Stripe's customer portal (lib/stripe.ts).
 export async function POST(request: Request): Promise<Response> {
+  let siteUrl: string | undefined;
   try {
     const siteAuth = await auth();
     const siteEnv = await env();
+    siteUrl = siteEnv.GOODFELLOW_SITE_URL;
     const { adapter } = await siteAuth.$context;
     const address = await billingAddress(request, {
       siteAuth,
@@ -16,6 +18,6 @@ export async function POST(request: Request): Promise<Response> {
     });
     return new Response(null, { status: 303, headers: { location: address, "cache-control": "no-store" } });
   } catch (error) {
-    return paymentsProblem(error, "Opening the customer portal", request);
+    return paymentsProblem(error, "Opening the customer portal", request, siteUrl);
   }
 }

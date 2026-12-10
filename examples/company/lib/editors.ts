@@ -197,8 +197,17 @@ export async function passwordLink(
     throw new EditorsError(409, "This person's link is being sent or used at the moment. Try again in a moment.");
   }
   try {
-    if ((await internalAdapter.findUserById(userId))?.emailVerified) {
+    const found = (await internalAdapter.findUserById(userId)) as {
+      emailVerified?: boolean;
+      role?: string | null;
+    } | null;
+    if (found?.emailVerified) {
       throw new EditorsError(409, "They've already joined.");
+    }
+    // An invitation takes over only a reader's account, read again under the lock: two admins inviting the same
+    // reader at once both found a reader's before either held it, and the second mustn't give the account its role.
+    if (role !== undefined && !isMemberRole(found?.role)) {
+      throw new EditorsError(409, "They've already been invited. Send them a new link from the list instead.");
     }
     const now = new Date();
     const row = await adapter.create<{ id: string }>({

@@ -81,9 +81,11 @@ export const MEDIA_FOLDER = "media/";
 /**
  * Whether `name`, which the site's manifest or pages gave, is a file the app
  * may keep and ask for: a path of plain parts within the copy (no `.` or
- * `..`, no leading or trailing `/`), with no backslash, `%`, `:`, or control
- * characters, which a store reading it as an address or a path on the phone
- * could take for a way out of its folder, and never the manifest's own name.
+ * `..`, no leading or trailing `/`), with no backslash, `%`, `:`, `?`, `#`, or
+ * control characters, which a store reading it as an address or a path on the
+ * phone could take for a way out of its folder, or an address for another file
+ * than the one it's kept as (`apiAddress()` would ask for `a` for `a#b.json`),
+ * and never the manifest's own name.
  */
 export function isKeptName(name: unknown): name is string {
   return (
@@ -91,7 +93,7 @@ export function isKeptName(name: unknown): name is string {
     name !== MANIFEST_FILE &&
     name.length <= 1024 &&
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses.
-    !/[\\%:\u0000-\u001f\u007f]/.test(name) &&
+    !/[\\%:?#\u0000-\u001f\u007f]/.test(name) &&
     name.split("/").every((part) => part !== "" && part !== "." && part !== "..")
   );
 }
@@ -245,7 +247,9 @@ export async function syncSite(options: SyncOptions): Promise<SyncResult> {
 
   const before = hashes(kept);
   const after = hashes(manifest);
-  const stored = new Set(await storage.list());
+  // Only the names it keeps: a file an earlier release kept under a name this one refuses (`isKeptName()`) is left
+  // where it is, never read or removed, since a store refuses to touch such a name, which would stop every sync.
+  const stored = new Set((await storage.list()).filter((name) => name === MANIFEST_FILE || isKeptName(name)));
   const wanted = wantedFiles(manifest, keep);
   const changed: string[] = [];
   const removed: string[] = [];

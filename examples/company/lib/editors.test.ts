@@ -23,6 +23,7 @@ import {
   inviteAgain,
   inviteEditor,
   listEditors,
+  passwordLink,
   removeEditor,
   setRole,
 } from "./editors.ts";
@@ -635,6 +636,23 @@ describe("the editors API", () => {
     } finally {
       context.adapter.transaction = transaction;
       context.adapter.consumeOne = consumeOne;
+      close();
+    }
+  });
+
+  it("gives an invitation's role only to an account that's still a reader's once the account's lock is held", async () => {
+    const { auth, context, close } = await site();
+    try {
+      // As if another admin's invitation took the reader's account between this one finding it and holding its lock.
+      const ivy = await context.internalAdapter.createUser(
+        { email: "ivy@example.org", name: "Ivy", emailVerified: false, role: "admin" },
+        { method: "admin" },
+      );
+      await expect(passwordLink(auth, SITE_ENV, ivy.id, { name: "Ivy B", role: "editor" })).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(await context.internalAdapter.findUserById(ivy.id)).toMatchObject({ role: "admin", name: "Ivy" });
+    } finally {
       close();
     }
   });

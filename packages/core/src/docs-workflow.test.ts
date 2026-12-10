@@ -6,7 +6,10 @@ import { parse } from "yaml";
 const ROOT = join(import.meta.dirname, "../../..");
 
 type Step = { uses?: string; run?: string; with?: Record<string, unknown> };
-type Workflow = { jobs: Record<string, { secrets?: unknown; uses?: string; steps?: Step[] }> };
+type Workflow = {
+  permissions?: Record<string, string>;
+  jobs: Record<string, { secrets?: unknown; uses?: string; steps?: Step[]; permissions?: Record<string, string> }>;
+};
 
 async function workflow(name: string): Promise<Workflow> {
   return parse(await readFile(join(ROOT, ".github/workflows", name), "utf8")) as Workflow;
@@ -51,6 +54,17 @@ describe("the docs' upload", () => {
     for (const [path, entry] of packages.filter(([path]) => path !== "")) {
       expect(entry.integrity, path).toMatch(/^sha512-/);
       expect(entry.resolved, path).toMatch(/^https:\/\/registry\.npmjs\.org\//);
+    }
+  });
+});
+
+describe("the docs workflow's jobs", () => {
+  it("may each read the repository where they check it out", async () => {
+    const docs = await workflow("docs.yml");
+    for (const [name, job] of Object.entries(docs.jobs)) {
+      if (!job.steps?.some((step) => step.uses?.startsWith("actions/checkout@"))) continue;
+      const permissions = job.permissions ?? docs.permissions ?? {};
+      expect(["read", "write"], name).toContain(permissions.contents);
     }
   });
 });

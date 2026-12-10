@@ -10,12 +10,15 @@ function cmdArgument(arg) {
 /**
  * What to give `execFileSync()` to run `command` with `args`, as `commandToRun()` in @goodfellow-cms/core/node does:
  * on Windows, npm and npx (`npm.cmd`, `npx.cmd`) as one quoted line through cmd.exe, and every other program, Node
- * included, without a shell, so no argument is read twice.
+ * included, without a shell, so no argument is read twice. cmd.exe still reads `%…%`, `!`, and line breaks inside
+ * quotes, so an argument holding any of them is refused there rather than changed.
  */
 export function commandToRun(command, args, platform = process.platform) {
   const name = command.replace(/\.cmd$/i, "");
   if (platform !== "win32" || (name !== "npm" && name !== "npx"))
     return { file: command, args: [...args], shell: false };
+  const read = args.find((arg) => /[%!\r\n\0]/.test(arg));
+  if (read !== undefined) throw new Error(`cmd.exe would change this argument to ${name}: ${JSON.stringify(read)}`);
   return { file: [`${name}.cmd`, ...args.map(cmdArgument)].join(" "), args: [], shell: true };
 }
 

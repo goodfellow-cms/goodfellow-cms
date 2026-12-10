@@ -51,8 +51,10 @@ describe("clientAddress", () => {
 
   const request = (headers: Record<string, string>) => new Request("https://www.example.com/", { headers });
 
-  it("gives a hash of the address in the host's header", async () => {
-    const env = { CLIENT_IP_HEADER: "cf-connecting-ip" };
+  const SECRET = "a-secret-of-at-least-thirty-two-characters";
+
+  it("gives a keyed hash of the address in the host's header", async () => {
+    const env = { CLIENT_IP_HEADER: "cf-connecting-ip", BETTER_AUTH_SECRET: SECRET };
     const one = await clientAddress(env, request({ "cf-connecting-ip": "192.0.2.1" }));
     expect(one).toMatch(/^[0-9a-f]{64}$/);
     expect(await clientAddress(env, request({ "cf-connecting-ip": " 192.0.2.1" }))).toBe(one);
@@ -61,6 +63,24 @@ describe("clientAddress", () => {
     expect(await clientAddress(env, request({ "cf-connecting-ip": "2001:db8::1" }))).toBe(
       await clientAddress(env, request({ "cf-connecting-ip": "2001:db8::ffff:2" })),
     );
+  });
+
+  it("keeps nothing a copy of the database could turn back into the address", async () => {
+    const env = { CLIENT_IP_HEADER: "cf-connecting-ip", BETTER_AUTH_SECRET: SECRET };
+    const kept = await clientAddress(env, request({ "cf-connecting-ip": "192.0.2.1" }));
+    // Not the address's plain SHA-256, which hashing every IPv4 address would find, and another site's secret gives
+    // another.
+    const plain = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("192.0.2.1"));
+    expect(kept).not.toBe(Array.from(new Uint8Array(plain), (byte) => byte.toString(16).padStart(2, "0")).join(""));
+    expect(
+      await clientAddress(
+        { ...env, BETTER_AUTH_SECRET: `${SECRET}-other` },
+        request({ "cf-connecting-ip": "192.0.2.1" }),
+      ),
+    ).not.toBe(kept);
+    await expect(
+      clientAddress({ CLIENT_IP_HEADER: "cf-connecting-ip" }, request({ "cf-connecting-ip": "192.0.2.1" })),
+    ).rejects.toThrow("BETTER_AUTH_SECRET");
   });
 
   it("counts every request as one without the header, and says so once outside development", async () => {

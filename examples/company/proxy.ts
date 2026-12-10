@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { auth, sessionSecret, signedInWith } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { isMembersVersion, isPageRequest, membersVersionUrl, readerFor, routedPath } from "@/lib/paywall";
+import { isMembersVersion, isPageRequest, membersVersionUrl, readerFor, routedPaths } from "@/lib/paywall";
 
 /** Pages only people who are signed in see; anyone else is sent to sign in first. */
 const SIGNED_IN_ONLY = /^\/(?:members|admin\/(?:editors|subscribers|payments)|account)(?:\/|$)/;
@@ -15,12 +15,14 @@ const SIGNED_IN_ONLY = /^\/(?:members|admin\/(?:editors|subscribers|payments)|ac
 // - Pages for people who are signed in send everyone else to sign in first. The session is read from the database,
 //   not only its cookie seen, so a made-up, ended, or banned one gets no further.
 export async function proxy(request: NextRequest): Promise<NextResponse> {
-  const path = routedPath(request.nextUrl.pathname);
-  if (path === undefined || isMembersVersion(path)) {
+  // Every reading of the address, so an escaped slash before a `..` can't route to a page while it reads as another.
+  const paths = routedPaths(request.nextUrl.pathname);
+  if (paths === undefined || paths.some(isMembersVersion)) {
     return NextResponse.rewrite(new URL("/404/", request.url));
   }
+  const [path = "/"] = paths;
 
-  if (SIGNED_IN_ONLY.test(path)) {
+  if (paths.some((reading) => SIGNED_IN_ONLY.test(reading))) {
     const { signedIn, cookies } = await signedInWith(await auth(), request);
     let response = NextResponse.next();
     if (!signedIn) {

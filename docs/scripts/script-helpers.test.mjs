@@ -22,6 +22,13 @@ describe("commandToRun", () => {
       shell: true,
     });
   });
+
+  it("refuses on Windows an argument cmd.exe would change inside its quotes", () => {
+    for (const arg of ["/%PATH%/", "a!b!", "a\nb", "a\rb"]) {
+      expect(() => commandToRun("npx", ["goodfellow", "build", "--base", arg], "win32"), arg).toThrow();
+      expect(commandToRun("npx", ["goodfellow", "build", "--base", arg], "linux").args).toContain(arg);
+    }
+  });
 });
 
 describe("servedPath", () => {

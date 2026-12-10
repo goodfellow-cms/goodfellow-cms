@@ -28,8 +28,22 @@ describe("frameRequest", () => {
   });
 
   it("lets a frame inside the page load only web pages, never another app", () => {
-    expect(frameRequest(player, { url: "about:blank", isTopFrame: false })).toBe("stay");
-    for (const url of ["tel:5550100", "intent://scan/#Intent;end", "http://ads.example.com/", "javascript:alert(1)"]) {
+    for (const url of [
+      "about:blank",
+      "about:blank#player",
+      "about:srcdoc",
+      "blob:https://www.youtube.com/1",
+      "data:text/html,x",
+    ]) {
+      expect(frameRequest(player, { url, isTopFrame: false }), url).toBe("stay");
+    }
+    for (const url of [
+      "tel:5550100",
+      "intent://scan/#Intent;end",
+      "http://ads.example.com/",
+      "javascript:alert(1)",
+      "about:blankness",
+    ]) {
       expect(frameRequest(player, { url, isTopFrame: false }), url).toBe("refuse");
     }
   });
