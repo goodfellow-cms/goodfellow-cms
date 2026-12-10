@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { UPDATE_FILES } from "@goodfellow-cms/core";
+import { RELEASED_SITE_FILES, SITE_FILES_RECORD, UPDATE_FILES } from "@goodfellow-cms/core";
 import { describe, expect, it } from "vitest";
-import { NEXT_SITE_FILES, nextSiteFiles } from "./site-files.js";
+import { NEXT_SITE_FILES, nextSiteFiles, siteFilesRecord } from "./site-files.js";
 
 const STARTER = join(import.meta.dirname, "../../../templates/next");
 
@@ -15,6 +16,17 @@ describe("NEXT_SITE_FILES", () => {
 
   it("are files the nightly update's publish job lets an update change", () => {
     for (const file of NEXT_SITE_FILES) expect(UPDATE_FILES, file.path).toContain(file.path);
+    expect([...RELEASED_SITE_FILES].sort()).toEqual(NEXT_SITE_FILES.map((file) => file.path).sort());
+  });
+
+  it("are listed in the package's record by the hash of every text a release has written", () => {
+    const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+    const record = siteFilesRecord();
+    for (const file of NEXT_SITE_FILES) {
+      expect(record.files[file.path]).toEqual([file.content, ...file.earlier].map(hash));
+    }
+    // The build writes it into the package, where the publish jobs read it from npm.
+    expect(JSON.parse(readFileSync(join(import.meta.dirname, "..", SITE_FILES_RECORD), "utf8"))).toEqual(record);
   });
 });
 

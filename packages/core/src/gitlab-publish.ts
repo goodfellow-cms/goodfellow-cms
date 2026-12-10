@@ -94,6 +94,13 @@ export interface PublishJobOptions {
 }
 
 /**
+ * The CI/CD variable that holds GitLab's SSH host keys, as `ssh-keyscan`
+ * writes them, which the publish job checks the server's key against before
+ * pushing; without it, the job trusts the key the server first shows it.
+ */
+export const KNOWN_HOSTS_VARIABLE = "GOODFELLOW_SSH_KNOWN_HOSTS";
+
+/**
  * The publish job: applies the prepare job's commits, checks they change only
  * what an update or a lockfile does, and pushes them over SSH with the deploy
  * key, which no other job has. It runs none of the site's code, and runs git
@@ -130,7 +137,15 @@ export function gitlabPublishJob({ rules, unpublished }: PublishJobOptions): str
         trap 'rm -f "$key"' EXIT
         printf '%s' "$${DEPLOY_KEY_VARIABLE}" | base64 -d > "$key"
         chmod 600 "$key"
-        run GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/tmp/known_hosts -p \${CI_SERVER_SHELL_SSH_PORT:-22}" git push "git@\${CI_SERVER_SHELL_SSH_HOST:-$CI_SERVER_HOST}:\${CI_PROJECT_PATH}.git" "HEAD:refs/heads/$CI_COMMIT_BRANCH"
+        # GitLab's SSH host keys, where the project has them in ${KNOWN_HOSTS_VARIABLE}, as ssh-keyscan writes them;
+        # otherwise the job trusts the key the server first shows it.
+        if [ -n "$${KNOWN_HOSTS_VARIABLE}" ]; then
+          printf '%s\\n' "$${KNOWN_HOSTS_VARIABLE}" > /tmp/known_hosts
+          check=yes
+        else
+          check=accept-new
+        fi
+        run GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=$check -o UserKnownHostsFile=/tmp/known_hosts -p \${CI_SERVER_SHELL_SSH_PORT:-22}" git push "git@\${CI_SERVER_SHELL_SSH_HOST:-$CI_SERVER_HOST}:\${CI_PROJECT_PATH}.git" "HEAD:refs/heads/$CI_COMMIT_BRANCH"
 ${unpublished ? `      else\n${unpublished}` : ""}      fi
   rules:
 ${rules}`;
