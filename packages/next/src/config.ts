@@ -267,15 +267,47 @@ export function nextDevPorts(argv: readonly string[], env: Record<string, string
 }
 
 /**
- * The port a request reached `next dev` on, from the headers Next.js adds as it passes it on: where `next dev`
- * moved to another port because its own was taken, or was given one in a way its process can't see.
+ * The ports a request names as the one it reached `next dev` on, every value of the headers Next.js passes on. Next.js
+ * keeps what the client sent in them, so they only add ports to check, never stand in for the ones `next dev` has.
  */
-export function forwardedPort(headers: Record<string, string | string[] | undefined>): number | undefined {
-  const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value)?.split(",")[0];
-  const port = portOf(first(headers["x-forwarded-port"]));
-  if (port) return port;
-  const host = first(headers["x-forwarded-host"])?.trim() ?? "";
-  return portOf(/:(\d+)$/.exec(host)?.[1]);
+export function forwardedPorts(headers: Record<string, string | string[] | undefined>): number[] {
+  const values = (value: string | string[] | undefined) =>
+    (Array.isArray(value) ? value : value === undefined ? [] : [value]).flatMap((each) => each.split(","));
+  const ports = [
+    ...values(headers["x-forwarded-port"]).map(portOf),
+    ...values(headers["x-forwarded-host"]).map((host) => portOf(/:(\d+)$/.exec(host.trim())?.[1])),
+  ];
+  return [...new Set(ports.filter((port): port is number => port !== undefined))];
+}
+
+/** How many ports' answers are kept; ports past it are asked about on each request instead. */
+const KEPT_CHECKS = 8;
+
+/**
+ * Whether `next dev` answers other computers on any port it may be answering on: the ones its process names, read
+ * again on every request, since Next.js sets `PORT` once it's listening (on another port where its own was taken),
+ * and any a request names. Nothing a request sends can take a port away from the check, or stop ports being checked.
+ */
+export function exposureChecker({
+  argv = process.argv as readonly string[],
+  env = process.env as Record<string, string | undefined>,
+  check = (port: number) => exposureCheck(port),
+} = {}): (headers: Record<string, string | string[] | undefined>) => Promise<boolean> {
+  const checks = new Map<number, () => Promise<boolean>>();
+  return async (headers) => {
+    const ports = new Set([...nextDevPorts(argv, env), ...forwardedPorts(headers)]);
+    const answers = await Promise.all(
+      [...ports].map((port) => {
+        let asked = checks.get(port);
+        if (!asked) {
+          asked = check(port);
+          if (checks.size < KEPT_CHECKS) checks.set(port, asked);
+        }
+        return asked();
+      }),
+    );
+    return answers.some(Boolean);
+  };
 }
 
 /**
@@ -307,23 +339,8 @@ function startDevApi(root: string): Promise<number> {
       const { readCollectionSources } = await import("./plugins.js");
       return loadSourcedContent(files, readCollectionSources(root));
     };
-    // Asked once Next.js is answering, at the first request, which comes through it, and again after, on every
-    // port it may be answering on: the ones its process names, and the one each request says it came in on.
-    const checks = new Map<number, () => Promise<boolean>>();
-    const known = nextDevPorts(process.argv, process.env);
-    const exposed = async (headers: Record<string, string | string[] | undefined>) => {
-      const ports = new Set(known);
-      const port = forwardedPort(headers);
-      // Asked about a few ports at most, whatever requests name.
-      if (port && (checks.has(port) || checks.size < 8)) ports.add(port);
-      const answers = await Promise.all(
-        [...ports].map((each) => {
-          if (!checks.has(each)) checks.set(each, exposureCheck(each));
-          return (checks.get(each) as () => Promise<boolean>)();
-        }),
-      );
-      return answers.some(Boolean);
-    };
+    // Asked once Next.js is answering, at the first request, which comes through it, and again after.
+    const exposed = exposureChecker();
     let said = false;
     const server = createServer(async (req, res) => {
       if (await exposed(req.headers)) {

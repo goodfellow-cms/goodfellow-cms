@@ -37,6 +37,21 @@ describe("isPrivateHost", () => {
       "https://[fd00::1]/",
       "https://[fe80::1]/",
       "https://[::ffff:a00:1]/",
+      // NAT64, IPv4-compatible, and 6to4 addresses that carry a private one, and addresses outside global unicast.
+      "https://[64:ff9b::a00:1]/",
+      "https://[64:ff9b::10.0.0.1]/",
+      "https://[64:ff9b:1::1]/",
+      "https://[::a00:1]/",
+      "https://[::10.0.0.1]/",
+      "https://[2002:a00:1::1]/",
+      "https://[ff02::1]/",
+      "https://[fec0::1]/",
+      "https://224.0.0.1/",
+      "https://239.255.255.250/",
+      "https://240.0.0.1/",
+      "https://255.255.255.255/",
+      "https://198.18.0.1/",
+      "https://198.19.255.255/",
     ]) {
       expect(isPrivateHost(host(address)), address).toBe(true);
     }
@@ -45,9 +60,18 @@ describe("isPrivateHost", () => {
       "https://8.8.8.8/",
       "https://[2001:db8::1]/",
       "https://fd.example/",
+      "https://[64:ff9b::808:808]/",
+      "https://[2002:808:808::1]/",
+      "https://198.20.0.1/",
+      "https://223.255.255.255/",
     ]) {
       expect(isPrivateHost(host(address)), address).toBe(false);
     }
+    // As a DNS lookup gives them, in brackets but not as `new URL()` writes them.
+    expect(isPrivateHost("[64:ff9b::10.0.0.1]")).toBe(true);
+    expect(isPrivateHost("[0:0:0:0:0:ffff:7f00:1]")).toBe(true);
+    expect(isPrivateHost("[fe80::1%eth0]")).toBe(true);
+    expect(isPrivateHost("[2606:4700::1111]")).toBe(false);
   });
 });
 

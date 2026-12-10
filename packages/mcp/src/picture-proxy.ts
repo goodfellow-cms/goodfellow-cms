@@ -4,11 +4,15 @@
  * a host name checked by its spelling can resolve to a private address. The proxy resolves each host itself, refuses
  * one that resolves to this computer or a private network, and connects to the address it checked, so a name can't
  * resolve to another between the check and the connection. The site's own address is the one exception, since a
- * development server's is on this computer.
+ * development server's is on this computer: it's resolved once, as the proxy starts, and always reached there, so its
+ * name can't be pointed somewhere else afterwards. What it asks the site for over plain http is checked as the
+ * browser's routes check the first request (`mayLoad`), since a redirect there keeps its method.
  */
+import type { LookupAddress, LookupOneOptions } from "node:dns";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
-import { type AddressInfo, connect, isIP, type Socket } from "node:net";
+import { type AddressInfo, connect, isIP, type LookupFunction, type Socket } from "node:net";
+import { pipeline } from "node:stream";
 import { isPrivateHost } from "@goodfellow-cms/core";
 
 /** Every address a host name resolves to. */
@@ -35,17 +39,51 @@ function hostAndPort(target: string): { host: string; port: number } | undefined
   return match?.[1] && port > 0 && port < 65_536 ? { host: match[1].toLowerCase(), port } : undefined;
 }
 
+/** Where the proxy connects: a host by name with the addresses it was checked at, or an address. */
+interface Destination {
+  host: string;
+  /** The addresses `host` resolves to, which connecting uses rather than looking it up again. */
+  addresses: string[];
+}
+
+/** A lookup for `net.connect()` and `http.request()` that answers only with `addresses`, already checked. */
+function pinned(addresses: string[]): LookupFunction {
+  return ((
+    _host: string,
+    options: LookupOneOptions & { all?: boolean },
+    callback: (error: Error | null, address: string | LookupAddress[], family?: number) => void,
+  ) => {
+    const found = addresses.map((address) => ({ address, family: isIP(address) }));
+    if (found.length === 0) callback(Object.assign(new Error("Not found"), { code: "ENOTFOUND" }), "", 0);
+    else if (options.all) callback(null, found);
+    else callback(null, found[0]?.address ?? "", found[0]?.family);
+  }) as LookupFunction;
+}
+
 /**
- * Where the proxy may connect for `host` and `port`: the site's own host as it's named, else the first address the
- * host resolves to where none of them is private, or nothing.
+ * Where the proxy may connect for `host` and `port`: the site's own host, at the addresses it had as the proxy
+ * started, else every address the host resolves to where none of them is private, or nothing.
  */
-async function destination(site: URL, host: string, port: number, lookup: Lookup): Promise<string | undefined> {
+async function destination(
+  site: URL,
+  siteAddresses: string[],
+  host: string,
+  port: number,
+  lookup: Lookup,
+): Promise<Destination | undefined> {
   const sitePort = Number(site.port || (site.protocol === "https:" ? 443 : 80));
-  if (host === site.hostname.toLowerCase() && port === sitePort) return bare(host);
+  if (host === site.hostname.toLowerCase() && port === sitePort) return { host: bare(host), addresses: siteAddresses };
   if (isPrivateHost(host)) return undefined;
   const addresses = isIP(bare(host)) ? [bare(host)] : await lookup(bare(host)).catch(() => []);
   if (addresses.length === 0 || addresses.some((address) => isPrivateHost(asHost(address)))) return undefined;
-  return addresses[0];
+  return { host: bare(host), addresses };
+}
+
+/** What the proxy is given besides the site. */
+export interface PictureProxyOptions {
+  lookup?: Lookup;
+  /** Whether the browser may ask the site for `target` with `method`; anything else is refused. */
+  mayLoad?: (target: URL, method: string) => boolean;
 }
 
 /** Headers for the next hop: without the ones only the proxy is for. */
@@ -56,64 +94,82 @@ function forwarded(headers: IncomingHttpHeaders): IncomingHttpHeaders {
 }
 
 /** Starts a proxy on this computer for picturing pages at `site`. */
-export async function pictureProxy(site: URL, lookup: Lookup = systemLookup): Promise<PictureProxy> {
+export async function pictureProxy(site: URL, options: PictureProxyOptions = {}): Promise<PictureProxy> {
+  const lookup = options.lookup ?? systemLookup;
+  const mayLoad = options.mayLoad ?? (() => true);
+  const siteHost = bare(site.hostname);
+  const siteAddresses = isIP(siteHost) ? [siteHost] : await lookup(siteHost).catch(() => []);
+  // Every connection, the browser's and the proxy's own, so closing ends them all.
   const sockets = new Set<Socket>();
+  const keep = (socket: Socket) => {
+    sockets.add(socket);
+    socket.on("close", () => sockets.delete(socket));
+  };
+  let closed = false;
   const server = createServer((request, response) => {
     // Plain http: only the site's own, since everything else a picture may load is https.
     let target: URL | undefined;
     try {
       target = new URL(request.url ?? "");
     } catch {}
-    if (target?.protocol !== "http:" || target.origin !== site.origin) {
+    if (target?.protocol !== "http:" || target.origin !== site.origin || !mayLoad(target, request.method ?? "GET")) {
       response.writeHead(403, { "content-type": "text/plain" }).end("Refused");
       return;
     }
     const onward = httpRequest(
       {
-        host: bare(target.hostname),
+        host: siteHost,
         port: target.port || 80,
         method: request.method,
         path: `${target.pathname}${target.search}`,
         headers: forwarded(request.headers),
         agent: false,
+        lookup: pinned(siteAddresses),
       },
       (answer) => {
         response.writeHead(answer.statusCode ?? 502, answer.headers);
-        answer.pipe(response);
+        // An answer cut off ends the browser's too, and the browser going ends the site's.
+        pipeline(answer, response, () => onward.destroy());
       },
     );
+    onward.on("socket", keep);
     onward.on("error", () => response.destroy());
-    request.pipe(onward);
+    response.on("close", () => onward.destroy());
+    pipeline(request, onward, () => {});
   });
   server.on("connect", (request, client: Socket, head: Buffer) => {
     client.on("error", () => client.destroy());
+    let upstream: Socket | undefined;
+    // Set before looking the host up, so a browser that goes meanwhile leaves nothing open.
+    client.on("close", () => upstream?.destroy());
     const target = hostAndPort(request.url ?? "");
     const refuse = () => {
       client.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
     };
     if (!target) return refuse();
-    void destination(site, target.host, target.port, lookup).then((address) => {
-      if (!address) return refuse();
-      const upstream = connect(target.port, address, () => {
+    void destination(site, siteAddresses, target.host, target.port, lookup).then((found) => {
+      if (closed || client.destroyed) return;
+      if (!found) return refuse();
+      const opened = connect({ port: target.port, host: found.host, lookup: pinned(found.addresses) }, () => {
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-        if (head.length > 0) upstream.write(head);
-        upstream.pipe(client);
-        client.pipe(upstream);
+        if (head.length > 0) opened.write(head);
+        opened.pipe(client);
+        client.pipe(opened);
       });
-      upstream.on("error", () => client.destroy());
-      client.on("close", () => upstream.destroy());
+      upstream = opened;
+      keep(opened);
+      opened.on("error", () => client.destroy());
+      opened.on("close", () => client.destroy());
     });
   });
-  server.on("connection", (socket) => {
-    sockets.add(socket);
-    socket.on("close", () => sockets.delete(socket));
-  });
+  server.on("connection", keep);
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const { port } = server.address() as AddressInfo;
   return {
     server: `http://127.0.0.1:${port}`,
     close: () =>
       new Promise<void>((done) => {
+        closed = true;
         for (const socket of sockets) socket.destroy();
         server.close(() => done());
       }),

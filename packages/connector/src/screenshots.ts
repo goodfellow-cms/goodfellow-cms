@@ -39,9 +39,14 @@ export function browserScreenshots(binding: BrowserWorker): Screenshotter {
               "The draft couldn't be shown: the site's preview page sent the browser to another site.",
             );
           }
+          // Checked again where the files are handed over, since the page may have gone elsewhere since.
           const result = await page.evaluate(
-            (request) => (window as PreviewWindow).goodfellowPreview?.(request),
+            (request, origin) =>
+              location.origin === origin
+                ? (window as PreviewWindow).goodfellowPreview?.(request)
+                : { ok: false, problem: "the site's preview page sent the browser to another site." },
             preview,
+            new URL(url).origin,
           );
           if (!result?.ok) {
             throw new ToolError(

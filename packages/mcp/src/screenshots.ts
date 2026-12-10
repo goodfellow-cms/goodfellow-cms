@@ -76,7 +76,10 @@ export function pictureMayLoad(target: URL, site: URL, method = "GET"): boolean 
   }
   return target.protocol === "https:" && !isPrivateHost(target.hostname);
 }
-/** A path in lowercase, with its percent-encodings spelled out and runs of slashes as one, however often encoded. */
+/**
+ * A path in lowercase, with its percent-encodings spelled out, runs of slashes as one, and `.` and `..` resolved as a
+ * server would, however often encoded.
+ */
 function readPath(pathname: string): string {
   let path = pathname;
   for (let round = 0; round < 3; round++) {
@@ -89,7 +92,15 @@ function readPath(pathname: string): string {
     if (decoded === path) break;
     path = decoded;
   }
-  return path.toLowerCase().replace(/[/\\]+/g, "/");
+  const parts: string[] = [];
+  for (const part of path
+    .toLowerCase()
+    .replace(/[/\\]+/g, "/")
+    .split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== ".") parts.push(part);
+  }
+  return `/${parts.filter((part, index) => part !== "" || index === parts.length - 1).join("/")}`;
 }
 
 type Request = Parameters<Screenshotter["take"]>[0];
@@ -131,7 +142,7 @@ async function picture(browser: Browser, request: Request, until: number): Promi
   const site = new URL(request.url);
   // Every request goes through it, redirects and every host's own addresses included, which the routes below can't
   // see. Playwright sends this computer's addresses through it too (`<-loopback>`).
-  const proxy = await pictureProxy(site);
+  const proxy = await pictureProxy(site, { mayLoad: (target, method) => pictureMayLoad(target, site, method) });
   try {
     return await pictureThrough(browser, request, until, proxy.server);
   } finally {
@@ -194,7 +205,14 @@ async function pictureThrough(browser: Browser, request: Request, until: number,
       if (new URL(page.url()).origin !== site.origin) {
         throw new ToolError("The draft couldn't be shown: the site's preview page sent the browser to another site.");
       }
-      const result = await page.evaluate((handed) => (window as PreviewWindow).goodfellowPreview?.(handed), preview);
+      // Checked again where the files are handed over, since the page may have gone elsewhere since.
+      const result = await page.evaluate(
+        ({ handed, origin }) =>
+          location.origin === origin
+            ? (window as PreviewWindow).goodfellowPreview?.(handed)
+            : { ok: false, problem: "the site's preview page sent the browser to another site." },
+        { handed: preview, origin: site.origin },
+      );
       if (!result?.ok) {
         throw new ToolError(
           `The draft couldn't be shown: ${result?.problem ?? "the site's preview page didn't answer"}`,
@@ -218,6 +236,8 @@ async function pictureThrough(browser: Browser, request: Request, until: number,
     );
   } catch (error) {
     if (error instanceof ToolError) throw error;
+    // The proxy refused where an https page was sent, which the browser reports only as a failed tunnel.
+    if (refused) refusedError(refused);
     if (crashed || !browser.isConnected() || /closed|crash/i.test((error as Error).message)) {
       throw new BrowserClosed((error as Error).message);
     }

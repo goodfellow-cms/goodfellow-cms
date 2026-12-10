@@ -102,7 +102,8 @@ describe("signing in", () => {
   it("gives no tokens while the site's description can't be read, since it may name a token broker", async () => {
     for (const answer of [
       () => new Response("Server error", { status: 500 }),
-      () => new Response("<html>", { status: 200 }),
+      () => new Response('{"broker":', { status: 200 }),
+      () => new Response(JSON.stringify({ broker: { url: "http://localhost:4413/" } }), { status: 200 }),
       () => {
         throw new TypeError("fetch failed");
       },
@@ -113,6 +114,19 @@ describe("signing in", () => {
       const checked = await call("/github/check?repo=parish/site", { origin: SITE });
       expect(checked.status).toBe(503);
       expect(await checked.json()).toEqual({ problem: "unavailable" });
+    }
+  });
+
+  it("reads a site's page in place of a description, or a refusal, as no description", async () => {
+    for (const answer of [
+      () => new Response("<!doctype html><title>Parish</title>", { status: 200 }),
+      () => new Response("Forbidden", { status: 403 }),
+      () => new Response("Unauthorized", { status: 401 }),
+    ]) {
+      const { call } = setup({
+        answer: async (_method, url) => (url === `${SITE}/goodfellow-site.json` ? answer() : undefined),
+      });
+      expect(await (await call("/github/check?repo=parish/site", { origin: SITE })).json()).toEqual({ ok: true });
     }
   });
 

@@ -9,7 +9,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   answersNetwork,
   exposureCheck,
-  forwardedPort,
+  exposureChecker,
+  forwardedPorts,
   networkAddresses,
   nextDevPorts,
   redirectDestination,
@@ -468,11 +469,38 @@ describe("answersNetwork", () => {
     expect(nextDevPorts(["node", "next", "dev", "--port=4001"], { PORT: "4002" })).toEqual([4002, 4001]);
     expect(nextDevPorts(["node", "next", "dev", "--port", "4003", "-p4004"], {})).toEqual([4003, 4004]);
     expect(nextDevPorts(["node", "next", "dev", "-p", "99999"], { PORT: "x" })).toEqual([3000]);
-    // Where 3000 was taken and Next.js moved to 3001, only the requests say so.
-    expect(forwardedPort({ "x-forwarded-port": "3001" })).toBe(3001);
-    expect(forwardedPort({ "x-forwarded-host": "192.0.2.2:3001" })).toBe(3001);
-    expect(forwardedPort({ "x-forwarded-host": "localhost" })).toBeUndefined();
-    expect(forwardedPort({ "x-forwarded-port": "3001, 80" })).toBe(3001);
+    // Requests may name others, which are checked as well.
+    expect(forwardedPorts({ "x-forwarded-port": "3001" })).toEqual([3001]);
+    expect(forwardedPorts({ "x-forwarded-host": "192.0.2.2:3001" })).toEqual([3001]);
+    expect(forwardedPorts({ "x-forwarded-host": "localhost" })).toEqual([]);
+    expect(forwardedPorts({ "x-forwarded-port": "3000, 3001", "x-forwarded-host": "a:3002" })).toEqual([
+      3000, 3001, 3002,
+    ]);
+  });
+
+  it("checks the port Next.js says it took, whatever a request names, and however many ports requests name", async () => {
+    const env: Record<string, string | undefined> = {};
+    const probed: number[] = [];
+    const exposed = exposureChecker({
+      argv: ["node", "next", "dev"],
+      env,
+      check: (port) => async () => {
+        probed.push(port);
+        return port === 3001;
+      },
+    });
+    // 3000 was taken, so Next.js answers the network on 3001, which it puts in PORT once it's listening.
+    env.PORT = "3001";
+    expect(await exposed({ "x-forwarded-port": "3000" })).toBe(true);
+    // Made-up ports fill the kept answers, and the real one is still asked about.
+    const fresh = exposureChecker({
+      argv: ["node", "next", "dev"],
+      env: {},
+      check: (port) => async () => port === 3001,
+    });
+    for (let port = 4000; port < 4010; port++) expect(await fresh({ "x-forwarded-port": String(port) })).toBe(false);
+    expect(await fresh({ "x-forwarded-port": "3001" })).toBe(true);
+    expect(probed).toContain(3001);
   });
 
   it("asks once when several requests come as the addresses change, keeping a yes", async () => {

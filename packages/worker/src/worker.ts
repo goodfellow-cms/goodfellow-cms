@@ -726,7 +726,8 @@ export function createWorker(options: WorkerOptions = {}) {
           redirect: "manual",
           signal: AbortSignal.timeout(DESCRIPTION_TIMEOUT_MS),
         });
-        if (response.status === 404 || response.status === 410 || (response.status >= 300 && response.status < 400)) {
+        // Answers that say there's no description: not there, sent elsewhere, or not given to anyone.
+        if ([401, 403, 404, 410].includes(response.status) || (response.status >= 300 && response.status < 400)) {
           await response.body?.cancel().catch(() => {});
           return {};
         }
@@ -735,6 +736,8 @@ export function createWorker(options: WorkerOptions = {}) {
         text = undefined;
       }
       if (text === undefined) throw new Problem("unavailable", 503);
+      // Hosts that answer every address with the site's own page (a single-page app's rewrite) have no description.
+      if (!text.trimStart().startsWith("{")) return {};
       try {
         const description = JSON.parse(text) as {
           admin?: { url?: unknown };
@@ -749,6 +752,9 @@ export function createWorker(options: WorkerOptions = {}) {
         };
         const admin = address(description.admin?.url);
         const broker = address(description.broker?.url);
+        // A token broker that's named but can't be used (on this computer, say) still keeps tokens from the
+        // site's own pages, so it's never read as no broker.
+        if (description.broker?.url !== undefined && !broker) throw new Problem("unavailable", 503);
         const copies = (Array.isArray(description.copies) ? description.copies : [])
           .map(address)
           .filter((found): found is { origin: string; path: string } => found !== undefined);

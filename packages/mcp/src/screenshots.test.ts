@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import { type AddressInfo, connect } from "node:net";
 import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
@@ -115,6 +115,10 @@ describe("pictureMayLoad", () => {
       "http://localhost:4321/%5F%5Fgoodfellow/api/file?path=content/site.json",
       "http://localhost:4321/__goodfellow%2Fapi/file?path=content/site.json",
       "http://localhost:4321/__goodfellow//api//file?path=content/site.json",
+      // Dot segments, however they're spelled, are read as a server reads them.
+      "http://localhost:4321/__goodfellow/api/editor%2f..%2ffiles%2fcontent",
+      "http://localhost:4321/__goodfellow/api/editor/%2e%2e/file?path=content/site.json",
+      "http://localhost:4321/__goodfellow/api/editor/./../files?dir=content",
     ]) {
       expect(may(address), address).toBe(false);
     }
@@ -192,6 +196,19 @@ describe.runIf(executablePath || process.env.CI)("localScreenshots, in a browser
     }
   });
 
+  it("says why when an https address the page is sent to is refused", async () => {
+    const site = await serve({
+      "/": () => ({ status: 302, headers: { location: "https://10.0.0.1/inside" } }),
+    });
+    try {
+      await expect(screenshots.take({ url: `http://127.0.0.1:${site.port}/`, width: 390 })).rejects.toThrow(
+        /10\.0\.0\.1/,
+      );
+    } finally {
+      await site.close();
+    }
+  });
+
   it("hands a draft only to the site's own preview page", async () => {
     const site = await serve({
       "/admin/": (port) => ({ status: 302, headers: { location: `http://localhost:${port}/elsewhere` } }),
@@ -241,7 +258,9 @@ describe("pictureProxy", () => {
       "public.example": ["93.184.215.14"],
       "v6.example": ["fd00::1"],
     };
-    const proxy = await pictureProxy(new URL(`http://127.0.0.1:${local}/`), async (host) => lookups[host] ?? []);
+    const proxy = await pictureProxy(new URL(`http://127.0.0.1:${local}/`), {
+      lookup: async (host) => lookups[host] ?? [],
+    });
     try {
       for (const target of [
         "rebind.example:443",
@@ -259,6 +278,48 @@ describe("pictureProxy", () => {
     } finally {
       await proxy.close();
       await new Promise((done) => listener.close(done));
+    }
+  });
+
+  it("reaches the site where its name pointed as it started, and asks it only for what pictures may load", async () => {
+    const asked: string[] = [];
+    const site = createServer((request, response) => {
+      asked.push(`${request.method} ${request.url}`);
+      response.end("ok");
+    });
+    await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
+    const port = (site.address() as AddressInfo).port;
+    const address = new URL(`http://site.test:${port}/`);
+    // The name points here as the proxy starts, and somewhere else afterwards.
+    let at = ["127.0.0.1"];
+    const proxy = await pictureProxy(address, {
+      lookup: async (host) => (host === "site.test" ? at : []),
+      mayLoad: (target, method) => pictureMayLoad(target, address, method),
+    });
+    at = ["10.0.0.1"];
+    const through = (path: string, method = "GET") =>
+      new Promise<number>((done, fail) => {
+        const proxyPort = Number(new URL(proxy.server).port);
+        const request = httpRequest(
+          { host: "127.0.0.1", port: proxyPort, method, path: `http://site.test:${port}${path}` },
+          (answer) => {
+            answer.resume();
+            answer.on("end", () => done(answer.statusCode ?? 0));
+          },
+        );
+        request.on("error", fail);
+        request.end(method === "GET" ? undefined : "{}");
+      });
+    try {
+      expect(await through("/about")).toBe(200);
+      expect(await connectTo(proxy.server, `site.test:${port}`)).toMatch(/ 200 /);
+      // A redirect keeps its method, so the proxy checks what a page's own request would be checked for.
+      expect(await through("/__goodfellow/api/write", "POST")).toBe(403);
+      expect(await through("/__goodfellow/api/files?dir=content")).toBe(403);
+      expect(asked).toEqual(["GET /about"]);
+    } finally {
+      await proxy.close();
+      await new Promise((done) => site.close(done));
     }
   });
 });

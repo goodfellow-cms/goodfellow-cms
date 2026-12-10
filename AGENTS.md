@@ -1153,20 +1153,22 @@ Content files are the product's data format; treat changes to them like API chan
   without the GPU, in Chrome's sandbox (`sandbox: false` only for CI's container) with only the variables a browser
   needs in its environment (`browserEnvironment()`, an allowlist), loading only the site's own address and public
   `https://` ones, and from a development server's API only what pages read (`pictureMayLoad()`, reading paths without
-  case or percent-encoding, as Next.js's rewrites do), every request, redirects included, through a proxy of its own on
-  this computer (`pictureProxy()` in `picture-proxy.ts`) that resolves each host and connects only to addresses outside
-  this computer and private networks, or to the site's own, with service workers blocked, other windows closed, no
-  picture of a page redirected onto this computer or its network, and a draft's files (`previewFiles()`, without
-  `content/permissions.json`) handed only to the site's own preview page, as the connector service's screenshots do too,
-  settled on load, fonts, images, and a moment's quiet rather than `networkidle`, at most `MAX_SCREENSHOT_HEIGHT` tall
-  and `SCREENSHOT_TIME` long, tried again in a fresh browser, the other one where there are both, when one closes, with
-  `browserSaid()` passing on what it said), and as the Claude Desktop extension, whose settings (`user_config` in
-  `pack-extension.mjs`) are the sites, folders (a `directory` setting whose folders are arguments) and a token for each
-  host, which `pnpm --filter @goodfellow-cms/mcp pack-extension` (`scripts/pack-extension.mjs`) bundles into
-  `goodfellow.mcpb` and `docs.yml` publishes on the docs site. `packages/connector` is the connector service, a
-  Cloudflare Worker like the sign-in worker, for organizations to run (Goodfellow Cloud, planned, would run one for its
-  sites): private, in Changesets' `ignore`, deployed with `wrangler.jsonc`, and set up with `pnpm run setup`
-  (`scripts/setup.mjs`, its testable parts in `src/setup.ts`).
+  case or percent-encoding and with dot segments resolved, as Next.js's rewrites do), every request, redirects included,
+  through a proxy of its own on this computer (`pictureProxy()` in `picture-proxy.ts`) that resolves each host and
+  connects only to addresses outside this computer and private networks, or to the site's own, resolved once as it
+  starts and asked over plain http only for what `pictureMayLoad()` allows, since a redirect keeps its method, with
+  service workers blocked, other windows closed, no picture of a page redirected onto this computer or its network, and
+  a draft's files (`previewFiles()`, without `content/permissions.json`) handed only to the site's own preview page,
+  checked again as they're handed over, as the connector service's screenshots do too, settled on load, fonts, images,
+  and a moment's quiet rather than `networkidle`, at most `MAX_SCREENSHOT_HEIGHT` tall and `SCREENSHOT_TIME` long, tried
+  again in a fresh browser, the other one where there are both, when one closes, with `browserSaid()` passing on what it
+  said), and as the Claude Desktop extension, whose settings (`user_config` in `pack-extension.mjs`) are the sites,
+  folders (a `directory` setting whose folders are arguments) and a token for each host, which `pnpm --filter
+  @goodfellow-cms/mcp pack-extension` (`scripts/pack-extension.mjs`) bundles into `goodfellow.mcpb` and `docs.yml`
+  publishes on the docs site. `packages/connector` is the connector service, a Cloudflare Worker like the sign-in
+  worker, for organizations to run (Goodfellow Cloud, planned, would run one for its sites): private, in Changesets'
+  `ignore`, deployed with `wrangler.jsonc`, and set up with `pnpm run setup` (`scripts/setup.mjs`, its testable parts in
+  `src/setup.ts`).
 - **What a site has:** the tools don't have the site's code, so every build publishes `goodfellow-site.json`
   (`SITE_DESCRIPTION_PATH`, `SiteDescription` in `@goodfellow-cms/core`'s `site-description.ts`): its blocks' fields as
   JSON (`describeSite()` in `@goodfellow-cms/react`, from the site's config), the content versions it reads and its
@@ -2301,9 +2303,11 @@ Content files are the product's data format; treat changes to them like API chan
   check, since a website can point its name at this computer (DNS rebinding) and its pages are then same-origin. Next.js
   passes every header on as the client sent it, so the next dev backend can't tell another computer's requests from this
   one's: it turns itself off, answering 403, while `next dev` answers on this computer's network addresses
-  (`answersNetwork()` through `exposureCheck()`, on each port it may answer on, `nextDevPorts()` from its arguments and
-  `PORT`, and `forwardedPort()` from each request, asked at its first request and again whenever this computer's network
-  addresses change, until it does), which the starters' `next dev -H 127.0.0.1` never does.
+  (`answersNetwork()` through `exposureCheck()`, on each port it may answer on, `exposureChecker()`: `nextDevPorts()`
+  from its arguments and `PORT`, read on every request, since Next.js sets it once it's listening, and
+  `forwardedPorts()`, every port a request names, which only add ports to check, asked at its first request and again
+  whenever this computer's network addresses change, until it does), which the starters' `next dev -H 127.0.0.1` never
+  does.
 - **Base path:** `withGoodfellow()` takes `basePath`, or `GOODFELLOW_BASE`, and passes it to pages and the admin panel
   as `GOODFELLOW_BASE_PATH`. `goodfellow build` rewrites finished HTML instead (`applyBasePath`), so it leaves
   `useSite().base` unset; Next.js can't rewrite its output, so pages get `base` and blocks add it through `SiteLink`,

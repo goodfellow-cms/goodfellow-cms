@@ -271,7 +271,8 @@ function onlyClaudesSettings(before: string | undefined, after: string | undefin
   try {
     // As update_settings reads it, with what Site settings leaves out filled in from its defaults, since what it writes
     // has them.
-    const parsed = JSON.parse(before ?? "{}") as unknown;
+    // A site without the file reads as the defaults, as readSettings() gives them.
+    const parsed = (before === undefined ? { version: 1 } : JSON.parse(before)) as unknown;
     const normal = siteSettingsSchema.safeParse(parsed);
     old = (normal.success ? normal.data : parsed) as Record<string, unknown>;
     changed = JSON.parse(after ?? "") as Record<string, unknown>;
@@ -929,8 +930,10 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
       const source = await reading(site, draft);
       const main = await readSyncedBlock(source, name);
       if (!main) throw new ToolError(`The site has no synced block "${name}". list_synced_blocks lists them.`);
-      const other = language !== undefined && language !== mainLanguage(site.settings);
-      if (other && !isOtherLanguage(site.settings, language)) {
+      // The languages of what's read: a draft's, which may add one, as save_synced_block reads them.
+      const settings = draft === undefined ? site.settings : await readSettings(source);
+      const other = language !== undefined && language !== mainLanguage(settings);
+      if (other && !isOtherLanguage(settings, language)) {
         throw new ToolError(`${language} isn't one of the site's languages. get_site lists them.`);
       }
       const own = other ? await readSyncedBlock(source, name, language) : undefined;
@@ -938,7 +941,7 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
       return text({
         name,
         title: shown.title,
-        ...(language !== undefined && !own && language !== mainLanguage(site.settings) && { sameAsMainLanguage: true }),
+        ...(other && !own && { sameAsMainLanguage: true }),
         blocks: toFlatBlocks(shown.data.content, site.pageConfig),
       });
     },

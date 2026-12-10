@@ -41,9 +41,9 @@ function memoryStorage(): StorageLike {
 }
 
 async function connect(
-  options: { description?: unknown; screenshots?: Screenshotter; files?: Record<string, string> } = {},
+  options: { description?: unknown; screenshots?: Screenshotter; files?: Record<string, string>; pages?: boolean } = {},
 ) {
-  const fake = fakeGitHub({ repo: "parish/site", files: options.files ?? starterFiles() });
+  const fake = fakeGitHub({ repo: "parish/site", files: options.files ?? starterFiles(), pages: options.pages });
   const host = github({
     repo: "parish/site",
     signIn: false,
@@ -55,7 +55,9 @@ async function connect(
     sites: async () => [{ id: "github:parish/site", label: "St. Joseph" }],
     backend: async () => host.signInWithToken("test-token", false),
     fetch: async (input) =>
-      String(input) === "https://parish.example/goodfellow-site.json"
+      ["https://parish.example/goodfellow-site.json", "https://parish.github.io/site/goodfellow-site.json"].includes(
+        String(input),
+      )
         ? Response.json(description)
         : new Response("Not found", { status: 404 }),
     ...(options.screenshots && { screenshots: options.screenshots }),
@@ -564,6 +566,36 @@ describe("changing a site", () => {
     expect(published.isError, published.text).toBe(false);
   });
 
+  it("reads a synced block in a language a draft adds", async () => {
+    const { call, fake } = await connect();
+    const { draft } = (
+      await call("save_synced_block", { name: "mass-times", title: "Mass times", blocks: [heading("Mass times")] })
+    ).json();
+    const branch = `goodfellow-draft-${draft}`;
+    const site = JSON.parse(String(fake.repo.files(branch).get("content/site.json") ?? "{}"));
+    fake.repo.commit(
+      [
+        {
+          path: "content/site.json",
+          content: `${JSON.stringify({ ...site, languages: [{ code: "fr", name: "Français" }] })}\n`,
+        },
+      ],
+      "French",
+      { branch },
+    );
+    const saved = await call("save_synced_block", {
+      name: "mass-times",
+      title: "Horaires",
+      language: "fr",
+      blocks: [heading("Horaires")],
+      draft,
+    });
+    expect(saved.isError, saved.text).toBe(false);
+    const read = await call("get_synced_block", { name: "mass-times", language: "fr", draft });
+    expect(read.isError, read.text).toBe(false);
+    expect(read.json()).toMatchObject({ title: "Horaires" });
+  });
+
   it("submits a draft for review instead of publishing it", async () => {
     const { call, fake } = await connect();
     const { draft } = (await call("save_page", { address: "/about", blocks: [heading("About")] })).json();
@@ -696,6 +728,18 @@ describe("changing a site", () => {
     files["content/site.json"] = '{\n  "version": 1,\n  "url": "https://parish.example"\n}\n';
     const { call } = await connect({ files });
     const { draft } = (await call("update_settings", { settings: { title: "St. Joseph's" } })).json();
+    const published = await call("publish", { draft, message: "Name" });
+    expect(published.isError, published.text).toBe(false);
+  });
+
+  it("publishes what update_settings writes on a site without a settings file", async () => {
+    const files = starterFiles();
+    delete files["content/site.json"];
+    // Its blocks are read from where GitHub Pages publishes it.
+    const { call } = await connect({ files, pages: true });
+    const updated = await call("update_settings", { settings: { title: "St. Joseph's" } });
+    expect(updated.isError, updated.text).toBe(false);
+    const { draft } = updated.json();
     const published = await call("publish", { draft, message: "Name" });
     expect(published.isError, published.text).toBe(false);
   });
