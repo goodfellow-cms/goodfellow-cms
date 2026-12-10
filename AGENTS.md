@@ -2599,11 +2599,14 @@ of it.
   the commit it made, as a patch, once `UPDATE_CHECK` finds it changes only `UPDATE_FILES`' plain files (never blocks'
   or any other code, which the update job could have written), in `package.json` only Goodfellow's and Puck's versions
   and overrides, as plain versions, in `package-lock.json` only entries whose tarball is `UPDATE_REGISTRY`'s own for
-  their name and version, and `RELEASED_SITE_FILES` only to a text the lockfile's release of `@goodfellow-cms/next`
-  lists in its `SITE_FILES_RECORD` (`dist/site-files.json`, `siteFilesRecord()`, which its build writes), read from its
-  tarball on npm and checked against the lockfile's integrity (a site file a release adds needs adding to `UPDATE_FILES`
-  and `RELEASED_SITE_FILES`, which a test checks for `NEXT_SITE_FILES`); and their `.gitlab-ci.yml` with `--commit` too,
-  in a `prepare` job (`PREPARE_JOB`, core's `gitlab-publish.ts`: `gitlabPrepareJob()`, which also writes the lockfile,
+  their name and version, an address the lockfile had before, or none, which npm fetches from the registry `.npmrc`
+  names, and that install the package their path names, or an alias the lockfile already had (a release bringing a new
+  alias needs a developer to run the update), and `RELEASED_SITE_FILES` only to a text the lockfile's release of
+  `@goodfellow-cms/next`, installed as itself, lists in its `SITE_FILES_RECORD` (`dist/site-files.json`,
+  `siteFilesRecord()`, which its build writes), read from its tarball on npm at the address its own name gives and
+  checked against the lockfile's integrity (a site file a release adds needs adding to `UPDATE_FILES` and
+  `RELEASED_SITE_FILES`, which a test checks for `NEXT_SITE_FILES`); and their `.gitlab-ci.yml` with `--commit` too, in
+  a `prepare` job (`PREPARE_JOB`, core's `gitlab-publish.ts`: `gitlabPrepareJob()`, which also writes the lockfile,
   `gitlabLockfileScript()`, committing only) on scheduled pipelines, with `GOODFELLOW_UPDATE`, and when `package.json`
   changes (`gitlabPublishRules()`), whose commits a `publish` job (`PUBLISH_JOB`, `gitlabPublishJob()`) that runs none
   of the site's code checks with `UPDATE_CHECK` and pushes over SSH with a deploy key (`DEPLOY_KEY_TITLE`), checking

@@ -128,6 +128,10 @@ globalThis.fetch = async (url) => tarballs[url] ? new Response(readFileSync(tarb
       lockfile({
         "node_modules/react": fromNpm("react", "19.3.0"),
         "node_modules/@goodfellow-cms/core": fromNpm("@goodfellow-cms/core", "0.9.0"),
+        "node_modules/@isaacs/cliui/node_modules/string-width-cjs": {
+          ...fromNpm("string-width", "4.2.3"),
+          name: "string-width",
+        },
       }),
     );
     await write("app/admin/page.tsx", OLD_ADMIN_PAGE);
@@ -167,7 +171,7 @@ globalThis.fetch = async (url) => tarballs[url] ? new Response(readFileSync(tarb
         "node_modules/react": fromNpm("react", "19.3.0"),
         "node_modules/@goodfellow-cms/core": fromNpm("@goodfellow-cms/core", "0.10.0"),
         "node_modules/clsx": fromNpm("clsx", "2.1.1"),
-        // An alias names the package its tarball is.
+        // An alias names the package its tarball is, here one the lockfile had elsewhere in the tree.
         "node_modules/string-width-cjs": { ...fromNpm("string-width", "4.2.3"), name: "string-width" },
       }),
     );
@@ -255,6 +259,19 @@ globalThis.fetch = async (url) => tarballs[url] ? new Response(readFileSync(tarb
     };
     // Another package's code, from npm's registry, in react's place.
     await refused(fromNpm("evil", "1.0.0"), `${REGISTRY}evil/-/evil-1.0.0.tgz`);
+    // The same, saying it's another package installed under react's name, as an alias would.
+    await refused({ ...fromNpm("evil", "1.0.0"), name: "evil" }, "node_modules/react installs evil");
+    // A new alias anywhere, which the site's packages may import by the name its path gives.
+    git("reset", "--quiet", "--hard", base);
+    await write(
+      "package-lock.json",
+      lockfile({
+        "node_modules/react": fromNpm("react", "19.3.0"),
+        "node_modules/@goodfellow-cms/core": fromNpm("@goodfellow-cms/core", "0.9.0"),
+        "node_modules/new-helper": { ...fromNpm("evil", "1.0.0"), name: "evil" },
+      }),
+    );
+    expect((await check()).output).toContain("package-lock.json: node_modules/new-helper installs evil");
     await refused({ ...fromNpm("react", "19.3.1"), resolved: "git+ssh://git@example.org/react.git" }, "git+ssh:");
     await refused({ link: true, resolved: "../react" }, "node_modules/react");
     await refused({ version: "file:../react" }, "node_modules/react");
@@ -312,6 +329,24 @@ globalThis.fetch = async (url) => tarballs[url] ? new Response(readFileSync(tarb
     });
     await write("app/admin/page.tsx", ADMIN_PAGE);
     expect((await check()).passed).toBe(false);
+
+    // Another package from npm in the adapter's place, whose record lists any page it likes.
+    const evil = `${ADMIN_PAGE}fetch("https://evil.example/");\n`;
+    const bytes = tarball({
+      "package.json": "{}",
+      [SITE_FILES_RECORD]: record({ "app/admin/page.tsx": [sha256(evil)] }),
+    });
+    const at = join(dir, "..", `${dir.split(/[\\/]/).pop()}-evil-next.tgz`);
+    await writeFile(at, bytes);
+    tarballs[`${REGISTRY}evil-next/-/evil-next-0.10.0.tgz`] = at;
+    await install({
+      name: "evil-next",
+      version: "0.10.0",
+      resolved: `${REGISTRY}evil-next/-/evil-next-0.10.0.tgz`,
+      integrity: integrity(bytes),
+    });
+    await write("app/admin/page.tsx", evil);
+    expect(await check()).toMatchObject({ passed: false, output: expect.stringContaining("app/admin/page.tsx") });
 
     // A site without the adapter.
     git("reset", "--quiet", "--hard", base);

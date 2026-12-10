@@ -77,12 +77,19 @@ const LOCKED_VERSION = "/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.+-]+)?$/";
  *   packages and Puck (`dependencies` and `devDependencies` keep the same
  *   packages), and overrides of plain versions, so no script, package, or
  *   address another can come in;
- * - in `package-lock.json`, a changed entry whose tarball isn't npm's own for
- *   its name and version (or an address the lockfile had before), so no
- *   package's code can be swapped for another's;
+ * - in `package-lock.json`, a changed entry that installs another package
+ *   than its path names, unless the lockfile already installed that package
+ *   under that name (an alias such as `string-width-cjs` moving in the tree;
+ *   a release that brings a new alias needs a developer to run the update), or
+ *   whose tarball isn't npm's own for its name and version, unless it's an
+ *   address the lockfile had before or the entry has none, which npm then
+ *   fetches from the registry the site's `.npmrc` names, which an update
+ *   can't change, so no package's code can be swapped for another's;
  * - `RELEASED_SITE_FILES`, unless the text is one the lockfile's release of
- *   `SITE_FILES_PACKAGE` lists in its `SITE_FILES_RECORD`, read from its
- *   tarball on npm and checked against the lockfile's integrity, or the file
+ *   `SITE_FILES_PACKAGE` (installed as itself, never an alias) lists in its
+ *   `SITE_FILES_RECORD`, read from its tarball on npm, at the address made
+ *   from that package's own name, and checked against the lockfile's
+ *   integrity, or the file
  *   is deleted and the record doesn't list it. Releases from before the
  *   record let an update change none of them.
  *
@@ -115,14 +122,18 @@ export const UPDATE_CHECK = [
   'for (const [name, range] of Object.entries(now)) if (Object.hasOwn(was, name) && was[name] !== range && !((goodfellow(name) || name === "@puckeditor/core") && typeof range === "string" && plain.test(range))) refuse("package.json", name); }',
   'overrides(own(before, "overrides"), own(after, "overrides"), ""); } }',
   'const lock = object(json("HEAD", "package-lock.json")); const entries = object(own(lock, "packages"));',
-  'const tarball = (path, entry) => { const name = typeof entry.name === "string" ? entry.name : path.slice(path.lastIndexOf("node_modules/") + 13); return registry + name + "/-/" + name.split("/").pop() + "-" + entry.version + ".tgz"; };',
+  'const pathName = (path) => path.slice(path.lastIndexOf("node_modules/") + 13);',
+  'const tarball = (name, version) => registry + name + "/-/" + name.split("/").pop() + "-" + version + ".tgz";',
   'if (changed.includes("package-lock.json")) { const was = object(own(json(process.env.BASE, "package-lock.json"), "packages")); const before = new Set(Object.values(was).map((entry) => own(entry, "resolved")));',
+  'const aliases = new Set(Object.entries(was).flatMap(([at, entry]) => typeof own(entry, "name") === "string" && own(entry, "name") !== pathName(at) ? [pathName(at) + " " + own(entry, "name")] : []));',
   'for (const [path, item] of Object.entries(entries)) { if (path === "" || same(own(was, path), item)) continue; const entry = object(item);',
   'if (entry.link || typeof entry.version !== "string" || !locked.test(entry.version)) { refuse("package-lock.json", path); continue; }',
-  'if (entry.resolved !== undefined && !before.has(entry.resolved) && entry.resolved !== tarball(path, entry)) refuse("package-lock.json", String(entry.resolved)); } }',
+  'const name = typeof entry.name === "string" ? entry.name : pathName(path);',
+  'if (name !== pathName(path) && !aliases.has(pathName(path) + " " + name)) { refuse("package-lock.json", path + " installs " + name); continue; }',
+  'if (entry.resolved !== undefined && !before.has(entry.resolved) && entry.resolved !== tarball(name, entry.version)) refuse("package-lock.json", String(entry.resolved)); } }',
   "const main = async () => { const site = changed.filter((path) => released.includes(path)); if (site.length === 0) return;",
   `const path = "node_modules/${SITE_FILES_PACKAGE}"; const entry = object(own(entries, path)); let record;`,
-  'if (typeof entry.version === "string" && locked.test(entry.version) && entry.resolved === tarball(path, entry) && typeof entry.integrity === "string") {',
+  `if ((entry.name === undefined || entry.name === "${SITE_FILES_PACKAGE}") && typeof entry.version === "string" && locked.test(entry.version) && entry.resolved === tarball("${SITE_FILES_PACKAGE}", entry.version) && typeof entry.integrity === "string") {`,
   "const answer = await fetch(entry.resolved); const bytes = Buffer.from(await answer.arrayBuffer());",
   'if (answer.ok && "sha512-" + crypto.createHash("sha512").update(bytes).digest("base64") === entry.integrity) { const tar = zlib.gunzipSync(bytes);',
   'for (let at = 0; at + 512 <= tar.length; ) { const name = tar.toString("utf8", at, at + 100).split("\\0")[0]; if (!name) break;',
