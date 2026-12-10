@@ -311,6 +311,33 @@ describe("signing up", () => {
     }
   });
 
+  it("makes a reader an editor only once the invitation's link is theirs, never while their own is being used", async () => {
+    const sent = fakeResend();
+    const { auth, context, olive, asking, close } = await site();
+    try {
+      await signUp(auth, SITE_ENV, signingUp({ name: "Mallory", email: "ivy@example.org" }));
+      await vi.waitFor(() => expect(sent).toHaveLength(1), SENT);
+      const ivy = (await context.internalAdapter.findUserByEmail("ivy@example.org"))?.user;
+      if (!ivy) throw new Error("No account was made.");
+      // As if Ivy were choosing her password with the sign-up's link at that moment.
+      const holder = await lockLinks(context.adapter, ivy.id);
+      const invitation = { email: "ivy@example.org", name: "Ivy", role: "editor" as const };
+      await expect(inviteEditor(auth, SITE_ENV, asking(olive), invitation)).rejects.toMatchObject({ status: 409 });
+      expect((await context.internalAdapter.findUserById(ivy.id)) as unknown).toMatchObject({
+        name: "Mallory",
+        role: MEMBER_ROLE,
+      });
+      await unlockLinks(context.adapter, ivy.id, holder ?? "");
+      await inviteEditor(auth, SITE_ENV, asking(olive), invitation);
+      expect((await context.internalAdapter.findUserById(ivy.id)) as unknown).toMatchObject({
+        name: "Ivy",
+        role: "editor",
+      });
+    } finally {
+      close();
+    }
+  });
+
   it("only ever sends someone on to a page of this site", () => {
     expect(sitePath("/handbook/?a=1#b")).toBe("/handbook/?a=1#b");
     for (const elsewhere of [

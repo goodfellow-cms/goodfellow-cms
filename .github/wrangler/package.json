@@ -1,0 +1,8 @@
+{
+  "name": "goodfellow-docs-deploy",
+  "private": true,
+  "description": "The wrangler release docs.yml uploads the docs with, installed with npm ci from this lockfile.",
+  "dependencies": {
+    "wrangler": "4.156.1"
+  }
+}

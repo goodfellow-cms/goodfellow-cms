@@ -164,6 +164,10 @@ describe("a Buy button's place", () => {
       refererPath(new Request(`${SITE}/api/checkout/`, { headers: referer ? { referer } : {} }), SITE);
     expect(from(`${SITE}/about?x=1#top`)).toBe("/about");
     expect(from("https://elsewhere.example/about")).toBeUndefined();
+    // The site's own address with a path that, as a link, is another site's.
+    expect(from(`${SITE}//elsewhere.example/about`)).toBeUndefined();
+    expect(from(`${SITE}/\\elsewhere.example/about`)).toBeUndefined();
+    expect(from(`${SITE}/.//elsewhere.example/about`)).toBeUndefined();
     expect(from("not an address")).toBeUndefined();
     expect(from()).toBeUndefined();
   });
@@ -1817,11 +1821,13 @@ describe("payments' routes", () => {
     const page = paymentsProblem(problem, "Checkout", pressed(`${SITE}/subscribe/?x=1`));
     expect(page.status).toBe(409);
     expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(page.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(page.headers.get("content-security-policy")).toContain("default-src 'none'");
     const html = await page.text();
     expect(html).toContain("Your payment is &lt;already&gt; starting.");
     expect(html).toContain('<a href="/subscribe/">');
     // Back to the home page from anywhere else.
-    for (const referer of ["https://elsewhere.example/page", undefined]) {
+    for (const referer of ["https://elsewhere.example/page", `${SITE}//elsewhere.example/page`, undefined]) {
       expect(await paymentsProblem(problem, "Checkout", pressed(referer)).text()).toContain('<a href="/">');
     }
   });

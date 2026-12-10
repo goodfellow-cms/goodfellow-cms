@@ -9,8 +9,9 @@
 // it, or the one CHROME_PATH names.
 import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { chromium } from "playwright-core";
+import { servedPath } from "./script-helpers.mjs";
 
 const [dist, basePath = "", signInPreview] = process.argv.slice(2);
 if (!dist || !signInPreview) {
@@ -35,13 +36,8 @@ const TYPES = {
 /** Serves a built site's folder at `prefix`, as a static host would, on a port of its own on this computer. */
 async function serve(root, prefix) {
   const server = createServer((request, response) => {
-    const path = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
-    if (!path.startsWith(`${prefix}/`)) {
-      response.writeHead(404).end();
-      return;
-    }
-    let file = normalize(join(root, path.slice(prefix.length)));
-    if (!file.startsWith(resolve(root))) {
+    let file = servedPath(root, prefix, request.url);
+    if (file === undefined) {
       response.writeHead(404).end();
       return;
     }

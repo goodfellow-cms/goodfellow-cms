@@ -4,10 +4,16 @@
  * phone doesn't clear the way it clears caches.
  */
 import { Directory, File, Paths } from "expo-file-system";
-import type { ContentStorage } from "./sync.js";
+import { type ContentStorage, isKeptName, MANIFEST_FILE } from "./sync.js";
 
+/**
+ * A kept file's name as the folders and name it's at, refusing any that could
+ * be the folder itself or outside it (`isKeptName()`), since the phone's file
+ * system reads names as parts of an address.
+ */
 function parts(name: string): string[] {
-  return name.split("/").filter((part) => part && part !== "." && part !== "..");
+  if (name !== MANIFEST_FILE && !isKeptName(name)) throw new Error(`Not a file the app keeps: ${JSON.stringify(name)}`);
+  return name.split("/");
 }
 
 /** Every file in a folder and those within it, by name from `root`. */

@@ -476,8 +476,10 @@ export function authOptions(database: BetterAuthOptions["database"], siteEnv: Si
       onPasswordReset: resets.onPasswordReset,
     },
     // The server calls these through `api`, which `disabledPaths` doesn't hold; browsers get "Not Found". Addresses
-    // are confirmed only by choosing a password from a link, never by Better Auth's own confirmation emails.
-    disabledPaths: [...ADMIN_PATHS, "/send-verification-email", "/verify-email"],
+    // are confirmed only by choosing a password from a link, never by Better Auth's own confirmation emails. People
+    // change their name and picture nowhere on the site, so `/update-user` is closed too, or any account could give
+    // itself a name of any length, or a picture from anywhere, which the admin panel shows editors by.
+    disabledPaths: [...ADMIN_PATHS, "/send-verification-email", "/verify-email", "/update-user"],
     // Always on: Better Auth turns it on by itself only where NODE_ENV is "production", which Workers don't set. Kept
     // in the database, so every copy of the Worker counts the same attempts.
     rateLimit: {

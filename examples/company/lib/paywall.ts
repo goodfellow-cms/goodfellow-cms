@@ -90,8 +90,18 @@ function requestCookie(request: Request, name: string): string | undefined {
   return parseCookies(request.headers.get("cookie") ?? "").get(name);
 }
 
+/** Whether a request is to this computer, the one place the site may be served over plain `http:`. */
+function onThisComputer(request: Request): boolean {
+  const host = new URL(request.url).hostname;
+  return host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" || host === "[::1]";
+}
+
+/**
+ * The cookie, `Secure` everywhere but this computer: a host that ends HTTPS before the site's server (a load balancer
+ * or a reverse proxy) hands it `http:` addresses, which aren't how browsers reached it.
+ */
 function cookieHeader(request: Request, value: string, seconds: number): string {
-  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  const secure = onThisComputer(request) ? "" : "; Secure";
   return `${PAYWALL_COOKIE}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; SameSite=Lax${secure}`;
 }
 
@@ -191,7 +201,7 @@ export function isPageRequest(method: string, path: string): boolean {
 
 /**
  * A request's address as the router reads it, so no other spelling of an address gets past a check on it: escapes
- * such as `%70` for `p` undone, letters in lowercase, and repeated slashes as one. `undefined` for an address whose
+ * such as `%70` for `p` undone, letters in lowercase, repeated slashes as one, and `.` and `..` segments resolved. `undefined` for an address whose
  * escapes can't be read.
  */
 export function routedPath(pathname: string): string | undefined {
@@ -207,7 +217,27 @@ export function routedPath(pathname: string): string | undefined {
     if (decoded === path) break;
     path = decoded;
   }
-  return path.replace(/[\\/]+/g, "/").toLowerCase();
+  return withoutDotSegments(path.replace(/[\\/]+/g, "/").toLowerCase());
+}
+
+/**
+ * A path with its `.` and `..` segments resolved, as a URL parser resolves them, so a check on the path sees what a
+ * server or adapter after it that resolves them would.
+ */
+function withoutDotSegments(path: string): string {
+  const segments = path.split("/").slice(1);
+  const kept: string[] = [];
+  segments.forEach((segment, index) => {
+    const last = index === segments.length - 1;
+    if (segment === ".." || segment === ".") {
+      if (segment === "..") kept.pop();
+      // A path ending in one names the folder it leads to, as `/a/b/..` does `/a/`.
+      if (last) kept.push("");
+    } else {
+      kept.push(segment);
+    }
+  });
+  return `/${kept.join("/")}`;
 }
 
 /** Whether a request asks for a members' version itself, by its `routedPath()`, which only proxy.ts may send to. */

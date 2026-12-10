@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { type StyleProp, View, type ViewStyle } from "react-native";
 import { WebView } from "react-native-webview";
-import { frameRequest } from "./frames.js";
+import { frameRequest, isFramedAddress } from "./frames.js";
 import { useNativeSite } from "./site.js";
 
 /** An HTML attribute's value, escaped. */
@@ -50,16 +50,18 @@ export function WebFrame({
         style,
       ]}
     >
-      <WebView
-        source={{ uri }}
-        originWhitelist={["https://*"]}
-        allowsFullscreenVideo
-        allowsInlineMediaPlayback
-        mediaPlaybackRequiresUserAction
-        setSupportMultipleWindows={false}
-        onShouldStartLoadWithRequest={stay}
-        style={{ flex: 1, backgroundColor: "transparent" }}
-      />
+      {isFramedAddress(uri) && (
+        <WebView
+          source={{ uri }}
+          originWhitelist={["https://*"]}
+          allowsFullscreenVideo
+          allowsInlineMediaPlayback
+          mediaPlaybackRequiresUserAction
+          setSupportMultipleWindows={false}
+          onShouldStartLoadWithRequest={stay}
+          style={{ flex: 1, backgroundColor: "transparent" }}
+        />
+      )}
     </View>
   );
 }

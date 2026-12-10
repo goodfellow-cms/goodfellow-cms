@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frameRequest } from "./frames.js";
+import { frameRequest, isFramedAddress } from "./frames.js";
 
 describe("frameRequest", () => {
   const player = "https://www.youtube-nocookie.com/embed/abc";
@@ -24,6 +24,20 @@ describe("frameRequest", () => {
       "sms:5550100",
     ]) {
       expect(frameRequest(player, { url }), url).toBe("refuse");
+    }
+  });
+
+  it("lets a frame inside the page load only web pages, never another app", () => {
+    expect(frameRequest(player, { url: "about:blank", isTopFrame: false })).toBe("stay");
+    for (const url of ["tel:5550100", "intent://scan/#Intent;end", "http://ads.example.com/", "javascript:alert(1)"]) {
+      expect(frameRequest(player, { url, isTopFrame: false }), url).toBe("refuse");
+    }
+  });
+
+  it("frames only https: addresses", () => {
+    expect(isFramedAddress(player)).toBe(true);
+    for (const uri of ["http://example.com/", "file:///etc/hosts", "javascript:alert(1)", "data:text/html,x", "nope"]) {
+      expect(isFramedAddress(uri), uri).toBe(false);
     }
   });
 });

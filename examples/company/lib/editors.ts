@@ -175,7 +175,12 @@ export async function passwordLink(
   siteAuth: SiteAuth,
   siteEnv: SiteEnv,
   userId: string,
-  { hours = INVITATION_HOURS, next, name }: { hours?: number; next?: string; name?: string } = {},
+  {
+    hours = INVITATION_HOURS,
+    next,
+    name,
+    role,
+  }: { hours?: number; next?: string; name?: string; role?: Invitation["role"] } = {},
 ): Promise<string> {
   if (!siteEnv.GOODFELLOW_SITE_URL) {
     throw new EditorsError(500, "Set GOODFELLOW_SITE_URL, the site's address, so invitations can link to it.");
@@ -207,8 +212,12 @@ export async function passwordLink(
       },
     });
     await retireResetLinks(adapter, userId, row.id);
-    // Under the same lock, so the name an account has is always the one sent with the link that works.
-    if (name !== undefined) await internalAdapter.updateUser(userId, { name });
+    // Under the same lock, so the name an account has is always the one sent with the link that works, and an
+    // invitation makes an account that hasn't joined an editor only once its link is the one that works: never an
+    // account whose own link is being used at that moment, which would join as an editor with no invitation.
+    if (name !== undefined || role !== undefined) {
+      await internalAdapter.updateUser(userId, { ...(name !== undefined && { name }), ...(role && { role }) });
+    }
   } finally {
     await unlockLinks(adapter, userId, holder);
   }
@@ -255,8 +264,10 @@ export async function inviteEditor(
   if (existing && (existing.emailVerified || !isMemberRole(existing.role))) {
     throw new EditorsError(409, `${invitation.email} already has an account.`);
   }
+  // A reader who signed up and never chose a password takes the invitation's name and role with its link, under the
+  // lock their own links are used under (`passwordLink()`).
   const user = existing
-    ? await context.internalAdapter.updateUser(existing.id, { name: invitation.name, role: invitation.role })
+    ? existing
     : (
         await siteAuth.api.createUser({
           headers: request.headers,
@@ -268,7 +279,12 @@ export async function inviteEditor(
           },
         })
       ).user;
-  const link = await passwordLink(siteAuth, siteEnv, user.id);
+  const link = await passwordLink(
+    siteAuth,
+    siteEnv,
+    user.id,
+    existing ? { name: invitation.name, role: invitation.role } : {},
+  );
   const email = invitationEmail({
     to: invitation.email,
     name: invitation.name,

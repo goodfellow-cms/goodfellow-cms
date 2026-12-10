@@ -188,10 +188,14 @@ describe("readerFor", () => {
     expect((await ask(cookie)).reader).toBe("everyone");
   });
 
-  it("marks the cookie Secure on the site's https address", async () => {
+  it("marks the cookie Secure everywhere but this computer", async () => {
     const { ask, signIn } = await site();
-    const { cookies } = await ask(await signIn("sam@example.org"), Date.now(), "https://www.example.org/handbook/");
+    const cookie = await signIn("sam@example.org");
+    const { cookies } = await ask(cookie, Date.now(), "https://www.example.org/handbook/");
     expect(cookies.at(-1)).toMatch(/; Secure$/);
+    // Behind a host that ends HTTPS before the server, which sees an http: address.
+    expect((await ask(cookie, Date.now(), "http://www.example.org/handbook/")).cookies.at(-1)).toMatch(/; Secure$/);
+    expect((await ask(cookie, Date.now(), `${SITE}/handbook/`)).cookies.at(-1)).not.toMatch(/Secure/);
   });
 });
 
@@ -240,14 +244,22 @@ describe("addresses", () => {
       "/members%2Fpages/handbook/",
       "//members//pages/handbook/",
       "/members\\pages/handbook/",
+      "/handbook/../members/pages/handbook/",
+      "/members/./pages/handbook/",
+      "/members/%2e/pages/handbook/",
+      "/x/%2E%2E/members/pages/",
+      "/members/pages/handbook/..",
     ]) {
       const routed = routedPath(path);
       expect(routed !== undefined && isMembersVersion(routed), path).toBe(true);
     }
-    for (const path of ["/members/", "/members/pageant/", "/handbook/", "/pages/members/"]) {
+    for (const path of ["/members/", "/members/pageant/", "/handbook/", "/pages/members/", "/members/pages/.."]) {
       expect(isMembersVersion(routedPath(path) ?? ""), path).toBe(false);
     }
     expect(routedPath("/members/%E0%A4%A/")).toBeUndefined();
+    expect(routedPath("/a/b/../c/./d/.")).toBe("/a/c/d/");
+    expect(routedPath("/../../a")).toBe("/a");
+    expect(routedPath("/a/...")).toBe("/a/...");
   });
 
   it("tells pages from files and the site's own routes", () => {

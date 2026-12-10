@@ -26,6 +26,7 @@ import { AppState, Linking, useColorScheme } from "react-native";
 import {
   type ContentStorage,
   findPage,
+  isSitePath,
   loadPage,
   type ManifestPage,
   MEDIA_FOLDER,
@@ -376,7 +377,7 @@ export function useNativeSiteValue(
         // An old address goes where the site's redirects send it, as on the website.
         const redirected = manifest && redirectFor(manifest, href);
         // Another site's address only over the web, as the site's own redirects take.
-        if (redirected && !redirected.startsWith("/")) {
+        if (redirected && !isSitePath(redirected)) {
           if (/^https?:/i.test(redirected)) Linking.openURL(redirected);
           return;
         }

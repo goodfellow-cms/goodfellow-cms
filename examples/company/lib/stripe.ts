@@ -67,7 +67,14 @@ function problemPage(message: string, status: number, request: Request): Respons
 `;
   return new Response(html, {
     status,
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      // The page runs nothing, loads nothing, and is never shown in another site's frame.
+      "content-security-policy":
+        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "x-content-type-options": "nosniff",
+    },
   });
 }
 
@@ -161,13 +168,16 @@ export function placeFrom(form: FormData, shownAt?: string): ButtonPlace {
   return { page, block, ...(back && back !== page && { back }) };
 }
 
-/** The path of the page on this site a request came from, if its browser said and it's this site's. */
+/**
+ * The path of the page on this site a request came from, if its browser said and it's this site's, read as a browser
+ * reads it (`sitePath()`), so `https://<site>//other.example` gives none, since as a link its path is another site.
+ */
 export function refererPath(request: Request, siteUrl: string): string | undefined {
   const referer = request.headers.get("referer");
   if (!referer) return undefined;
   try {
     const url = new URL(referer);
-    return url.origin === new URL(siteUrl).origin ? url.pathname : undefined;
+    return url.origin === new URL(siteUrl).origin ? sitePath(url.pathname, "") || undefined : undefined;
   } catch {
     return undefined;
   }

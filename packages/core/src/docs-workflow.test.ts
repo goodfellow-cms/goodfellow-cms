@@ -5,7 +5,8 @@ import { parse } from "yaml";
 
 const ROOT = join(import.meta.dirname, "../../..");
 
-type Workflow = { jobs: Record<string, { secrets?: unknown; uses?: string }> };
+type Step = { uses?: string; run?: string; with?: Record<string, unknown> };
+type Workflow = { jobs: Record<string, { secrets?: unknown; uses?: string; steps?: Step[] }> };
 
 async function workflow(name: string): Promise<Workflow> {
   return parse(await readFile(join(ROOT, ".github/workflows", name), "utf8")) as Workflow;
@@ -30,5 +31,38 @@ describe("the docs workflow", () => {
       .filter((job) => job.secrets === "inherit")
       .map((job) => job.uses);
     expect(inherited).toEqual(["./.github/workflows/docs.yml"]);
+  });
+});
+
+describe("the docs' upload", () => {
+  it("installs wrangler from the lockfile checked in beside it, every package with its integrity hash", async () => {
+    const steps = (await workflow("docs.yml")).jobs.deploy?.steps ?? [];
+    const install = steps.find((step) => step.run?.includes("wrangler.status"))?.run ?? "";
+    expect(install).toContain("npm ci");
+    expect(install).toContain("--ignore-scripts");
+    expect(install).not.toMatch(/npm install/);
+    const folder = join(ROOT, ".github/wrangler");
+    const manifest = JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
+    const lock = JSON.parse(await readFile(join(folder, "package-lock.json"), "utf8"));
+    const wrangler = manifest.dependencies.wrangler;
+    expect(wrangler).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(lock.packages["node_modules/wrangler"].version).toBe(wrangler);
+    const packages = Object.entries(lock.packages as Record<string, { integrity?: string; resolved?: string }>);
+    for (const [path, entry] of packages.filter(([path]) => path !== "")) {
+      expect(entry.integrity, path).toMatch(/^sha512-/);
+      expect(entry.resolved, path).toMatch(/^https:\/\/registry\.npmjs\.org\//);
+    }
+  });
+});
+
+describe("CI's and the docs' checkouts", () => {
+  it("leave no git credentials behind for the code they run", async () => {
+    for (const name of ["ci.yml", "docs.yml"]) {
+      for (const [job, { steps = [] }] of Object.entries((await workflow(name)).jobs)) {
+        for (const step of steps.filter((step) => step.uses?.startsWith("actions/checkout@"))) {
+          expect(step.with?.["persist-credentials"], `${name} ${job}`).toBe(false);
+        }
+      }
+    }
   });
 });

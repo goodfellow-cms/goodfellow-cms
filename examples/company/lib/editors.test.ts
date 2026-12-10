@@ -736,6 +736,26 @@ describe("the editors API", () => {
     }
   });
 
+  it("lets nobody change their own name or picture through Better Auth's routes", async () => {
+    const { auth, person, signIn, close } = await site();
+    try {
+      const rita = await person("rita@example.org", "member", "Rita");
+      const cookie = await signIn("rita@example.org");
+      const response = await auth.handler(
+        new Request(`${SITE}/api/auth/update-user`, {
+          method: "POST",
+          headers: { cookie: cookie ?? "", origin: SITE, "content-type": "application/json" },
+          body: JSON.stringify({ name: "x".repeat(10_000), image: "https://elsewhere.example/track.png" }),
+        }),
+      );
+      expect(response.status).toBe(404);
+      const context = await auth.$context;
+      expect(await context.internalAdapter.findUserById(rita)).toMatchObject({ name: "Rita", image: null });
+    } finally {
+      close();
+    }
+  });
+
   it("closes, in the site's own router, every route the admin plugin lists, however it's spelled", () => {
     expect(ADMIN_PATHS.length).toBeGreaterThan(5);
     for (const path of ADMIN_PATHS) {
