@@ -208,6 +208,14 @@ export interface SiteCreateFormProps {
 export const TOKEN_PROBLEMS = new Set(["unavailable", "wrong-address", "local-address"]);
 
 /**
+ * Whether the token form shows: where the editor asked for it, or wherever signing in by redirect isn't available
+ * now, worked out as the form draws, since the block's sign-in address can change after it first drew.
+ */
+export function tokenFormShown(asked: boolean, host: Pick<SetupHost, "canRedirect">): boolean {
+  return asked || !host.canRedirect;
+}
+
+/**
  * The setup page's second step: the choices from the first, which its address
  * holds, then signing in to GitHub or GitLab, the account and name, and
  * creating the site in someone's own account, from their browser.
@@ -565,7 +573,7 @@ function CreateSite({
                 )}
               </div>
             )}
-            {showToken && (
+            {tokenFormShown(showToken, host) && (
               <TokenForm
                 id={id}
                 host={host}

@@ -187,14 +187,20 @@ export function gitlab(options: GitLabOptions): GitHost {
       }).finally(() => {
         renewing = undefined;
       }));
-    const token: ApiOptions["token"] = async ({ refresh, stale } = {}) => {
-      if (signedOut) throw new SignInError("invalid", "Signed out.");
+    const current: ApiOptions["token"] = async ({ refresh, stale } = {}) => {
       if (credentials.type === "token") return credentials.token;
       if (renewing) return renewing;
       // Another request renewed it since this one was sent with the token GitLab refused.
       if (refresh && stale !== undefined && stale !== credentials.access) return credentials.access;
       if (refresh || credentials.expiresAt - 60_000 < Date.now()) return renew(credentials);
       return credentials.access;
+    };
+    const token: ApiOptions["token"] = async (asked) => {
+      if (signedOut) throw new SignInError("invalid", "Signed out.");
+      const access = await current(asked);
+      // Signed out while waiting, as for another tab's renewal: whatever it brought isn't sent anywhere.
+      if (signedOut) throw new SignInError("invalid", "Signed out.");
+      return access;
     };
     const api: ApiOptions = { apiUrl, token, canRefresh: credentials.type === "oauth", fetch: fetcher };
 
@@ -237,10 +243,14 @@ export function gitlab(options: GitLabOptions): GitHost {
       user: { login: user.username, name: user.name, avatarUrl: user.avatar_url },
       onSignOut: () => {
         signedOut = true;
+        // Another tab may have renewed this sign-in since this one last had its tokens: that tab's newest refresh
+        // token is ended too, so its next renewal fails rather than saving the sign-in again.
+        const newer = credentials.type === "oauth" ? savedNewer(credentials) : undefined;
         storage.clear();
         // GitLab ends the access token with the refresh token it came with, so neither works once the person has
         // signed out, wherever a copy was kept, as long as GitLab can be reached: signing out never waits for it.
         if (credentials.type === "oauth") revoke(credentials.refresh);
+        if (newer) revoke(newer.refresh);
       },
     });
   }

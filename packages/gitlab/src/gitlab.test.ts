@@ -141,6 +141,41 @@ describe("signing in with GitLab (OAuth with PKCE)", () => {
     expect(refreshed.ok).toBe(false);
   });
 
+  it("ends a sign-in another tab has renewed since, so that tab can't keep it going", async () => {
+    const fake = fakeGitLab({
+      project: "parish/web/site",
+      files: FILES,
+      oauth: { clientId: "app-1", user: { username: "u" }, expiresIn: 1 },
+    });
+    const local = memoryStorage();
+    const session = memoryStorage();
+    const location = fakeLocation("https://parish.example/admin/#/pages");
+    const tab = () =>
+      gitlab({
+        project: "parish/web/site",
+        clientId: "app-1",
+        fetch: fake.fetch,
+        storage: { local, session },
+        location,
+      });
+    const first = tab();
+    await first.startRedirect(true);
+    location.current = fake.authorize(location.assigned[0] ?? "");
+    const signedIn = await first.restore();
+    // The second tab picks up the remembered sign-in and renews it, which this tab hasn't seen.
+    const other = await tab().restore();
+    await other?.revision();
+    const renewed = JSON.parse([...local.items.values()][0] ?? "{}") as { access: string; refresh: string };
+    const works = async () =>
+      (await fake.fetch("https://gitlab.com/api/v4/user", { headers: { authorization: `Bearer ${renewed.access}` } }))
+        .ok;
+    expect(await works()).toBe(true);
+    signedIn?.signOut();
+    await vi.waitFor(async () => expect(await works()).toBe(false));
+    await expect(other?.revision()).rejects.toMatchObject({ problem: "invalid" });
+    expect([...local.items.keys()]).toEqual([]);
+  });
+
   it("keeps nothing a renewal brings once the editor has signed out, and ends it at GitLab", async () => {
     const fake = fakeGitLab({
       project: "parish/web/site",
@@ -191,6 +226,17 @@ describe("signing in with GitLab (OAuth with PKCE)", () => {
       );
       expect(new Set(revoked).size).toBe(2);
     });
+    // And every access token the sign-in was given, the ones renewals replaced included.
+    const given = new Set(
+      fake.requests.flatMap((request) => request.headers.get("authorization")?.replace(/^Bearer /, "") ?? []),
+    );
+    expect(given.size).toBeGreaterThan(1);
+    for (const access of given) {
+      const answer = await fake.fetch("https://gitlab.com/api/v4/user", {
+        headers: { authorization: `Bearer ${access}` },
+      });
+      expect(answer.status).toBe(401);
+    }
   });
 
   it("rejects a return whose state doesn't match", async () => {

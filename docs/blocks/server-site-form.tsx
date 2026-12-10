@@ -29,6 +29,7 @@ import {
   signInMessage,
   TOKEN_PROBLEMS,
   TokenForm,
+  tokenFormShown,
 } from "./site-create-form";
 import { CHOOSE_PATH, contentName, VISIBILITIES, type Visibility } from "./site-setup-choices";
 import { button, Choice, fetchJson, input, LockfileWarning, link, Note, Question, type Starter } from "./site-setup-ui";
@@ -504,7 +505,7 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
                 )}
               </div>
             )}
-            {showToken && (
+            {tokenFormShown(showToken, host) && (
               <TokenForm
                 id={id}
                 host={host}

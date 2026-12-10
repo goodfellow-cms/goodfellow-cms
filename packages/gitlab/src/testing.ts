@@ -336,8 +336,11 @@ export function fakeGitLab(options: FakeGitLabOptions) {
   }
   const codes = new Map<string, { challenge: string; redirectUri: string }>();
   const refreshTokens = new Map<string, FakeGitLabUser>();
-  /** Each refresh token's access token, which GitLab ends with it. */
-  const paired = new Map<string, string>();
+  /**
+   * The sign-in each token belongs to, through every renewal: revoking its current refresh token ends every token it
+   * has given, older access tokens included, as GitLab ends a grant. A refresh token already used ends nothing more.
+   */
+  const grantOf = new Map<string, number>();
   const pipelines = new Map<string, { checks: number }>();
   /** The project's settings for updates: whether job tokens may push, and its pipeline schedules. */
   const updateSettings = {
@@ -672,13 +675,14 @@ export function fakeGitLab(options: FakeGitLabOptions) {
     return sha;
   }
 
-  function issueTokens(user: FakeGitLabUser) {
+  function issueTokens(user: FakeGitLabUser, grant?: number) {
     counter += 1;
     const access = `oauth-access-${counter}`;
     const refresh = `oauth-refresh-${counter}`;
     tokens.set(access, user);
     refreshTokens.set(refresh, user);
-    paired.set(refresh, access);
+    grantOf.set(access, grant ?? counter);
+    grantOf.set(refresh, grant ?? counter);
     return {
       access_token: access,
       refresh_token: refresh,
@@ -723,9 +727,10 @@ export function fakeGitLab(options: FakeGitLabOptions) {
         return json(issueTokens(options.oauth.user));
       }
       if (body.get("grant_type") === "refresh_token") {
-        const user = refreshTokens.get(body.get("refresh_token") ?? "");
-        refreshTokens.delete(body.get("refresh_token") ?? "");
-        return user ? json(issueTokens(user)) : json({ error: "invalid_grant" }, 400);
+        const used = body.get("refresh_token") ?? "";
+        const user = refreshTokens.get(used);
+        refreshTokens.delete(used);
+        return user ? json(issueTokens(user, grantOf.get(used))) : json({ error: "invalid_grant" }, 400);
       }
       return json({ error: "unsupported_grant_type" }, 400);
     }
@@ -737,7 +742,14 @@ export function fakeGitLab(options: FakeGitLabOptions) {
       }
       const token = body.get("token") ?? "";
       tokens.delete(token);
-      if (refreshTokens.delete(token)) tokens.delete(paired.get(token) ?? "");
+      const grant = grantOf.get(token);
+      if (grant !== undefined && refreshTokens.has(token)) {
+        for (const [given, of] of grantOf) {
+          if (of !== grant) continue;
+          tokens.delete(given);
+          refreshTokens.delete(given);
+        }
+      }
       // GitLab answers 200 whether or not it knew the token, as OAuth's revocation asks.
       return json({});
     }
