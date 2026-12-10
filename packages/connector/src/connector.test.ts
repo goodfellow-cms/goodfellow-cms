@@ -552,6 +552,21 @@ describe("connecting with GitHub", () => {
     documents.set(id, { client_id: "https://elsewhere.example/client.json", redirect_uris: [CLAUDE] });
     expect((await startAuthorize(id)).html).toContain("Unknown app");
   });
+
+  it("never reads a client's document from this computer or a private network", async () => {
+    const { documents, startAuthorize } = setup();
+    for (const id of [
+      "https://localhost/client.json",
+      "https://127.0.0.1/client.json",
+      "https://10.0.0.5/client.json",
+      "https://169.254.169.254/latest/meta-data",
+      "https://[::1]/client.json",
+      "https://[fd00::1]/client.json",
+    ]) {
+      documents.set(id, { client_id: id, client_name: "Inside", redirect_uris: [CLAUDE] });
+      expect((await startAuthorize(id)).html, id).toContain("Unknown app");
+    }
+  });
 });
 
 describe("working on sites", () => {

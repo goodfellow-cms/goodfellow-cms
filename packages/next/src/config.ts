@@ -236,6 +236,90 @@ export function exposureCheck(
   };
 }
 
+/** A port number, from text, or `undefined` where it isn't one. */
+function portOf(value: string | undefined): number | undefined {
+  if (value === undefined || !/^\d{1,5}$/.test(value.trim())) return undefined;
+  const port = Number(value);
+  return port >= 1 && port <= 65535 ? port : undefined;
+}
+
+/**
+ * The ports `next dev` may be answering on, as far as its process knows: `PORT`, `-p` or `--port` among its
+ * arguments, or else Next.js's own default.
+ */
+export function nextDevPorts(argv: readonly string[], env: Record<string, string | undefined>): number[] {
+  const ports = new Set<number>();
+  const fromEnv = portOf(env.PORT);
+  if (fromEnv) ports.add(fromEnv);
+  argv.forEach((arg, index) => {
+    const given =
+      arg === "-p" || arg === "--port"
+        ? argv[index + 1]
+        : /^--port=/.test(arg)
+          ? arg.slice("--port=".length)
+          : /^-p\d+$/.test(arg)
+            ? arg.slice(2)
+            : undefined;
+    const port = portOf(given);
+    if (port) ports.add(port);
+  });
+  return ports.size > 0 ? [...ports] : [3000];
+}
+
+/**
+ * The ports a request names as the one it reached `next dev` on, every value of the headers Next.js passes on. Next.js
+ * keeps what the client sent in them, so they only add ports to check, never stand in for the ones `next dev` has.
+ */
+export function forwardedPorts(headers: Record<string, string | string[] | undefined>): number[] {
+  const values = (value: string | string[] | undefined) =>
+    (Array.isArray(value) ? value : value === undefined ? [] : [value]).flatMap((each) => each.split(","));
+  const ports = [
+    ...values(headers["x-forwarded-port"]).map(portOf),
+    ...values(headers["x-forwarded-host"]).map((host) => portOf(/:(\d+)$/.exec(host.trim())?.[1])),
+  ];
+  return [...new Set(ports.filter((port): port is number => port !== undefined))];
+}
+
+/** How many ports' answers are kept for ports requests name; ports past it are asked about on each request instead. */
+const KEPT_CHECKS = 8;
+
+/**
+ * The most ports a request may name as the one it reached `next dev` on. Next.js names one; a request naming more is
+ * refused as if `next dev` answered other computers, so no request can start many checks at once.
+ */
+export const MAX_FORWARDED_PORTS = 4;
+
+/**
+ * Whether `next dev` answers other computers on any port it may be answering on: the ones its process names, read
+ * again on every request, since Next.js sets `PORT` once it's listening (on another port where its own was taken),
+ * and any a request names. Nothing a request sends can take a port away from the check, or stop ports being checked.
+ */
+export function exposureChecker({
+  argv = process.argv as readonly string[],
+  env = process.env as Record<string, string | undefined>,
+  check = (port: number) => exposureCheck(port),
+} = {}): (headers: Record<string, string | string[] | undefined>) => Promise<boolean> {
+  const checks = new Map<number, () => Promise<boolean>>();
+  return async (headers) => {
+    const forwarded = forwardedPorts(headers);
+    if (forwarded.length > MAX_FORWARDED_PORTS) return true;
+    const own = nextDevPorts(argv, env);
+    const ports = new Set([...own, ...forwarded]);
+    const answers = await Promise.all(
+      [...ports].map((port) => {
+        let asked = checks.get(port);
+        if (!asked) {
+          asked = check(port);
+          // The ports `next dev` has are always kept; ports requests name, while there's room.
+          if (own.includes(port) || checks.size < KEPT_CHECKS) checks.set(port, asked);
+        }
+        return asked();
+      }),
+    );
+    return answers.some(Boolean);
+  };
+}
+
 /**
  * The admin panel's local backend, which reads and writes the site's files on
  * disk. It runs beside `next dev`, on this computer only, and Next.js passes
@@ -266,10 +350,10 @@ function startDevApi(root: string): Promise<number> {
       return loadSourcedContent(files, readCollectionSources(root));
     };
     // Asked once Next.js is answering, at the first request, which comes through it, and again after.
-    const exposed = exposureCheck(Number(process.env.PORT) || 3000);
+    const exposed = exposureChecker();
     let said = false;
     const server = createServer(async (req, res) => {
-      if (await exposed()) {
+      if (await exposed(req.headers)) {
         if (!said) console.error(EXPOSED_MESSAGE);
         said = true;
         res.writeHead(403, { "content-type": "application/json" }).end(JSON.stringify({ error: EXPOSED_MESSAGE }));

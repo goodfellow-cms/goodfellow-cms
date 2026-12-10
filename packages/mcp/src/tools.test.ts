@@ -2,10 +2,10 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { blocks } from "@goodfellow-cms/blocks";
-import type { StorageLike } from "@goodfellow-cms/core";
+import type { FileChange, StorageLike } from "@goodfellow-cms/core";
 import { github } from "@goodfellow-cms/github";
 import { fakeGitHub } from "@goodfellow-cms/github/testing";
-import { describeSite } from "@goodfellow-cms/react";
+import { describeSite, templateOnly } from "@goodfellow-cms/react";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
@@ -41,9 +41,9 @@ function memoryStorage(): StorageLike {
 }
 
 async function connect(
-  options: { description?: unknown; screenshots?: Screenshotter; files?: Record<string, string> } = {},
+  options: { description?: unknown; screenshots?: Screenshotter; files?: Record<string, string>; pages?: boolean } = {},
 ) {
-  const fake = fakeGitHub({ repo: "parish/site", files: options.files ?? starterFiles() });
+  const fake = fakeGitHub({ repo: "parish/site", files: options.files ?? starterFiles(), pages: options.pages });
   const host = github({
     repo: "parish/site",
     signIn: false,
@@ -55,7 +55,9 @@ async function connect(
     sites: async () => [{ id: "github:parish/site", label: "St. Joseph" }],
     backend: async () => host.signInWithToken("test-token", false),
     fetch: async (input) =>
-      String(input) === "https://parish.example/goodfellow-site.json"
+      ["https://parish.example/goodfellow-site.json", "https://parish.github.io/site/goodfellow-site.json"].includes(
+        String(input),
+      )
         ? Response.json(description)
         : new Response("Not found", { status: 404 }),
     ...(options.screenshots && { screenshots: options.screenshots }),
@@ -564,6 +566,36 @@ describe("changing a site", () => {
     expect(published.isError, published.text).toBe(false);
   });
 
+  it("reads a synced block in a language a draft adds", async () => {
+    const { call, fake } = await connect();
+    const { draft } = (
+      await call("save_synced_block", { name: "mass-times", title: "Mass times", blocks: [heading("Mass times")] })
+    ).json();
+    const branch = `goodfellow-draft-${draft}`;
+    const site = JSON.parse(String(fake.repo.files(branch).get("content/site.json") ?? "{}"));
+    fake.repo.commit(
+      [
+        {
+          path: "content/site.json",
+          content: `${JSON.stringify({ ...site, languages: [{ code: "fr", name: "Français" }] })}\n`,
+        },
+      ],
+      "French",
+      { branch },
+    );
+    const saved = await call("save_synced_block", {
+      name: "mass-times",
+      title: "Horaires",
+      language: "fr",
+      blocks: [heading("Horaires")],
+      draft,
+    });
+    expect(saved.isError, saved.text).toBe(false);
+    const read = await call("get_synced_block", { name: "mass-times", language: "fr", draft });
+    expect(read.isError, read.text).toBe(false);
+    expect(read.json()).toMatchObject({ title: "Horaires" });
+  });
+
   it("submits a draft for review instead of publishing it", async () => {
     const { call, fake } = await connect();
     const { draft } = (await call("save_page", { address: "/about", blocks: [heading("About")] })).json();
@@ -631,6 +663,127 @@ describe("changing a site", () => {
     expect(code.text).toContain("package.json");
     expect(fake.repo.files().has("package.json")).toBe(false);
     expect((await call("get_page", { address: "/about" })).text).toContain("About us");
+  });
+
+  it("publishes only what its own tools write, whoever put the rest in the draft", async () => {
+    const raw = {
+      label: "Raw HTML",
+      fields: {
+        html: { type: "textarea" },
+        sanitize: { type: "radio", options: [{ label: "Yes", value: true }], metadata: { owners: true } },
+      },
+      defaultProps: { html: "", sanitize: true },
+      render: () => null,
+    };
+    const files = starterFiles();
+    files["content/pages/members.json"] =
+      '{"version":1,"data":{"root":{"props":{"title":"Members","visibility":"members"}},"content":[]}}\n';
+    const { call, fake } = await connect({
+      files,
+      description: describeSite({ blocks: { ...blocks, Raw: raw } as never }),
+    });
+    const settings = (await call("update_settings", { settings: { title: "St. Joseph's" } })).json();
+    const branch = `goodfellow-draft-${settings.draft}`;
+    const site = JSON.parse(String(fake.repo.files(branch).get("content/site.json") ?? "{}"));
+    const tries: Array<[string, FileChange[]]> = [
+      ["blocks/installed/raw/block.tsx", [{ path: "blocks/installed/raw/block.tsx", content: "export {};" }]],
+      ["content/code/head.html", [{ path: "content/code/head.html", content: "<script></script>" }]],
+      ["content/permissions.json", [{ path: "content/permissions.json", content: '{"version":1,"editors":{}}' }]],
+      [
+        "content/site.json",
+        [{ path: "content/site.json", content: `${JSON.stringify({ ...site, noAiTraining: true })}\n` }],
+      ],
+      [
+        "content/pages/about.json",
+        [
+          {
+            path: "content/pages/about.json",
+            content: JSON.stringify({
+              version: 1,
+              data: {
+                root: { props: {} },
+                content: [{ type: "Raw", props: { id: "r1", html: "<b>", sanitize: false } }],
+              },
+            }),
+          },
+        ],
+      ],
+      ["content/pages/members.json", [{ path: "content/pages/members.json", delete: true }]],
+    ];
+    for (const [named, changes] of tries) {
+      const { draft } = (await call("save_page", { address: "/contact", blocks: [heading("Mine")] })).json();
+      fake.repo.commit(changes, "Add", { branch: `goodfellow-draft-${draft}` });
+      const refused = await call("publish", { draft, message: "Mine" });
+      expect(refused.isError, named).toBe(true);
+      expect(refused.text).toContain(named);
+      expect(refused.text).toContain("submit_for_review");
+    }
+    // What update_settings itself writes is Claude's to publish.
+    const published = await call("publish", { draft: settings.draft, message: "Name" });
+    expect(published.isError, published.text).toBe(false);
+  });
+
+  it("publishes what update_settings writes where Site settings leaves out what has a default", async () => {
+    const files = starterFiles();
+    files["content/site.json"] = '{\n  "version": 1,\n  "url": "https://parish.example"\n}\n';
+    const { call } = await connect({ files });
+    const { draft } = (await call("update_settings", { settings: { title: "St. Joseph's" } })).json();
+    const published = await call("publish", { draft, message: "Name" });
+    expect(published.isError, published.text).toBe(false);
+  });
+
+  it("publishes what update_settings writes on a site without a settings file", async () => {
+    const files = starterFiles();
+    delete files["content/site.json"];
+    // Its blocks are read from where GitHub Pages publishes it.
+    const { call } = await connect({ files, pages: true });
+    const updated = await call("update_settings", { settings: { title: "St. Joseph's" } });
+    expect(updated.isError, updated.text).toBe(false);
+    const { draft } = updated.json();
+    const published = await call("publish", { draft, message: "Name" });
+    expect(published.isError, published.text).toBe(false);
+  });
+
+  it("keeps owners' settings of blocks only templates have, which a synced block can place", async () => {
+    const card = templateOnly({
+      label: "Entry card",
+      fields: {
+        html: { type: "textarea" },
+        sanitize: { type: "radio", options: [{ label: "Yes", value: true }], metadata: { owners: true } },
+      },
+      defaultProps: { html: "", sanitize: true },
+      render: () => null,
+    } as never);
+    const { call, fake } = await connect({
+      description: describeSite({ blocks: { ...blocks, Card: card } as never }),
+    });
+    const { draft } = (await call("save_page", { address: "/contact", blocks: [heading("Mine")] })).json();
+    const synced = {
+      version: 1,
+      title: "Card",
+      data: { root: { props: {} }, content: [{ type: "Card", props: { id: "c1", html: "<b>", sanitize: false } }] },
+    };
+    fake.repo.commit([{ path: "content/synced-blocks/card.json", content: JSON.stringify(synced) }], "Add", {
+      branch: `goodfellow-draft-${draft}`,
+    });
+    const refused = await call("publish", { draft, message: "Mine" });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("content/synced-blocks/card.json");
+  });
+
+  it("leaves deleting and moving pages only members see to the site's owners", async () => {
+    const files = starterFiles();
+    files["content/pages/members.json"] =
+      '{"version":1,"data":{"root":{"props":{"title":"Members","visibility":"members"}},"content":[]}}\n';
+    const { call } = await connect({ files });
+    for (const [tool, args] of [
+      ["delete_page", { address: "/members" }],
+      ["move_page", { address: "/members", to: "/everyone" }],
+    ] as const) {
+      const refused = await call(tool, args);
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain("only for members");
+    }
   });
 
   it("only submits for review on sites whose config turns publishing off", async () => {

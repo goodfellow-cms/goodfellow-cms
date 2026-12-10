@@ -190,20 +190,31 @@ export function aiServer(keys: ServerKeys, options: AiServerOptions = {}) {
     // The service's own errors, without anything that looks like a key.
     if (!response.ok) {
       const text = redact(await response.text().catch(() => ""), key);
-      return new Response(text, {
-        status: response.status,
-        headers: { "content-type": response.headers.get("content-type") ?? "text/plain", "cache-control": "no-store" },
-      });
+      return new Response(text, { status: response.status, headers: answerHeaders(response, "text/plain") });
     }
     // Answers are streamed as they arrive, as the assistant shows its progress.
     return new Response(response.body, {
       status: response.status,
-      headers: {
-        "content-type": response.headers.get("content-type") ?? "application/json",
-        "cache-control": "no-store",
-      },
+      headers: answerHeaders(response, "application/json"),
     });
   }
 
   return { services: [...services.keys()] as string[], forward };
+}
+
+/** The kinds of answer the assistant reads, which are all an AI service's answer is sent on as. */
+const ANSWER_TYPES = new Set(["application/json", "text/event-stream", "text/plain"]);
+
+/**
+ * Headers for an AI service's answer on the site's own address: only a kind the assistant reads, never one a
+ * browser would run as a page (an error page in HTML, say), and never guessed from what it holds.
+ */
+function answerHeaders(response: Response, fallback: "application/json" | "text/plain"): Record<string, string> {
+  const given = response.headers.get("content-type") ?? "";
+  const type = given.split(";")[0]?.trim().toLowerCase() ?? "";
+  return {
+    "content-type": ANSWER_TYPES.has(type) ? given : type ? "text/plain; charset=utf-8" : fallback,
+    "x-content-type-options": "nosniff",
+    "cache-control": "no-store",
+  };
 }

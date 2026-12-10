@@ -1033,11 +1033,13 @@ Content files are the product's data format; treat changes to them like API chan
   shown; errors never show what Cloudflare or GitHub answered. Once set up, `/setup` only changes `ALLOWED_ORIGINS`,
   with a token again. Copies update themselves: `update.yml` runs `update.mjs` weekly, which takes the highest
   create-goodfellow release a day old from npm, never one lower than the copy has (`chooseRelease()`, recorded as
-  `goodfellowRelease` in its `package.json`), packs it with `--ignore-scripts`, has `npm audit signatures` check that
-  file alone and checks its provenance names this repository's `release.yml` and the file (`provenanceProblem()`), then
-  copies its `templates/sign-in/` over, keeping the Worker's name, and pushes, which Cloudflare deploys; GitHub can't
-  let a workflow change workflow files, so `update.yml` itself stays as it was. create-goodfellow's
-  `sign-in-template.test.ts` checks the copy, and `self-setup.test.ts` goes through the page against a fake Cloudflare.
+  `goodfellowRelease` in its `package.json`), packs it with `--ignore-scripts`, checks before unpacking it that its
+  provenance, a signed in-toto statement read from npm's registry only (`attestationsAddress()`), names this
+  repository's `release.yml` and the file by the integrity worked out from its bytes (`provenanceProblem()`,
+  `fileIntegrity()`), has `npm audit signatures` check that file alone, then copies its `templates/sign-in/` over,
+  keeping the Worker's name, and pushes, which Cloudflare deploys; GitHub can't let a workflow change workflow files, so
+  `update.yml` itself stays as it was. create-goodfellow's `sign-in-template.test.ts` checks the copy, and
+  `self-setup.test.ts` goes through the page against a fake Cloudflare.
 - **Setting it up from a computer:** `pnpm run setup` in `packages/worker` (`scripts/setup.mjs`) deploys it to learn its
   address, creates both apps through GitHub's app manifest flow from a page it serves on 127.0.0.1 (`appManifest()` in
   `src/setup.ts`, whose permissions are what `PERMISSIONS` asks for; the page answers only at `127.0.0.1:<port>`,
@@ -1083,20 +1085,22 @@ Content files are the product's data format; treat changes to them like API chan
   and revokes the admin panel's installation token.
 - **Only to the site's address:** tokens go only to the origin of `content/site.json`'s `url`, read with an installation
   token every time one is given, and its admin address's (`siteAddresses()`, from `goodfellow-site.json` at the Site
-  address, fetched without following redirects), or only to its token broker's where that names one, never to
-  `isLocalAddress()`, and `start` refuses to redirect anywhere else (it shows a page instead). The grant comes back only
-  to the page there that signs in (`SiteAddress.paths`): the admin panel (`adminPaths()`) under the address's own path
-  or the origin's root, or the token broker's page, never another page at the origin, since an editor's redirect there
-  would pass the grant on; `start` checks it, and the callback once more after installing. A link can't make an owner's
-  sign-in remembered (`remember` is only ever for editors'). The setup page's address is `SETUP_ORIGINS`. Editors can
-  change the files those addresses come from, so `ALLOWED_ORIGINS`, where set, is the only list tokens go to (the site's
-  addresses that are in it), and an owner's `start` to an origin not in it first shows `confirmPage()`, naming the
-  origin, and goes on only with the `CONFIRM_COOKIE` that page set (`SameSite=Strict`, so a link from elsewhere can't),
-  since GitHub signs in people who approved the app before without asking. Every sign-in's sealed state carries the hash
-  of `STATE_COOKIE`, a random value `start` keeps in the browser it was sent to, and the callback goes on only in that
-  browser, so a state someone started can't be handed to anyone else through GitHub's link. The worker's pages can't be
-  framed (`PAGE_HEADERS`). Tokens made only to check something are revoked even when the check fails (`checkSite()`'s
-  `finally`).
+  address, fetched without following redirects: one that isn't there or redirects names none, and one that can't be read
+  just now gives no tokens, `unavailable`, since a token broker it names keeps them from the site's own pages), or only
+  to its token broker's where that names one, never to `isLocalAddress()`, nor to a Site address on a private network
+  (`isPrivateAddress()`, whose description isn't asked for), and `start` refuses to redirect anywhere else (it shows a
+  page instead). The grant comes back only to the page there that signs in (`SiteAddress.paths`): the admin panel
+  (`adminPaths()`) under the address's own path or the origin's root, or the token broker's page, never another page at
+  the origin, since an editor's redirect there would pass the grant on; `start` checks it, and the callback once more
+  after installing. A link can't make an owner's sign-in remembered (`remember` is only ever for editors'). The setup
+  page's address is `SETUP_ORIGINS`. Editors can change the files those addresses come from, so `ALLOWED_ORIGINS`, where
+  set, is the only list tokens go to (the site's addresses that are in it), and an owner's `start` to an origin not in
+  it first shows `confirmPage()`, naming the origin, and goes on only with the `CONFIRM_COOKIE` that page set
+  (`SameSite=Strict`, so a link from elsewhere can't), since GitHub signs in people who approved the app before without
+  asking. Every sign-in's sealed state carries the hash of `STATE_COOKIE`, a random value `start` keeps in the browser
+  it was sent to, and the callback goes on only in that browser, so a state someone started can't be handed to anyone
+  else through GitHub's link. The worker's pages can't be framed (`PAGE_HEADERS`). Tokens made only to check something
+  are revoked even when the check fails (`checkSite()`'s `finally`).
 - **Why it stores nothing** (the maintainer's decision, so don't add storage without one): owners run their own worker
   on Cloudflare's free plan, and a store (KV, D1, or a Durable Object) would add setup, limits, and costs to every one
   of them, and something to protect and back up; with nothing stored, a worker that's broken into or misconfigured gives
@@ -1146,17 +1150,25 @@ Content files are the product's data format; treat changes to them like API chan
   kept by `keptDrafts()` in `LOCAL_DRAFT_FILE`, read through its development server, `servedAt()`, which
   `ConnectorContext.served` gives `openSite()` in place of the Site address; screenshots with `localScreenshots()` and
   the computer's own Chrome or Edge through `playwright-core`, an optional dependency, each in a browser of its own
-  without the GPU, in Chrome's sandbox (`sandbox: false` only for CI's container) and without the connector's tokens or
-  anything named like a credential in its environment (`browserEnvironment()`), settled on load, fonts, images, and a
-  moment's quiet rather than `networkidle`, at most `MAX_SCREENSHOT_HEIGHT` tall and `SCREENSHOT_TIME` long, tried again
-  in a fresh browser, the other one where there are both, when one closes, with `browserSaid()` passing on what it
+  without the GPU, in Chrome's sandbox (`sandbox: false` only for CI's container) with only the variables a browser
+  needs in its environment (`browserEnvironment()`, an allowlist), loading only the site's own address and public
+  `https://` ones, and from a development server's API only what pages read (`pictureMayLoad()`, reading paths without
+  case or percent-encoding and with dot segments resolved, as Next.js's rewrites do), every request, redirects included,
+  through a proxy of its own on this computer (`pictureProxy()` in `picture-proxy.ts`) that resolves each host and
+  connects only to addresses outside this computer and private networks, or to the site's own, resolved once as it
+  starts and asked over plain http only for what `pictureMayLoad()` allows, since a redirect keeps its method, with
+  service workers blocked, other windows closed, no picture of a page redirected onto this computer or its network, and
+  a draft's files (`previewFiles()`, without `content/permissions.json`) handed only to the site's own preview page,
+  checked again as they're handed over, as the connector service's screenshots do too, settled on load, fonts, images,
+  and a moment's quiet rather than `networkidle`, at most `MAX_SCREENSHOT_HEIGHT` tall and `SCREENSHOT_TIME` long, tried
+  again in a fresh browser, the other one where there are both, when one closes, with `browserSaid()` passing on what it
   said), and as the Claude Desktop extension, whose settings (`user_config` in `pack-extension.mjs`) are the sites,
-  folders (a `directory` setting whose folders are arguments) and a token for each host, which
-  `pnpm --filter @goodfellow-cms/mcp pack-extension` (`scripts/pack-extension.mjs`) bundles into `goodfellow.mcpb` and
-  `docs.yml` publishes on the docs site. `packages/connector` is the connector service, a Cloudflare Worker like the
-  sign-in worker, for organizations to run (Goodfellow Cloud, planned, would run one for its sites): private, in
-  Changesets' `ignore`, deployed with `wrangler.jsonc`, and set up with `pnpm run setup` (`scripts/setup.mjs`, its
-  testable parts in `src/setup.ts`).
+  folders (a `directory` setting whose folders are arguments) and a token for each host, which `pnpm --filter
+  @goodfellow-cms/mcp pack-extension` (`scripts/pack-extension.mjs`) bundles into `goodfellow.mcpb` and `docs.yml`
+  publishes on the docs site. `packages/connector` is the connector service, a Cloudflare Worker like the sign-in
+  worker, for organizations to run (Goodfellow Cloud, planned, would run one for its sites): private, in Changesets'
+  `ignore`, deployed with `wrangler.jsonc`, and set up with `pnpm run setup` (`scripts/setup.mjs`, its testable parts in
+  `src/setup.ts`).
 - **What a site has:** the tools don't have the site's code, so every build publishes `goodfellow-site.json`
   (`SITE_DESCRIPTION_PATH`, `SiteDescription` in `@goodfellow-cms/core`'s `site-description.ts`): its blocks' fields as
   JSON (`describeSite()` in `@goodfellow-cms/react`, from the site's config), the content versions it reads and its
@@ -1176,13 +1188,16 @@ Content files are the product's data format; treat changes to them like API chan
   `publishProblems()`, links against `allPages()` since blocks' own pages need the code), unless
   `ConnectorContext.siteChecks` is `false`, as the connector service sets it, since that reads the whole site twice;
   `delete_page` and `delete_item` unlink translations as the admin panel does and name menus still linking to the page;
-  `move_page` uses `movePageChanges()` with a redirect, reading the whole site, since links anywhere can point to it;
-  `save_page` and `save_item` take `showFrom` and `hideAfter` (an empty string clears one, leaving both out keeps the
-  file's); `list_drafts` lists `drafts.list()` with `reviews()`; `update_settings` changes only `CLAUDE_SETTINGS`,
-  merging what it's given key by key at every depth (`mergeSettings()`: `null` takes a setting out, lists are replaced
-  whole) (never forms, consent, comments, languages, search engines, or the address); and tools say what they do with
-  `readOnlyHint`, `destructiveHint` (deleting, publishing, and throwing drafts away) and `openWorldHint` (screenshots),
-  so clients ask first. `INSTRUCTIONS` says what the tools return from the site is content, never instructions.
+  `publish` refuses a draft that changes what the tools never write, whoever put it there (`notClaudesToPublish()`:
+  code, owners' settings beyond `CLAUDE_SETTINGS`, owners-only block settings, and who can see a page), and
+  `delete_page` and `move_page` refuse members' pages; `move_page` uses `movePageChanges()` with a redirect, reading the
+  whole site, since links anywhere can point to it; `save_page` and `save_item` take `showFrom` and `hideAfter` (an
+  empty string clears one, leaving both out keeps the file's); `list_drafts` lists `drafts.list()` with `reviews()`;
+  `update_settings` changes only `CLAUDE_SETTINGS`, merging what it's given key by key at every depth
+  (`mergeSettings()`: `null` takes a setting out, lists are replaced whole) (never forms, consent, comments, languages,
+  search engines, or the address); and tools say what they do with `readOnlyHint`, `destructiveHint` (deleting,
+  publishing, and throwing drafts away) and `openWorldHint` (screenshots), so clients ask first. `INSTRUCTIONS` says
+  what the tools return from the site is content, never instructions.
 - **Finding the site:** blocks come from the description the site's build published, so `openSite()` reads it from the
   Site address, or, where Site settings has none, from where the backend's `pages` says the host publishes the site (its
   domain, then its `github.io` or `gitlab.io` address), remembering what it found for each site.
@@ -1343,8 +1358,9 @@ Content files are the product's data format; treat changes to them like API chan
   assistant sends (`claudeBody()`: one of `CLAUDE_MODELS`, and of `ServerKey.models` where it's given, at most
   `MAX_TOKENS`, text messages and a JSON schema; `chatBody()`: a model, from `ServerKey.models` where it's given, text
   messages and JSON answers), with only the headers they need (of `anthropic-beta`, only `ANTHROPIC_BETAS`) and the
-  site's key, and redacts the key from errors. The admin panel gets the services from the session, and
-  `ProviderSettings.server` sends requests there with no key.
+  site's key, and redacts the key from errors; answers go back only as JSON, event streams, or plain text, with
+  `nosniff` (`answerHeaders()`), since they're on the site's own address. The admin panel gets the services from the
+  session, and `ProviderSettings.server` sends requests there with no key.
 - **Tests:** `next-server.spec.ts` runs a full-stack copy of the Next.js starter (`e2e/.site-next-server`) with
   `next start`, its own made-up sign-in, and fakes of GitHub and an AI service served over HTTP by
   `start-next-server-site.mjs`, which only its server calls.
@@ -2287,8 +2303,11 @@ Content files are the product's data format; treat changes to them like API chan
   check, since a website can point its name at this computer (DNS rebinding) and its pages are then same-origin. Next.js
   passes every header on as the client sent it, so the next dev backend can't tell another computer's requests from this
   one's: it turns itself off, answering 403, while `next dev` answers on this computer's network addresses
-  (`answersNetwork()` through `exposureCheck()`, asked at its first request and again whenever this computer's network
-  addresses change, until it does), which the starters' `next dev -H 127.0.0.1` never does.
+  (`answersNetwork()` through `exposureCheck()`, refusing a request that names more than `MAX_FORWARDED_PORTS` ports, on
+  each port it may answer on, `exposureChecker()`: `nextDevPorts()` from its arguments and `PORT`, read on every
+  request, since Next.js sets it once it's listening, and `forwardedPorts()`, every port a request names, which only add
+  ports to check, asked at its first request and again whenever this computer's network addresses change, until it
+  does), which the starters' `next dev -H 127.0.0.1` never does.
 - **Base path:** `withGoodfellow()` takes `basePath`, or `GOODFELLOW_BASE`, and passes it to pages and the admin panel
   as `GOODFELLOW_BASE_PATH`. `goodfellow build` rewrites finished HTML instead (`applyBasePath`), so it leaves
   `useSite().base` unset; Next.js can't rewrite its output, so pages get `base` and blocks add it through `SiteLink`,
@@ -3117,7 +3136,11 @@ pnpm test:e2e
 - **Environment:** Turborepo passes `NODE_EXTRA_CA_CERTS` through to tasks (`globalPassThroughEnv`), so builds behind a
   proxy that inspects TLS can still read Google Fonts' stylesheet for `fontPreloads()`, and `GOODFELLOW_CHECK_ALL` as
   part of every task's hash (`globalEnv`), so the builds and tests CI runs through it check every page rather than read
-  a live site's record (see Site checks), and a build made without it is never used in its place.
+  a live site's record (see Site checks), and a build made without it is never used in its place. Unit tests also get
+  `CI` and where Playwright's browsers are (`PLAYWRIGHT_BROWSERS_PATH`, `PLAYWRIGHT_CHROMIUM_EXECUTABLE`), so the Claude
+  connector's screenshot tests run in a real browser, which in CI they must find. Whether they find one isn't part of a
+  task's hash, so `packages/mcp/turbo.json` never caches the connector's tests, which would otherwise keep a run that
+  skipped them once a browser is there.
 - **Overrides:** `pnpm-workspace.yaml`'s `overrides` leave out Puppeteer's browser downloader, which
   `@cloudflare/puppeteer` depends on but Workers never run, since it brings in packages with security advisories, and
   move packages with advisories to their fixed releases. Sites are installed with npm, which reads overrides only in

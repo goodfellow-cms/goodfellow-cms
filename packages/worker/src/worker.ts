@@ -304,6 +304,14 @@ class AfterCreated extends Error {
 
 const CHALLENGE = /^[\w-]{43}$/;
 
+/** The IPv4 address an IPv6 one maps (`[::ffff:7f00:1]`, as `URL` writes `[::ffff:127.0.0.1]`), as text. */
+function mappedIpv4(host: string): string | undefined {
+  const mapped = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/.exec(host);
+  if (!mapped) return undefined;
+  const [high, low] = [Number.parseInt(mapped[1] ?? "0", 16), Number.parseInt(mapped[2] ?? "0", 16)];
+  return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+}
+
 /** Addresses on the computer itself: tokens are never given to them, since `goodfellow dev` and `next dev` don't need one. */
 export function isLocalAddress(origin: string): boolean {
   let host: string;
@@ -312,13 +320,36 @@ export function isLocalAddress(origin: string): boolean {
   } catch {
     return true;
   }
+  const v4 = mappedIpv4(host) ?? host;
   return (
     host === "localhost" ||
     host.endsWith(".localhost") ||
-    host === "0.0.0.0" ||
     host === "[::1]" ||
-    /^127(\.\d{1,3}){3}$/.test(host)
+    host === "[::]" ||
+    /^0(\.\d{1,3}){3}$/.test(v4) ||
+    /^127(\.\d{1,3}){3}$/.test(v4)
   );
+}
+
+/**
+ * Addresses on a private network (RFC 1918, link-local, shared, and unique local IPv6), as well as the computer's
+ * own, which the worker never asks for a site's description, since what's there isn't the public site.
+ */
+export function isPrivateAddress(origin: string): boolean {
+  if (isLocalAddress(origin)) return true;
+  const host = new URL(origin).hostname.toLowerCase();
+  const v4 = (mappedIpv4(host) ?? host).split(".").map(Number);
+  if (v4.length === 4 && v4.every((part) => Number.isInteger(part) && part >= 0 && part <= 255)) {
+    const [a = 0, b = 0] = v4;
+    return (
+      a === 10 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254) ||
+      (a === 100 && b >= 64 && b <= 127)
+    );
+  }
+  return /^\[f[cd][0-9a-f]{0,2}:/.test(host) || /^\[fe[89ab][0-9a-f]?:/.test(host);
 }
 
 /**
@@ -650,7 +681,8 @@ export function createWorker(options: WorkerOptions = {}) {
         if (error instanceof GitHubError && error.status !== 404) throw error;
       }
       const site = url && originOf(url);
-      if (!url || !site) return [];
+      // A site on a private network isn't one the worker can check, or give tokens to.
+      if (!url || !site || isPrivateAddress(site)) return [];
       const { admin, broker, copies = [] } = await describedAddresses(url);
       const base = pathOf(url);
       // A site with a token broker signs in only there, so its tokens never reach the site's own pages.
@@ -678,22 +710,41 @@ export function createWorker(options: WorkerOptions = {}) {
      * description (`goodfellow-site.json`, which builds write from the site's
      * config) at the Site address, where editors sign in when the site has
      * them. Tokens already go to the Site address, so what it serves names no
-     * address editors couldn't.
+     * address editors couldn't. A site without one (none there, or sent
+     * elsewhere) has none of them; a description that can't be read just now
+     * is `unavailable`, since a token broker it names keeps tokens from the
+     * site's own pages, which reading nothing would give them to.
      */
     async function describedAddresses(siteUrl: string): Promise<{
       admin?: { origin: string; path: string };
       broker?: { origin: string; path: string };
       copies?: Array<{ origin: string; path: string }>;
     }> {
+      let text: string | undefined;
       try {
         const response = await config.fetch(new URL("goodfellow-site.json", siteUrl.replace(/\/?$/, "/")).href, {
-          redirect: "error",
+          redirect: "manual",
           signal: AbortSignal.timeout(DESCRIPTION_TIMEOUT_MS),
         });
-        if (!response.ok) return {};
-        const text = await boundedText(response, MAX_DESCRIPTION_BYTES);
-        if (text === undefined) return {};
-        const description = JSON.parse(text) as {
+        // Answers that say there's no description: not there, or sent elsewhere. Every build writes one, so a refusal
+        // (401, 403) means the host kept it from the worker, which may hide a token broker, and is `unavailable`.
+        if ([404, 410].includes(response.status) || (response.status >= 300 && response.status < 400)) {
+          await response.body?.cancel().catch(() => {});
+          return {};
+        }
+        text = response.ok ? await boundedText(response, MAX_DESCRIPTION_BYTES) : undefined;
+      } catch {
+        text = undefined;
+      }
+      if (text === undefined) throw new Problem("unavailable", 503);
+      // Hosts that answer every address with the site's own page (a single-page app's rewrite) have no description.
+      // Anything else must be a description: an empty answer, `null`, or a list says nothing of a token broker.
+      if (text.trimStart().startsWith("<")) return {};
+      try {
+        const parsed: unknown = JSON.parse(text);
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+          throw new Error("Not a description.");
+        const description = parsed as {
           admin?: { url?: unknown };
           broker?: { url?: unknown };
           copies?: unknown;
@@ -706,12 +757,15 @@ export function createWorker(options: WorkerOptions = {}) {
         };
         const admin = address(description.admin?.url);
         const broker = address(description.broker?.url);
+        // A token broker that's named but can't be used (on this computer, say) still keeps tokens from the
+        // site's own pages, so it's never read as no broker.
+        if (description.broker?.url !== undefined && !broker) throw new Problem("unavailable", 503);
         const copies = (Array.isArray(description.copies) ? description.copies : [])
           .map(address)
           .filter((found): found is { origin: string; path: string } => found !== undefined);
         return { ...(admin && { admin }), ...(broker && { broker }), ...(copies.length > 0 && { copies }) };
       } catch {
-        return {};
+        throw new Problem("unavailable", 503);
       }
     }
 

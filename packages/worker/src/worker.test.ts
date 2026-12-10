@@ -4,6 +4,7 @@ import { base64, editKey, SITE, setup } from "./test-setup.js";
 import {
   CODE_PERMISSIONS,
   isLocalAddress,
+  isPrivateAddress,
   MISSED_INSTALLATION_MS,
   NEW_REPOSITORY_WAITS,
   PERMISSIONS,
@@ -72,6 +73,67 @@ describe("signing in", () => {
     expect(await (await call("/github/check?repo=parish/site", { origin: SITE })).json()).toEqual({ ok: true });
     expect(isLocalAddress("https://site.localhost")).toBe(true);
     expect(isLocalAddress("https://parish.example")).toBe(false);
+    for (const local of ["http://[::]:4321", "http://[::ffff:127.0.0.1]", "http://[::ffff:0:0]", "http://0.0.0.0"]) {
+      expect(isLocalAddress(local), local).toBe(true);
+      expect(isPrivateAddress(local), local).toBe(true);
+    }
+    for (const inside of ["https://10.0.0.5", "https://192.168.1.2", "https://169.254.169.254", "https://[fd00::1]"]) {
+      expect(isLocalAddress(inside), inside).toBe(false);
+      expect(isPrivateAddress(inside), inside).toBe(true);
+    }
+    expect(isPrivateAddress("https://[::ffff:10.0.0.1]")).toBe(true);
+    expect(isPrivateAddress("https://parish.example")).toBe(false);
+  });
+
+  it("gives no tokens to a site on a private network, and never asks there for its description", async () => {
+    const asked: string[] = [];
+    const { call, fake } = setup({
+      answer: async (_method, url) => {
+        if (url.endsWith("/goodfellow-site.json")) asked.push(url);
+        return undefined;
+      },
+    });
+    fake.repo.write("content/site.json", JSON.stringify({ version: 1, url: "https://10.0.0.5/" }));
+    const checked = await call("/github/check?repo=parish/site", { origin: "https://10.0.0.5" });
+    expect(await checked.json()).toEqual({ problem: "no-address" });
+    expect(asked).toEqual([]);
+  });
+
+  it("gives no tokens while the site's description can't be read, since it may name a token broker", async () => {
+    for (const answer of [
+      () => new Response("Server error", { status: 500 }),
+      () => new Response('{"broker":', { status: 200 }),
+      () => new Response(JSON.stringify({ broker: { url: "http://localhost:4413/" } }), { status: 200 }),
+      // Every build writes a description, so a refusal kept it from the worker, and may hide a token broker.
+      () => new Response("Forbidden", { status: 403 }),
+      () => new Response("Unauthorized", { status: 401 }),
+      // Neither is a page in place of a description, nor says anything of a token broker.
+      () => new Response("", { status: 200 }),
+      () => new Response("null", { status: 200 }),
+      () => new Response("[]", { status: 200 }),
+      () => {
+        throw new TypeError("fetch failed");
+      },
+    ]) {
+      const { call } = setup({
+        answer: async (_method, url) => (url === `${SITE}/goodfellow-site.json` ? answer() : undefined),
+      });
+      const checked = await call("/github/check?repo=parish/site", { origin: SITE });
+      expect(checked.status).toBe(503);
+      expect(await checked.json()).toEqual({ problem: "unavailable" });
+    }
+  });
+
+  it("reads a site's page in place of a description as no description", async () => {
+    for (const answer of [
+      () => new Response("<!doctype html><title>Parish</title>", { status: 200 }),
+      () => new Response("\n  <html><title>Parish</title>", { status: 200 }),
+    ]) {
+      const { call } = setup({
+        answer: async (_method, url) => (url === `${SITE}/goodfellow-site.json` ? answer() : undefined),
+      });
+      expect(await (await call("/github/check?repo=parish/site", { origin: SITE })).json()).toEqual({ ok: true });
+    }
   });
 
   it("reads a site's addresses for checks anyone can ask for at most every couple of minutes", async () => {
