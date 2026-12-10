@@ -23,8 +23,11 @@ const CLEAR_LOCK = "goodfellow-drafts-clear";
 
 /**
  * Tabs at this address take turns at emptying the table (the Web Locks API), so one that saw the mark can't empty the
- * table after another has emptied it, taken the mark away, and kept a new draft. Browsers without it run `run` at
- * once, as they always did.
+ * table after another has emptied it, taken the mark away, and kept a new draft. Every browser that draws the admin
+ * panel has it (its styles need `light-dark()`, which came later), so it's missing only at an `http://` address other
+ * than this computer, which browsers don't count as secure: there `run` runs at once, and a tab that saw the mark may
+ * still empty the table after another tab has kept a new draft in it, losing that draft but never showing an earlier
+ * one.
  */
 const webLock: ClearLock = async (run) => {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
