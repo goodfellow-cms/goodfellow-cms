@@ -14,6 +14,7 @@ async function handle(middleware: Middleware, url: string) {
   let status = 200;
   const headers: Record<string, unknown> = {};
   const res = {
+    statusCode: 200,
     setHeader(name: string, value: unknown) {
       headers[name.toLowerCase()] = value;
     },
@@ -29,7 +30,7 @@ async function handle(middleware: Middleware, url: string) {
   await middleware({ method: "GET", url } as IncomingMessage, res as unknown as ServerResponse, () => {
     passed = true;
   });
-  return { passed, status, body, headers };
+  return { passed, status: status !== 200 ? status : res.statusCode, body, headers };
 }
 
 let root: string;
@@ -46,6 +47,10 @@ describe("goodfellow dev's media", () => {
     expect(svg.body).toContain("<svg");
     expect(svg.headers["content-security-policy"]).toEqual(["object-src 'none'; base-uri 'self'", "sandbox"]);
     expect(svg.headers["x-content-type-options"]).toBe("nosniff");
+    // However its address is spelled.
+    const encoded = await handle(serveMedia(root), "/%6dedia/logo%2esvg");
+    expect(encoded.passed).toBe(false);
+    expect(encoded.headers["content-security-policy"]).toEqual(["object-src 'none'; base-uri 'self'", "sandbox"]);
   });
 
   it("sends nothing a link in the folder leads out of it to, while the folder itself may be a link", async () => {
@@ -56,9 +61,14 @@ describe("goodfellow dev's media", () => {
     await symlink(join(root, ".env.local"), join(root, "content-repository", "media", "secret.jpg"));
     await symlink(join(root, "content-repository", "media"), join(root, "public", "media"));
     expect((await handle(serveMedia(root), "/media/photo.jpg")).body).toBe("photo");
+    // Answered here, never passed on to Vite, which would follow the link.
     const secret = await handle(serveMedia(root), "/media/secret.jpg");
-    expect(secret.passed).toBe(true);
-    expect(secret.body).toBeUndefined();
+    expect(secret.passed).toBe(false);
+    expect(secret.status).toBe(404);
+    expect(secret.body).toBeFalsy();
+    const out = await handle(serveMedia(root), "/media/%2e%2e%2f%2e%2e%2f.env.local");
+    expect(out.passed).toBe(false);
+    expect(out.status).toBe(404);
   });
 
   it("passes on an address it can't read rather than failing", async () => {

@@ -70,5 +70,7 @@ describe("site checks", () => {
 describe("oneLine", () => {
   it("puts an editor's text on one line, without terminal escapes", () => {
     expect(oneLine("Easter\n::add-mask::secret\r\u001b[2Jdone\u2028end")).toBe("Easter ::add-mask::secret [2Jdone end");
+    expect(oneLine("Fair ##[error]spoofed ###[warning]x")).toBe("Fair ## [error]spoofed ### [warning]x");
+    expect(oneLine("#\n#[error]")).toBe("# #[error]");
   });
 });

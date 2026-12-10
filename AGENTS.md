@@ -2130,10 +2130,12 @@ Content files are the product's data format; treat changes to them like API chan
   admin address's, which this computer doesn't have, so the guards keep it apart there as on hosts that can't match
   hosts; `goodfellow dev` sends `SITE_HEADERS` with the media library's files and the admin panel's page, with
   `ADMIN_PAGE_HEADERS`, and its frames' files with `EDITOR_FRAME_HEADERS` (`sendFrameFile()`). Both sandbox the media
-  library's SVGs (`mediaFileHeaders()`, by its folder in any case in the preview), say `nosniff` on every file, and
-  serve only files inside their folder once links are followed (`staysInside()`), though the folder itself may be a
-  link, as `goodfellow content link` makes `public/media/`; each frame's files come only from its own folder, the
-  editor's or one plugin's. The preview listens on `127.0.0.1` unless `--network`.
+  library's SVGs (`mediaFileHeaders()`, by its folder in any case in the preview, and at any spelling of its address in
+  `goodfellow dev`, which reads it decoded once, as Vite does), say `nosniff` (the preview on every file, `goodfellow
+  dev` on those it sends these headers with), and serve only files inside their folder once links are followed
+  (`staysInside()`, answering 404 rather than passing a link out of the folder on to Vite, which would follow it),
+  though the folder itself may be a link, as `goodfellow content link` makes `public/media/`; each frame's files come
+  only from its own folder, the editor's or one plugin's. The preview listens on `127.0.0.1` unless `--network`.
 - **Host rules:** Cloudflare Pages and Workers get `_headers` rules (`cloudflareAdminHeaders()`, which
   `guardBuiltSite()` appends): `Content-Security-Policy: sandbox` for everything at the admin address, and
   `ADMIN_PAGE_HEADERS` (COOP, `frame-ancestors 'none'`, `Origin-Agent-Cluster`) for the admin panel, with its editor's

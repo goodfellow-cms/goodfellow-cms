@@ -278,7 +278,13 @@ export async function handleDevApi(
   res: ServerResponse,
   options: DevApiOptions = {},
 ): Promise<boolean> {
-  const url = new URL(req.url ?? "/", "http://localhost");
+  let url: URL;
+  try {
+    url = new URL(req.url ?? "/", "http://localhost");
+  } catch {
+    // Not an address of its own, which whatever serves the request next answers.
+    return false;
+  }
   if (!url.pathname.startsWith(`${DEV_API_PREFIX}/`)) return false;
   // Without a trailing slash: Next.js redirects `/revision` to `/revision/` in sites with `trailingSlash`.
   const endpoint = url.pathname.slice(DEV_API_PREFIX.length + 1).replace(/\/+$/, "");

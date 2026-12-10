@@ -321,6 +321,9 @@ async function main(): Promise<void> {
         `--broker takes ${brokerHostsFor(backend.host).join(", ")} for a site on ${HOST_NAMES[backend.host]}.`,
       );
     }
+    // Before anything is written, so a domain that can't be used leaves no half-made site to start again over.
+    const problem = brokerDomain === undefined ? undefined : brokerDomainProblem(brokerDomain);
+    if (problem) throw new ScaffoldError(brokerDomainMessage(problem));
   }
 
   const target = resolve(folder);

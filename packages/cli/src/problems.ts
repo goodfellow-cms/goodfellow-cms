@@ -62,9 +62,10 @@ export function reportBuildCause(cause: BuildCause, env: NodeJS.ProcessEnv = pro
 
 /**
  * `text`, an editor's, put on one line for a log: line breaks and other control characters, terminal escapes among
- * them, become spaces, so no line of it reads as a command a CI runs, such as GitHub Actions' `::add-mask::`.
+ * them, become spaces, so no line of it reads as a command a CI runs, such as GitHub Actions' `::add-mask::`, and
+ * `##[` becomes `## [`, since GitHub Actions reads its older commands (`##[error]`) anywhere in a line.
  */
 export function oneLine(text: string): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it takes out.
-  return text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ");
+  return text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replaceAll("##[", "## [");
 }

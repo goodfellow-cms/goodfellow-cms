@@ -173,15 +173,22 @@ export function serveMedia(root: string) {
   const dir = resolve(root, MEDIA_DIR);
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
-    const pathname = requestPath(req.url);
-    if (!pathname?.startsWith("/media/")) return next();
-    let file: string;
+    // Decoded once, as Vite reads it, so `/%6dedia/` is media here too, and never passed on to be served without
+    // these headers.
+    let pathname: string;
     try {
-      file = resolve(dir, decodeURIComponent(pathname.slice("/media/".length)));
+      pathname = decodeURIComponent(requestPath(req.url) ?? "");
     } catch {
       return next();
     }
-    if (!file.startsWith(`${dir}${sep}`) || !(await staysInside(dir, file))) return next();
+    if (!pathname.startsWith("/media/")) return next();
+    const file = resolve(dir, pathname.slice("/media/".length));
+    // Anything outside the folder, through a link or `..`, is answered here, since Vite would serve it as it is.
+    if (!file.startsWith(`${dir}${sep}`) || !(await staysInside(dir, file))) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
     try {
       const data = await readFile(file);
       const extension = file.slice(file.lastIndexOf(".") + 1).toLowerCase();
@@ -307,8 +314,7 @@ function devPlugin(
           // here and at the development API's own addresses alike.
           const sourcedSite = async (files: ContentSource) =>
             loadSourcedSite(server, root, (await loadServerEntry(server)).config, files);
-          if (await handleDevApi(store, req, res, { registryDir, tasks, allowedHosts, load: sourcedSite })) return;
-          if (req.method !== "GET" && req.method !== "HEAD") return next();
+          // An address that can't be read is answered here, before anything reads it.
           let url: URL;
           try {
             url = new URL(req.url ?? "/", "http://localhost");
@@ -317,6 +323,8 @@ function devPlugin(
             res.end();
             return;
           }
+          if (await handleDevApi(store, req, res, { registryDir, tasks, allowedHosts, load: sourcedSite })) return;
+          if (req.method !== "GET" && req.method !== "HEAD") return next();
 
           res.setHeader("Content-Type", "text/html; charset=utf-8");
           if (url.pathname === "/admin" || url.pathname === "/admin/") {

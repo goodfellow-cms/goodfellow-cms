@@ -36,7 +36,7 @@ A plugin's code is included when the site builds, so the admin panel installs pl
 
 Elsewhere the screen lists plugins and explains, and developers add them in code. Plugins whose blocks are on a page can't be removed until the page no longer uses them. The Updates screen warns when a Goodfellow release is outside an installed plugin's range; installing such a release fails, as npm refuses it, and the site stays as it was.
 
-New sites can start with plugins: `npm create goodfellow@latest my-site -- --plugin goodfellow-plugin-guestbook` installs the same way.
+New sites can start with plugins: `npm create goodfellow@latest my-site -- --plugin goodfellow-plugin-guestbook` installs the same way. It lists what the plugin asks to do and, at a terminal, asks whether to install it, so you can leave it out; with `--yes`, or run from a script, naming the plugin approves what it asks.
 
 ## Add a plugin in code
 
