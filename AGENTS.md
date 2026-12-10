@@ -166,7 +166,7 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
   [architecture/tooling-and-ci.md](architecture/tooling-and-ci.md).
 - **Pull request size:** keep PRs to at most 100 files (CodeRabbit's free-plan limit). Split larger changes into
   self-contained PRs that pass CI with their own changeset.
-- **Review before pushing:** CodeRabbit reviews at most one push per hour across the org. Before every push (including
+- **Review before pushing:** CodeRabbit reviews at most one push per hour per repository. Before every push (including
   review fixes), review the whole diff and fix each problem's whole class: alternate encodings/spellings, other routes
   or renderers, concurrent races (prefer DB guarantees over check-then-write), timing leaks, and new surface opened by
   the fix. Give each code fix a test that fails before the fix, read full check output, and document accepted trade-offs
@@ -189,6 +189,10 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
 | Publish / Draft | Commit to main branch; unpublished changes kept on a branch or in browser |
 | Limits | Per-editor permissions in `content/permissions.json`; the rest goes to review |
 | Content repository / Copy | Separate repo for content/media; same site built from another branch |
+
+## Agents only
+
+Human contributors can skip this section. The block below is managed automatically by `turbo` for coding agents.
 
 <!-- BEGIN:turborepo-agent-rules -->
 
