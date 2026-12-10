@@ -4,6 +4,16 @@ import type { LoadState } from "./admin-context.js";
 const DATABASE = "goodfellow-drafts";
 const TABLE = "drafts";
 const CURRENT_KEY = "goodfellow.draft";
+/** Set while drafts kept before signing out may still be in the table, until it's been emptied. */
+const UNCLEARED_KEY = "goodfellow.drafts-uncleared";
+
+type MarkStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+/** Where the table's emptying is tracked, and how it's emptied, which tests replace. */
+export interface ClearOptions {
+  storage?: MarkStorage;
+  clearTable?: () => Promise<void>;
+}
 
 function request<T>(pending: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -52,13 +62,23 @@ const saving = new Set<Promise<void>>();
  * A keeper that keeps nothing once `forgetBrowserDrafts()` has started, so a save already on its way, such as one
  * waiting for the live site's files, can't put a draft back after signing out has emptied the table.
  */
-export function closedOnSignOut(keeper: DraftKeeper): DraftKeeper {
+export function closedOnSignOut(keeper: DraftKeeper, options: ClearOptions = {}): DraftKeeper {
   const made = signOuts;
+  const { storage = localStorageOrNone(), clearTable = clearDraftTable } = options;
   return {
-    load: async () => (made === signOuts ? keeper.load() : undefined),
+    load: async () => {
+      if (made !== signOuts) return undefined;
+      // An earlier sign-out that couldn't empty the table: try again, and show none of what it kept until it can.
+      if (!(await clearedSinceSignOut(storage, clearTable)) || made !== signOuts) return undefined;
+      return keeper.load();
+    },
     save: async (draft) => {
       if (made !== signOuts) return;
-      const saved = keeper.save(draft);
+      // Under way from the start, so a sign-out meanwhile waits for it before emptying the table.
+      const saved = (async () => {
+        if (!(await clearedSinceSignOut(storage, clearTable)) || made !== signOuts) return;
+        await keeper.save(draft);
+      })();
       saving.add(saved);
       try {
         await saved;
@@ -67,6 +87,28 @@ export function closedOnSignOut(keeper: DraftKeeper): DraftKeeper {
       }
     },
   };
+}
+
+/** Whether the table holds nothing from before the last sign-out, emptying it now where that sign-out couldn't. */
+async function clearedSinceSignOut(storage: MarkStorage | undefined, clearTable: () => Promise<void>) {
+  if (!storage || readMark(storage) === null) return true;
+  try {
+    await clearTable();
+  } catch {
+    return false;
+  }
+  try {
+    storage.removeItem(UNCLEARED_KEY);
+  } catch {}
+  return true;
+}
+
+function readMark(storage: MarkStorage): string | null {
+  try {
+    return storage.getItem(UNCLEARED_KEY);
+  } catch {
+    return null;
+  }
 }
 
 /** Empties the table `browserDraftKeeper()` keeps drafts in, for every site at this address. */
@@ -87,11 +129,12 @@ async function clearDraftTable(): Promise<void> {
 
 /**
  * Forgets the drafts kept in this browser, and which draft it was working in, as signing out does, so the next
- * person to sign in on this computer, who may be someone with less access, doesn't find them. Drafts kept by the
- * site's host aren't touched: they're only no longer opened by themselves.
+ * person to sign in on this computer, who may be someone with less access, doesn't find them. Where the table can't
+ * be emptied now, it stays marked, and keepers made later show and keep nothing until they've emptied it. Drafts kept
+ * by the site's host aren't touched: they're only no longer opened by themselves.
  */
 export async function forgetBrowserDrafts(
-  storage: Pick<Storage, "length" | "key" | "removeItem"> | undefined = localStorageOrNone(),
+  storage: (Pick<Storage, "length" | "key"> & MarkStorage) | undefined = localStorageOrNone(),
   clearTable: () => Promise<void> = clearDraftTable,
 ): Promise<void> {
   // Keepers made before now keep nothing more, and what they're saving now is saved before the table is emptied.
@@ -104,8 +147,20 @@ export async function forgetBrowserDrafts(
       if (key?.startsWith(`${CURRENT_KEY}:`)) keys.push(key);
     }
     for (const key of keys) storage.removeItem(key);
+    // Marked first, so a table this can't empty, or a tab closed while it does, still shows nothing it kept to
+    // whoever signs in next: keepers empty it before they load anything (`clearedSinceSignOut()`).
+    try {
+      storage.setItem(UNCLEARED_KEY, "1");
+    } catch {}
   }
-  await clearTable().catch(() => undefined);
+  try {
+    await clearTable();
+  } catch {
+    return;
+  }
+  try {
+    storage?.removeItem(UNCLEARED_KEY);
+  } catch {}
 }
 
 function localStorageOrNone(): Storage | undefined {

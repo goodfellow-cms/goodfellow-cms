@@ -115,6 +115,9 @@ describe("a drawing an editor plugin gets", () => {
           '<gf-slot data-slot="main"></gf-slot><gf-slot data-slot="main" data-gf-drawn="guessed"></gf-slot>',
           "<style>.components-button{display:none}</style><link rel=stylesheet href=https://evil.example/a.css>",
           '<img src="/media/a.jpg" onerror="alert(1)" alt=""><iframe srcdoc="<p>x</p>"></iframe><p>Kept</p>',
+          // A template's content, and one within it, which queries of the drawing don't reach.
+          '<template><gf-slot data-slot="main"></gf-slot><style>.x{display:none}</style>',
+          '<template><img src="/media/b.jpg" onerror="alert(2)" alt=""></template></template>',
         ].join(""),
       }),
     });

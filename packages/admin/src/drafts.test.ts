@@ -81,12 +81,45 @@ describe("forgetBrowserDrafts", () => {
         return items.size;
       },
       key: (index: number) => [...items.keys()][index] ?? null,
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
       removeItem: (key: string) => void items.delete(key),
     };
     const cleared = vi.fn(async () => {});
     await forgetBrowserDrafts(storage, cleared);
     expect([...items.keys()]).toEqual(["goodfellow.ai"]);
     expect(cleared).toHaveBeenCalledOnce();
+  });
+
+  it("shows nothing it kept to whoever signs in next where the table couldn't be emptied", async () => {
+    const items = new Map<string, string>();
+    const storage = {
+      get length() {
+        return items.size;
+      },
+      key: (index: number) => [...items.keys()][index] ?? null,
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+    };
+    const inner = memoryKeeper();
+    const draft: KeptDraft = { name: "20261209-abc", version: 1, base: "abc", changes: [], originals: {} };
+    await inner.save(draft);
+    let clearing: () => Promise<void> = () => Promise.reject(new Error("blocked"));
+    const clearTable = () => clearing();
+    await forgetBrowserDrafts(storage, clearTable);
+    // The next sign-in's keeper finds the table still holding the draft, and can't empty it either: it shows nothing,
+    // and keeps nothing over it.
+    const next = closedOnSignOut(inner, { storage, clearTable });
+    expect(await next.load()).toBeUndefined();
+    await next.save({ ...draft, name: "20261210-new" });
+    expect(await inner.load()).toEqual(draft);
+    // Once the table can be emptied, it is, the mark goes, and drafts are kept again.
+    clearing = () => inner.save(undefined);
+    expect(await next.load()).toBeUndefined();
+    expect(items.size).toBe(0);
+    await next.save(draft);
+    expect(await next.load()).toEqual(draft);
   });
 
   it("waits for a save under way, and keeps nothing a keeper made before it is asked to save afterwards", async () => {

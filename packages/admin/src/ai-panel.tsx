@@ -286,7 +286,7 @@ export function ServiceSettings({
 
       {sitePays && <p className="gfa-hint">{t("ai.siteKeyHint", { service })}</p>}
 
-      {settings.provider === "custom" && !sitePays && (
+      {settings.provider === "custom" && !sitePays && !keysInBroker && (
         <TextField
           label={t("ai.baseUrl")}
           hint={t("ai.baseUrlHint")}
@@ -395,9 +395,23 @@ function serviceName(id: ProviderId, t: ReturnType<typeof useStrings>): string {
  * screen both use it: the site's services first, asked through its server
  * with its key where it has one, otherwise with the editor's own.
  */
+export function aiReady(
+  settings: Pick<ReturnType<typeof useAiSettings>[0], "provider" | "model" | "apiKey"> & { server?: string },
+  inBroker: boolean,
+): boolean {
+  if (settings.provider === "manual") return true;
+  // A service of one's own isn't one the broker sends requests to, so it can't be asked from a broker's session.
+  if (inBroker && settings.provider === "custom") return false;
+  return (
+    Boolean(settings.model) &&
+    (!PROVIDERS[settings.provider].needsKey || Boolean(settings.apiKey) || Boolean(settings.server))
+  );
+}
+
 export function useAiService() {
   const { site, account } = useAdmin();
   const siteAi = account?.ai;
+  const inBroker = account?.broker === true;
   const providers = useMemo(() => {
     const allowed = allowedProviders(site.ai ? site.ai.providers : undefined);
     // The services the site pays for come first, so editors start with one that needs no key.
@@ -412,10 +426,7 @@ export function useAiService() {
         : chosen,
     [chosen, siteAi],
   );
-  const ready =
-    settings.provider === "manual" ||
-    (Boolean(settings.model) &&
-      (!PROVIDERS[settings.provider].needsKey || Boolean(settings.apiKey) || Boolean(settings.server)));
+  const ready = aiReady(settings, inBroker);
   /** What `runRequest()` needs besides the settings: the broker's `fetch`, where it sends requests on. */
   const runOptions = useMemo(
     () => (settings.server && siteAi?.fetch ? { fetch: siteAi.fetch } : {}),

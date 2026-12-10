@@ -52,9 +52,10 @@ const ACTIVE = "style, link, meta, base, script, object, embed";
  * A drawing as an editor plugin gets it: only drawing's own places for slots, without the mark, and without what
  * would style or run in the plugin's page rather than draw the block (`ACTIVE`, `on…` attributes, frames' `srcdoc`),
  * as a block whose HTML is used as written (Custom HTML) can hold: Puck's editor shows such HTML in a sandboxed
- * frame, which a drawing has none of.
+ * frame, which a drawing has none of. A `<template>`'s content is a document fragment of its own, which queries don't
+ * reach into, so each is cleaned the same way.
  */
-function cleanDrawing(root: Element, mark: string) {
+function cleanDrawing(root: Element | DocumentFragment, mark: string) {
   for (const place of [...root.querySelectorAll(DRAWN_SLOT_ELEMENT)]) {
     if (place.getAttribute(DRAWN_MARK) === mark) place.removeAttribute(DRAWN_MARK);
     else place.remove();
@@ -66,6 +67,7 @@ function cleanDrawing(root: Element, mark: string) {
       if (name.startsWith("on") || name === "srcdoc") element.removeAttribute(attribute.name);
     }
   }
+  for (const template of root.querySelectorAll("template")) cleanDrawing(template.content, mark);
 }
 
 /** The block as it's drawn: each of its slots holding only the block that marks its place. */
