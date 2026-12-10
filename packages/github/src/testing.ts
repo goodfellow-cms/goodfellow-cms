@@ -232,6 +232,8 @@ export interface FakeCreatedRepo {
   secretKey?: CryptoKeyPair;
   /** People's permission on it, by login, as `collaborators/{login}/permission` says; others have none. */
   collaborators?: Map<string, "admin" | "write" | "read">;
+  /** Collaborators' account numbers here, by login, where a test gives one of them another account's. */
+  accountIds?: Map<string, number>;
   /** Whether Discussions are on, and their categories and discussions, as the Comments block keeps them. */
   discussions?: boolean;
   categories: FakeDiscussionCategory[];
@@ -329,6 +331,15 @@ export function fakeGitHub(options: FakeGitHubOptions) {
   );
   const invitations: FakeInvitation[] = [];
   const accounts = new Set([...Object.values(tokens).map((user) => user.login), ...(options.accounts ?? [])]);
+  /**
+   * Accounts' numbers where a test sets them, by login, as when someone takes a login another account gave up;
+   * otherwise a token's user's, or one worked out from the login.
+   */
+  const accountIds = new Map<string, number>();
+  const idOf = (login: string): number =>
+    accountIds.get(login.toLowerCase()) ??
+    Object.values(tokens).find((user) => same(user.login, login))?.id ??
+    accountId(login);
   let nextInvitation = 1;
 
   /** Collaborators and invitations, which only owners' tokens with the Administration permission can change. */
@@ -364,6 +375,7 @@ export function fakeGitHub(options: FakeGitHubOptions) {
         permission: level,
         user: {
           login,
+          id: idOf(login),
           permissions: {
             admin: level === "admin",
             push: level === "admin" || level === "write",
@@ -467,6 +479,8 @@ export function fakeGitHub(options: FakeGitHubOptions) {
       files?: Record<string, string>;
       private?: boolean;
       collaborators?: Record<string, "admin" | "write" | "read">;
+      /** Collaborators' account numbers here, by login, where they aren't the accounts the tokens are for. */
+      accountIds?: Record<string, number>;
       /** Turns Discussions on, with GitHub's usual categories. */
       discussions?: boolean;
     } = {},
@@ -481,6 +495,7 @@ export function fakeGitHub(options: FakeGitHubOptions) {
       secrets: new Map(),
       dispatched: [],
       collaborators: new Map(Object.entries(repoOptions.collaborators ?? {})),
+      accountIds: new Map(Object.entries(repoOptions.accountIds ?? {})),
       categories: [],
       threads: [],
     };
@@ -744,7 +759,10 @@ export function fakeGitHub(options: FakeGitHubOptions) {
     const permission = rest.match(/^\/collaborators\/([^/]+)\/permission$/);
     if (permission && method === "GET") {
       const login = decodeURIComponent(permission[1] ?? "");
-      return json({ permission: site.collaborators?.get(login) ?? "none", user: { login } });
+      return json({
+        permission: site.collaborators?.get(login) ?? "none",
+        user: { login, id: site.accountIds?.get(login) ?? idOf(login) },
+      });
     }
     if (rest === "" && method === "PATCH") {
       const body = (await request.json()) as { default_branch?: string; has_discussions?: boolean };
@@ -1873,6 +1891,8 @@ export function fakeGitHub(options: FakeGitHubOptions) {
     pages,
     /** The repository's collaborators, by login, and invitations waiting to be accepted. */
     collaborators,
+    /** Accounts' numbers by lowercase login, which a test sets to give a login to another account. */
+    accountIds,
     invitations,
     accept,
     deployments,

@@ -209,3 +209,27 @@ async function readLimited(
     take(value);
   }
 }
+
+/**
+ * The address of a git host or sign-in service given in a site's config, such as a GitLab of an organization's own,
+ * which tokens are sent to: `https://` only (`http://` only for this computer, for tests), with no name, password,
+ * query, or fragment that would send them anywhere else, and no trailing slash. Throws, naming `option`, otherwise.
+ */
+export function hostAddress(value: string, option: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${option} isn't an address: ${value}`);
+  }
+  const local = isLoopbackHost(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
+    throw new Error(`${option} must be an https:// address: ${value}`);
+  }
+  // An empty query or fragment (`https://host?`) isn't in `search` or `hash`, but still turns what's added after
+  // the address into a query.
+  if (url.username || url.password || url.href.includes("?") || url.href.includes("#")) {
+    throw new Error(`${option} must be only an address, with no name, password, query, or fragment: ${value}`);
+  }
+  return trimChars(url.href, "/", { start: false });
+}

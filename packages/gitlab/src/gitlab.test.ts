@@ -7,7 +7,7 @@ import {
   type StorageLike,
   writeChanges,
 } from "@goodfellow-cms/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GitLabBackend } from "./backend.js";
 import { type BrowserLocation, gitlab, redirectUri } from "./index.js";
 import { fakeGitLab } from "./testing.js";
@@ -106,6 +106,137 @@ describe("signing in with GitLab (OAuth with PKCE)", () => {
     // The saved sign-in now works without redirecting again.
     expect(session.items.size).toBe(1);
     expect((await host.restore())?.user.login).toBe("oauth-editor");
+  });
+
+  it("takes the code out of the address where the sign-in it kept can't be read", async () => {
+    const { fake, host, location, session, local } = setup(
+      { oauth: { clientId: "app-1", user: { username: "u" } } },
+      "app-1",
+    );
+    await host.startRedirect(false);
+    for (const storage of [session, local]) {
+      for (const key of storage.items.keys()) if (key.includes("pending")) storage.items.set(key, "{not json");
+    }
+    location.current = fake.authorize(location.assigned[0] ?? "");
+    expect(await host.restore()).toBeNull();
+    expect(location.current).not.toContain("code=");
+    expect([...session.items.keys(), ...local.items.keys()].filter((key) => key.includes("pending"))).toEqual([]);
+  });
+
+  it("ends the sign-in at GitLab when the editor signs out, so a copy of its tokens stops working", async () => {
+    const { fake, host, location, session } = setup({ oauth: { clientId: "app-1", user: { username: "u" } } }, "app-1");
+    await host.startRedirect(false);
+    location.current = fake.authorize(location.assigned[0] ?? "");
+    const backend = await host.restore();
+    const kept = JSON.parse([...session.items.values()][0] ?? "{}") as { access: string; refresh: string };
+    const works = async () =>
+      (await fake.fetch("https://gitlab.com/api/v4/user", { headers: { authorization: `Bearer ${kept.access}` } })).ok;
+    expect(await works()).toBe(true);
+    backend?.signOut();
+    await vi.waitFor(async () => expect(await works()).toBe(false));
+    const refreshed = await fake.fetch("https://gitlab.com/oauth/token", {
+      method: "POST",
+      body: new URLSearchParams({ client_id: "app-1", grant_type: "refresh_token", refresh_token: kept.refresh }),
+    });
+    expect(refreshed.ok).toBe(false);
+  });
+
+  it("ends a sign-in another tab has renewed since, so that tab can't keep it going", async () => {
+    const fake = fakeGitLab({
+      project: "parish/web/site",
+      files: FILES,
+      oauth: { clientId: "app-1", user: { username: "u" }, expiresIn: 1 },
+    });
+    const local = memoryStorage();
+    const session = memoryStorage();
+    const location = fakeLocation("https://parish.example/admin/#/pages");
+    const tab = () =>
+      gitlab({
+        project: "parish/web/site",
+        clientId: "app-1",
+        fetch: fake.fetch,
+        storage: { local, session },
+        location,
+      });
+    const first = tab();
+    await first.startRedirect(true);
+    location.current = fake.authorize(location.assigned[0] ?? "");
+    const signedIn = await first.restore();
+    // The second tab picks up the remembered sign-in and renews it, which this tab hasn't seen.
+    const other = await tab().restore();
+    await other?.revision();
+    const renewed = JSON.parse([...local.items.values()][0] ?? "{}") as { access: string; refresh: string };
+    const works = async () =>
+      (await fake.fetch("https://gitlab.com/api/v4/user", { headers: { authorization: `Bearer ${renewed.access}` } }))
+        .ok;
+    expect(await works()).toBe(true);
+    signedIn?.signOut();
+    await vi.waitFor(async () => expect(await works()).toBe(false));
+    await expect(other?.revision()).rejects.toMatchObject({ problem: "invalid" });
+    expect([...local.items.keys()]).toEqual([]);
+  });
+
+  it("keeps nothing a renewal brings once the editor has signed out, and ends it at GitLab", async () => {
+    const fake = fakeGitLab({
+      project: "parish/web/site",
+      files: FILES,
+      oauth: { clientId: "app-1", user: { username: "u" }, expiresIn: 1 },
+    });
+    let held = false;
+    let release: (() => void) | undefined;
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      // GitLab has renewed the sign-in, but its answer hasn't arrived yet.
+      const answer = await fake.fetch(request);
+      if (held && request.url.endsWith("/oauth/token")) {
+        await new Promise<void>((done) => {
+          release = done;
+        });
+      }
+      return answer;
+    }) as typeof fetch;
+    const local = memoryStorage();
+    const session = memoryStorage();
+    const location = fakeLocation("https://parish.example/admin/#/pages");
+    const host = gitlab({
+      project: "parish/web/site",
+      clientId: "app-1",
+      fetch: fetcher,
+      storage: { local, session },
+      location,
+    });
+    await host.startRedirect(true);
+    location.current = fake.authorize(location.assigned[0] ?? "");
+    const backend = await host.restore();
+    // A renewal on its way to GitLab when the editor signs out.
+    held = true;
+    const reading = backend?.revision().catch((error: unknown) => error);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    backend?.signOut();
+    release?.();
+    expect(await reading).toMatchObject({ problem: "invalid" });
+    expect([...local.items.keys(), ...session.items.keys()]).toEqual([]);
+    await expect(backend?.revision()).rejects.toMatchObject({ problem: "invalid" });
+    // Both the sign-in it had and the one the renewal brought are ended.
+    await vi.waitFor(async () => {
+      const revoked = await Promise.all(
+        fake.requests
+          .filter((request) => request.url.endsWith("/oauth/revoke"))
+          .map(async (request) => new URLSearchParams(await request.clone().text()).get("token")),
+      );
+      expect(new Set(revoked).size).toBe(2);
+    });
+    // And every access token the sign-in was given, the ones renewals replaced included.
+    const given = new Set(
+      fake.requests.flatMap((request) => request.headers.get("authorization")?.replace(/^Bearer /, "") ?? []),
+    );
+    expect(given.size).toBeGreaterThan(1);
+    for (const access of given) {
+      const answer = await fake.fetch("https://gitlab.com/api/v4/user", {
+        headers: { authorization: `Bearer ${access}` },
+      });
+      expect(answer.status).toBe(401);
+    }
   });
 
   it("rejects a return whose state doesn't match", async () => {
@@ -397,6 +528,36 @@ describe("publishing", () => {
       backend.write([{ path: "content/site.json", content: "mine" }], { message: "Mine", expectedRevision: start }),
     ).rejects.toBeInstanceOf(ConflictError);
     expect(fake.repo.files().get("content/site.json")).toBe("theirs");
+    // Reads still see the site as the editor loaded it, until it's loaded again.
+    expect(await backend.read("content/site.json")).toBe(FILES["content/site.json"]);
+  });
+
+  it("keeps reads where the editor loaded them when the branch moves while GitLab refuses the commit", async () => {
+    const fake = fakeGitLab({ project: "parish/web/site", files: FILES });
+    // Someone else publishes after the check, and GitLab refuses this commit for another reason.
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (init?.method === "POST" && url.pathname.endsWith("/repository/commits")) {
+        fake.commit([{ path: "content/pages/index.json", content: "theirs" }], "Theirs");
+        return new Response(JSON.stringify({ message: "Something else went wrong" }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return fake.fetch(input, init);
+    };
+    const host = gitlab({
+      project: "parish/web/site",
+      fetch,
+      storage: { local: memoryStorage(), session: memoryStorage() },
+      location: fakeLocation("https://parish.example/admin/"),
+    });
+    const backend = await host.signInWithToken("test-token", false);
+    const start = await backend.revision();
+    await expect(
+      backend.write([{ path: "content/site.json", content: "mine" }], { message: "Mine", expectedRevision: start }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(await backend.read("content/pages/index.json")).toBe(FILES["content/pages/index.json"]);
   });
 
   it("saves on top of changes to other files", async () => {
@@ -468,6 +629,15 @@ describe("publishing", () => {
     // Nor a path that isn't plain, which would reach another of GitLab's addresses with the token.
     await expect(backend.readAt("..", revision0)).rejects.toMatchObject({ status: 400 });
     await expect(backend.readAt("content/../../x", revision0)).rejects.toMatchObject({ status: 400 });
+    // Nor a project or branch that would reach another of GitLab's addresses, such as the project's own.
+    expect(() => gitlab({ project: ".." })).toThrow();
+    expect(() => gitlab({ project: "parish/site", branch: ".." })).toThrow();
+    expect(() => gitlab({ project: "parish/site", url: "http://gitlab.example.org" })).toThrow("url");
+    for (const path of ["./.gitlab-ci.yml", "content/../.gitlab-ci.yml", "content//site.json"]) {
+      await expect(
+        backend.write([{ path, content: "" }], { message: "x", expectedRevision: revision0 }),
+      ).rejects.toMatchObject({ status: 400 });
+    }
     expect(fake.requests.length).toBe(asked);
     const { revision } = await backend.write([{ path: "content/site.json", content: "{}" }], {
       message: "Publish",
@@ -743,6 +913,46 @@ describe("updates", () => {
     });
   });
 
+  it("lets nothing push where the pipeline has no update job, not even one commented out", async () => {
+    for (const ci of [
+      "pages:\n  script: [npx goodfellow build]\n",
+      "pages:\n  script:\n    # - npx goodfellow update --publish\n    - npx goodfellow build\n",
+      "# publish:\n#   environment:\n#     name: goodfellow-publish\npages: {}\n",
+    ]) {
+      const { fake, updates } = await site(ci);
+      expect(await updates.setup()).toBe("missing");
+      await expect(updates.enable?.()).rejects.toMatchObject({ problem: "missing" });
+      expect(fake.updateSettings.jobTokenPush).toBe(false);
+      expect(fake.updateSettings.deployKeys).toEqual([]);
+    }
+  });
+
+  it("protects the main branch only as far as the wildcards covering it already did", async () => {
+    const { fake, updates } = await site(KEYED);
+    // Only Maintainers may push to any branch: a protection of main's own for Developers would let more push.
+    fake.protectedBranches.delete("main");
+    fake.protectedBranches.set("*", { push: 40, merge: 40, forcePush: false });
+    await updates.enable?.();
+    expect(fake.protectedBranches.get("main")).toMatchObject({ push: 40, merge: 40 });
+  });
+
+  it("keeps a wildcard's No one, and reads every page of protections to find it", async () => {
+    const closed = await site(KEYED);
+    closed.fake.protectedBranches.delete("main");
+    closed.fake.protectedBranches.set("m*", { push: 0, merge: 0, forcePush: false });
+    await closed.updates.enable?.();
+    expect(closed.fake.protectedBranches.get("main")).toMatchObject({ push: 0, merge: 0 });
+
+    const many = await site(KEYED);
+    many.fake.protectedBranches.delete("main");
+    for (let i = 0; i < 150; i++)
+      many.fake.protectedBranches.set(`release-${i}`, { push: 30, merge: 30, forcePush: false });
+    // On the second page of GitLab's list.
+    many.fake.protectedBranches.set("*", { push: 40, merge: 40, forcePush: false });
+    await many.updates.enable?.();
+    expect(many.fake.protectedBranches.get("main")).toMatchObject({ push: 40, merge: 40 });
+  });
+
   it("rebuilds the site in a pipeline that only builds it", async () => {
     const { fake, updates } = await site();
     await updates.rebuild?.();
@@ -788,6 +998,9 @@ describe("updates", () => {
     expect(fake.updateRuns[0]?.variables).toEqual([
       { key: "GOODFELLOW_UPDATE", variable_type: "env_var", value: "0.5.0" },
     ]);
+    // Only a release's name or kind, since GitLab would expand a $VARIABLE in what it's sent.
+    await expect(updates.start("$GOODFELLOW_DEPLOY_KEY")).rejects.toThrow("isn't a release");
+    expect(fake.updateRuns).toHaveLength(1);
     expect(await updates.lastRun()).toMatchObject({ state: "running" });
 
     fake.addUpdateRun({
@@ -924,9 +1137,13 @@ describe("drafts", () => {
     };
     fake.repo.reviews.push(forked);
     expect(await drafts.reviews()).toHaveLength(1);
+    // Forks' merge requests with the draft's branch name, listed first, don't hide the site's own past a first page.
+    fake.repo.reviews.unshift(
+      ...Array.from({ length: 25 }, (_, index) => ({ ...forked, number: 100 + index, state: "open" as const })),
+    );
     // GitLab keeps a merge request open when its branch goes, so publishing closes it.
     await draft.publish("Update About");
-    expect(fake.repo.reviews[0]?.state).toBe("closed");
+    expect(fake.repo.reviews.find((review) => !review.fork)?.state).toBe("closed");
     expect(forked.state).toBe("open");
     expect(await drafts.reviews()).toEqual([]);
   });

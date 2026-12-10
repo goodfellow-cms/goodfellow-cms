@@ -39,6 +39,27 @@ export const TASK_JOB = "plugin-task";
 /** The `repository_dispatch` event that starts it on GitHub. */
 export const TASK_EVENT = "goodfellow-plugin-task";
 
+/**
+ * The variable a task's input reaches CI in, as base64, where the host would otherwise expand `$VARIABLES` in it,
+ * as GitLab does in a pipeline's variables: base64 has no `$`, so no other secret can be read into the input.
+ */
+export const TASK_INPUT_BASE64_VARIABLE = "GOODFELLOW_TASK_INPUT_B64";
+
+/** A task's input as its variable for CI: base64, see `TASK_INPUT_BASE64_VARIABLE`. */
+export function taskInputBase64(input: string): string {
+  const bytes = new TextEncoder().encode(input);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+/** A task's input from CI's variables: the base64 one where it's set, else as it came (GitHub's and Bitbucket's). */
+export function taskInputFrom(env: Record<string, string | undefined>): string {
+  const encoded = env[TASK_INPUT_BASE64_VARIABLE];
+  if (encoded === undefined || encoded === "") return env.GOODFELLOW_TASK_INPUT ?? "";
+  return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0)));
+}
+
 /** Whether a request id is one the admin panel would make. */
 export function isTaskRequestId(id: string): boolean {
   return REQUEST_ID.test(id);

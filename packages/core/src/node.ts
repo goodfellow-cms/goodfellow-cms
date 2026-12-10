@@ -182,6 +182,7 @@ export {
   readWordPressSource,
   withoutJpegDetails,
 } from "./node-wordpress.js";
+export { taskInputFrom } from "./plugin-tasks.js";
 export {
   type AppApiOptions,
   type EarlyInstallCheck,

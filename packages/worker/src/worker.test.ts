@@ -154,6 +154,16 @@ describe("signing in", () => {
     });
   });
 
+  it("takes only repositories' names, never one with `..` that would reach another of GitHub's addresses", async () => {
+    const { call, fake } = setup();
+    const asked = fake.requests.length;
+    for (const repo of ["../user", "parish/..", "./site"]) {
+      const response = await call(`/github/check?repo=${encodeURIComponent(repo)}`, { origin: SITE });
+      expect(response.status, repo).toBe(400);
+    }
+    expect(fake.requests.length).toBe(asked);
+  });
+
   it("says when the app isn't installed, or the site has no address yet", async () => {
     const notInstalled = setup({ installed: false });
     const response = await notInstalled.call("/github/check?repo=parish/site", { origin: SITE });
@@ -314,6 +324,17 @@ describe("staying signed in", () => {
     expect(removed.status).toBe(403);
     expect(await removed.json()).toEqual({ problem: "cant-publish" });
     // The token made before the check was revoked straight away.
+    expect(fake.issued.at(-1)).toMatchObject({ kind: "installation", revoked: true });
+  });
+
+  it("stops giving tokens once the person's login belongs to another account", async () => {
+    const { fake, signIn, post } = setup();
+    const { body } = await signIn();
+    // Maria renamed her account, and someone else, added to the repository, took the login she gave up.
+    fake.accountIds.set("maria", 424242);
+    const taken = await post("/github/token", { session: body.session });
+    expect(taken.status).toBe(403);
+    expect(await taken.json()).toEqual({ problem: "no-access" });
     expect(fake.issued.at(-1)).toMatchObject({ kind: "installation", revoked: true });
   });
 
@@ -576,13 +597,19 @@ describe("a site whose code is in a repository of its own", () => {
   const CONFIG = 'export default defineConfig({ backend: github({ repo: "parish/site", contentOnly: true }) });\n';
 
   function withCode(
-    code: { config?: string; private?: boolean; collaborators?: Record<string, "admin" | "write" | "read"> } = {},
+    code: {
+      config?: string;
+      private?: boolean;
+      collaborators?: Record<string, "admin" | "write" | "read">;
+      accountIds?: Record<string, number>;
+    } = {},
   ) {
     const context = setup({ repositories: ["parish/site-code"] });
     context.fake.addRepo("parish/site-code", {
       files: { "goodfellow.config.tsx": code.config ?? CONFIG },
       private: code.private ?? true,
       collaborators: code.collaborators ?? { maria: "read", olivia: "write" },
+      ...(code.accountIds && { accountIds: code.accountIds }),
     });
     return context;
   }
@@ -607,6 +634,14 @@ describe("a site whose code is in a repository of its own", () => {
     expect(renewed.code?.token).not.toBe(code.token);
     // Without asking, there's none.
     expect(await (await post("/github/token", { session: body.session })).json()).not.toHaveProperty("code");
+  });
+
+  it("gives none where the person's login on the code repository belongs to another account", async () => {
+    // GitHub says the code repository's collaborator with Maria's login is another account, which took it.
+    const { signIn } = withCode({ accountIds: { maria: 424242 } });
+    const { body } = await signIn("maria", "edit", { code: "parish/site-code" });
+    expect(body.token).toMatch(/^ghs_/);
+    expect(body).not.toHaveProperty("code");
   });
 
   it("gives owners one that can run its workflows, once they can publish to it", async () => {

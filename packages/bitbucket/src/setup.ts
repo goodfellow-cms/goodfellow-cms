@@ -1,6 +1,7 @@
 import {
   type CreatedSiteRepository,
   GitApiError,
+  isRepositoryName,
   type NewSiteRepository,
   type SetupAccount,
   SetupError,
@@ -83,7 +84,12 @@ export function bitbucketSetup(options: BitbucketSetupOptions = {}): SetupHost {
       user: { login, name: user.display_name },
       owners,
       async isAvailable(owner, name) {
-        const response = await bitbucketRequest(api, `/repositories/${owner.path}/${name.toLowerCase()}`, {
+        // Only a workspace and a repository's name, each encoded, so nothing typed reaches another of Bitbucket's
+        // addresses with the person's token.
+        const repo = `${owner.path}/${name.toLowerCase()}`;
+        if (!isRepositoryName(repo)) throw new SetupError("name-invalid", "That name can't be used for a repository.");
+        const path = repo.split("/").map(encodeURIComponent).join("/");
+        const response = await bitbucketRequest(api, `/repositories/${path}`, {
           allow: [403, 404],
         });
         return response.status === 404;

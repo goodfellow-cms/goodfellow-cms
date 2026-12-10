@@ -72,7 +72,19 @@ export async function githubJson<T>(config: GitHubConfig, path: string, init?: P
   return (await (await github(config, path, init)).json()) as T;
 }
 
+/**
+ * Whether a value is a repository's `owner/name`, with no part GitHub's addresses would read as leaving the folder
+ * (`.`, `..`). As `isRepositoryName()` in `@goodfellow-cms/core`, which the worker doesn't bundle.
+ */
+export function isRepositoryName(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const parts = value.split("/");
+  return parts.length === 2 && parts.every((part) => /^[\w.-]+$/.test(part) && part !== "." && part !== "..");
+}
+
+/** A repository's `owner/name` for GitHub's addresses, never one, such as `../user`, that would reach another. */
 export function repoPath(repo: string): string {
+  if (!isRepositoryName(repo)) throw new Error("That isn't a repository's name.");
   return repo.split("/").map(encodeURIComponent).join("/");
 }
 

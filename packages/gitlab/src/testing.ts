@@ -251,7 +251,11 @@ export function fakeGitLab(options: FakeGitLabOptions) {
       allow_force_push: branch.forcePush,
     });
     if (rest === "/protected_branches" && request.method === "GET") {
-      return json([...protectedBranches].map(([name, branch]) => shownProtection(name, branch)));
+      const query = new URL(request.url).searchParams;
+      const size = Number(query.get("per_page") ?? 20);
+      const page = Number(query.get("page") ?? 1);
+      const all = [...protectedBranches].map(([name, branch]) => shownProtection(name, branch));
+      return json(all.slice((page - 1) * size, page * size));
     }
     const protection = rest.match(/^\/protected_branches\/([^/]+)$/);
     if (protection) {
@@ -332,6 +336,11 @@ export function fakeGitLab(options: FakeGitLabOptions) {
   }
   const codes = new Map<string, { challenge: string; redirectUri: string }>();
   const refreshTokens = new Map<string, FakeGitLabUser>();
+  /**
+   * The sign-in each token belongs to, through every renewal: revoking its current refresh token ends every token it
+   * has given, older access tokens included, as GitLab ends a grant. A refresh token already used ends nothing more.
+   */
+  const grantOf = new Map<string, number>();
   const pipelines = new Map<string, { checks: number }>();
   /** The project's settings for updates: whether job tokens may push, and its pipeline schedules. */
   const updateSettings = {
@@ -666,12 +675,14 @@ export function fakeGitLab(options: FakeGitLabOptions) {
     return sha;
   }
 
-  function issueTokens(user: FakeGitLabUser) {
+  function issueTokens(user: FakeGitLabUser, grant?: number) {
     counter += 1;
     const access = `oauth-access-${counter}`;
     const refresh = `oauth-refresh-${counter}`;
     tokens.set(access, user);
     refreshTokens.set(refresh, user);
+    grantOf.set(access, grant ?? counter);
+    grantOf.set(refresh, grant ?? counter);
     return {
       access_token: access,
       refresh_token: refresh,
@@ -716,11 +727,31 @@ export function fakeGitLab(options: FakeGitLabOptions) {
         return json(issueTokens(options.oauth.user));
       }
       if (body.get("grant_type") === "refresh_token") {
-        const user = refreshTokens.get(body.get("refresh_token") ?? "");
-        refreshTokens.delete(body.get("refresh_token") ?? "");
-        return user ? json(issueTokens(user)) : json({ error: "invalid_grant" }, 400);
+        const used = body.get("refresh_token") ?? "";
+        const user = refreshTokens.get(used);
+        refreshTokens.delete(used);
+        return user ? json(issueTokens(user, grantOf.get(used))) : json({ error: "invalid_grant" }, 400);
       }
       return json({ error: "unsupported_grant_type" }, 400);
+    }
+
+    if (url.pathname === "/oauth/revoke" && request.method === "POST") {
+      const body = new URLSearchParams(await request.text());
+      if (body.get("client_id") !== options.oauth?.clientId || !options.oauth) {
+        return json({ error: "invalid_client" }, 401);
+      }
+      const token = body.get("token") ?? "";
+      tokens.delete(token);
+      const grant = grantOf.get(token);
+      if (grant !== undefined && refreshTokens.has(token)) {
+        for (const [given, of] of grantOf) {
+          if (of !== grant) continue;
+          tokens.delete(given);
+          refreshTokens.delete(given);
+        }
+      }
+      // GitLab answers 200 whether or not it knew the token, as OAuth's revocation asks.
+      return json({});
     }
 
     if (url.pathname === "/api/graphql" && request.method === "POST") {

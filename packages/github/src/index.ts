@@ -3,7 +3,10 @@ import {
   credentialStorage,
   GitApiError,
   type GitHost,
+  hostAddress,
   hostSource,
+  isRepositoryName,
+  pendingSignIn,
   type RedirectOptions,
   type ServerGit,
   type ServerGitOptions,
@@ -125,18 +128,19 @@ export function githubTokenLinks(repo: string, webUrl = "https://github.com") {
 
 /** Sign-in and storage for a site whose repository is on GitHub. */
 export function github(options: GitHubOptions): GitHost {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(options.repo)) {
+  if (!isRepositoryName(options.repo)) {
     throw new Error(`github({ repo }) must look like "owner/name" (got "${options.repo}").`);
   }
-  if (options.code !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(options.code)) {
+  if (options.code !== undefined && !isRepositoryName(options.code)) {
     throw new Error(`github({ code }) must look like "owner/name" (got "${options.code}").`);
   }
-  const apiUrl = (options.apiUrl ?? "https://api.github.com").replace(/\/$/, "");
-  const webUrl = (options.webUrl ?? "https://github.com").replace(/\/$/, "");
+  // Tokens are sent to these, so only https:// addresses, with nothing that could send them elsewhere.
+  const apiUrl = hostAddress(options.apiUrl ?? "https://api.github.com", "github({ apiUrl })");
+  const webUrl = hostAddress(options.webUrl ?? "https://github.com", "github({ webUrl })");
   /** The code repository, where the content is in a repository of its own, read with `api`. */
   const codeRepository = (api: ApiOptions | undefined) =>
     options.contentOnly && options.code ? { code: { repo: options.code, webUrl, ...(api && { api }) } } : {};
-  const links = githubTokenLinks(options.repo, options.webUrl);
+  const links = githubTokenLinks(options.repo, webUrl);
   const storage = credentialStorage(`goodfellow:github:${options.repo}`, options.storage);
   const pending = credentialStorage(`goodfellow:github:pending:${options.repo}`, options.storage);
   // Many changes in a row, such as Claude's, can reach the host's limits: wait for them rather than fail.
@@ -144,7 +148,7 @@ export function github(options: GitHubOptions): GitHost {
     host: "GitHub",
   });
   const location = options.location ?? browserLocation();
-  const signInUrl = options.signIn;
+  const signInUrl = options.signIn && hostAddress(options.signIn, "github({ signIn })");
   // Never on this computer: the worker doesn't give tokens there, and `goodfellow dev` doesn't need one.
   const service =
     signInUrl && location && !isLocalAddress(location.href()) ? new SignInService(signInUrl, fetcher) : undefined;
@@ -206,9 +210,10 @@ export function github(options: GitHubOptions): GitHost {
       user: { login: user.login, name: user.name, avatarUrl: user.avatarUrl },
       author: { name: user.name || user.login, email: user.email },
       onSignOut: () => {
-        // The worker kept nothing, so forgetting the session is signing out; the tokens it gave stop working too.
+        // The worker kept nothing, so forgetting the session is signing out; the tokens it gave stop working too,
+        // and any a renewal brings later, which is never saved again.
         storage.clear();
-        revokeIssued(source.current());
+        source.stop(revokeIssued);
       },
       ownerTokenLink: { url: links.owner, label: "owner.token.create" },
       commentsTokenLink: { url: links.comments, label: "comments.token.create" },
@@ -233,11 +238,7 @@ export function github(options: GitHubOptions): GitHost {
     try {
       const issued = await worker.session(grant, verifier, codeName());
       const source = renewingToken(worker, issued, () => {}, codeName());
-      backend.useOwnerSignIn(
-        source.token,
-        () => revokeIssued(source.current()),
-        codeName() ? source.codeToken : undefined,
-      );
+      backend.useOwnerSignIn(source.token, () => source.stop(revokeIssued), codeName() ? source.codeToken : undefined);
     } catch (error) {
       backend.ownerSignInFailed(error);
     }
@@ -250,9 +251,8 @@ export function github(options: GitHubOptions): GitHost {
     if (!grant && !failed) return undefined;
     // Remove the sign-in's details from the address bar, staying on the screen it started from.
     location.replace(cleaned);
-    const saved = pending.load();
+    const redirect = pendingSignIn<PendingRedirect>(pending, ["verifier", "purpose"]);
     pending.clear();
-    const redirect = saved ? (JSON.parse(saved) as PendingRedirect) : undefined;
     if (!redirect || !service) {
       throw new SignInError("redirect-failed", "Signing in with GitHub didn't finish in this tab.");
     }

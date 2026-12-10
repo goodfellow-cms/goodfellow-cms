@@ -65,6 +65,12 @@ export async function earlyInstallsIn(
   read: (path: string) => Promise<string | undefined>,
 ): Promise<FoundEarlyInstall[]> {
   const found: FoundEarlyInstall[] = [];
+  // Hosts write the last change to a file, and only one is checked here, so two to one file are refused outright.
+  for (const path of [INSTALLED_PLUGINS_FILE, THEME_FILE]) {
+    if (changes.filter((change) => change.path === path).length > 1) {
+      throw new Error(`The changes change ${path} twice.`);
+    }
+  }
   const plugins = changes.find((change) => change.path === INSTALLED_PLUGINS_FILE);
   const pluginsText = plugins && changeText(plugins);
   if (pluginsText !== undefined) {
@@ -82,9 +88,9 @@ export async function earlyInstallsIn(
   const theme = changes.find((change) => change.path === THEME_FILE);
   const themeText = theme && changeText(theme);
   if (themeText !== undefined) {
-    const now = themeRecordSchema.safeParse(JSON.parse(themeText));
+    const now = themeRecordSchema.safeParse(parsedJson(themeText));
     const beforeText = await read(THEME_FILE);
-    const was = beforeText === undefined ? undefined : themeRecordSchema.safeParse(JSON.parse(beforeText)).data;
+    const was = beforeText === undefined ? undefined : themeRecordSchema.safeParse(parsedJson(beforeText)).data;
     const record = now.success ? now.data : undefined;
     if (record?.early && !(was?.name === record.name && was.release === record.release && was.early)) {
       found.push({
@@ -94,4 +100,13 @@ export async function earlyInstallsIn(
     }
   }
   return found;
+}
+
+/** JSON as it's read, or `undefined` where it isn't JSON, which a record's schema then refuses. */
+function parsedJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }

@@ -105,7 +105,10 @@ export function gitlabEditors(api: ApiOptions, project: string, branch: string, 
       const protection = await gitlabRequest(api, protectedPath, { allow: [404] });
       const levels = protection.ok ? (((await protection.json()) as ProtectedBranch).push_access_levels ?? []) : [];
       const editorsCanPublish =
-        !protection.ok || levels.some((level) => level.access_level !== null && level.access_level <= DEVELOPER);
+        !protection.ok ||
+        levels.some(
+          (level) => level.access_level !== null && level.access_level > 0 && level.access_level <= DEVELOPER,
+        );
 
       return {
         editors: [
@@ -186,7 +189,9 @@ export function gitlabEditors(api: ApiOptions, project: string, branch: string, 
       const developersMay = (protection: ProtectedBranch | undefined) =>
         !protection ||
         (["push_access_levels", "merge_access_levels"] as const).every((kind) =>
-          (protection[kind] ?? []).some((level) => level.access_level !== null && level.access_level <= DEVELOPER),
+          (protection[kind] ?? []).some(
+            (level) => level.access_level !== null && level.access_level > 0 && level.access_level <= DEVELOPER,
+          ),
         );
       const protect = (level: number, keys: number[] = []) =>
         gitlabRequest(api, `${base}/protected_branches`, {

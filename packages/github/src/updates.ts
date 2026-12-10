@@ -3,7 +3,9 @@ import {
   compareReleases,
   GitApiError,
   type GitBackend,
+  isUpdateTarget,
   LOCKFILE_WAIT_STEP,
+  NIGHTLY_MODES,
   NIGHTLY_VARIABLE,
   type NightlyBuilds,
   type NightlyMode,
@@ -118,6 +120,8 @@ export function githubUpdates(
     },
 
     async start(target) {
+      // Hosts such as GitLab expand $VARIABLES in what they're sent, so only a release's name or kind is.
+      if (!isUpdateTarget(target)) throw new Error("That isn't a release to update to.");
       await dispatch({ update: target });
     },
   };
@@ -171,6 +175,8 @@ function githubNightly(
       return nightlyMode(((await response.json()) as { value?: string }).value);
     },
     async set(mode: NightlyMode) {
+      // The broker passes this on unasked, so only the workflow's own values are written into the variable.
+      if (!NIGHTLY_MODES.includes(mode)) throw new Error("That isn't when the site rebuilds.");
       const api = manage() ?? read;
       if (mode === "changed") {
         // The workflow's default, so the variable isn't needed.

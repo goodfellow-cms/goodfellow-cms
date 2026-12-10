@@ -616,6 +616,17 @@ describe("working on sites", () => {
     expect(result.text).toContain("can't edit parish/site any more");
   });
 
+  it("stops when the person's login belongs to another account", async () => {
+    const { github, connectGitHub, mcp } = setup();
+    const { tokens } = await connectGitHub();
+    // Maria renamed her account, and someone else, added to the repository, took the login she gave up.
+    github.accountIds.set("maria", 424242);
+    const { call } = await mcp(tokens.access_token);
+    const result = await call("get_site", { site: "github:parish/site" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("can't edit parish/site any more");
+  });
+
   it("refuses tokens that have expired", async () => {
     const { connectGitHub, visit, tick } = setup();
     const { tokens } = await connectGitHub();

@@ -3,7 +3,9 @@ import {
   credentialStorage,
   encodeBase64Bytes,
   GitApiError,
+  hostAddress,
   type NewSiteRepository,
+  pendingSignIn,
   type RepositoryLink,
   type SetupAccount,
   SetupError,
@@ -55,7 +57,7 @@ function browserLocation(): BrowserLocation {
 
 /** Signing in to GitLab to create a site's project, with GitLab Pages if wanted. */
 export function gitlabSetup(options: GitLabSetupOptions = {}): SetupHost {
-  const webUrl = (options.url ?? "https://gitlab.com").replace(/\/$/, "");
+  const webUrl = hostAddress(options.url ?? "https://gitlab.com", "gitlabSetup({ url })");
   const apiUrl = `${webUrl}/api/v4`;
   const fetcher = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   // Only what's needed to finish signing in is kept, and only until it's finished: tokens stay in memory.
@@ -309,13 +311,13 @@ export function gitlabSetup(options: GitLabSetupOptions = {}): SetupHost {
       const code = url.searchParams.get("code");
       const error = url.searchParams.get("error");
       if (!code && !error) return null;
-      const saved = pending.load();
-      if (!saved) return null;
-      pending.clear();
-      const redirect = JSON.parse(saved) as PendingRedirect;
       const returnedState = url.searchParams.get("state");
+      // Take the sign-in's code out of the address bar and history first, even where this tab didn't start it.
       for (const key of ["code", "state", "error", "error_description"]) url.searchParams.delete(key);
       location().replace(url.toString());
+      const redirect = pendingSignIn<PendingRedirect>(pending, ["state", "verifier"]);
+      if (!redirect) return null;
+      pending.clear();
       // The state must match, so another site can't finish a sign-in it started.
       if (error || !code || returnedState !== redirect.state) {
         throw new SignInError("redirect-failed", "Signing in with GitLab was cancelled or didn't finish.");

@@ -37,6 +37,13 @@ describe("GitLab editors", () => {
     expect(list.editorsCanPublish).toBe(false);
   });
 
+  it("counts a branch nobody may push to as one editors can't publish to", async () => {
+    const { fake, editors } = await signIn();
+    // GitLab's "No one" is access level 0, which is below a Developer's.
+    fake.protectedBranches.set("main", { push: 0, merge: 0, forcePush: false });
+    expect((await editors.list()).editorsCanPublish).toBe(false);
+  });
+
   it("adds people by username and invites them by email, then changes and removes them", async () => {
     const { fake, editors } = await signIn();
     await editors.invite("anne", "editor");

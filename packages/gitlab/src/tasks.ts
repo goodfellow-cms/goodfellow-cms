@@ -3,10 +3,12 @@ import {
   PluginTaskError,
   type PluginTaskRequest,
   type PluginTasks,
+  TASK_INPUT_BASE64_VARIABLE,
   TASK_JOB,
   TASK_POLL_MS,
   TASK_RESULT_FILE,
   TASK_TIMEOUT_MS,
+  taskInputBase64,
   taskRequestProblem,
 } from "@goodfellow-cms/core";
 import { type ApiOptions, gitlabJson, gitlabRequest } from "./api.js";
@@ -70,7 +72,9 @@ export function gitlabTasks(
               variable("GOODFELLOW_TASK_REQUEST", request.id),
               variable("GOODFELLOW_TASK_PLUGIN", request.plugin),
               variable("GOODFELLOW_TASK_NAME", request.task),
-              variable("GOODFELLOW_TASK_INPUT", request.input),
+              // As base64, since GitLab expands $VARIABLES in a pipeline's variables, which would read other
+              // secrets into the input.
+              variable(TASK_INPUT_BASE64_VARIABLE, taskInputBase64(request.input)),
               variable("GOODFELLOW_TASK_KEY", request.key),
             ],
           },

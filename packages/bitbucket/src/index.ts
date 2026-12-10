@@ -3,6 +3,8 @@ import {
   credentialStorage,
   type GitHost,
   hostSource,
+  isRepositoryName,
+  pendingSignIn,
   type ServerGit,
   type ServerGitOptions,
   SignInError,
@@ -97,10 +99,10 @@ function randomState(): string {
 
 /** Sign-in and storage for a site whose repository is on Bitbucket Cloud. */
 export function bitbucket(options: BitbucketOptions): GitHost {
-  if (!/^[\w.-]+\/[\w.-]+$/.test(options.repo)) {
+  if (!isRepositoryName(options.repo)) {
     throw new Error(`bitbucket({ repo }) must look like "workspace/repository" (got "${options.repo}").`);
   }
-  if (options.code !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(options.code)) {
+  if (options.code !== undefined && !isRepositoryName(options.code)) {
     throw new Error(`bitbucket({ code }) must look like "workspace/repository" (got "${options.code}").`);
   }
   // Many changes in a row, such as Claude's, can reach the host's limits: wait for them rather than fail.
@@ -139,7 +141,9 @@ export function bitbucket(options: BitbucketOptions): GitHost {
         (permissions) => permissions.values[0]?.permission,
         () => undefined,
       );
-      if (permission === "read") {
+      // Only someone Bitbucket says may write, as GitHub and GitLab check: anyone can see a public repository,
+      // and a list Bitbucket doesn't give means nothing.
+      if (permission !== "write" && permission !== "admin") {
         throw new SignInError(
           "cant-publish",
           `The Bitbucket account ${login} can see ${options.repo} but can't publish to it.`,
@@ -174,12 +178,11 @@ export function bitbucket(options: BitbucketOptions): GitHost {
     // Take the token out of the address bar, history, and bookmarks first, even where this tab
     // didn't start the sign-in, and go back to the screen sign-in started from.
     for (const key of ["error", "error_description"]) url.searchParams.delete(key);
-    const saved = pending.load();
-    url.hash = saved ? (JSON.parse(saved) as PendingRedirect).hash : "";
+    const redirect = pendingSignIn<PendingRedirect>(pending, ["state", "hash"]);
+    url.hash = redirect?.hash ?? "";
     location().replace(url.toString());
-    if (!saved) return null;
+    if (!redirect) return null;
     pending.clear();
-    const redirect = JSON.parse(saved) as PendingRedirect;
 
     // The state must match, so another site can't finish a sign-in it started.
     if (error || !access || fragment.get("state") !== redirect.state) {
