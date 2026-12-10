@@ -47,6 +47,13 @@ const config = {
       ) => (metadata.site?.title === "Parish" ? fields : { text: fields.text }),
       render: ({ text }: { text: string }) => createElement("p", {}, text),
     },
+    // A block whose HTML is used as written, as the registry's Custom HTML can be.
+    Raw: {
+      fields: { html: { type: "textarea" } },
+      render: ({ html }: { html: string }) =>
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: a block that uses HTML as written is what's tested.
+        createElement("div", { dangerouslySetInnerHTML: { __html: html } }),
+    },
     Byline: templateOnly({
       fields: {},
       render: () => createElement("p", {}, "By someone"),
@@ -93,6 +100,33 @@ describe("drawing one block for an editor plugin", () => {
     expect(await code.drawBlock(content, { kind: "template", path: "/news/welcome", block: byline })).toContain(
       "By someone",
     );
+  });
+});
+
+describe("a drawing an editor plugin gets", () => {
+  it("has only drawing's own places for slots, and nothing that would style or run in the plugin's page", async () => {
+    const content = await loadSiteContent(source);
+    const html = await localSiteCode(config).drawBlock(content, {
+      kind: "page",
+      path: "/about",
+      block: block("Raw", {
+        id: "Raw-1",
+        html: [
+          '<gf-slot data-slot="main"></gf-slot><gf-slot data-slot="main" data-gf-drawn="guessed"></gf-slot>',
+          "<style>.components-button{display:none}</style><link rel=stylesheet href=https://evil.example/a.css>",
+          '<img src="/media/a.jpg" onerror="alert(1)" alt=""><iframe srcdoc="<p>x</p>"></iframe><p>Kept</p>',
+        ].join(""),
+      }),
+    });
+    expect(html).not.toMatch(/gf-slot|<style|<link|onerror|srcdoc/);
+    expect(html).toContain("<p>Kept</p>");
+    // Its own places are still there, without the mark.
+    const columns = await localSiteCode(config).drawBlock(content, {
+      kind: "page",
+      path: "/about",
+      block: block("Columns", { id: "Columns-1", gap: "" }),
+    });
+    expect(columns).toContain('<gf-slot data-slot="main"></gf-slot>');
   });
 });
 

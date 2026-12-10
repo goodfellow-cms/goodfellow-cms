@@ -2879,26 +2879,28 @@ of it.
   `SiteCodeService.drawBlock()` (`site-code.ts`, run in the frame with the site's code by `localSiteCode()`): one of the
   blocks the editor may use, drawn in the page edited with the config for what's edited, each of its slots holding only
   a block of drawing's own that leaves an empty `DRAWN_SLOT_ELEMENT` (`<gf-slot data-slot>`) where its blocks go,
-  without the element Puck puts a page's blocks in or the page's photo credits; `styles()` (`PluginEditorStyles`) is the
-  editor's `siteCss()` and `themeToCss()` as `stylesheets`, the previews' Tailwind source (`preview.themeCss` and the
-  custom CSS) as `tailwind`, for `@tailwindcss/browser`, and `googleFontsUrl()` as `fonts`, which only editor plugins'
-  frames may load (`pluginPolicy(permissions, { editor })`, `pluginFramePage()`'s `editor`). Their frames
-  (`gfa-plugin-editor`) get `plugin.css`'s colors and font, never the screens' spacing and plain element styles, which
-  would reach the site's blocks. They show the site's media as Puck's frame does (`showEditorMedia()` in `plugin.ts`:
-  `showMediaInPreview()` over the frame's page, with `keep` leaving text edited in place alone, since its HTML is read
-  back into content; uploads not yet published through the editor frame's `media.bytes` and `media.remember`, and the
-  storage through `media.storage`), which `PluginEditorSession.showsMedia` tells plugins, so they leave `/media/`
-  addresses as they are; a storage plugin's origin is in their `img-src` and `media-src` (`mediaStorageOrigins()` in
-  `@goodfellow-cms/core/node`, read where frame pages are written, `pluginFramePage()`'s `media`). Pasted HTML becomes
-  blocks with `htmlBlocks()` (`wordpress/paste.ts` in `@goodfellow-cms/core/wordpress`), which editor plugins import
-  themselves. `PuckEditor` keeps the header, shows `PluginEditorFrame`'s spinner until the frame says it's open, and
-  publishes only what passes `checkEditedData()` (core's `content/edited-data.ts`: the site's blocks, values fitting
-  their fields or as the editor opened them, any plain value for a choice of a block whose fields change with it,
-  `resolvesFields` in the description, ids of their own, and undeclared props only as the editor opened them, each
-  problem named by its block and setting), which also guards switching back to Puck: switching takes what's edited along
-  (Puck's current data, fetched with `editor.data`, or the plugin's checked data), and asks before leaving behind
-  changes that fail the check (`editor.plugin.switchLoses`). Its frame never loads the site's config or blocks' code.
-  Installing one shows that it offers an editor, and `unapproved()` counts an editor, and each kind it edits, as
+  without the element Puck puts a page's blocks in or the page's photo credits, places for slots the block's own markup
+  made (drawing marks its own for each drawing, `DRAWN_MARK`), or what would style or run in the plugin's page
+  (`<style>`, `<link>`, `<script>`, `on…` attributes, `srcdoc`), as Custom HTML used as written could hold; `styles()`
+  (`PluginEditorStyles`) is the editor's `siteCss()` and `themeToCss()` as `stylesheets`, the previews' Tailwind source
+  (`preview.themeCss` and the custom CSS) as `tailwind`, for `@tailwindcss/browser`, and `googleFontsUrl()` as `fonts`,
+  which only editor plugins' frames may load (`pluginPolicy(permissions, { editor })`, `pluginFramePage()`'s `editor`).
+  Their frames (`gfa-plugin-editor`) get `plugin.css`'s colors and font, never the screens' spacing and plain element
+  styles, which would reach the site's blocks. They show the site's media as Puck's frame does (`showEditorMedia()` in
+  `plugin.ts`: `showMediaInPreview()` over the frame's page, with `keep` leaving text edited in place alone, since its
+  HTML is read back into content; uploads not yet published through the editor frame's `media.bytes` and
+  `media.remember`, and the storage through `media.storage`), which `PluginEditorSession.showsMedia` tells plugins, so
+  they leave `/media/` addresses as they are; a storage plugin's origin is in their `img-src` and `media-src`
+  (`mediaStorageOrigins()` in `@goodfellow-cms/core/node`, read where frame pages are written, `pluginFramePage()`'s
+  `media`). Pasted HTML becomes blocks with `htmlBlocks()` (`wordpress/paste.ts` in `@goodfellow-cms/core/wordpress`),
+  which editor plugins import themselves. `PuckEditor` keeps the header, shows `PluginEditorFrame`'s spinner until the
+  frame says it's open, and publishes only what passes `checkEditedData()` (core's `content/edited-data.ts`: the site's
+  blocks, values fitting their fields or as the editor opened them, any plain value for a choice of a block whose fields
+  change with it, `resolvesFields` in the description, ids of their own, and undeclared props only as the editor opened
+  them, each problem named by its block and setting), which also guards switching back to Puck: switching takes what's
+  edited along (Puck's current data, fetched with `editor.data`, or the plugin's checked data), and asks before leaving
+  behind changes that fail the check (`editor.plugin.switchLoses`). Its frame never loads the site's config or blocks'
+  code. Installing one shows that it offers an editor, and `unapproved()` counts an editor, and each kind it edits, as
   something to approve. `e2e/fixtures/plugins/outline` is the tests' own (`editor-plugins.spec.ts`).
 - **Installing from the admin panel:** Site Settings' Plugins screen (`plugins-screen.tsx`) finds plugins on npm
   (`searchPlugins()`, `pluginReleases()` in core's `plugin-packages.ts`, over `npm-packages.ts`, which themes share:
