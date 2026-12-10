@@ -46,9 +46,18 @@ describe("isPluginsOwnModule", () => {
   });
 });
 
+/** The plugin's own goodfellow-plugin.json, as its package or the site's files have it. */
+const MANIFEST = {
+  version: 1 as const,
+  title: "Storage",
+  permissions: { secrets: ["STORAGE_KEY"] },
+  tasks: [{ id: "sign" }],
+};
+const withManifest = () => MANIFEST;
+
 describe("describedTask", () => {
   it("gives the task a description names, as a plugin with that one task", () => {
-    expect(describedTask(description(), request, NO_INSTALLED_PLUGINS)).toEqual({
+    expect(describedTask(description(), request, NO_INSTALLED_PLUGINS, withManifest)).toEqual({
       name: "goodfellow-plugin-storage",
       title: "Storage",
       permissions: { secrets: ["STORAGE_KEY"] },
@@ -103,7 +112,12 @@ describe("describedTask", () => {
       /isn't in its own package/,
     );
     expect(
-      typeof describedTask(description({}, { module: "./plugins/storage/sign.mjs" }), request, NO_INSTALLED_PLUGINS),
+      typeof describedTask(
+        description({}, { module: "./plugins/storage/sign.mjs" }),
+        request,
+        NO_INSTALLED_PLUGINS,
+        withManifest,
+      ),
     ).toBe("object");
     expect(
       describedTask(description({}, { id: "delete" }), { plugin: "goodfellow-plugin-storage", task: "delete" }, record),
@@ -131,6 +145,25 @@ describe("describedTask, for a plugin a developer installed", () => {
       ),
     ).toMatch(/more than its package says: secrets "STRIPE_SECRET_KEY"/);
     expect(describedTask(description(), request, NO_INSTALLED_PLUGINS, () => null)).toMatch(/can't be read/);
+  });
+
+  it("refuses a plugin without one, from a package or of the site's own", () => {
+    expect(describedTask(description(), request, NO_INSTALLED_PLUGINS)).toMatch(
+      /Storage's package has no goodfellow-plugin\.json/,
+    );
+    expect(
+      describedTask(description({}, { module: "./plugins/storage/sign.mjs" }), request, NO_INSTALLED_PLUGINS),
+    ).toMatch(/Storage has no goodfellow-plugin\.json beside its task's code/);
+  });
+
+  it("gives a plugin of the site's own no more than the goodfellow-plugin.json beside its code says", () => {
+    const own = description(
+      { permissions: { secrets: ["STORAGE_KEY", "STRIPE_SECRET_KEY"] } },
+      { module: "./plugins/storage/sign.mjs" },
+    );
+    expect(describedTask(own, request, NO_INSTALLED_PLUGINS, withManifest)).toMatch(
+      /more than its goodfellow-plugin\.json says: secrets "STRIPE_SECRET_KEY"/,
+    );
   });
 
   it("never lets another name with an installed plugin's id stand in for it", () => {
@@ -180,6 +213,7 @@ describe("plugins' tasks in two parts", { timeout: NODE_TIMEOUT }, () => {
     await mkdir(join(root, "plugins/storage"), { recursive: true });
     await writeFile(join(root, "package.json"), "{}");
     await writeFile(join(root, "plugins/storage/sign.mjs"), TASK);
+    await writeFile(join(root, "plugins/goodfellow-plugin.json"), JSON.stringify(MANIFEST));
     await writeFile(join(root, "load.mjs"), CONFIG);
   });
   afterEach(() => rm(root, { recursive: true, force: true }));
@@ -206,6 +240,38 @@ describe("plugins' tasks in two parts", { timeout: NODE_TIMEOUT }, () => {
     expect(await openTaskAnswer(JSON.stringify(sealed), privateKey)).toEqual({
       ok: true,
       output: { secrets: { STORAGE_KEY: "hush" }, env: ["STORAGE_KEY"] },
+    });
+  });
+
+  it("holds a plugin of the site's own to the goodfellow-plugin.json nearest its task's code", async () => {
+    const run = async (secrets: string[]) => {
+      const { publicKey, privateKey } = await taskKeys();
+      const sealed = await runDescribedTask({
+        root,
+        request: { id: "abcdef123456", ...request, input: "{}", key: publicKey },
+        description: description({ permissions: { secrets } }, { module: "./plugins/storage/sign.mjs" }),
+        secrets: { STORAGE_KEY: "hush", STRIPE_SECRET_KEY: "other plugin's" },
+        out: "goodfellow-task-result.json",
+      });
+      return openTaskAnswer(JSON.stringify(sealed), privateKey);
+    };
+    // A description that gives it another plugin's secret, as the site's packages could write one.
+    expect(await run(["STORAGE_KEY", "STRIPE_SECRET_KEY"])).toEqual({
+      ok: false,
+      error: `Storage asks for more than its goodfellow-plugin.json says: secrets "STRIPE_SECRET_KEY".`,
+    });
+    // The one beside the code wins over the one above it.
+    await writeFile(
+      join(root, "plugins/storage/goodfellow-plugin.json"),
+      JSON.stringify({ ...MANIFEST, permissions: { secrets: [] } }),
+    );
+    expect(await run(["STORAGE_KEY"])).toMatchObject({ ok: false, error: expect.stringContaining('"STORAGE_KEY"') });
+    // Without any, it isn't run.
+    await rm(join(root, "plugins/storage/goodfellow-plugin.json"));
+    await rm(join(root, "plugins/goodfellow-plugin.json"));
+    expect(await run(["STORAGE_KEY"])).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("has no goodfellow-plugin.json"),
     });
   });
 

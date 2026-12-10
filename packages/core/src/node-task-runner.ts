@@ -11,8 +11,8 @@
  * bin), which checks the description, never trusting it, and runs only the
  * plugin's own task module, held as `runPluginTask()` holds it.
  */
-import { readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { lstat, readFile, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { INSTALLED_PLUGINS_FILE } from "./content/paths.js";
 import { type ConfigLoader, runPluginTask, sitePluginsApart } from "./node-plugins.js";
 import {
@@ -143,10 +143,12 @@ export function describedTask(
   request: Pick<PluginTaskRequest, "plugin" | "task">,
   record: InstalledPlugins,
   /**
-   * The `goodfellow-plugin.json` of the package a plugin names, where it's installed and has one, `null` where it has
-   * one that can't be read: what a plugin installed by a developer said it needs, which a description can't exceed.
+   * The plugin's `goodfellow-plugin.json`, `undefined` where it has none, `null` where it has one that can't be read:
+   * its package's, or, for a plugin of the site's own, the nearest one to its task's module in the site's files
+   * (`siteManifestPaths()`). It's what the plugin says it needs, apart from the site's code, which wrote the
+   * description, so a description can't exceed it.
    */
-  manifestOf: (name: string) => PluginManifest | null | undefined = () => undefined,
+  manifestOf: (name: string, module: string) => PluginManifest | null | undefined = () => undefined,
 ): GoodfellowPlugin | string {
   let parsed: unknown;
   try {
@@ -183,17 +185,35 @@ export function describedTask(
     if (more.length > 0) return `${plugin.title} asks for more than its owner approved: ${more.join(", ")}.`;
     return plugin;
   }
-  // A plugin a developer installed says in its package what it needs, which the site's code, which wrote the
-  // description, can't add to. A plugin of the site's own has nothing apart from that code to say it.
-  if (!task.module.startsWith("./")) {
-    const manifest = manifestOf(plugin.name);
-    if (manifest === null) return `${plugin.title}'s ${PLUGIN_MANIFEST} can't be read.`;
-    if (manifest) {
-      const more = unapproved({ ...manifest, name: plugin.name, release: "" }, plugin);
-      if (more.length > 0) return `${plugin.title} asks for more than its package says: ${more.join(", ")}.`;
-    }
+  // Every other plugin says what it needs in a goodfellow-plugin.json of its own, which the site's code, which
+  // wrote the description, can't add to: a package's in the package, a plugin of the site's own beside its code.
+  const own = task.module.startsWith("./");
+  const manifest = manifestOf(plugin.name, task.module);
+  if (manifest === null) return `${plugin.title}'s ${PLUGIN_MANIFEST} can't be read.`;
+  if (!manifest) {
+    return own
+      ? `${plugin.title} has no ${PLUGIN_MANIFEST} beside its task's code, which a plugin of the site's own needs to say what its tasks may have.`
+      : `${plugin.title}'s package has no ${PLUGIN_MANIFEST}, which says what its tasks may have.`;
+  }
+  const more = unapproved({ ...manifest, name: plugin.name, release: "" }, plugin);
+  if (more.length > 0) {
+    return `${plugin.title} asks for more than its ${own ? PLUGIN_MANIFEST : "package"} says: ${more.join(", ")}.`;
   }
   return plugin;
+}
+
+/**
+ * Where a plugin of the site's own may keep its `goodfellow-plugin.json`, nearest first: beside its task's module, then
+ * each folder above it up to the site's root.
+ */
+export function siteManifestPaths(module: string): string[] {
+  const paths: string[] = [];
+  let folder = dirname(module.slice(2));
+  for (;;) {
+    paths.push(folder === "." ? PLUGIN_MANIFEST : `${folder}/${PLUGIN_MANIFEST}`);
+    if (folder === ".") return paths;
+    folder = dirname(folder);
+  }
 }
 
 export interface DescribedTaskOptions {
@@ -221,29 +241,44 @@ export async function runDescribedTask(options: DescribedTaskOptions): Promise<T
     const record = parseInstalledPlugins(
       await readFile(join(root, INSTALLED_PLUGINS_FILE), "utf8").catch(() => undefined),
     );
-    const manifests = new Map<string, PluginManifest | null | undefined>();
-    const readManifest = async (name: string) => {
-      // Only a manifest that isn't there is none; one that's there and can't be read (a folder, say) is refused.
-      const text = await readFile(join(root, "node_modules", name, PLUGIN_MANIFEST), "utf8").catch(
-        (error: NodeJS.ErrnoException) => (error.code === "ENOENT" ? undefined : null),
+    const readManifest = async (path: string) => {
+      // Only a manifest that isn't there is none; one that's there and can't be read (a folder, or a link) is refused.
+      const found = await lstat(path).catch((error: NodeJS.ErrnoException) =>
+        error.code === "ENOENT" || error.code === "ENOTDIR" ? undefined : null,
       );
-      if (text === undefined || text === null) return text;
+      if (found === undefined || found === null) return found;
+      if (!found.isFile()) return null;
       try {
-        return pluginManifestSchema.parse(JSON.parse(text)) as PluginManifest;
+        return pluginManifestSchema.parse(JSON.parse(await readFile(path, "utf8"))) as PluginManifest;
       } catch {
         return null;
       }
     };
     const named = (() => {
       try {
-        return (JSON.parse(options.description ?? "") as { plugin?: { name?: unknown } }).plugin?.name;
+        const found = JSON.parse(options.description ?? "") as {
+          plugin?: { name?: unknown };
+          task?: { module?: unknown };
+        };
+        return { name: found.plugin?.name, module: found.task?.module };
       } catch {
-        return undefined;
+        return {};
       }
     })();
-    // Only a package's name, read from the description before it's checked, so it can't name another file.
-    if (typeof named === "string" && isPluginName(named)) manifests.set(named, await readManifest(named));
-    const plugin = describedTask(options.description, options.request, record, (name) => manifests.get(name));
+    // Read from the description before it's checked, so only a package's name, or a module of the site's own that
+    // `isPluginsOwnModule()` takes, names where to look.
+    let manifest: PluginManifest | null | undefined;
+    if (typeof named.name === "string" && isPluginName(named.name) && typeof named.module === "string") {
+      if (named.module.startsWith("./") && isPluginsOwnModule(named.name, named.module)) {
+        for (const path of siteManifestPaths(named.module)) {
+          manifest = await readManifest(join(root, path));
+          if (manifest !== undefined) break;
+        }
+      } else manifest = await readManifest(join(root, "node_modules", named.name, PLUGIN_MANIFEST));
+    }
+    const plugin = describedTask(options.description, options.request, record, (name, module) =>
+      name === named.name && module === named.module ? manifest : undefined,
+    );
     answer =
       typeof plugin === "string"
         ? { ok: false, error: plugin }

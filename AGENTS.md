@@ -2835,23 +2835,25 @@ of it.
   which never loads the config: it reads the secrets with `taskSecretsFrom()` (which also reads GitHub's
   `GOODFELLOW_SECRETS`), checks the description as the site's code wrote it (`describedTask()`: the request's plugin and
   task, the plugin's own module, `isPluginsOwnModule()`, from its package for a plugin `installed.json` names, never a
-  site file, `pluginProblems()`, and no more than `installed.json` approved), runs it with `runPluginTask()`, held as
-  build steps are, and seals the answer to the request's key (`sealTaskAnswer()`, ECDH and AES-GCM), which only the page
-  opens (`openTaskAnswer()`), so a task's output never needs to be secret from the repository. GitLab gives every job
-  every variable that isn't scoped to an environment, so its task job alone is in `TASK_ENVIRONMENT`, which owners scope
-  plugins' variables to; Bitbucket gives every step every repository variable, so there only the plugin's own code is
-  held to its secrets. None of it holds against whoever can publish the site's code, and the docs say so.
-  `goodfellow task` without `--describe` (`runTask()`, `writeTaskResult()`) is the one-job run of sites' setups from
-  before 0.9, which updates can't change. The dev API runs tasks on the computer (`DevApiOptions.tasks`,
-  `localStore().tasks`); full-stack sites pass them through the app API's `task` route; the broker offers `tasks.run`
-  unasked, since it runs only installed plugins' code. Problems are `PluginTaskError`s, which the admin panel words with
-  `plugins.task.*`. Backends say where tasks' secrets are kept (`PluginTasks.secretsPlace()`, a `TaskSecretsPlace`:
-  GitHub's form for a new Actions secret, GitLab's CI/CD variables, Bitbucket's repository variables, the dev servers'
-  `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each task runs, and the sites' `.gitignore` leaves out),
-  or a full-stack site's server with its CI), and `pluginSecretsHelp()` (`plugin-secrets.ts`) words the steps with the
-  plugin's declared secrets (`plugins.secrets.*`) for `api.secretsHelp()`; `api.openSecretsLink()` opens only the links
-  it gave, since frames can't open tabs. Task branches are left out of Vercel's previews (`git.deploymentEnabled`).
-  Content repositories can't run them yet.
+  site file, `pluginProblems()`, no more than `installed.json` approved, and no more than the plugin's
+  `goodfellow-plugin.json` says, which the runner reads itself, from the package or, for a plugin of the site's own, the
+  nearest one beside or above its task's module, `siteManifestPaths()`, refusing a plugin with none), runs it with
+  `runPluginTask()`, held as build steps are, and seals the answer to the request's key (`sealTaskAnswer()`, ECDH and
+  AES-GCM), which only the page opens (`openTaskAnswer()`), so a task's output never needs to be secret from the
+  repository. GitLab gives every job every variable that isn't scoped to an environment, so its task job alone is in
+  `TASK_ENVIRONMENT`, which owners scope plugins' variables to; Bitbucket gives every step every repository variable, so
+  there only the plugin's own code is held to its secrets. None of it holds against whoever can publish the site's code,
+  and the docs say so. `goodfellow task` without `--describe` (`runTask()`, `writeTaskResult()`) is the one-job run of
+  sites' setups from before 0.9, which updates can't change. The dev API runs tasks on the computer
+  (`DevApiOptions.tasks`, `localStore().tasks`); full-stack sites pass them through the app API's `task` route; the
+  broker offers `tasks.run` unasked, since it runs only installed plugins' code. Problems are `PluginTaskError`s, which
+  the admin panel words with `plugins.task.*`. Backends say where tasks' secrets are kept (`PluginTasks.secretsPlace()`,
+  a `TaskSecretsPlace`: GitHub's form for a new Actions secret, GitLab's CI/CD variables, Bitbucket's repository
+  variables, the dev servers' `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each task runs, and the
+  sites' `.gitignore` leaves out), or a full-stack site's server with its CI), and `pluginSecretsHelp()`
+  (`plugin-secrets.ts`) words the steps with the plugin's declared secrets (`plugins.secrets.*`) for
+  `api.secretsHelp()`; `api.openSecretsLink()` opens only the links it gave, since frames can't open tabs. Task branches
+  are left out of Vercel's previews (`git.deploymentEnabled`). Content repositories can't run them yet.
 - **Media storage:** a plugin with `mediaStorage` keeps the site's media outside the repository: its admin module's
   `media` (`PluginMediaStorage`: `ready`, `upload` of a batch, `remove`) answers the Media screen through
   `usePluginMedia()`, and `content/media-storage.json` (`MEDIA_STORAGE_FILE`, content kind `storage`, written with
