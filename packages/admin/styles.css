@@ -441,6 +441,7 @@ body,
 }
 
 .gfa-sidebar-heading {
+  flex-shrink: 0;
   margin: 12px 10px 4px;
   color: var(--gfa-text-faint);
   font-size: 11px;
@@ -463,6 +464,7 @@ body,
 .gfa-sidebar-list {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   gap: 2px;
   margin: 0;
   padding: 0;
@@ -470,6 +472,7 @@ body,
 }
 
 .gfa-sidebar-divider {
+  flex-shrink: 0;
   width: 100%;
   margin: 10px 0;
   border: 0;
