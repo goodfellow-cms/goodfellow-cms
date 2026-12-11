@@ -105,12 +105,21 @@ function loadsInCss(value: string): boolean {
  * or a comment in it is never one CSS reads as a single address, so it's taken out with whatever it spans. A quoted
  * one may have spaces and parentheses (`url("/media/palette (1).svg")`), but not a quote, a comment, another `url(`,
  * or the end of a declaration or rule (`;`, `{`, `}`), which a match running from a string into the CSS after it
- * would need to reach anything that loads.
+ * would need to reach anything that loads, unless it's a picture in the file as a whole (`QUOTED_DATA_IMAGE`), whose
+ * `;` is its type's.
  */
 function isKeptCssAddress(address: string, quoted: boolean): boolean {
+  if (quoted && QUOTED_DATA_IMAGE.test(address)) return true;
   const spans = quoted ? /['"{};]|\/\*|url\s*\(/i : /[()'"\s]|\/\*/;
   return !spans.test(address) && LOADED_SVG_ADDRESS.test(normalizedSvgValue(address));
 }
+
+/**
+ * A picture in the file, quoted, as a whole (`"data:image/png;base64,…"`): its `;` separates the type's parameters,
+ * never a declaration, since the address holds nothing but the type, its parameters, and URL-safe or base64
+ * characters, with no quote, space, parenthesis, comment, or brace, so a match can't run on into the CSS after it.
+ */
+const QUOTED_DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp)(;[a-z\d-]+(=[a-z\d-]+)?)*,[\w+/=%.~-]*$/i;
 
 /**
  * CSS with what would load from another site taken out: `@import`, and

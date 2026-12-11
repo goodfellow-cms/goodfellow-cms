@@ -183,10 +183,10 @@ export function describedTask(
     const approved: ApprovedPlugin = { ...installed.manifest, name: plugin.name, release: installed.release };
     const more = unapproved(approved, plugin);
     if (more.length > 0) return `${plugin.title} asks for more than its owner approved: ${more.join(", ")}.`;
-    return plugin;
   }
-  // Every other plugin says what it needs in a goodfellow-plugin.json of its own, which the site's code, which
-  // wrote the description, can't add to: a package's in the package, a plugin of the site's own beside its code.
+  // Every plugin, an installed one too, says what it needs in a goodfellow-plugin.json of its own, which the site's
+  // code, which wrote the description, can't add to: a package's in the package, a plugin of the site's own beside
+  // its code. An installed plugin is held to both: what its owner approved, and what its package says now.
   const own = task.module.startsWith("./");
   const manifest = manifestOf(plugin.name, task.module);
   if (manifest === null) return `${plugin.title}'s ${PLUGIN_MANIFEST} can't be read.`;

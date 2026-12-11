@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { withoutCssComments } from "./css-comments.js";
+import { cssImageSetStrings, withoutCssComments } from "./css-comments.js";
 import { themeCssLoads } from "./themes.js";
 
 describe("withoutCssComments", () => {
@@ -21,6 +21,16 @@ describe("withoutCssComments", () => {
     const css = 'a{content:"/*"} b{content:"\\\r\n*/*"} c{background:url(https://tracker.example/x)} d{content:"*/"}';
     expect(withoutCssComments(css)).toBe(css);
     expect(themeCssLoads(css)).toContain("https://tracker.example/x");
+  });
+
+  it("reads `#url(` and `@url(` as a hash or at-keyword, never a url(, so a comment after them is one", () => {
+    const css = 'body{--x:#url(/* ) " */);background:image-set("https://tracker.example/x.png" 1x)}';
+    expect(withoutCssComments(css)).toBe('body{--x:#url();background:image-set("https://tracker.example/x.png" 1x)}');
+    expect(cssImageSetStrings(withoutCssComments(css))).toEqual(["https://tracker.example/x.png"]);
+    expect(themeCssLoads(css)).toContain("https://tracker.example/x.png");
+    expect(withoutCssComments('a{b:@url(/* ) " */)}')).toBe("a{b:@url()}");
+    // A real url( still holds its "/*" as an address.
+    expect(withoutCssComments("a{b:url(/*)}")).toBe("a{b:url(/*)}");
   });
 
   it("lets a theme's checks see the address", () => {

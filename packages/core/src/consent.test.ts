@@ -372,6 +372,10 @@ describe("held-back head code", () => {
     // `image-set()` loads a plain string.
     expect(held('<style>body { background: image-set("https://tracker.example.com/p.png" 1x) }</style>')).toBe(true);
     expect(held('<style>body { background: -webkit-image-set("/media/a.png" 1x) }</style>')).toBe(false);
+    // `#url(` is a hash, never a url(, so the comment after it hides nothing that follows.
+    expect(
+      held('<style>body{--x:#url(/* ) " */);background:image-set("https://tracker.example/x.png" 1x)}</style>'),
+    ).toBe(true);
     // As browsers read it: `image-set(` in a string opens nothing, an unquoted `url()` holds its quotes, and a
     // string ends at a line break.
     const later = 'b { background: image-set("https://tracker.example.com/p.png" 1x) }';

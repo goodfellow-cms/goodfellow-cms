@@ -95,6 +95,23 @@ describe("cssWithoutOutsideAddresses", () => {
     expect(cssWithoutOutsideAddresses("rect{fill:url(/media/palette (1).svg)}")).not.toContain("palette");
   });
 
+  it("keeps a quoted picture in the file, whose ; is its type's, but never one with anything else in it", () => {
+    const css = "rect{fill:url(\"data:image/png;base64,iVBORw0KGgo=\")}text{fill:url('data:image/svg+xml;utf8,x')}";
+    const pictures =
+      "rect{fill:url(\"data:image/png;base64,iVBORw0KGgo=\")}g{fill:url('data:image/webp;charset=utf-8;base64,AA')}";
+    expect(cssWithoutOutsideAddresses(pictures)).toBe(pictures);
+    expect(isCleanSvg(svg(`<style>${pictures}</style><rect width="4" height="4"/>`))).toBe(true);
+    // SVG pictures aren't among the kinds a file may load, quoted or not.
+    expect(cssWithoutOutsideAddresses(css)).not.toContain("svg+xml");
+    for (const spanning of [
+      'a{content:"url(data:image/png;";background:url(https://tracker.example/x);content:")"}',
+      'a{background:url("data:image/png;base64,AA;}b{background:url(https://tracker.example/x)}")}',
+      'a{background:url("data:image/png;base64,AA" ) url(https://tracker.example/x)}',
+    ]) {
+      expect(cssWithoutOutsideAddresses(spanning) ?? "").not.toContain("tracker.example");
+    }
+  });
+
   it("never keeps another site's address that a url( in a comment or a string runs on to", () => {
     for (const css of [
       "/* url(# */ rect { fill: url(https://tracker.example/x.svg#g); }",

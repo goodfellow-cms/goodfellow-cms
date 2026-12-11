@@ -1,7 +1,8 @@
 /**
  * CSS without its comments, as browsers read them: a `/*` in a string
  * (`content: "/*"`) or an unquoted `url(…)` (to its `)`, however `url` is
- * spelled with escapes, as `u\72l(`) starts none, and a string, which ends at
+ * spelled with escapes, as `u\72l(`, but never after `#` or `@`, which make
+ * the name a token of its own) starts none, and a string, which ends at
  * its quote or at a line break, passes over an escaped character whole.
  * Reading goes forwards only, searching on from each comment's start, so a
  * comment that never ends can't make the time it takes grow with the square
@@ -26,6 +27,11 @@ export function withoutCssComments(css: string): string {
         // An escaped line break carries the string on to the next line, a CR LF pair being one.
         at += inside === "\\" ? (css.startsWith("\r\n", at + 1) ? 3 : 2) : 1;
       }
+      continue;
+    }
+    // A hash (`#url`) or at-keyword (`@url`) is one token with its name, never a `url(`, so it's passed over whole.
+    if ((char === "#" || char === "@") && at + 1 < css.length) {
+      at = Math.max(nameEnd(css, at + 1), at + 1);
       continue;
     }
     if (char === "\\" || NAME_CHAR.test(char)) {

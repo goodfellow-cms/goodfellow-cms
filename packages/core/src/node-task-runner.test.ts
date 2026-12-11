@@ -103,10 +103,23 @@ describe("describedTask", () => {
         },
       },
     };
-    expect(typeof describedTask(description(), request, record)).toBe("object");
+    expect(typeof describedTask(description(), request, record, withManifest)).toBe("object");
     expect(
-      describedTask(description({ permissions: { secrets: ["STORAGE_KEY", "S3_SECRET"] } }), request, record),
+      describedTask(
+        description({ permissions: { secrets: ["STORAGE_KEY", "S3_SECRET"] } }),
+        request,
+        record,
+        withManifest,
+      ),
     ).toMatch(/more than its owner approved: secrets "S3_SECRET"/);
+    // Held to its package's goodfellow-plugin.json as it is now too: one it lost, can't be read, or that asks for less
+    // than its owner approved gives the task no more than it says.
+    expect(describedTask(description(), request, record)).toMatch(/package has no goodfellow-plugin\.json/);
+    expect(describedTask(description(), request, record, () => null)).toMatch(/can't be read/);
+    const narrower = () => ({ ...MANIFEST, permissions: {} });
+    expect(describedTask(description(), request, record, narrower)).toMatch(
+      /more than its package says: secrets "STORAGE_KEY"/,
+    );
     // Its task runs only from its package, never a file of the site's, which a plugin of the site's own may use.
     expect(describedTask(description({}, { module: "./plugins/storage/sign.mjs" }), request, record)).toMatch(
       /isn't in its own package/,
