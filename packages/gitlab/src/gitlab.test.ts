@@ -258,6 +258,43 @@ describe("signing in with GitLab (OAuth with PKCE)", () => {
     }
   });
 
+  it("keeps nothing a restore's renewal brings once the sign-in is forgotten, while it waits for GitLab", async () => {
+    const fake = fakeGitLab({
+      project: "parish/web/site",
+      files: FILES,
+      oauth: { clientId: "app-1", user: { username: "u" }, expiresIn: 1 },
+    });
+    let held = false;
+    let release: (() => void) | undefined;
+    const fetcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      if (held && request.url.endsWith("/api/v4/user")) return new Promise<Response>(() => {});
+      const answer = await fake.fetch(request);
+      // GitLab has renewed the sign-in, but its answer arrives only once the sign-in has been forgotten.
+      if (held && request.url.endsWith("/oauth/token")) await new Promise<void>((done) => (release = done));
+      return answer;
+    }) as typeof fetch;
+    const local = memoryStorage();
+    const session = memoryStorage();
+    const location = fakeLocation("https://parish.example/admin/#/pages");
+    const tab = () =>
+      gitlab({ project: "parish/web/site", clientId: "app-1", fetch: fetcher, storage: { local, session }, location });
+    const first = tab();
+    await first.startRedirect(true);
+    location.current = fake.authorize(location.assigned[0] ?? "");
+    await first.restore();
+    // As the token broker does with a sign-in kept from before it: restoring renews it, and then reading the person
+    // never answers, so the broker gives up waiting and forgets it.
+    held = true;
+    const host = tab();
+    void host.restore();
+    await vi.waitFor(() => expect(release).toBeDefined());
+    host.forget?.();
+    release?.();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect([...local.items.keys(), ...session.items.keys()].filter((key) => key.startsWith("goodfellow:"))).toEqual([]);
+  });
+
   it("rejects a return whose state doesn't match", async () => {
     const { fake, host, location } = setup({ oauth: { clientId: "app-1", user: { username: "u" } } }, "app-1");
     await host.startRedirect(false);

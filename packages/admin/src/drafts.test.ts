@@ -299,6 +299,11 @@ describe("forgetBrowserDrafts", () => {
       },
     };
     expect(await forgetBrowserDrafts(told, blocked, turns())).toBe(false);
+    // Emptied, but where tabs can't take turns and couldn't be told either, a keeper another tab made just before may
+    // read the table's record after it.
+    const noTurns: ClearLock = async () => false;
+    expect(await forgetBrowserDrafts(told, async () => {}, noTurns)).toBe(false);
+    expect(await forgetBrowserDrafts(storage, async () => {}, noTurns)).toBe(true);
   });
 
   it("keeps the mark where the table's emptying is aborted after its request succeeded", async () => {

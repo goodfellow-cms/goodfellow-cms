@@ -245,8 +245,8 @@ async function clearDraftTable(signOut = false): Promise<void> {
  * person to sign in on this computer, who may be someone with less access, doesn't find them. Where the table can't
  * be emptied now, it stays marked, and keepers made later show and keep nothing until they've emptied it. Drafts kept
  * by the site's host aren't touched: they're only no longer opened by themselves. It gives `false` where the table
- * couldn't be emptied and either couldn't be marked or other tabs couldn't be told of the sign-out, so whoever signs out
- * can be told that what's kept here could still be found.
+ * couldn't be emptied and either couldn't be marked or other tabs couldn't be told of the sign-out, or where tabs
+ * can't take turns and couldn't be told, so whoever signs out can be told that what's kept here could still be found.
  */
 export async function forgetBrowserDrafts(
   storage: (Pick<Storage, "length" | "key"> & MarkStorage) | undefined = localStorageOrNone(),
@@ -268,10 +268,10 @@ export async function forgetBrowserDrafts(
   // before this has emptied it. Where tabs can't take turns, signing out empties it all the same, and no keeper
   // empties it for an earlier sign-out.
   let forgotten = false;
+  let told = false;
   const forget = async () => {
     // Keepers other tabs made before now keep nothing more, since each checks this in its turn before it writes. The
     // table's own record (`SIGNED_OUT`) does the same where this can't be written, once the table has been emptied.
-    let told = false;
     try {
       const signedOut = `${Date.now()}-${Math.random()}`;
       storage?.setItem(SIGN_OUT_KEY, signedOut);
@@ -298,7 +298,12 @@ export async function forgetBrowserDrafts(
       storage?.removeItem(UNCLEARED_KEY);
     } catch {}
   };
-  if (!(await lock(forget))) await forget();
+  if (!(await lock(forget))) {
+    await forget();
+    // Without turns, a keeper another tab made just before this may read the table's record only after it, so only
+    // local storage tells it of the sign-out: where that couldn't be written, its drafts could come back.
+    if (!told) forgotten = false;
+  }
   return forgotten;
 }
 
