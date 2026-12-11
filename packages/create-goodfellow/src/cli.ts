@@ -333,8 +333,8 @@ async function main(): Promise<void> {
     const plugin = await findPlugin(name, versions["@goodfellow-cms/core"] ?? "");
     stdout.write(`\n${printable(plugin.manifest.title)} (${name} ${plugin.release.version}) asks to:\n`);
     for (const line of pluginAsks(plugin)) stdout.write(`  - ${line}\n`);
-    // Installing records what it asks as approved, so someone at a terminal says so first; --yes and scripts, which
-    // named it themselves, approve it by naming it.
+    // Installing records what it asks as approved, so someone at a terminal says so first; --yes, and input that isn't
+    // a terminal, approve it by naming it.
     if (stdin.isTTY && !values.yes) {
       const install = await choose(`Install ${printable(plugin.manifest.title)}?`, [
         { value: true, label: "Yes, install it" },
