@@ -37,6 +37,30 @@ describe("forgetSignIn", () => {
     expect(silent.happened).toEqual(["forgotten"]);
     answer({ signOut: async () => void silent.happened.push("signed out") } as never);
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(silent.happened).toEqual(["forgotten", "signed out"]);
+    expect(silent.happened).toEqual(["forgotten", "signed out", "forgotten"]);
+  });
+
+  it("forgets again what a restore that answers late saved, where it then fails", async () => {
+    let saved = false;
+    let fail: (error: Error) => void = () => {};
+    const late = host(
+      () =>
+        new Promise((_, reject) => {
+          fail = (error) => {
+            // As GitLab does where renewing the sign-in succeeds and reading the person afterwards doesn't.
+            saved = true;
+            reject(error);
+          };
+        }),
+    );
+    late.host.forget = () => {
+      saved = false;
+      return late.happened.push("forgotten");
+    };
+    await forgetSignIn(late.host, 5);
+    fail(new Error("GitLab answered 500"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(saved).toBe(false);
+    expect(late.happened).toEqual(["forgotten", "forgotten"]);
   });
 });

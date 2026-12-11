@@ -11,6 +11,13 @@ const UNCLEARED_KEY = "goodfellow.drafts-uncleared";
  * remembers it as it's made, and checks it again in its turn, just before it reads or writes the table.
  */
 const SIGN_OUT_KEY = "goodfellow.drafts-sign-out";
+/**
+ * The table's own record of the last sign-out, which signing out changes in the same transaction that empties the
+ * table, so it holds where local storage can't be written, such as when it's full. Each keeper remembers it as it's
+ * made, and writes only in a transaction that finds it unchanged, so no keeper made before a sign-out in any tab can
+ * put a draft back after it. Its key is no site's, since sites' keys are addresses.
+ */
+const SIGNED_OUT = "\u0000signed-out";
 
 type MarkStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -72,10 +79,23 @@ export function browserDraftKeeper(key: string): DraftKeeper {
     return database;
   };
   const table = async (mode: IDBTransactionMode) => (await open()).transaction(TABLE, mode).objectStore(TABLE);
+  // Read as the keeper is made, so a sign-out in another tab after that changes it before this keeper writes. A
+  // keeper made in the moment between another tab's sign-out and this read finishing takes that sign-out as before it,
+  // which is right, since it was made after it.
+  const signedOutAs = table("readonly").then((store) => request(store.get(SIGNED_OUT)));
+  signedOutAs.catch(() => {});
+  /** Whether no sign-out has come since the keeper was made, read in the transaction that goes on to use the table. */
+  const unchanged = async (store: IDBObjectStore) => (await request(store.get(SIGNED_OUT))) === (await signedOutAs);
   return closedOnSignOut({
-    load: async () => (await request((await table("readonly")).get(key))) as KeptDraft | undefined,
+    load: async () => {
+      await signedOutAs;
+      const store = await table("readonly");
+      return (await unchanged(store)) ? ((await request(store.get(key))) as KeptDraft | undefined) : undefined;
+    },
     save: async (draft) => {
+      await signedOutAs;
       const store = await table("readwrite");
+      if (!(await unchanged(store))) return;
       if (draft) await request(store.put(draft, key));
       else await request(store.delete(key));
     },
@@ -172,8 +192,12 @@ function readKey(storage: MarkStorage, key: string): string | null {
   }
 }
 
-/** Empties the table `browserDraftKeeper()` keeps drafts in, for every site at this address. */
-async function clearDraftTable(): Promise<void> {
+/**
+ * Empties the table `browserDraftKeeper()` keeps drafts in, for every site at this address. Signing out (`signOut`)
+ * records a new sign-out in the same transaction, which keepers made before it check before they write; emptying it
+ * for an earlier sign-out keeps the record as it was, so keepers made since go on keeping.
+ */
+async function clearDraftTable(signOut = false): Promise<void> {
   if (typeof indexedDB === "undefined") return;
   const database = await new Promise<IDBDatabase>((resolve, reject) => {
     const opening = indexedDB.open(DATABASE, 1);
@@ -189,7 +213,18 @@ async function clearDraftTable(): Promise<void> {
       transaction.oncomplete = () => resolve();
       transaction.onabort = () => reject(transaction.error ?? new Error("The drafts couldn't be cleared."));
       transaction.onerror = () => reject(transaction.error);
-      transaction.objectStore(TABLE).clear();
+      const store = transaction.objectStore(TABLE);
+      if (signOut) {
+        store.clear();
+        store.put(`${Date.now()}-${Math.random()}`, SIGNED_OUT);
+        return;
+      }
+      const reading = store.get(SIGNED_OUT);
+      reading.onsuccess = () => {
+        const last = reading.result;
+        store.clear();
+        if (last !== undefined) store.put(last, SIGNED_OUT);
+      };
     });
   } finally {
     database.close();
@@ -201,11 +236,12 @@ async function clearDraftTable(): Promise<void> {
  * person to sign in on this computer, who may be someone with less access, doesn't find them. Where the table can't
  * be emptied now, it stays marked, and keepers made later show and keep nothing until they've emptied it. Drafts kept
  * by the site's host aren't touched: they're only no longer opened by themselves. It gives `false` where the table
- * could be neither emptied nor marked, so whoever signs out can be told that what's kept here could still be found.
+ * couldn't be emptied and either couldn't be marked or other tabs couldn't be told of the sign-out, so whoever signs out
+ * can be told that what's kept here could still be found.
  */
 export async function forgetBrowserDrafts(
   storage: (Pick<Storage, "length" | "key"> & MarkStorage) | undefined = localStorageOrNone(),
-  clearTable: () => Promise<void> = clearDraftTable,
+  clearTable: () => Promise<void> = () => clearDraftTable(true),
   lock: ClearLock = webLock,
 ): Promise<boolean> {
   // Keepers made before now keep nothing more, and what they're saving now is saved before the table is emptied.
@@ -224,9 +260,13 @@ export async function forgetBrowserDrafts(
   // empties it for an earlier sign-out.
   let forgotten = false;
   const forget = async () => {
-    // Keepers other tabs made before now keep nothing more, since each checks this in its turn before it writes.
+    // Keepers other tabs made before now keep nothing more, since each checks this in its turn before it writes. The
+    // table's own record (`SIGNED_OUT`) does the same where this can't be written, once the table has been emptied.
+    let told = false;
     try {
-      storage?.setItem(SIGN_OUT_KEY, `${Date.now()}-${Math.random()}`);
+      const signedOut = `${Date.now()}-${Math.random()}`;
+      storage?.setItem(SIGN_OUT_KEY, signedOut);
+      told = readKey(storage as MarkStorage, SIGN_OUT_KEY) === signedOut;
     } catch {}
     // Marked first, so a table this can't empty, or a tab closed while it does, still shows nothing it kept to
     // whoever signs in next: keepers empty it before they load anything (`inTurn()`).
@@ -240,7 +280,8 @@ export async function forgetBrowserDrafts(
     try {
       await clearTable();
     } catch {
-      forgotten = marked;
+      // Not emptied, so its record of sign-outs is as it was: only local storage tells other tabs' keepers.
+      forgotten = marked && told;
       return;
     }
     forgotten = true;

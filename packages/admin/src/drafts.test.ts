@@ -1,7 +1,7 @@
 import { type KeptDraft, memoryKeeper, SignInError, type SiteContent } from "@goodfellow-cms/core";
 import { describe, expect, it, vi } from "vitest";
 import type { LoadState } from "./admin-context.js";
-import { type ClearLock, closedOnSignOut, draftAndLive, forgetBrowserDrafts } from "./drafts.js";
+import { browserDraftKeeper, type ClearLock, closedOnSignOut, draftAndLive, forgetBrowserDrafts } from "./drafts.js";
 
 const ready: LoadState = { status: "ready", content: {} as SiteContent, revision: "abc", media: [] };
 const changes = async () => [{ path: "content/pages/about.json", content: "{}" }];
@@ -289,6 +289,16 @@ describe("forgetBrowserDrafts", () => {
     full = true;
     expect(await forgetBrowserDrafts(storage, blocked, turns())).toBe(false);
     expect(await forgetBrowserDrafts(undefined, blocked, turns())).toBe(false);
+    // Marked, but other tabs couldn't be told of the sign-out, so a keeper one made before it could still keep.
+    full = false;
+    const told = {
+      ...storage,
+      setItem: (key: string, value: string) => {
+        if (key === "goodfellow.drafts-sign-out") throw new DOMException("Full", "QuotaExceededError");
+        storage.setItem(key, value);
+      },
+    };
+    expect(await forgetBrowserDrafts(told, blocked, turns())).toBe(false);
   });
 
   it("keeps the mark where the table's emptying is aborted after its request succeeded", async () => {
@@ -311,6 +321,111 @@ describe("forgetBrowserDrafts", () => {
     expect(items.get("goodfellow.drafts-uncleared")).toBe("1");
   });
 });
+
+describe("browserDraftKeeper", () => {
+  const site = "https://site.example/";
+  const draft: KeptDraft = { name: "20261209-abc", version: 1, base: "abc", changes: [], originals: {} };
+  /** Local storage with no room left, so nothing written there tells other tabs anything. */
+  const full = {
+    length: 0,
+    key: () => null,
+    getItem: () => null,
+    setItem: () => {
+      throw new DOMException("Full", "QuotaExceededError");
+    },
+    removeItem: () => {},
+  };
+
+  it("keeps nothing from a keeper another tab made before it signed out, where local storage is full", async () => {
+    const database = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", full);
+    try {
+      const keeper = browserDraftKeeper(site);
+      await keeper.save(draft);
+      expect(database.rows.get(site)).toEqual(draft);
+      // Another tab signs out as `forgetBrowserDrafts()` does there: it empties the table and records the sign-out.
+      database.rows.clear();
+      database.rows.set("\u0000signed-out", "another tab");
+      await keeper.save(draft);
+      expect(database.rows.has(site)).toBe(false);
+      expect(await keeper.load()).toBeUndefined();
+      const fresh = browserDraftKeeper(site);
+      await fresh.save(draft);
+      expect(await fresh.load()).toEqual(draft);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("records each sign-out in the table it empties, and keeps the record where it's emptied for an earlier one", async () => {
+    const database = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    try {
+      database.rows.set(site, draft);
+      expect(await forgetBrowserDrafts(full, undefined, turns())).toBe(true);
+      expect(database.rows.has(site)).toBe(false);
+      const recorded = database.rows.get("\u0000signed-out");
+      expect(recorded).toEqual(expect.any(String));
+      // A keeper made since empties it again for a sign-out that couldn't: its record stays, so it keeps drafts.
+      const marked = {
+        getItem: (key: string) => (key === "goodfellow.drafts-uncleared" ? "1" : null),
+        setItem() {},
+        removeItem() {},
+      };
+      vi.stubGlobal("localStorage", marked);
+      const keeper = browserDraftKeeper(site);
+      await keeper.save(draft);
+      expect(database.rows.get("\u0000signed-out")).toBe(recorded);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+/**
+ * IndexedDB as far as the keeper uses it: one table, whose requests change it as they're made and answer a moment
+ * later, and whose transactions complete once their requests have answered.
+ */
+function fakeIndexedDB() {
+  const rows = new Map<string, unknown>();
+  const transaction = () => {
+    let pending = 0;
+    const tx: { oncomplete?: () => void; onabort?: () => void; onerror?: () => void; objectStore: () => unknown } = {
+      objectStore: () => store,
+    };
+    const answer = <T>(result: T) => {
+      pending++;
+      const asked: { result: T; onsuccess?: () => void; onerror?: () => void } = { result };
+      setTimeout(() => {
+        asked.onsuccess?.();
+        pending--;
+        setTimeout(() => {
+          if (pending === 0) tx.oncomplete?.();
+        });
+      });
+      return asked;
+    };
+    const store = {
+      get: (key: string) => answer(rows.get(key)),
+      put: (value: unknown, key: string) => answer(void rows.set(key, value)),
+      delete: (key: string) => answer(void rows.delete(key)),
+      clear: () => answer(void rows.clear()),
+    };
+    return tx;
+  };
+  const database = { transaction, close: () => {} };
+  return {
+    rows,
+    indexedDB: {
+      open: () => {
+        const opening: { result: typeof database; onsuccess?: () => void } = { result: database };
+        setTimeout(() => opening.onsuccess?.());
+        return opening;
+      },
+    },
+  };
+}
 
 /** Storage with no mark in it, so a keeper never tries to empty the table. */
 function noMarks() {
