@@ -11,6 +11,7 @@ import {
   MANIFEST_FILE,
   mediaAddresses,
   memoryStorage,
+  readKeptMedia,
   readManifest,
   readSearchFile,
   readSiteFiles,
@@ -461,6 +462,18 @@ describe("the app's copy", () => {
       "media/a.jpg",
       "media/sub/c.png",
     ]);
+  });
+
+  it("reads kept media past names an earlier release kept that the store now refuses", async () => {
+    const storage = memoryStorage();
+    await storage.write("media/a.jpg", "a");
+    await storage.write("media/a:b.jpg", "b");
+    await storage.write("site.json", "{}");
+    storage.fileUri = async (name) => {
+      if (name.includes(":")) throw new Error(`refused ${name}`);
+      return `file:///kept/${name}`;
+    };
+    expect([...(await readKeptMedia(storage))]).toEqual([["/media/a.jpg", "file:///kept/media/a.jpg"]]);
   });
 
   it("keeps the pictures a file shows, never other media", () => {

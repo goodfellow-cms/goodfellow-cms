@@ -27,10 +27,9 @@ import {
   type ContentStorage,
   findPage,
   isSitePath,
-  keptMedia,
   loadPage,
   type ManifestPage,
-  MEDIA_FOLDER,
+  readKeptMedia,
   readManifest,
   readSearchFile,
   readSiteFiles,
@@ -208,16 +207,6 @@ export interface GoodfellowSiteProps {
   children: ReactNode;
 }
 
-async function readMedia(storage: ContentStorage): Promise<Map<string, string>> {
-  const media = new Map<string, string>();
-  if (!storage.fileUri) return media;
-  for (const name of keptMedia(await storage.list())) {
-    const uri = await storage.fileUri(name);
-    if (uri) media.set(`/media/${name.slice(MEDIA_FOLDER.length)}`, uri);
-  }
-  return media;
-}
-
 /**
  * Keeps the app's copy of the site, and brings it up to date when the app
  * starts and whenever it comes back to the front. Until it has a copy, it
@@ -235,7 +224,7 @@ export function GoodfellowSite(props: GoodfellowSiteProps) {
     async (manifest: ApiManifest | undefined, status: SiteState["status"], code: string | undefined) => {
       if (!manifest) return setState((current) => ({ ...current, status: status === "ready" ? "missing" : status }));
       const files = await readSiteFiles(storage, manifest, code ?? manifest.mainLanguage);
-      setState({ manifest, files, media: await readMedia(storage), status: files ? status : "missing" });
+      setState({ manifest, files, media: await readKeptMedia(storage), status: files ? status : "missing" });
     },
     [storage],
   );

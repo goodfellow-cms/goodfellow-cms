@@ -163,6 +163,21 @@ export function keptMedia(names: string[]): string[] {
   return names.filter((name) => name.startsWith(MEDIA_FOLDER) && isKeptName(name));
 }
 
+/**
+ * The kept media files `storage` can show, by their `/media/` address, read as the app starts: only `keptMedia()`'s,
+ * since a store such as `fileStorage()` refuses the names `isKeptName()` doesn't take, and one refused would leave the
+ * app loading.
+ */
+export async function readKeptMedia(storage: ContentStorage): Promise<Map<string, string>> {
+  const media = new Map<string, string>();
+  if (!storage.fileUri) return media;
+  for (const name of keptMedia(await storage.list())) {
+    const uri = await storage.fileUri(name);
+    if (uri) media.set(`/media/${name.slice(MEDIA_FOLDER.length)}`, uri);
+  }
+  return media;
+}
+
 /** Whether the app reads every kind of content file the site's build did, so it can show what it downloads. */
 export function readsContent(manifest: Pick<ApiManifest, "version" | "content">): boolean {
   if (manifest.version !== 1) return false;
