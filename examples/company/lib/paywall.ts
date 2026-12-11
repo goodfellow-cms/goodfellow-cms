@@ -90,8 +90,38 @@ function requestCookie(request: Request, name: string): string | undefined {
   return parseCookies(request.headers.get("cookie") ?? "").get(name);
 }
 
+/**
+ * Whether a request is to this computer or an address on its private network, the places the site may be served over
+ * plain `http:`, as when trying it on a phone on the same Wi-Fi: `localhost`, `127.0.0.0/8`, `0.0.0.0`, `10/8`,
+ * `172.16/12`, `192.168/16`, `169.254/16`, and IPv6's loopback, unique local, and link-local addresses. A name that only
+ * DNS says is private, such as a container's, can't be told from here, so it gets a `Secure` cookie.
+ */
+export function onPrivateNetwork(url: string): boolean {
+  const host = new URL(url).hostname.toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || host === "[::]") return true;
+  // Whole first groups only: `fc::1` is `00fc::1`, outside `fc00::/7`, as `fe8::1` is outside `fe80::/10`.
+  if (/^\[f[cd][0-9a-f]{2}:/.test(host) || /^\[fe[89ab][0-9a-f]:/.test(host)) return true;
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(host);
+  if (!v4) return false;
+  const a = Number(v4[1]);
+  const b = Number(v4[2]);
+  return (
+    a === 127 ||
+    host === "0.0.0.0" ||
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 169 && b === 254)
+  );
+}
+
+/**
+ * The cookie, `Secure` everywhere but this computer and its private network (`onPrivateNetwork()`): a host that ends
+ * HTTPS before the site's server (a load balancer or a reverse proxy) hands it `http:` addresses, which aren't how
+ * browsers reached it.
+ */
 function cookieHeader(request: Request, value: string, seconds: number): string {
-  const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
+  const secure = onPrivateNetwork(request.url) ? "" : "; Secure";
   return `${PAYWALL_COOKIE}=${value}; Path=/; Max-Age=${seconds}; HttpOnly; SameSite=Lax${secure}`;
 }
 
@@ -191,10 +221,21 @@ export function isPageRequest(method: string, path: string): boolean {
 
 /**
  * A request's address as the router reads it, so no other spelling of an address gets past a check on it: escapes
- * such as `%70` for `p` undone, letters in lowercase, and repeated slashes as one. `undefined` for an address whose
+ * such as `%70` for `p` undone, letters in lowercase, repeated slashes as one, and `.` and `..` segments resolved. `undefined` for an address whose
  * escapes can't be read.
  */
 export function routedPath(pathname: string): string | undefined {
+  return routedPaths(pathname)?.[0];
+}
+
+/**
+ * Every reading of a request's address a check must cover: `routedPath()`'s, then, where it differs, the same without
+ * its `.` and `..` segments resolved. An escaped slash (`%2f`) stays inside one segment for Next.js's router, so
+ * `/members/pages/handbook%2f..%2f..` is routed to a members' version though, read with its dots resolved, it's
+ * `/members/`; a check that refuses or guards an address where either reading is one covers both. `undefined` for an
+ * address whose escapes can't be read.
+ */
+export function routedPaths(pathname: string): string[] | undefined {
   let path = pathname;
   // Each round undoes one layer of escapes, until none are left to undo.
   for (let round = 0; round < 5; round++) {
@@ -207,7 +248,29 @@ export function routedPath(pathname: string): string | undefined {
     if (decoded === path) break;
     path = decoded;
   }
-  return path.replace(/[\\/]+/g, "/").toLowerCase();
+  const plain = path.replace(/[\\/]+/g, "/").toLowerCase();
+  const resolved = withoutDotSegments(plain);
+  return resolved === plain ? [resolved] : [resolved, plain];
+}
+
+/**
+ * A path with its `.` and `..` segments resolved, as a URL parser resolves them, so a check on the path sees what a
+ * server or adapter after it that resolves them would.
+ */
+function withoutDotSegments(path: string): string {
+  const segments = path.split("/").slice(1);
+  const kept: string[] = [];
+  segments.forEach((segment, index) => {
+    const last = index === segments.length - 1;
+    if (segment === ".." || segment === ".") {
+      if (segment === "..") kept.pop();
+      // A path ending in one names the folder it leads to, as `/a/b/..` does `/a/`.
+      if (last) kept.push("");
+    } else {
+      kept.push(segment);
+    }
+  });
+  return `/${kept.join("/")}`;
 }
 
 /** Whether a request asks for a members' version itself, by its `routedPath()`, which only proxy.ts may send to. */

@@ -677,14 +677,16 @@ Content files are the product's data format; treat changes to them like API chan
 ## Apps
 
 - **What it is:** `@goodfellow-cms/expo` (`packages/expo`) shows a site natively in an Expo app from its content API,
-  with no server. `syncSite()` (`sync.ts`, no React Native, so it's tested in Node) reads the manifest, downloads the
-  files whose hash changed into a `ContentStorage` (`fileStorage()` from `@goodfellow-cms/expo/file-system`,
-  expo-file-system's documents; `memoryStorage()`), removes what the site no longer has, and keeps the pictures kept
-  files show (`mediaAddresses()`, images only, since videos and sound would fill the phone), downloading one again when
-  the manifest's `media` hash for it changes (once the kept manifest has hashes too). It keeps its old copy offline,
-  where the site has no API (`no-api`), and where `readsContent()` says the site's content versions are newer than the
-  app's core reads (`newer-content`). Hermes has no Web Crypto, so sync trusts the manifest's hashes, comparing them
-  with the kept manifest's. `keep` chooses the pages kept ahead; `loadPage()` downloads the rest when they're opened.
+  with no server. `syncSite()` (`sync.ts`, no React Native, so it's tested in Node) reads the manifest, keeping the copy
+  it has where the manifest names a file `isKeptName()` refuses (anything but plain paths within the copy, which
+  `fileStorage()` refuses too), downloads the files whose hash changed into a `ContentStorage` (`fileStorage()` from
+  `@goodfellow-cms/expo/file-system`, expo-file-system's documents; `memoryStorage()`), removes what the site no longer
+  has, and keeps the pictures kept files show (`mediaAddresses()`, images only, since videos and sound would fill the
+  phone), downloading one again when the manifest's `media` hash for it changes (once the kept manifest has hashes too).
+  It keeps its old copy offline, where the site has no API (`no-api`), and where `readsContent()` says the site's
+  content versions are newer than the app's core reads (`newer-content`). Hermes has no Web Crypto, so sync trusts the
+  manifest's hashes, comparing them with the kept manifest's. `keep` chooses the pages kept ahead; `loadPage()`
+  downloads the rest when they're opened.
 - **Rendering:** `<GoodfellowSite>` (`site.tsx`) keeps the copy up to date on start and on `AppState` `active`;
   `<GoodfellowPage>` (`page.tsx`) draws a page with its header and footer and its photo credits; `<GoodfellowApp>`
   (`app.tsx`) is both with a history and Android's back button. Blocks read `useNativeSite()` (`NativeSite`: settings,
@@ -692,19 +694,21 @@ Content files are the product's data format; treat changes to them like API chan
   `richText(block, prop)`, `open()`, `media()`, anchors, language, and color scheme). Site links (`isPageAddress()`)
   open in the app, others with `Linking` (only `https?:`, `mailto:`, `tel:` and `webcal:`; a redirect elsewhere only
   `https?:`), with the manifest's base taken only where it's a path (`basePath()`); old addresses follow the manifest's
-  redirects (`redirectFor()`, which `findPage()` uses too, so deep links to them open the page). The kit (`kit.tsx`,
-  `web.tsx`) is what native blocks are made of: `SiteText`, `NativeLink`, `NativeImage`, `RichText` (the content API's
-  `RichTextBlock`s, never HTML), `Blocks`/`useBlocks()` (a slot's blocks by the app's blocks, `MissingBlock` for others,
-  or the app's `fallback`), `Columns` (by `BREAKPOINTS`), `Disclosure`, `SiteButton`, `OnColor` (text colors on a
-  colored band, since React Native doesn't inherit them), blocks' Style (`classStyle()` in `classes.ts`: their
-  `className` read with twrnc while the app runs, since content brings classes no build has seen, with the site's theme,
-  breakpoints' (`max-` ones too, so blocks hidden on phones are hidden in apps on them) and `dark:` classes picked by
-  `appliedClasses()` (`applied-classes.ts`, with no React Native, so it's tested in Node), and twrnc's warnings about
-  the rest kept quiet; `useBlocks()` draws each block in a box with its `view` styles and gives `SiteText` in it the
-  `text` ones, which blocks in its slots inherit, unless the block is marked `stylesItself()` and applies
-  `useBlockStyle()` itself, as Button does), `MediaPlayer` (the phone's player in a WebView with scripts off, from the
-  site's address) and `WebFrame` (another site's page, links elsewhere opening in the browser). `nativeTheme()`
-  (`theme.ts`) gives the site's colors, light or dark as the site's dark mode allows.
+  redirects (`redirectFor()`, which takes `//other.example` for another site's, `isSitePath()`, which `findPage()` uses
+  too, so deep links to them open the page). The kit (`kit.tsx`, `web.tsx`) is what native blocks are made of:
+  `SiteText`, `NativeLink`, `NativeImage`, `RichText` (the content API's `RichTextBlock`s, never HTML),
+  `Blocks`/`useBlocks()` (a slot's blocks by the app's blocks, `MissingBlock` for others, or the app's `fallback`),
+  `Columns` (by `BREAKPOINTS`), `Disclosure`, `SiteButton`, `OnColor` (text colors on a colored band, since React Native
+  doesn't inherit them), blocks' Style (`classStyle()` in `classes.ts`: their `className` read with twrnc while the app
+  runs, since content brings classes no build has seen, with the site's theme, breakpoints' (`max-` ones too, so blocks
+  hidden on phones are hidden in apps on them) and `dark:` classes picked by `appliedClasses()` (`applied-classes.ts`,
+  with no React Native, so it's tested in Node), and twrnc's warnings about the rest kept quiet; `useBlocks()` draws
+  each block in a box with its `view` styles and gives `SiteText` in it the `text` ones, which blocks in its slots
+  inherit, unless the block is marked `stylesItself()` and applies `useBlockStyle()` itself, as Button does),
+  `MediaPlayer` (the phone's player in a WebView with scripts off, from the site's address) and `WebFrame` (another
+  site's `https:` page only, links elsewhere opening in the browser, and frames within it only over `https:` or as what
+  a page makes for itself (`about:blank`, `about:srcdoc`, `blob:`, and `data:`), never another app's address,
+  `frameRequest()`). `nativeTheme()` (`theme.ts`) gives the site's colors, light or dark as the site's dark mode allows.
 - **Native blocks:** every built-in block has a `.native.tsx` beside its web file in `@goodfellow-cms/blocks`, exported
   as `nativeBlocks` from `@goodfellow-cms/blocks/native` (`src/native.ts`, an entry of its own), with
   `@goodfellow-cms/expo` and React Native optional peers. They import the web files' prop types only, and share what
@@ -1377,11 +1381,14 @@ Content files are the product's data format; treat changes to them like API chan
   on Postgres too where `DATABASE_URL` is set, so nothing outside `lib/env.ts` and `lib/db/` can come to depend on
   Cloudflare.
 - **Signing in:** sign-in tries are limited in the database (`SIGN_IN_LIMIT`, Better Auth's `rateLimit` table), by the
-  address `CLIENT_IP_HEADER` names (`cf-connecting-ip` on Workers), `proxy.ts` checks sessions in the database rather
-  than seeing a cookie or its cached copy, impersonated sessions can't edit, signing out takes the site's own pages
-  (`lib/sign-out.ts`), and `npm run new-admin` makes admins with Better Auth itself (`lib/db/new-admin.ts`, over
-  `createAdmin()` in `lib/admins.ts`), in D1 through wrangler or in Postgres; a site made on the setup page makes its
-  first admin at `/setup/` with its setup code instead (`lib/first-admin.ts`, see Starters and examples).
+  address `CLIENT_IP_HEADER` names (`cf-connecting-ip` on Workers), which signing up and making the first admin read
+  with `clientAddress()` (`lib/client-address.ts`: one address, never a list, IPv6 by its first 64 bits, kept only as an
+  HMAC keyed with `BETTER_AUTH_SECRET`, every request one visitor's without it, which the logs say once), `proxy.ts`
+  checks sessions in the database rather than seeing a cookie or its cached copy, impersonated sessions can't edit,
+  signing out takes the site's own pages (`lib/sign-out.ts`), and `npm run new-admin` makes admins with Better Auth
+  itself (`lib/db/new-admin.ts`, over `createAdmin()` in `lib/admins.ts`), in D1 through wrangler or in Postgres; a site
+  made on the setup page makes its first admin at `/setup/` with its setup code instead (`lib/first-admin.ts`, see
+  Starters and examples).
 - **Readers' sign-up:** readers sign up at `/sign-up/` (`lib/sign-up.ts`, its own route, since Better Auth's sign-up,
   which takes a password before the address is confirmed, is `disableSignUp`, and its confirmation routes are
   `disabledPaths`): as invitations are, an account with a password nobody knows (`MEMBER_ROLE`, in `lib/roles.ts` so the
@@ -1389,7 +1396,8 @@ Content files are the product's data format; treat changes to them like API chan
   to choose one, carrying the page to go on to (`sitePath()`, `lib/site-path.ts`, which the sign-in page's `nextPath()`
   uses too), so nobody signs in with an address until a password has been chosen from a link sent to it; signing up
   again before then sends a new link and takes the name just typed, so a stranger who asked first doesn't choose the
-  owner's (and reset emails greet nobody by name), an invitation takes such an account over, and an address with a
+  owner's (and reset emails greet nobody by name), an invitation takes such an account over (its name and role changed
+  under the account's link lock, in `passwordLink()`, so never while its own link is being used), and an address with a
   password, or an editor's, is sent nothing, with the same answer; `SIGN_UP_LIMIT` a network address
   (`SIGN_UP_FROM_IDENTIFIER` slots) and `VERIFY_ACCOUNT_LIMIT` an account (`VERIFY_SENT_IDENTIFIER` slots, given back
   where no link was made), names of `MAX_NAME_LENGTH` as sent, and the work after the answer (`inBackground()`).
@@ -1411,9 +1419,10 @@ Content files are the product's data format; treat changes to them like API chan
   own context, so `acceptInvitation()` is held too; a lock past `LINK_LOCK_SECONDS` can be taken by another request, so
   `unlockLinks()` lets go only of the holder's own; whoever finds it taken is asked to try again, `LINKS_BUSY`;
   `onPasswordReset` retires the account's other links and marks it joined); people are found by id, and listed a page at
-  a time; an admin can't change or remove themselves. Better Auth's admin routes are `disabledPaths`, and closed to the
-  browser however their path is spelled (`authRoute()`, `isAdminPluginPath()`), so only the server calls them and people
-  are managed only through `lib/editors.ts`.
+  a time; an admin can't change or remove themselves. Better Auth's admin routes are `disabledPaths`, as is
+  `/update-user`, since people change their name and picture nowhere on the site, and closed to the browser however
+  their path is spelled (`authRoute()`, `isAdminPluginPath()`), so only the server calls them and people are managed
+  only through `lib/editors.ts`.
 - **Owners:** admins are owners only with two-factor sign-in on (`isOwner()`, Better Auth's two-factor plugin, turned on
   at `/account/`, with backup codes stored encrypted, its tries limited as signing in is, `TWO_FACTOR_LIMIT`); with a
   password alone they're editors, and the editors API refuses them.
@@ -1439,11 +1448,15 @@ Content files are the product's data format; treat changes to them like API chan
   `BETTER_AUTH_SECRET` (`sealReader()`, `openReader()`: who it's for, until when, and a hash of the session token, so it
   stops counting at sign-out), read again from the database only once it runs out (`PAYWALL_SECONDS`, or the
   subscription's end), and loads sign-in at all only for requests with a session cookie (`readerFor()`); it answers
-  "Page not found" to the members' version's own address in any spelling (`routedPath()`, which every check in
-  `proxy.ts` uses). Subscriptions and purchases are Better Auth's `entitlement` model (`lib/entitlements.ts`, the only
-  file that reads it: `can()`, `subscribedUntil()`, `grant()`, `giveByHand()`, `currentSubscriptions()`), and the
-  Paywall block is `blocks/paywall.tsx`. The header's Sign-in and account links block (`blocks/account-links.tsx`) reads
-  who's signed in in the browser (`AccountLinksView`, a Client Component), since every page is the same for everyone.
+  "Page not found" to the members' version's own address in any spelling (`routedPaths()`: `.` and `..` segments
+  resolved, and, where that differs, not, since an escaped slash stays in one segment for the router: the members'
+  version's and signed-in pages' checks in `proxy.ts` cover both, and whether it's a page to choose a version of reads
+  the resolved one), and the cookie is `Secure` everywhere but this computer and its private network
+  (`onPrivateNetwork()`), since hosts that end HTTPS first hand the server `http:` addresses. Subscriptions and
+  purchases are Better Auth's `entitlement` model (`lib/entitlements.ts`, the only file that reads it: `can()`,
+  `subscribedUntil()`, `grant()`, `giveByHand()`, `currentSubscriptions()`), and the Paywall block is
+  `blocks/paywall.tsx`. The header's Sign-in and account links block (`blocks/account-links.tsx`) reads who's signed in
+  in the browser (`AccountLinksView`, a Client Component), since every page is the same for everyone.
 - **Payments:** readers pay through Stripe Checkout (`lib/stripe.ts`, the `stripe` SDK with its fetch client and Web
   Crypto, `stripeFor()`): the Buy button block (`blocks/buy-button.tsx`, `BUY_BUTTON_BLOCK`, whose editor note,
   `priceNote()`, says what's wrong with a price that isn't a price's id) is a form naming its page and its own id, never
@@ -1485,10 +1498,12 @@ Content files are the product's data format; treat changes to them like API chan
   coming back from Checkout while another request writes the same Session waits for it (`RETURN_WAITS_MS`) and writes
   once more, at once where it took this one's lock over (`StripeBusy`'s `takenOver`), going on after the waits; a
   customer Stripe no longer has is replaced (`accountCustomer()`'s `stale`) before Checkout; payments' routes answer
-  through `paymentsProblem()`, with a page linking back for a browser's form; each account pays as one Stripe customer,
-  made before its first Checkout (`accountCustomer()`, with an idempotency key for the account, so Checkouts started at
-  once share it, and kept in `user.stripeCustomerId` by the first to write it, which each reads back, `customerOf()`),
-  which `billingAddress()` opens Stripe's customer portal for, whether or not anything it paid for still holds.
+  through `paymentsProblem()`, with a page linking back for a browser's form (`problemPage()`: a policy that runs and
+  loads nothing, `nosniff`, and back only to one of the site's paths, `refererPath()` through `sitePath()`); each
+  account pays as one Stripe customer, made before its first Checkout (`accountCustomer()`, with an idempotency key for
+  the account, so Checkouts started at once share it, and kept in `user.stripeCustomerId` by the first to write it,
+  which each reads back, `customerOf()`), which `billingAddress()` opens Stripe's customer portal for, whether or not
+  anything it paid for still holds.
 - **Prices:** owners see every Buy button on the site as visitors see it (`buttonsOn()`, a language's header and footer
   once with the main language's, unless a synced block in them has a version of its own in that language) with what
   Stripe says of its price (`checkPrices()`, a `PriceCheck`, `PRICE_CHECKS_AT_ONCE` prices at a time, worded by
@@ -3152,10 +3167,10 @@ pnpm test:e2e
   pull request cancels its run (`concurrency`), never a run on `master`, which releases wait for, and the job stops
   after 60 minutes (`timeout-minutes`, about one and a half times a normal run), with the end-to-end tests' output
   streamed as they run (`--log-order=stream`), so a run stopped then still shows which test it was in. The release
-  workflow installs an exact npm release, which Dependabot can't update, so move it on by hand. The check job runs on
-  GitHub's arm64 runners (`ubuntu-24.04-arm`), free for public repositories, where typecheck and the unit tests run
-  faster than on x64 and the run takes about the same time each time, so its jq is the arm64 release; Playwright's image
-  comes for both.
+  workflow installs an exact npm release, and the docs' upload wrangler from `.github/wrangler/`, neither of which
+  Dependabot updates, so move them on by hand. The check job runs on GitHub's arm64 runners (`ubuntu-24.04-arm`), free
+  for public repositories, where typecheck and the unit tests run faster than on x64 and the run takes about the same
+  time each time, so its jq is the arm64 release; Playwright's image comes for both.
 - **Environment:** Turborepo passes `NODE_EXTRA_CA_CERTS` through to tasks (`globalPassThroughEnv`), so builds behind a
   proxy that inspects TLS can still read Google Fonts' stylesheet for `fontPreloads()`, and `GOODFELLOW_CHECK_ALL` as
   part of every task's hash (`globalEnv`), so the builds and tests CI runs through it check every page rather than read
@@ -3367,23 +3382,25 @@ pnpm test:e2e
   release's commit, so it describes what's on npm, with the Site address `DOCS_URL` sets, whatever the release's
   `content/site.json` says; it has no admin panel online. Building runs the release's code, so a job of its own with no
   secrets builds it, and a job that runs none of it uploads the files with Cloudflare's token (`wrangler pages deploy`,
-  at an exact release). The site was at `goodfellow-cms.github.io/goodfellow-cms`, so the same workflow, run by hand
-  with `old_address`, publishes two pages to GitHub Pages there, the home page and the `404.html` GitHub Pages serves
-  for every other address there, whose script sends people to the same page at the new address. It also builds the demo
-  at `/demo/` (`docs/scripts/demo.mjs`: the parish example as the release's create-goodfellow makes it, with the
-  recommended blocks and the Gutenberg plugin, in demo mode, from npm, built without a plugin that can't be installed
-  yet, with a warning). Its schedule runs hourly, since GitHub starts scheduled runs hours late or not at all, and its
-  `check` job builds only when the live site's records are unreadable, name another commit, or have passed their
+  at an exact release installed with `npm ci` from `.github/wrangler/`'s lockfile, which a test checks names every
+  package with its integrity hash). The site was at `goodfellow-cms.github.io/goodfellow-cms`, so the same workflow, run
+  by hand with `old_address`, publishes two pages to GitHub Pages there, the home page and the `404.html` GitHub Pages
+  serves for every other address there, whose script sends people to the same page at the new address. It also builds
+  the demo at `/demo/` (`docs/scripts/demo.mjs`: the parish example as the release's create-goodfellow makes it, with
+  the recommended blocks and the Gutenberg plugin, in demo mode, from npm, built without a plugin that can't be
+  installed yet, with a warning). Its schedule runs hourly, since GitHub starts scheduled runs hours late or not at all,
+  and its `check` job builds only when the live site's records are unreadable, name another commit, or have passed their
   `currentUntil`, keeping a commit on `master` newer than the release (a fix published by hand); a scheduled build
   reuses the docs an earlier run on `master` built from the same commit and Sponsors list (the newest
   `docs-site-<commit>-<sponsors>` artifact, handed on by the check job so the build job holds no token, unless its own
   `currentUntil` has passed, when the docs are built again too, as they are, with a warning, where GitHub can't list the
   artifacts or read a run, rather than fail the check) and builds only the demo, with create-goodfellow from npm at that
-  commit's version, so the demo's dates stay current; then `docs/scripts/screenshots.mjs` takes the docs' screenshots
-  with the runner's Chrome (`playwright-core`) into `dist/screenshots/`, never the repository: the setup page, the
-  demo's admin panel, and the sign-in screen of the same site stored on GitHub (`GOODFELLOW_SIGN_IN_PREVIEW`, which
-  `demo.mjs` builds for it alone), which pages show as `/screenshots/<name>.png`; its home page and the README link to
-  it.
+  commit's version, so the demo's dates stay current; then `docs/scripts/screenshots.mjs` (serving the built files
+  through `servedPath()`, and `demo.mjs` running programs through `commandToRun()`, both in
+  `docs/scripts/script-helpers.mjs`, which imports nothing but Node's own) takes the docs' screenshots with the runner's
+  Chrome (`playwright-core`) into `dist/screenshots/`, never the repository: the setup page, the demo's admin panel, and
+  the sign-in screen of the same site stored on GitHub (`GOODFELLOW_SIGN_IN_PREVIEW`, which `demo.mjs` builds for it
+  alone), which pages show as `/screenshots/<name>.png`; its home page and the README link to it.
 - **Sites:** `templates/starter` is the default site, `templates/next` the same site as a Next.js app, and
   `examples/parish` a complete example. `create-goodfellow` copies any of them, leaving out build output and
   `turbo.json`. Both are workspace packages, so they run against the workspace's packages, and their `package.json`

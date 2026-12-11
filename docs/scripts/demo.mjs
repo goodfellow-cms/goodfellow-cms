@@ -16,6 +16,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { findPlugin, ScaffoldError } from "create-goodfellow";
+import { commandToRun } from "./script-helpers.mjs";
 
 const PLUGINS = ["goodfellow-plugin-gutenberg"];
 
@@ -29,15 +30,10 @@ const require = createRequire(import.meta.url);
 const createGoodfellow = dirname(require.resolve("create-goodfellow/package.json"));
 const versions = JSON.parse(readFileSync(join(createGoodfellow, "templates/versions.json"), "utf8"));
 
-/** Runs a command, which is a .cmd file on Windows for npm and npx, started through a shell. */
+/** Runs a command: npm and npx through cmd.exe on Windows, with their arguments quoted, and anything else without a shell. */
 function run(command, args, cwd, env = {}) {
-  const windows = process.platform === "win32";
-  execFileSync(windows ? `${command} ${args.join(" ")}` : command, windows ? [] : args, {
-    cwd,
-    stdio: "inherit",
-    shell: windows,
-    env: { ...process.env, ...env },
-  });
+  const { file, args: given, shell } = commandToRun(command, args);
+  execFileSync(file, given, { cwd, stdio: "inherit", shell, env: { ...process.env, ...env } });
 }
 
 // A plugin can't be installed in its first days, or once no release says it works with

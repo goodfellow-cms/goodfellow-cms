@@ -207,6 +207,31 @@ export async function unlockLinks(
   });
 }
 
+/**
+ * Keeps the account's links for `holder` (`lockLinks()`) for another `LINK_LOCK_SECONDS`, where it still holds them:
+ * its row is there with its holder, so no other request has taken the lock since, as one may once it has run out.
+ * That holds even where its time has passed: taking the lock writes a new holder, which only the request that took it
+ * knows, so a lock that ran out while nobody took it is still this request's, and it goes on as if it had held it
+ * throughout. One write that checks and renews together, so a request that goes on to write has the lock's whole time
+ * to do it in, never a moment that could run out between the check and the write: whether it still held them.
+ */
+export async function renewLinks(
+  adapter: Pick<AuthContext["adapter"], "updateMany">,
+  userId: string,
+  holder: string,
+): Promise<boolean> {
+  const now = new Date();
+  const renewed = await adapter.updateMany({
+    model: "verification",
+    where: [
+      { field: "id", value: `${LINK_LOCK}${userId}` },
+      { field: "value", value: holder },
+    ],
+    update: { expiresAt: new Date(now.getTime() + LINK_LOCK_SECONDS * 1000), updatedAt: now },
+  });
+  return Number(renewed) > 0;
+}
+
 /** Thrown where an account's links are being sent or used at the moment, for the person to try again. */
 export class LinksBusy extends Error {
   override name = "LinksBusy";
@@ -476,8 +501,10 @@ export function authOptions(database: BetterAuthOptions["database"], siteEnv: Si
       onPasswordReset: resets.onPasswordReset,
     },
     // The server calls these through `api`, which `disabledPaths` doesn't hold; browsers get "Not Found". Addresses
-    // are confirmed only by choosing a password from a link, never by Better Auth's own confirmation emails.
-    disabledPaths: [...ADMIN_PATHS, "/send-verification-email", "/verify-email"],
+    // are confirmed only by choosing a password from a link, never by Better Auth's own confirmation emails. People
+    // change their name and picture nowhere on the site, so `/update-user` is closed too, or any account could give
+    // itself a name of any length, or a picture from anywhere, which the admin panel shows editors by.
+    disabledPaths: [...ADMIN_PATHS, "/send-verification-email", "/verify-email", "/update-user"],
     // Always on: Better Auth turns it on by itself only where NODE_ENV is "production", which Workers don't set. Kept
     // in the database, so every copy of the Worker counts the same attempts.
     rateLimit: {

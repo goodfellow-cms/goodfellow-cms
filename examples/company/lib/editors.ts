@@ -8,6 +8,7 @@ import {
   isMemberRole,
   lockLinks,
   RESET_IDENTIFIER,
+  renewLinks,
   retireResetLinks,
   type SiteAuth,
   unlockLinks,
@@ -169,13 +170,20 @@ export function invitationFrom(body: unknown): Invitation {
  * A new single-use link that lets someone who hasn't joined choose a password, as Better Auth's password reset reads
  * it, at the site's own address, never the request's, which a visitor could choose, lasting `hours`: an invitation's,
  * or a reader's who signed up (lib/sign-up.ts), whose link says the page to go on to, and with `name`, the name the
- * account takes with it. Their earlier links stop working, so one that went astray can't be used later.
+ * account takes with it, sent only while the account is still a reader's (`readerOnly`). Their earlier links stop
+ * working, so one that went astray can't be used later.
  */
 export async function passwordLink(
   siteAuth: SiteAuth,
   siteEnv: SiteEnv,
   userId: string,
-  { hours = INVITATION_HOURS, next, name }: { hours?: number; next?: string; name?: string } = {},
+  {
+    hours = INVITATION_HOURS,
+    next,
+    name,
+    role,
+    readerOnly = false,
+  }: { hours?: number; next?: string; name?: string; role?: Invitation["role"]; readerOnly?: boolean } = {},
 ): Promise<string> {
   if (!siteEnv.GOODFELLOW_SITE_URL) {
     throw new EditorsError(500, "Set GOODFELLOW_SITE_URL, the site's address, so invitations can link to it.");
@@ -192,8 +200,23 @@ export async function passwordLink(
     throw new EditorsError(409, "This person's link is being sent or used at the moment. Try again in a moment.");
   }
   try {
-    if ((await internalAdapter.findUserById(userId))?.emailVerified) {
+    const found = (await internalAdapter.findUserById(userId)) as {
+      emailVerified?: boolean;
+      name?: string;
+      role?: string | null;
+    } | null;
+    if (!found) {
+      throw new EditorsError(404, "There's no such person.");
+    }
+    if (found.emailVerified) {
       throw new EditorsError(409, "They've already joined.");
+    }
+    // An invitation takes over only a reader's account, read again under the lock: two admins inviting the same
+    // reader at once both found a reader's before either held it, and the second mustn't give the account its role.
+    // A reader's sign-up (`readerOnly`) likewise sends a link only while the account is still a reader's, so one an
+    // admin invited meanwhile keeps the invitation's name and link.
+    if ((role !== undefined || readerOnly) && !isMemberRole(found.role)) {
+      throw new EditorsError(409, "They've already been invited. Send them a new link from the list instead.");
     }
     const now = new Date();
     const row = await adapter.create<{ id: string }>({
@@ -206,16 +229,106 @@ export async function passwordLink(
         updatedAt: now,
       },
     });
-    await retireResetLinks(adapter, userId, row.id);
-    // Under the same lock, so the name an account has is always the one sent with the link that works.
-    if (name !== undefined) await internalAdapter.updateUser(userId, { name });
+    // Under the same lock, so the name an account has is always the one sent with the link that works, and an
+    // invitation makes an account that hasn't joined an editor only while no link of its own can be used. The account
+    // changes before its other links go, and goes back where they can't be retired, so whatever fails leaves the
+    // account as it was with the link it had, never no link at all, and never its new name or role with its old link
+    // but where going back fails too (below).
+    const changes = { ...(name !== undefined && { name }), ...(role && { role }) };
+    const changing = Object.keys(changes).length > 0;
+    // When this invitation's change was written, which any later write to the account replaces (Better Auth sets
+    // `updatedAt` on every update), so going back can tell whether anyone has changed the account since. It's a
+    // millisecond before now, so no later write on this computer's clock, however soon, writes the same time.
+    const written = new Date(Date.now() - 1);
+    const forgetNew = () =>
+      adapter.delete({ model: "verification", where: [{ field: "id", value: row.id }] }).catch(() => undefined);
+    try {
+      // Renewed just before writing, so an invitation that ran on past the lock's time while someone else took it
+      // sends nothing and changes nothing they may have changed since.
+      if (!(await renewLinks(adapter, userId, holder))) {
+        throw new EditorsError(409, "This person's link is being sent or used at the moment. Try again in a moment.");
+      }
+      // The account may have been removed since it was read: then nothing is sent.
+      if (changing && !(await internalAdapter.updateUser(userId, { ...changes, updatedAt: written }))) {
+        throw new EditorsError(404, "There's no such person.");
+      }
+    } catch (error) {
+      await forgetNew();
+      throw error;
+    }
+    try {
+      // Renewed again before the other links go, so an invitation that stalled past the lock's time once its change
+      // was written retires no link someone else made meanwhile, and goes back below as one whose turn was taken.
+      if (!(await renewLinks(adapter, userId, holder))) {
+        throw new EditorsError(409, "This person's link is being sent or used at the moment. Try again in a moment.");
+      }
+      await retireResetLinks(adapter, userId, row.id);
+    } catch (error) {
+      // The changes go back only while this request still holds the link lock, which it renews as it checks
+      // (`renewLinks()`), so the lock's whole time is left for going back, and only where nobody has written to the
+      // account since this invitation did (`written`). Changing someone's role (`setRole()`) waits for the link lock
+      // and renews it just before writing, so no admin's change comes between the two while it's held; where this
+      // request ran past the lock's time (`LINK_LOCK_SECONDS`) and someone took the lock since, the account keeps
+      // whatever it holds then, even a role another admin gave it in the same millisecond, on a clock of their own, as
+      // `written`, and the invitation's name too, since whoever took the lock may have sent a new link with it. While
+      // the lock is held, `written` keeps any other write, such as turning on two-factor sign-in, which changes neither
+      // the name nor the role, and the name alone goes back where it's still the invitation's. Like
+      // every lock here, this counts on no request stopping for the lock's whole time between renewing it and the
+      // write that follows. If going back fails too, the account keeps the invitation's name and role, with the link it
+      // had, to the same address, which the invitation would have sent anyway: the database refused two writes in a
+      // row, and D1 has no transaction that could hold them together. Admins see the account's new role in the list,
+      // and can send a new link from there.
+      const previous = Object.fromEntries(
+        Object.keys(changes).map((field) => [field, field === "name" ? found.name : (found.role ?? null)]),
+      );
+      const held = await renewLinks(adapter, userId, holder).catch(() => false);
+      const restored = !held
+        ? 0
+        : await adapter
+            .updateMany({
+              model: "user",
+              where: [
+                { field: "id", value: userId },
+                { field: "updatedAt", value: written },
+              ],
+              update: { ...previous, updatedAt: new Date() },
+            })
+            .catch(() => 0);
+      if (held && !restored && name !== undefined) {
+        await adapter
+          .updateMany({
+            model: "user",
+            where: [
+              { field: "id", value: userId },
+              { field: "name", value: name },
+            ],
+            update: { name: found.name, updatedAt: new Date() },
+          })
+          .catch(() => undefined);
+      }
+      await forgetNew();
+      throw error;
+    }
   } finally {
-    await unlockLinks(adapter, userId, holder);
+    await letLinksGo(adapter, userId, holder);
   }
   const link = new URL("/accept-invite/", siteEnv.GOODFELLOW_SITE_URL);
   link.searchParams.set("token", token);
   if (next) link.searchParams.set("next", sitePath(next));
   return link.href;
+}
+
+/**
+ * Lets the account's links go (`unlockLinks()`) once a change is written or refused, keeping what that came to: where
+ * letting go fails, the lock runs out by itself after `LINK_LOCK_SECONDS`, so the change stands, and the person is
+ * told what happened to it rather than that something went wrong.
+ */
+async function letLinksGo(adapter: Parameters<typeof unlockLinks>[0], userId: string, holder: string): Promise<void> {
+  try {
+    await unlockLinks(adapter, userId, holder);
+  } catch (error) {
+    console.error(`An account's link lock wasn't let go: ${error instanceof Error ? error.name : "error"}.`);
+  }
 }
 
 /** What inviting someone did: the email was sent, or, where the site can't send email, the link to send yourself. */
@@ -255,8 +368,10 @@ export async function inviteEditor(
   if (existing && (existing.emailVerified || !isMemberRole(existing.role))) {
     throw new EditorsError(409, `${invitation.email} already has an account.`);
   }
+  // A reader who signed up and never chose a password takes the invitation's name and role with its link, under the
+  // lock their own links are used under (`passwordLink()`).
   const user = existing
-    ? await context.internalAdapter.updateUser(existing.id, { name: invitation.name, role: invitation.role })
+    ? existing
     : (
         await siteAuth.api.createUser({
           headers: request.headers,
@@ -268,7 +383,14 @@ export async function inviteEditor(
           },
         })
       ).user;
-  const link = await passwordLink(siteAuth, siteEnv, user.id);
+  // Where the link can't be made, a new account is left without one, and inviting the address again says it has an
+  // account: the editors page lists it as invited, and sending the link again from there reaches them.
+  const link = await passwordLink(
+    siteAuth,
+    siteEnv,
+    user.id,
+    existing ? { name: invitation.name, role: invitation.role } : {},
+  );
   const email = invitationEmail({
     to: invitation.email,
     name: invitation.name,
@@ -277,6 +399,8 @@ export async function inviteEditor(
     link,
     hours: INVITATION_HOURS,
   });
+  // Where the email can't be sent, a reader's account is already the invitation's and its own link already retired:
+  // D1 can't hold the two together, so the editors page lists them as invited and sending the link again reaches them.
   return deliver(siteEnv, email, link);
 }
 
@@ -315,7 +439,23 @@ async function keepAnAdmin(siteAuth: SiteAuth, request: Request, userId: string)
 export async function setRole(siteAuth: SiteAuth, request: Request, userId: string, role: unknown): Promise<void> {
   if (role !== "admin" && role !== "editor") throw new EditorsError(400, "Choose admin or editor.");
   await keepAnAdmin(siteAuth, request, userId);
-  await siteAuth.api.setRole({ headers: request.headers, body: { userId, role } });
+  // Under the account's link lock, as an invitation's change of role is (`passwordLink()`), so an invitation that fails
+  // and goes back never finds a role that was changed and changed back meanwhile, and takes it for its own.
+  const { adapter } = await siteAuth.$context;
+  const holder = await lockLinks(adapter, userId);
+  if (!holder) {
+    throw new EditorsError(409, "This person's link is being sent or used at the moment. Try again in a moment.");
+  }
+  try {
+    // Renewed just before writing, so a request that ran on past the lock's time while someone else took it changes
+    // nothing: an invitation that has the lock now may still go back to the account as it found it.
+    if (!(await renewLinks(adapter, userId, holder))) {
+      throw new EditorsError(409, "This person's link is being sent or used at the moment. Try again in a moment.");
+    }
+    await siteAuth.api.setRole({ headers: request.headers, body: { userId, role } });
+  } finally {
+    await letLinksGo(adapter, userId, holder);
+  }
 }
 
 /** Removes someone's account, which also ends their sessions. */

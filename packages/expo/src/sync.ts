@@ -78,9 +78,45 @@ export const MANIFEST_FILE = "manifest.json";
 /** Where downloaded media is kept, by its address on the site: `media/` then the address after `/media/`. */
 export const MEDIA_FOLDER = "media/";
 
+/**
+ * Whether `name`, which the site's manifest or pages gave, is a file the app
+ * may keep and ask for: a path of plain parts within the copy (no `.` or
+ * `..`, no leading or trailing `/`), with no backslash, `%`, `:`, `?`, `#`, or
+ * control characters, which a store reading it as an address or a path on the
+ * phone could take for a way out of its folder, or an address for another file
+ * than the one it's kept as (`apiAddress()` would ask for `a` for `a#b.json`),
+ * and never the manifest's own name.
+ */
+export function isKeptName(name: unknown): name is string {
+  return (
+    typeof name === "string" &&
+    name !== MANIFEST_FILE &&
+    name.length <= 1024 &&
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses.
+    !/[\\%:?#\u0000-\u001f\u007f]/.test(name) &&
+    name.split("/").every((part) => part !== "" && part !== "." && part !== "..")
+  );
+}
+
 /** The content API's address on the site: `/api/` under its address. */
 export function apiAddress(site: string, file = MANIFEST_FILE): string {
-  return new URL(`api/${file}`, site.endsWith("/") ? site : `${site}/`).href;
+  if (file !== MANIFEST_FILE && !isKeptName(file)) throw new Error(`Not a content API file: ${JSON.stringify(file)}`);
+  const api = new URL("api/", site.endsWith("/") ? site : `${site}/`);
+  const address = new URL(file, api);
+  if (address.origin !== api.origin || !address.pathname.startsWith(api.pathname)) {
+    throw new Error(`Not a content API file: ${JSON.stringify(file)}`);
+  }
+  return address.href;
+}
+
+/** A language's files in the manifest, only where it lists that language, never what every object has, such as `constructor`. */
+function languageOf(manifest: ApiManifest, language: string): ApiManifest["languages"][string] | undefined {
+  return Object.hasOwn(manifest.languages, language) ? manifest.languages[language] : undefined;
+}
+
+/** Whether every file a manifest names is one the app may keep (`isKeptName()`), so none can reach outside its copy. */
+function namesKeptFiles(manifest: ApiManifest): boolean {
+  return [...hashes(manifest).keys()].every(isKeptName);
 }
 
 /**
@@ -104,6 +140,42 @@ export function siteAddress(site: string, manifest: Pick<ApiManifest, "base"> | 
   // The Site address already includes the base path, such as https://name.github.io/site/.
   const origin = root.pathname.endsWith(base) ? root.href.slice(0, root.href.length - base.length) : root.origin;
   return `${origin}${base}${href.slice(1)}`;
+}
+
+/**
+ * The web address a redirect to another site opens, read against the site's own as a browser would, so `//host/…`
+ * and `/\\host/…` take its scheme, or `undefined` for anything but `http:` and `https:`.
+ */
+export function redirectAddress(site: string, target: string): string | undefined {
+  try {
+    const url = new URL(target, site.endsWith("/") ? site : `${site}/`);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The media files of `names`, a kept copy's, that the app reads: `media/` files whose names `isKeptName()` takes, so
+ * one an earlier release kept under a name it now refuses is passed over rather than stopping the site showing.
+ */
+export function keptMedia(names: string[]): string[] {
+  return names.filter((name) => name.startsWith(MEDIA_FOLDER) && isKeptName(name));
+}
+
+/**
+ * The kept media files `storage` can show, by their `/media/` address, read as the app starts: only `keptMedia()`'s,
+ * since a store such as `fileStorage()` refuses the names `isKeptName()` doesn't take, and one refused would leave the
+ * app loading.
+ */
+export async function readKeptMedia(storage: ContentStorage): Promise<Map<string, string>> {
+  const media = new Map<string, string>();
+  if (!storage.fileUri) return media;
+  for (const name of keptMedia(await storage.list())) {
+    const uri = await storage.fileUri(name);
+    if (uri) media.set(`/media/${name.slice(MEDIA_FOLDER.length)}`, uri);
+  }
+  return media;
 }
 
 /** Whether the app reads every kind of content file the site's build did, so it can show what it downloads. */
@@ -153,7 +225,7 @@ function hashes(manifest: ApiManifest | undefined): Map<string, string> {
  */
 export function mediaAddresses(text: string): string[] {
   return [...new Set([...text.matchAll(/"(\/media\/[^"\\?#]+)/g)].map((match) => match[1] ?? ""))].filter(
-    (address) => address && mediaKind(address) === "image",
+    (address) => address && mediaKind(address) === "image" && isKeptName(mediaFile(address)),
   );
 }
 
@@ -204,10 +276,16 @@ export async function syncSite(options: SyncOptions): Promise<SyncResult> {
   if (!readsContent(manifest)) {
     return { ...(kept && { manifest: kept }), changed: [], removed: [], problem: "newer-content" };
   }
+  // A manifest naming a file outside the copy isn't one the app can follow, so it keeps the copy it has.
+  if (!namesKeptFiles(manifest)) {
+    return { ...(kept && { manifest: kept }), changed: [], removed: [], problem: "no-api" };
+  }
 
   const before = hashes(kept);
   const after = hashes(manifest);
-  const stored = new Set(await storage.list());
+  // Only the names it keeps: a file an earlier release kept under a name this one refuses (`isKeptName()`) is left
+  // where it is, never read or removed, since a store refuses to touch such a name, which would stop every sync.
+  const stored = new Set((await storage.list()).filter((name) => name === MANIFEST_FILE || isKeptName(name)));
   const wanted = wantedFiles(manifest, keep);
   const changed: string[] = [];
   const removed: string[] = [];
@@ -302,6 +380,7 @@ export interface SiteFiles {
 
 /** A kept file, or `undefined` where it's missing or can't be read, as a corrupt one would be, so it's downloaded again. */
 async function readJson<T>(storage: ContentStorage, name: string): Promise<T | undefined> {
+  if (name !== MANIFEST_FILE && !isKeptName(name)) return undefined;
   try {
     const text = await storage.read(name);
     return text ? (JSON.parse(text) as T) : undefined;
@@ -316,7 +395,7 @@ export async function readSiteFiles(
   manifest: ApiManifest,
   language = manifest.mainLanguage,
 ): Promise<SiteFiles | undefined> {
-  const files = manifest.languages[language] ?? manifest.languages[manifest.mainLanguage];
+  const files = languageOf(manifest, language) ?? languageOf(manifest, manifest.mainLanguage);
   if (!files) return undefined;
   const [site, collections, header, footer] = await Promise.all([
     readJson<ApiSiteFile>(storage, files.site.file),
@@ -337,7 +416,7 @@ export async function readSearchFile(
   manifest: ApiManifest,
   language: string,
 ): Promise<SearchFile | undefined> {
-  const file = manifest.languages[language]?.search;
+  const file = languageOf(manifest, language)?.search;
   const index = file && (await readJson<unknown>(storage, file.file));
   return isSearchFile(index) ? index : undefined;
 }
@@ -352,6 +431,14 @@ function pathOf(href: string): string {
 const MAX_REDIRECTS = 5;
 
 /**
+ * Whether a redirect's target is a page of the site's own: a path, never `//other.example` or `/\other.example`,
+ * which browsers take for another site's address though they start with a slash.
+ */
+export function isSitePath(target: string): boolean {
+  return target.startsWith("/") && target[1] !== "/" && target[1] !== "\\";
+}
+
+/**
  * Where an old address sends visitors, by the manifest's redirects, as the
  * website would: a page's address (with its `?…` and `#…`) or another site's.
  * `undefined` where the address has a page, or isn't redirected.
@@ -364,7 +451,7 @@ export function redirectFor(manifest: ApiManifest, href: string): string | undef
     const redirect = manifest.redirects?.find((candidate) => candidate.from === path);
     if (!redirect) break;
     target = redirect.to;
-    if (!target.startsWith("/")) break;
+    if (!isSitePath(target)) break;
     path = pathOf(target);
   }
   return target;
@@ -378,7 +465,7 @@ export function redirectFor(manifest: ApiManifest, href: string): string | undef
 export function findPage(manifest: ApiManifest, path: string): ManifestPage | undefined {
   const wanted = pathOf(path);
   const redirected = redirectFor(manifest, wanted);
-  const shown = redirected?.startsWith("/") ? pathOf(redirected) : wanted;
+  const shown = redirected !== undefined && isSitePath(redirected) ? pathOf(redirected) : wanted;
   return manifest.pages.find((page) => page.path === shown) ?? manifest.pages.find((page) => page.path === "/404");
 }
 
@@ -392,7 +479,7 @@ export async function loadPage(
   path: string,
 ): Promise<ApiPageFile | undefined> {
   const page = findPage(manifest, path);
-  if (!page) return undefined;
+  if (!page || !isKeptName(page.file)) return undefined;
   const kept = await readJson<ApiPageFile>(options.storage, page.file);
   if (kept) return kept;
   try {
@@ -412,8 +499,9 @@ export async function mediaUri(
   manifest: Pick<ApiManifest, "base"> | undefined,
   address: string,
 ): Promise<string> {
-  if (address.startsWith("/media/") && options.storage.fileUri) {
-    const kept = await options.storage.fileUri(mediaFile(address.split(/[?#]/)[0] ?? address));
+  const file = mediaFile(address.split(/[?#]/)[0] ?? address);
+  if (address.startsWith("/media/") && isKeptName(file) && options.storage.fileUri) {
+    const kept = await options.storage.fileUri(file);
     if (kept) return kept;
   }
   return siteAddress(options.site, manifest, address);

@@ -13,6 +13,7 @@ import {
   LINK_LOCK,
   lockLinks,
   RESET_ACCOUNT_LIMIT,
+  RESET_IDENTIFIER,
   TWO_FACTOR_LIMIT,
   unlockLinks,
 } from "./auth.ts";
@@ -23,6 +24,7 @@ import {
   inviteAgain,
   inviteEditor,
   listEditors,
+  passwordLink,
   removeEditor,
   setRole,
 } from "./editors.ts";
@@ -124,6 +126,16 @@ async function site(siteEnv: SiteEnv = SITE_ENV) {
   // As if she'd turned on two-factor sign-in after signing in, which admins need to manage editors.
   await context.internalAdapter.updateUser(oliveId, { twoFactorEnabled: true });
   return { auth, db, context, person, signIn, asking, olive, oliveId, close: () => db.close() };
+}
+
+/** Whether a `deleteMany` call is the one that retires an account's reset links (`retireResetLinks()`). */
+function retiring(query: { model: string; where?: { field: string; operator?: string; value: unknown }[] }): boolean {
+  return (
+    query.model === "verification" &&
+    (query.where ?? []).some(
+      (w) => w.field === "identifier" && w.operator === "starts_with" && w.value === RESET_IDENTIFIER,
+    )
+  );
 }
 
 /**
@@ -639,6 +651,441 @@ describe("the editors API", () => {
     }
   });
 
+  it("gives an invitation's role only to an account that's still a reader's once the account's lock is held", async () => {
+    const { auth, context, close } = await site();
+    try {
+      // As if another admin's invitation took the reader's account between this one finding it and holding its lock.
+      const ivy = await context.internalAdapter.createUser(
+        { email: "ivy@example.org", name: "Ivy", emailVerified: false, role: "admin" },
+        { method: "admin" },
+      );
+      await expect(passwordLink(auth, SITE_ENV, ivy.id, { name: "Ivy B", role: "editor" })).rejects.toMatchObject({
+        status: 409,
+      });
+      expect(await context.internalAdapter.findUserById(ivy.id)).toMatchObject({ role: "admin", name: "Ivy" });
+    } finally {
+      close();
+    }
+  });
+
+  it("leaves a reader's link working, and the account as it was, where taking it over fails", async () => {
+    const { auth, context, close } = await site();
+    const updateUser = context.internalAdapter.updateUser;
+    const deleteMany = context.adapter.deleteMany;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      const tokenOf = (link: string) => new URL(link).searchParams.get("token") ?? "";
+      const links = async () =>
+        (
+          (await context.adapter.findMany({
+            model: "verification",
+            where: [{ field: "value", value: reader.id }],
+          })) as { identifier: string }[]
+        )
+          .map((row) => row.identifier)
+          .filter((identifier) => identifier.startsWith(RESET_IDENTIFIER));
+      const first = await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      const working = [`${RESET_IDENTIFIER}${tokenOf(first)}`];
+      // The account can't take the invitation's name and role.
+      context.internalAdapter.updateUser = (async () => {
+        throw new Error("The database refused it.");
+      }) as typeof updateUser;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      expect(await links()).toEqual(working);
+      context.internalAdapter.updateUser = updateUser;
+      // The account changes, but its other links can't be retired: it goes back to what it was. Only retiring them
+      // fails, so the account's lock is taken and let go as ever.
+      const changedTo: unknown[] = [];
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        if (!retiring(query)) return deleteMany.call(context.adapter, query);
+        changedTo.push(await context.internalAdapter.findUserById(reader.id));
+        throw new Error("The database refused it.");
+      }) as typeof deleteMany;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      context.adapter.deleteMany = deleteMany;
+      expect(changedTo).toMatchObject([{ name: "Rosa B", role: "editor" }]);
+      expect(await links()).toEqual(working);
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "member" });
+    } finally {
+      context.internalAdapter.updateUser = updateUser;
+      context.adapter.deleteMany = deleteMany;
+      close();
+    }
+  });
+
+  it("keeps another admin's change to the role, made while an invitation that fails is sent", async () => {
+    const { auth, context, close } = await site();
+    const deleteMany = context.adapter.deleteMany;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      // Another admin's change of role, made between the invitation's change and its failure to retire the account's
+      // other links, written past the link lock, as where the invitation ran past the lock's time.
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        if (!retiring(query)) return deleteMany.call(context.adapter, query);
+        await context.internalAdapter.updateUser(reader.id, { role: "admin" });
+        throw new Error("The database refused it.");
+      }) as typeof deleteMany;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      context.adapter.deleteMany = deleteMany;
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "admin" });
+    } finally {
+      context.adapter.deleteMany = deleteMany;
+      close();
+    }
+  });
+
+  it("keeps a role another admin gave and gave back, made while an invitation that fails is sent", async () => {
+    const { auth, context, close } = await site();
+    const deleteMany = context.adapter.deleteMany;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      // Past the link lock, as where the invitation ran past the lock's time, another admin makes the account an admin
+      // and then an editor, the invitation's own role, between the invitation's change and its failure.
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        if (!retiring(query)) return deleteMany.call(context.adapter, query);
+        await context.internalAdapter.updateUser(reader.id, { role: "admin" });
+        await context.internalAdapter.updateUser(reader.id, { role: "editor" });
+        throw new Error("The database refused it.");
+      }) as typeof deleteMany;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      context.adapter.deleteMany = deleteMany;
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "editor" });
+    } finally {
+      context.adapter.deleteMany = deleteMany;
+      close();
+    }
+  });
+
+  it("keeps a role given in the invitation's own millisecond by whoever took the link lock after it ran out", async () => {
+    const { auth, context, close } = await site();
+    const deleteMany = context.adapter.deleteMany;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      // The invitation runs past the link lock, another request takes it, and an admin makes the account an admin and
+      // then an editor, the invitation's own role, on a clock that reads the same millisecond as the invitation did.
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        if (!retiring(query)) return deleteMany.call(context.adapter, query);
+        const { updatedAt } = (await context.internalAdapter.findUserById(reader.id)) as { updatedAt: Date };
+        await deleteMany.call(context.adapter, {
+          model: "verification",
+          where: [{ field: "id", value: `${LINK_LOCK}${reader.id}` }],
+        });
+        expect(await lockLinks(context.adapter, reader.id)).toBeTruthy();
+        await context.internalAdapter.updateUser(reader.id, { role: "admin", updatedAt });
+        await context.internalAdapter.updateUser(reader.id, { role: "editor", updatedAt });
+        throw new Error("The database refused it.");
+      }) as typeof deleteMany;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      context.adapter.deleteMany = deleteMany;
+      // The name stays the invitation's too, since whoever took the lock may have sent a link with it.
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa B", role: "editor" });
+    } finally {
+      context.adapter.deleteMany = deleteMany;
+      close();
+    }
+  });
+
+  it("never puts back a role whoever took the link lock gave, where the lock runs out as the invitation goes back", async () => {
+    const { auth, context, close } = await site();
+    const { deleteMany, updateMany } = context.adapter;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      // A clock of the test's own, so the lock's time runs out exactly where the test says, whatever the computer's
+      // speed: the invitation's lock has a second left as it fails to retire the old links, and the clock moves two
+      // seconds on before it goes back, past that second but within the time renewing it gives. Another request then
+      // takes the lock, where it can, and gives the account a role in the invitation's own millisecond.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-11T12:00:00Z"));
+      let updatedAt: Date | undefined;
+      let taken = false;
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        if (!retiring(query)) return deleteMany.call(context.adapter, query);
+        ({ updatedAt } = (await context.internalAdapter.findUserById(reader.id)) as { updatedAt: Date });
+        await updateMany.call(context.adapter, {
+          model: "verification",
+          where: [{ field: "id", value: `${LINK_LOCK}${reader.id}` }],
+          update: { expiresAt: new Date(Date.now() + 1000) },
+        });
+        throw new Error("The database refused it.");
+      }) as typeof deleteMany;
+      context.adapter.updateMany = (async (query: Parameters<typeof updateMany>[0]) => {
+        if (query.model === "user" && updatedAt && !taken) {
+          vi.setSystemTime(new Date(Date.now() + 2000));
+          if (await lockLinks(context.adapter, reader.id)) {
+            taken = true;
+            await context.internalAdapter.updateUser(reader.id, { role: "admin", updatedAt });
+            await context.internalAdapter.updateUser(reader.id, { role: "editor", updatedAt });
+          }
+        }
+        return updateMany.call(context.adapter, query);
+      }) as typeof updateMany;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      context.adapter.deleteMany = deleteMany;
+      context.adapter.updateMany = updateMany;
+      expect(updatedAt).toBeDefined();
+      // The invitation renewed the lock as it went back, so nobody could take it, and the account is as it was.
+      expect(taken).toBe(false);
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "member" });
+    } finally {
+      vi.useRealTimers();
+      context.adapter.deleteMany = deleteMany;
+      context.adapter.updateMany = updateMany;
+      close();
+    }
+  });
+
+  it("retires no one else's link where its link lock ran out after the account was changed", async () => {
+    const { auth, context, close } = await site();
+    const { updateUser } = context.internalAdapter;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      // As if the invitation stalled once its change was written, past the lock's time, and someone else took the lock
+      // and made a link of their own before it went on to retire the account's other links.
+      let theirs: string | undefined;
+      context.internalAdapter.updateUser = (async (...args: Parameters<typeof updateUser>) => {
+        const changed = await updateUser.apply(context.internalAdapter, args);
+        context.internalAdapter.updateUser = updateUser;
+        await context.adapter.updateMany({
+          model: "verification",
+          where: [{ field: "id", value: `${LINK_LOCK}${reader.id}` }],
+          update: { expiresAt: new Date(Date.now() - 1000) },
+        });
+        expect(await lockLinks(context.adapter, reader.id)).toBeTruthy();
+        ({ id: theirs } = await context.adapter.create<{ id: string }>({
+          model: "verification",
+          data: {
+            identifier: `${RESET_IDENTIFIER}theirs`,
+            value: reader.id,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        }));
+        return changed;
+      }) as typeof updateUser;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toMatchObject({
+        status: 409,
+      });
+      const links = await context.adapter.findMany<{ id: string; identifier: string }>({ model: "verification" });
+      expect(links.filter((link) => link.identifier.startsWith(RESET_IDENTIFIER)).map((link) => link.id)).toEqual([
+        theirs,
+      ]);
+    } finally {
+      context.internalAdapter.updateUser = updateUser;
+      close();
+    }
+  });
+
+  it("finishes an invitation whose link lock ran out after the account was changed, where nobody took it", async () => {
+    const { auth, context, close } = await site();
+    const { updateUser } = context.internalAdapter;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      // As if the account's change took longer than the lock's time to come back, while nobody else asked for it.
+      context.internalAdapter.updateUser = (async (...args: Parameters<typeof updateUser>) => {
+        const changed = await updateUser.apply(context.internalAdapter, args);
+        context.internalAdapter.updateUser = updateUser;
+        await context.adapter.updateMany({
+          model: "verification",
+          where: [{ field: "id", value: `${LINK_LOCK}${reader.id}` }],
+          update: { expiresAt: new Date(Date.now() - 1000) },
+        });
+        return changed;
+      }) as typeof updateUser;
+      const link = await passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" });
+      const token = new URL(link).searchParams.get("token");
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa B", role: "editor" });
+      const links = await context.adapter.findMany<{ identifier: string }>({ model: "verification" });
+      expect(links.filter((row) => row.identifier.startsWith(RESET_IDENTIFIER)).map((row) => row.identifier)).toEqual([
+        `${RESET_IDENTIFIER}${token}`,
+      ]);
+    } finally {
+      context.internalAdapter.updateUser = updateUser;
+      close();
+    }
+  });
+
+  it("sends no link to an account that's gone, before or while the link is made", async () => {
+    const { auth, context, close } = await site();
+    const { updateUser } = context.internalAdapter;
+    try {
+      await expect(passwordLink(auth, SITE_ENV, "nobody", { name: "Rosa" })).rejects.toMatchObject({ status: 404 });
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      // As if the account were removed between being read and being changed.
+      context.internalAdapter.updateUser = (async () => null) as unknown as typeof updateUser;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toMatchObject({
+        status: 404,
+      });
+      context.internalAdapter.updateUser = updateUser;
+      const links = await context.adapter.findMany<{ identifier: string }>({ model: "verification" });
+      expect(links.filter((link) => link.identifier.startsWith(RESET_IDENTIFIER))).toHaveLength(0);
+    } finally {
+      context.internalAdapter.updateUser = updateUser;
+      close();
+    }
+  });
+
+  it("keeps a change of role, and a link, made where letting go of the link lock fails", async () => {
+    const { auth, asking, olive, person, context, close } = await site();
+    const { deleteMany } = context.adapter;
+    try {
+      const eddieId = await person("eddie@example.org", "editor");
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        const where = query.where ?? [];
+        // Letting go names the lock and its holder; taking it clears an old one by its time, which goes ahead.
+        if (where.some((w) => String(w.value).startsWith(LINK_LOCK)) && where.some((w) => w.field === "value")) {
+          throw new Error("The database refused it.");
+        }
+        return deleteMany.call(context.adapter, query);
+      }) as typeof deleteMany;
+      await setRole(auth, asking(olive, "PATCH"), eddieId, "admin");
+      expect(await context.internalAdapter.findUserById(eddieId)).toMatchObject({ role: "admin" });
+      expect(await passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).toContain("token=");
+      expect(error).toHaveBeenCalled();
+      error.mockRestore();
+    } finally {
+      context.adapter.deleteMany = deleteMany;
+      close();
+    }
+  });
+
+  it("changes no role where its link lock ran out and someone else took it before the change was written", async () => {
+    const { auth, asking, olive, context, close } = await site();
+    const create = context.adapter.create;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: true, role: "editor" },
+        { method: "admin" },
+      );
+      // Changing the role takes the lock and then stops past its time, and another request takes it meanwhile.
+      let stalled = false;
+      context.adapter.create = (async (query: Parameters<typeof create>[0]) => {
+        const made = await create.call(context.adapter, query);
+        const data = query.data as { id?: string };
+        if (!stalled && query.model === "verification" && data.id === `${LINK_LOCK}${reader.id}`) {
+          stalled = true;
+          await context.adapter.deleteMany({
+            model: "verification",
+            where: [{ field: "id", value: `${LINK_LOCK}${reader.id}` }],
+          });
+          expect(await lockLinks(context.adapter, reader.id)).toBeTruthy();
+        }
+        return made;
+      }) as typeof create;
+      await expect(setRole(auth, asking(olive, "PATCH"), reader.id, "admin")).rejects.toMatchObject({ status: 409 });
+      context.adapter.create = create;
+      expect(stalled).toBe(true);
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ role: "editor" });
+    } finally {
+      context.adapter.create = create;
+      close();
+    }
+  });
+
+  it("sends no invitation where its link lock ran out and someone else took it before its change was written", async () => {
+    const { context, auth, close } = await site();
+    const create = context.adapter.create;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      // The invitation takes the lock and then stops past its time, writing its link, and another request takes the
+      // lock meanwhile.
+      let stalled = false;
+      context.adapter.create = (async (query: Parameters<typeof create>[0]) => {
+        const data = query.data as { identifier?: string };
+        if (!stalled && query.model === "verification" && data.identifier?.startsWith(RESET_IDENTIFIER)) {
+          stalled = true;
+          await context.adapter.deleteMany({
+            model: "verification",
+            where: [{ field: "id", value: `${LINK_LOCK}${reader.id}` }],
+          });
+          expect(await lockLinks(context.adapter, reader.id)).toBeTruthy();
+        }
+        return create.call(context.adapter, query);
+      }) as typeof create;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toMatchObject({
+        status: 409,
+      });
+      context.adapter.create = create;
+      expect(stalled).toBe(true);
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "member" });
+      const links = await context.adapter.findMany<{ identifier: string }>({ model: "verification" });
+      expect(links.filter((link) => link.identifier.startsWith(RESET_IDENTIFIER))).toHaveLength(0);
+    } finally {
+      context.adapter.create = create;
+      close();
+    }
+  });
+
+  it("changes no role while an invitation to the account is being sent, so one that fails goes back to the reader's", async () => {
+    const { auth, asking, olive, context, close } = await site();
+    const deleteMany = context.adapter.deleteMany;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      // Another admin makes the account an admin and then an editor again, the invitation's role, between the
+      // invitation's change and its failure to retire the account's other links: both wait for the link lock.
+      const tried: unknown[] = [];
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        if (!retiring(query)) return deleteMany.call(context.adapter, query);
+        for (const role of ["admin", "editor"]) {
+          tried.push(await setRole(auth, asking(olive, "PATCH"), reader.id, role).catch((error) => error.status));
+        }
+        throw new Error("The database refused it.");
+      }) as typeof deleteMany;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      context.adapter.deleteMany = deleteMany;
+      expect(tried).toEqual([409, 409]);
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "member" });
+      // Once the invitation has let the account go, changing its role works.
+      await passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" });
+      await setRole(auth, asking(olive, "PATCH"), reader.id, "admin");
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ role: "admin" });
+    } finally {
+      context.adapter.deleteMany = deleteMany;
+      close();
+    }
+  });
+
   it("keeps a link sent while another is looked up, rather than retiring it for the one it replaced", async () => {
     const { auth, asking, olive, context, signIn, close } = await site();
     const create = context.adapter.create;
@@ -731,6 +1178,26 @@ describe("the editors API", () => {
       }
       const context = await auth.$context;
       expect(await context.internalAdapter.findUserById(oliveId)).toMatchObject({ role: "admin" });
+    } finally {
+      close();
+    }
+  });
+
+  it("lets nobody change their own name or picture through Better Auth's routes", async () => {
+    const { auth, person, signIn, close } = await site();
+    try {
+      const rita = await person("rita@example.org", "member", "Rita");
+      const cookie = await signIn("rita@example.org");
+      const response = await auth.handler(
+        new Request(`${SITE}/api/auth/update-user`, {
+          method: "POST",
+          headers: { cookie: cookie ?? "", origin: SITE, "content-type": "application/json" },
+          body: JSON.stringify({ name: "x".repeat(10_000), image: "https://elsewhere.example/track.png" }),
+        }),
+      );
+      expect(response.status).toBe(404);
+      const context = await auth.$context;
+      expect(await context.internalAdapter.findUserById(rita)).toMatchObject({ name: "Rita", image: null });
     } finally {
       close();
     }

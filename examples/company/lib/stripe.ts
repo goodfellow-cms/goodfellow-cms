@@ -43,10 +43,11 @@ export class PaymentsError extends Error {
 /**
  * A page saying what went wrong, for a form a person pressed (a Buy button, "Manage your subscription"), which the
  * browser shows in place of the page they were on: in plain words, with a link back to that page, where the browser
- * said which it was and it's on this site (`refererPath()`), or else to the home page.
+ * said which it was and it's on this site (`refererPath()`, by the site's address, since a host that ends HTTPS before
+ * the server hands it `http:` addresses, which the browser's `https:` one never matches), or else to the home page.
  */
-function problemPage(message: string, status: number, request: Request): Response {
-  const back = refererPath(request, request.url) ?? "/";
+function problemPage(message: string, status: number, request: Request, siteUrl = request.url): Response {
+  const back = refererPath(request, siteUrl) ?? "/";
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -67,7 +68,14 @@ function problemPage(message: string, status: number, request: Request): Respons
 `;
   return new Response(html, {
     status,
-    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      // The page runs nothing, loads nothing, and is never shown in another site's frame.
+      "content-security-policy":
+        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "x-content-type-options": "nosniff",
+    },
   });
 }
 
@@ -75,14 +83,15 @@ function problemPage(message: string, status: number, request: Request): Respons
  * The answer a payments route gives for `error`: a `PaymentsError` in its own words and status, and anything else as
  * a 500 in words that say nothing about it, logged by its name only, with what was being done, so it can be found.
  * For a `request` from a browser's form, which asks for HTML, it's a page with a link back (`problemPage()`), since
- * the browser shows the answer in place of the page; otherwise, plain text.
+ * the browser shows the answer in place of the page; otherwise, plain text. `siteUrl` is `GOODFELLOW_SITE_URL`, where
+ * the route read it before failing.
  */
-export function paymentsProblem(error: unknown, doing: string, request?: Request): Response {
+export function paymentsProblem(error: unknown, doing: string, request?: Request, siteUrl?: string): Response {
   const known = error instanceof PaymentsError;
   if (!known) console.error(`${doing} failed: ${error instanceof Error ? error.name : "error"}.`);
   const message = known ? error.message : "Something went wrong. Try again in a moment.";
   const status = known ? error.status : 500;
-  if (request?.headers.get("accept")?.includes("text/html")) return problemPage(message, status, request);
+  if (request?.headers.get("accept")?.includes("text/html")) return problemPage(message, status, request, siteUrl);
   return new Response(message, {
     status,
     headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
@@ -161,13 +170,16 @@ export function placeFrom(form: FormData, shownAt?: string): ButtonPlace {
   return { page, block, ...(back && back !== page && { back }) };
 }
 
-/** The path of the page on this site a request came from, if its browser said and it's this site's. */
+/**
+ * The path of the page on this site a request came from, if its browser said and it's this site's, read as a browser
+ * reads it (`sitePath()`), so `https://<site>//other.example` gives none, since as a link its path is another site.
+ */
 export function refererPath(request: Request, siteUrl: string): string | undefined {
   const referer = request.headers.get("referer");
   if (!referer) return undefined;
   try {
     const url = new URL(referer);
-    return url.origin === new URL(siteUrl).origin ? url.pathname : undefined;
+    return url.origin === new URL(siteUrl).origin ? sitePath(url.pathname, "") || undefined : undefined;
   } catch {
     return undefined;
   }
