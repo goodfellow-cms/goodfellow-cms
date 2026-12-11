@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildPluginFrame } from "./plugin-frames.js";
+import { buildPluginFrame, devPluginFrames } from "./plugin-frames.js";
 
 describe("buildPluginFrame", () => {
   let root: string;
@@ -77,4 +77,52 @@ describe("buildPluginFrame", () => {
       await frame.close();
     }
   }, 120_000);
+});
+
+describe("buildPluginFrame's names", () => {
+  it("builds no frame for a name that isn't a plugin's, whose folder could be anywhere", async () => {
+    await expect(
+      buildPluginFrame(
+        { name: "../../escape", title: "X", admin: "./admin.ts" },
+        { root: ".", base: "/", outDir: "dist" },
+      ),
+    ).rejects.toThrow(/isn't a plugin's name/);
+  });
+});
+
+describe("devPluginFrames", () => {
+  it("reads the plugins once for requests that arrive together, and again once one wasn't found", async () => {
+    let reads = 0;
+    const frames = devPluginFrames({
+      root: ".",
+      outDir: "dist",
+      plugins: async () => {
+        reads += 1;
+        await new Promise((done) => setTimeout(done, 10));
+        return [];
+      },
+      onError: () => {},
+    });
+    expect(await Promise.all([frames.ensure("goodfellow-plugin-x"), frames.ensure("goodfellow-plugin-x")])).toEqual([
+      false,
+      false,
+    ]);
+    expect(reads).toBe(1);
+    expect(await frames.ensure("goodfellow-plugin-x")).toBe(false);
+    expect(reads).toBe(2);
+  });
+
+  it("says when the site's plugins can't be read, rather than failing the request", async () => {
+    const errors: string[] = [];
+    const frames = devPluginFrames({
+      root: ".",
+      outDir: "dist",
+      plugins: async () => {
+        throw new Error("the config has a typo");
+      },
+      onError: (message) => errors.push(message),
+    });
+    expect(await frames.ensure("goodfellow-plugin-x")).toBe(false);
+    expect(errors).toEqual(["The site's plugins couldn't be read: the config has a typo"]);
+  });
 });

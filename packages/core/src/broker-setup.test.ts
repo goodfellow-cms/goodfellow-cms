@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { type BrokerRelease, fetchBrokerRelease, planBroker, plannedBrokerAddress } from "./broker-setup.js";
+import {
+  type BrokerRelease,
+  brokerDomainProblem,
+  fetchBrokerRelease,
+  planBroker,
+  plannedBrokerAddress,
+} from "./broker-setup.js";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 const release: BrokerRelease = new Map([
@@ -47,6 +53,21 @@ describe("planBroker", () => {
     const files = planBroker({ release, site, host: "gitlab-pages" });
     expect(parse(text(files, ".gitlab-ci.yml") ?? "").pages.pages.publish).toBe("site");
     expect(files.some((file) => file.path.startsWith(".github/"))).toBe(false);
+  });
+
+  it("writes no domain into its CNAME that other sites share, or that isn't a domain as browsers write it", () => {
+    for (const domain of [
+      "parish.github.io",
+      "pages.gitlab.io",
+      "Signin.Example.org",
+      "a.example.org\nb",
+      "a.example.org/x",
+    ]) {
+      expect(brokerDomainProblem(domain)).toBeDefined();
+      expect(() => planBroker({ release, site, host: "github-pages", domain })).toThrow();
+    }
+    expect(brokerDomainProblem("parish.github.io")).toBe("shared");
+    expect(brokerDomainProblem("signin.example.org")).toBeUndefined();
   });
 
   it("knows the address only where the broker has a domain of its own", () => {
