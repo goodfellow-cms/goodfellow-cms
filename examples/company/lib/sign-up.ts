@@ -100,9 +100,11 @@ async function sendLink(siteAuth: SiteAuth, siteEnv: SiteEnv, signUp: SignUp): P
       hours: VERIFY_HOURS,
       next: signUp.next,
       name: signUp.name,
+      readerOnly: true,
     });
   } catch {
-    // No link was made, such as while another of the account's is being sent or used: nothing counts against its share.
+    // No link was made, such as while another of the account's is being sent or used, or where an admin has invited
+    // the account since it was read: nothing counts against its share.
     await releaseEmailSlot(adapter, slot);
     return;
   }
