@@ -37,6 +37,8 @@ export function CodeView({
         </figcaption>
       )}
       <div
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: allows keyboard users to scroll wide code blocks
+        tabIndex={0}
         className="overflow-x-auto text-sm [&_pre]:m-0 [&_pre]:p-4"
         // biome-ignore lint/security/noDangerouslySetInnerHtml: highlighted by Shiki, which escapes the code
         dangerouslySetInnerHTML={{ __html: html }}
@@ -46,7 +48,7 @@ export function CodeView({
           label={copyLabel}
           className={part(
             "gf-code-copy",
-            "absolute top-2 right-2 rounded-md border border-border bg-background/80 p-1.5 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100",
+            "absolute top-2 right-2 rounded-md border border-border bg-background/80 p-1.5 text-muted-foreground transition hover:text-foreground focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100",
           )}
         />
       )}

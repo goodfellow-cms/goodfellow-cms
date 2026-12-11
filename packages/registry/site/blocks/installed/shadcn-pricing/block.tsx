@@ -1,4 +1,4 @@
-import { classNameField, SiteLink, useParts, withParts } from "@goodfellow-cms/react";
+import { classNameField, SiteLink, useParts, withKeywords, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 import { CheckIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -71,19 +71,23 @@ const Pricing: ComponentConfig<PricingProps> = withParts(
     },
     render: ({ title, intro, plans, className }) => {
       const part = useParts();
+      const PlanHeading = title ? "h3" : "h2";
+      const gridCols = plans.length === 2 ? "md:grid-cols-2" : "md:grid-cols-2 lg:grid-cols-3";
       return (
         <section className={part("gf-shadcn-pricing", "mx-auto w-full max-w-6xl px-4 py-12", className)}>
           {(title || intro) && (
             <div className={part("gf-shadcn-pricing-header", "mb-8 flex flex-col items-center gap-3 text-center")}>
               {title && (
-                <h2 className={part("gf-shadcn-pricing-heading", "text-3xl font-bold tracking-tight")}>{title}</h2>
+                <h2 className={part("gf-shadcn-pricing-heading", "text-3xl font-bold tracking-tight text-balance")}>
+                  {title}
+                </h2>
               )}
               {intro && (
                 <p className={part("gf-shadcn-pricing-intro", "max-w-2xl text-lg text-muted-foreground")}>{intro}</p>
               )}
             </div>
           )}
-          <div className={part("gf-shadcn-pricing-grid", "grid gap-6 md:grid-cols-2 lg:grid-cols-3")}>
+          <div className={part("gf-shadcn-pricing-grid", ["grid gap-6", gridCols])}>
             {plans.map((plan, index) => (
               <Card
                 // biome-ignore lint/suspicious/noArrayIndexKey: plans have no ids of their own
@@ -92,7 +96,9 @@ const Pricing: ComponentConfig<PricingProps> = withParts(
               >
                 <CardHeader>
                   <div className="flex items-center justify-between gap-2">
-                    <CardTitle className={part("gf-shadcn-pricing-name", "text-xl")}>{plan.name}</CardTitle>
+                    <CardTitle className={part("gf-shadcn-pricing-name", "font-heading text-xl")}>
+                      <PlanHeading>{plan.name}</PlanHeading>
+                    </CardTitle>
                     {plan.badge && <Badge className={part("gf-shadcn-pricing-badge")}>{plan.badge}</Badge>}
                   </div>
                   {plan.description && (
@@ -103,7 +109,9 @@ const Pricing: ComponentConfig<PricingProps> = withParts(
                 </CardHeader>
                 <CardContent className="flex flex-1 flex-col gap-6">
                   <p>
-                    <span className={part("gf-shadcn-pricing-price", "text-4xl font-bold")}>{plan.price}</span>
+                    <span className={part("gf-shadcn-pricing-price", "text-4xl font-bold tabular-nums")}>
+                      {plan.price}
+                    </span>
                     {plan.period && (
                       <span className={part("gf-shadcn-pricing-period", "text-muted-foreground")}> {plan.period}</span>
                     )}
@@ -113,8 +121,12 @@ const Pricing: ComponentConfig<PricingProps> = withParts(
                       .split("\n")
                       .map((feature) => feature.trim())
                       .filter(Boolean)
-                      .map((feature) => (
-                        <li key={feature} className={part("gf-shadcn-pricing-feature", "flex items-start gap-2")}>
+                      .map((feature, featureIndex) => (
+                        <li
+                          // biome-ignore lint/suspicious/noArrayIndexKey: features may repeat and have no ids
+                          key={`${featureIndex}-${feature}`}
+                          className={part("gf-shadcn-pricing-feature", "flex items-start gap-2")}
+                        >
                           <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
                           {feature}
                         </li>
@@ -159,4 +171,4 @@ const Pricing: ComponentConfig<PricingProps> = withParts(
   },
 );
 
-export default Pricing;
+export default withKeywords(Pricing, ["pricing", "plans", "tiers", "prices", "membership"]);

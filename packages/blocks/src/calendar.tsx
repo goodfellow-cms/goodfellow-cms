@@ -112,7 +112,7 @@ function SubscribeLinks({ collection, label, otherLabel }: { collection: string;
           <li>
             <SiteLink
               href={`https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcal)}`}
-              className={part("gf-calendar-subscribe-link")}
+              className={part("gf-calendar-subscribe-link", "text-primary underline-offset-2 hover:underline")}
             >
               Google Calendar
             </SiteLink>
@@ -120,13 +120,20 @@ function SubscribeLinks({ collection, label, otherLabel }: { collection: string;
         )}
         {webcal && (
           <li>
-            <SiteLink href={webcal} className={part("gf-calendar-subscribe-link")}>
+            <SiteLink
+              href={webcal}
+              className={part("gf-calendar-subscribe-link", "text-primary underline-offset-2 hover:underline")}
+            >
               {otherLabel}
             </SiteLink>
           </li>
         )}
         <li>
-          <SiteLink href={file} download className={part("gf-calendar-subscribe-link")}>
+          <SiteLink
+            href={file}
+            download
+            className={part("gf-calendar-subscribe-link", "text-primary underline-offset-2 hover:underline")}
+          >
             {webcal ? `${file.slice(file.lastIndexOf("/") + 1)}` : otherLabel}
           </SiteLink>
         </li>
@@ -252,9 +259,10 @@ function MonthView({
           <SiteLink
             href={linkTo(previous)}
             className={part("gf-calendar-month-link", "text-sm text-primary hover:underline", "justify-self-start")}
-            aria-label={props.previousLabel}
           >
-            ← {formatMonth(previous, language)}
+            <span aria-hidden="true">← </span>
+            <span className="sr-only">{props.previousLabel}: </span>
+            {formatMonth(previous, language)}
           </SiteLink>
         ) : (
           <span />
@@ -270,9 +278,10 @@ function MonthView({
               "text-right text-sm text-primary hover:underline",
               "justify-self-end",
             )}
-            aria-label={props.nextLabel}
           >
-            {formatMonth(next, language)} →
+            <span className="sr-only">{props.nextLabel}: </span>
+            {formatMonth(next, language)}
+            <span aria-hidden="true"> →</span>
           </SiteLink>
         ) : (
           <span />

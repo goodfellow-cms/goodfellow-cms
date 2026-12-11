@@ -103,8 +103,14 @@ function SectionView({
     <section
       className={part(
         "gf-section",
-        [image && "bg-cover", image && focusClasses[focus], tinted && "relative isolate", minHeightClasses[minHeight]],
-        paddingClasses[padding],
+        [
+          image && "bg-cover",
+          image && focusClasses[focus],
+          tinted && "relative isolate",
+          minHeightClasses[minHeight],
+          padding === "md" && paddingClasses.md,
+        ],
+        padding !== "md" && paddingClasses[padding],
         backgroundClasses[background],
         tinted && overlayTextClasses[overlay],
         className,

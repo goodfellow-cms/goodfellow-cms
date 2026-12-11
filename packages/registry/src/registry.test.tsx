@@ -399,13 +399,28 @@ describe("people, numbers, timelines, countdowns, and comments", () => {
 
   it("gives each number the words it counts as its term", async () => {
     const html = await render("numbers", {});
-    expect(html).toMatch(/<dt [^>]*>Families<\/dt><dd [^>]*>1,200<\/dd>/);
+    expect(html).toMatch(/<dt [^>]*>Members<\/dt><dd [^>]*>1,200<\/dd>/);
   });
 
   it("lists a timeline's moments in order", async () => {
     const html = await render("timeline", {});
-    expect(html).toMatch(/<ol [^>]*>.*1902.*The first church is built.*1958.*2002.*<\/ol>/s);
-    expect(html).toMatch(/<h3 [^>]*>The school opens<\/h3>/);
+    expect(html).toMatch(/<ol [^>]*>.*2010.*Getting started.*2018.*2025.*<\/ol>/s);
+    expect(html).toMatch(/<h3 [^>]*>Opening our new space<\/h3>/);
+  });
+
+  it("keeps wrapped Tabs inside their container, hides empty Carousel on live pages, and differentiates Notice roles", async () => {
+    const tabs = await render("shadcn-tabs", {});
+    expect(tabs).toContain("h-auto min-h-9 flex-wrap");
+    const emptyCarousel = await render("shadcn-carousel", { slides: [{ image: "", alt: "", caption: "" }] });
+    expect(emptyCarousel).not.toContain("gf-shadcn-carousel");
+    const infoNotice = await render("shadcn-notice", { kind: "info", title: "Note", text: "<p>Hi</p>" });
+    expect(infoNotice).toContain('role="note"');
+    const urgentNotice = await render("shadcn-notice", { kind: "urgent", title: "Closed", text: "<p>Today</p>" });
+    expect(urgentNotice).toContain('role="alert"');
+    const cards = await render("shadcn-cards", { title: "Features" });
+    expect(cards).toMatch(/<h3[^>]*>First<\/h3>/);
+    const panel = await render("panel", { title: "Info" });
+    expect(panel).toContain("border-border");
   });
 
   it("counts down to a moment in the site's time zone, saying when it is before it starts counting", async () => {

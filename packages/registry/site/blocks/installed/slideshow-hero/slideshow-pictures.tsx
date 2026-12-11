@@ -25,6 +25,7 @@ export function SlideshowPictures({
 }) {
   const [shown, setShown] = useState(0);
   const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [stopped, setStopped] = useState(false);
   const [still, setStill] = useState(false);
 
@@ -38,13 +39,13 @@ export function SlideshowPictures({
 
   const moving = slides.length > 1 && !still && !stopped;
   useEffect(() => {
-    if (!moving || hovered) return;
+    if (!moving || hovered || focused) return;
     const timer = window.setInterval(
       () => setShown((index) => (index + 1) % slides.length),
       Math.max(2, seconds) * 1000,
     );
     return () => window.clearInterval(timer);
-  }, [moving, hovered, slides.length, seconds]);
+  }, [moving, hovered, focused, slides.length, seconds]);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only notices the pointer and the keyboard in it, to stop the pictures; its buttons are what visitors use
@@ -52,8 +53,10 @@ export function SlideshowPictures({
       className="absolute inset-0"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setHovered(true)}
-      onBlur={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+      }}
     >
       {slides.map((slide, index) => (
         <SiteImage
@@ -81,8 +84,13 @@ export function SlideshowPictures({
               aria-label={`${words.picture} ${index + 1}${slide.alt ? `: ${slide.alt}` : ""}`}
               aria-current={index === shown}
               onClick={() => setShown(index)}
-              className={`${classes.dot} ${index === shown ? "bg-white" : "bg-black/50 hover:bg-white/70"}`}
-            />
+              className={classes.dot}
+            >
+              <span
+                aria-hidden="true"
+                className={`size-3 rounded-full border border-white/80 ${index === shown ? "bg-white" : "bg-black/50 hover:bg-white/70"}`}
+              />
+            </button>
           ))}
         </div>
       )}

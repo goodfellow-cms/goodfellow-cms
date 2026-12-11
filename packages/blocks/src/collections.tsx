@@ -534,7 +534,8 @@ function CollectionListView({
           )}
           {moreLabel && moreHref && (
             <SiteLink href={moreHref} className={part("gf-collection-list-more", "text-primary hover:underline")}>
-              {moreLabel} →
+              {moreLabel}
+              <span aria-hidden="true"> →</span>
             </SiteLink>
           )}
         </div>

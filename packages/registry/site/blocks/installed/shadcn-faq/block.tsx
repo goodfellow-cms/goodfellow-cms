@@ -1,4 +1,4 @@
-import { classNameField, useParts, withParts } from "@goodfellow-cms/react";
+import { classNameField, useParts, withKeywords, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig, RichText } from "@puckeditor/core";
 import { FaqList } from "./faq-list";
 
@@ -44,7 +44,9 @@ const Faq: ComponentConfig<FaqProps> = withParts(
       return (
         <section className={part("gf-shadcn-faq", "mx-auto w-full max-w-3xl px-4 py-12", className)}>
           {title && (
-            <h2 className={part("gf-shadcn-faq-heading", "mb-6 text-3xl font-bold tracking-tight")}>{title}</h2>
+            <h2 className={part("gf-shadcn-faq-heading", "mb-6 text-3xl font-bold tracking-tight text-balance")}>
+              {title}
+            </h2>
           )}
           <FaqList
             questions={questions.map(({ question, answer }) => ({ question, answer }))}
@@ -71,4 +73,4 @@ const Faq: ComponentConfig<FaqProps> = withParts(
   },
 );
 
-export default Faq;
+export default withKeywords(Faq, ["faq", "questions", "answers", "accordion", "help"]);

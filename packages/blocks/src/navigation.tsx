@@ -363,7 +363,7 @@ function SiteBrandView({ show, tagline, className }: SiteBrandProps) {
         (tagline && settings.description ? (
           <span className={part("gf-site-brand-text", "flex flex-col")}>
             <span className={part("gf-site-brand-name")}>{settings.title}</span>
-            <span className={part("gf-site-brand-tagline", "font-body text-sm font-normal text-muted-foreground")}>
+            <span className={part("gf-site-brand-tagline", "font-sans text-sm font-normal text-muted-foreground")}>
               {settings.description}
             </span>
           </span>

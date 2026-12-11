@@ -18,7 +18,7 @@ export const DEFAULT_THEME_COLORS: Record<ThemeColor, string> = {
   border: "#e5e5e5",
 };
 
-/** The dark mode colors used for anything a site doesn't set: shadcn/ui's neutral dark theme. */
+/** The dark mode colors used for anything a site doesn't set: neutral dark surfaces with visible borders. */
 export const DEFAULT_DARK_THEME_COLORS: Record<ThemeColor, string> = {
   background: "#0a0a0a",
   foreground: "#fafafa",
@@ -26,11 +26,11 @@ export const DEFAULT_DARK_THEME_COLORS: Record<ThemeColor, string> = {
   primaryForeground: "#171717",
   secondary: "#262626",
   secondaryForeground: "#fafafa",
-  muted: "#262626",
+  muted: "#171717",
   mutedForeground: "#a3a3a3",
   accent: "#262626",
   accentForeground: "#fafafa",
-  border: "#262626",
+  border: "#3f3f46",
 };
 
 /**

@@ -1,7 +1,15 @@
-import { classNameField, mediaField, SiteImage, SiteLink, useParts, withParts } from "@goodfellow-cms/react";
+import {
+  classNameField,
+  mediaField,
+  SiteImage,
+  SiteLink,
+  useParts,
+  withKeywords,
+  withParts,
+} from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
 type Columns = "2" | "3" | "4";
 
@@ -80,12 +88,15 @@ const Cards: ComponentConfig<CardsProps> = withParts(
     },
     render: ({ title, intro, columns, cards, className }) => {
       const part = useParts();
+      const CardHeading = title ? "h3" : "h2";
       return (
         <section className={part("gf-shadcn-cards", "mx-auto w-full max-w-6xl px-4 py-12", className)}>
           {(title || intro) && (
             <div className={part("gf-shadcn-cards-header", "mb-8 flex max-w-3xl flex-col gap-3")}>
               {title && (
-                <h2 className={part("gf-shadcn-cards-heading", "text-3xl font-bold tracking-tight")}>{title}</h2>
+                <h2 className={part("gf-shadcn-cards-heading", "text-3xl font-bold tracking-tight text-balance")}>
+                  {title}
+                </h2>
               )}
               {intro && <p className={part("gf-shadcn-cards-intro", "text-lg text-muted-foreground")}>{intro}</p>}
             </div>
@@ -94,23 +105,22 @@ const Cards: ComponentConfig<CardsProps> = withParts(
             {cards.map((card, index) => (
               // Cards have no ids of their own, and their order is all that tells them apart.
               // biome-ignore lint/suspicious/noArrayIndexKey: see above
-              <Card key={index} className={part("gf-shadcn-cards-card", "overflow-hidden pt-0")}>
-                {card.image ? (
+              <Card key={index} className={part("gf-shadcn-cards-card", ["overflow-hidden", card.image && "pt-0"])}>
+                {card.image && (
                   <SiteImage
                     src={card.image}
                     alt={card.imageAlt}
                     className={part("gf-shadcn-cards-image", "aspect-video w-full object-cover")}
                   />
-                ) : (
-                  <div className="h-0" />
                 )}
-                <CardHeader>
-                  <CardTitle className={part("gf-shadcn-cards-title", "text-xl")}>{card.title}</CardTitle>
+                <CardHeader className="flex-1">
+                  <CardTitle className={part("gf-shadcn-cards-title", "font-heading text-xl")}>
+                    <CardHeading>{card.title}</CardHeading>
+                  </CardTitle>
                   {card.text && (
                     <CardDescription className={part("gf-shadcn-cards-text", "text-base")}>{card.text}</CardDescription>
                   )}
                 </CardHeader>
-                <CardContent className="flex-1" />
                 {card.linkLabel && (
                   <CardFooter>
                     <SiteLink
@@ -142,4 +152,4 @@ const Cards: ComponentConfig<CardsProps> = withParts(
   },
 );
 
-export default Cards;
+export default withKeywords(Cards, ["cards", "grid", "features", "tiles"]);

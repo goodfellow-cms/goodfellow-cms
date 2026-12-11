@@ -49,9 +49,9 @@ const NumbersBlock: ComponentConfig<NumbersProps> = withParts(
     defaultProps: {
       heading: "",
       items: [
-        { value: "150", label: "Years in the town", text: "" },
-        { value: "1,200", label: "Families", text: "" },
-        { value: "40", label: "Groups and ministries", text: "" },
+        { value: "15", label: "Years active", text: "" },
+        { value: "1,200", label: "Members", text: "" },
+        { value: "40", label: "Events a year", text: "" },
       ],
       look: "plain",
       className: "",
@@ -61,11 +61,16 @@ const NumbersBlock: ComponentConfig<NumbersProps> = withParts(
       return (
         <section className={part("gf-numbers", "w-full", className)}>
           {heading && (
-            <h2 className={part("gf-numbers-heading", "mb-8 text-center font-heading text-3xl font-semibold")}>
+            <h2
+              className={part(
+                "gf-numbers-heading",
+                "mb-8 text-center font-heading text-3xl font-bold tracking-tight text-balance",
+              )}
+            >
               {heading}
             </h2>
           )}
-          {/* What each number counts is its term, so screen readers read "Families: 1,200". */}
+          {/* What each number counts is its term, so screen readers read "Members: 1,200". */}
           <dl className={part("gf-numbers-list", "grid gap-6 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]")}>
             {(items ?? []).map((item, index) => (
               <div
@@ -84,7 +89,7 @@ const NumbersBlock: ComponentConfig<NumbersProps> = withParts(
                     </span>
                   )}
                 </dt>
-                <dd className={part("gf-numbers-value", "font-heading text-4xl font-bold text-primary")}>
+                <dd className={part("gf-numbers-value", "font-heading text-4xl font-bold text-primary tabular-nums")}>
                   {item.value}
                 </dd>
               </div>

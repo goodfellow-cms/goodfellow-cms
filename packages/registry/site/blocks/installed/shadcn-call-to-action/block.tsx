@@ -1,4 +1,4 @@
-import { classNameField, SiteLink, useParts, withParts } from "@goodfellow-cms/react";
+import { classNameField, SiteLink, useParts, withKeywords, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -48,14 +48,17 @@ const CallToAction: ComponentConfig<CallToActionProps> = withParts(
         <section className={part("gf-shadcn-call-to-action", "mx-auto w-full max-w-5xl px-4 py-12", className)}>
           <Card
             className={part("gf-shadcn-call-to-action-box", [
-              "border-0",
+              "border-0 py-0 shadow-none",
               highlight ? "bg-primary text-primary-foreground" : "bg-muted",
             ])}
           >
             <CardContent className="flex flex-col items-start gap-6 p-8 md:flex-row md:items-center md:justify-between md:p-12">
-              <div className="flex flex-col gap-2">
+              <div className="flex max-w-2xl flex-col gap-2">
                 <h2
-                  className={part("gf-shadcn-call-to-action-heading", "text-2xl font-bold tracking-tight md:text-3xl")}
+                  className={part(
+                    "gf-shadcn-call-to-action-heading",
+                    "text-2xl font-bold tracking-tight text-balance md:text-3xl",
+                  )}
                 >
                   {title}
                 </h2>
@@ -96,4 +99,4 @@ const CallToAction: ComponentConfig<CallToActionProps> = withParts(
   },
 );
 
-export default CallToAction;
+export default withKeywords(CallToAction, ["cta", "call to action", "banner", "signup", "button"]);
