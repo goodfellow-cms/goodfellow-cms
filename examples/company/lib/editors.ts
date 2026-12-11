@@ -5,10 +5,10 @@
 import { generateRandomString } from "better-auth/crypto";
 import {
   editorAsking,
-  holdsLinks,
   isMemberRole,
   lockLinks,
   RESET_IDENTIFIER,
+  renewLinks,
   retireResetLinks,
   type SiteAuth,
   unlockLinks,
@@ -236,6 +236,11 @@ export async function passwordLink(
     const forgetNew = () =>
       adapter.delete({ model: "verification", where: [{ field: "id", value: row.id }] }).catch(() => undefined);
     try {
+      // Renewed just before writing, so an invitation that ran on past the lock's time while someone else took it
+      // sends nothing and changes nothing they may have changed since.
+      if (!(await renewLinks(adapter, userId, holder))) {
+        throw new EditorsError(409, "This person's link is being sent or used at the moment. Try again in a moment.");
+      }
       if (changing) await internalAdapter.updateUser(userId, { ...changes, updatedAt: written });
     } catch (error) {
       await forgetNew();
@@ -244,23 +249,23 @@ export async function passwordLink(
     try {
       await retireResetLinks(adapter, userId, row.id);
     } catch (error) {
-      // The changes go back only while this request still holds the link lock and nobody has written to the account
-      // since this invitation did (`written`). Changing someone's role (`setRole()`) waits for the link lock, so no
-      // admin's change comes between the two while it's held; where this request ran past the lock's time
-      // (`LINK_LOCK_SECONDS`) and someone took the lock since, the account keeps whatever it holds then, even a role
-      // another admin gave it in the same millisecond, on a clock of their own, as `written`, and its name alone goes
-      // back where it's still the invitation's. While the lock is held, `written` keeps any other write, such as
-      // turning on two-factor sign-in, which changes neither the name nor the role. Two things are accepted: the lock
-      // can run out between the check and going back, a moment's work, and a request whose own lock ran out before this
-      // one took it, still changing the role on another computer whose clock read exactly `written`, would look like
-      // the invitation's own. If going back fails too, the account keeps the invitation's name and role, with the link
-      // it had, to the same address, which the invitation would have sent anyway: the database refused two writes in a
+      // The changes go back only while this request still holds the link lock, which it renews as it checks
+      // (`renewLinks()`), so the lock's whole time is left for going back, and only where nobody has written to the
+      // account since this invitation did (`written`). Changing someone's role (`setRole()`) waits for the link lock
+      // and renews it just before writing, so no admin's change comes between the two while it's held; where this
+      // request ran past the lock's time (`LINK_LOCK_SECONDS`) and someone took the lock since, the account keeps
+      // whatever it holds then, even a role another admin gave it in the same millisecond, on a clock of their own, as
+      // `written`, and its name alone goes back where it's still the invitation's. While the lock is held, `written`
+      // keeps any other write, such as turning on two-factor sign-in, which changes neither the name nor the role. Like
+      // every lock here, this counts on no request stopping for the lock's whole time between renewing it and the
+      // write that follows. If going back fails too, the account keeps the invitation's name and role, with the link it
+      // had, to the same address, which the invitation would have sent anyway: the database refused two writes in a
       // row, and D1 has no transaction that could hold them together. Admins see the account's new role in the list,
       // and can send a new link from there.
       const previous = Object.fromEntries(
         Object.keys(changes).map((field) => [field, field === "name" ? found?.name : (found?.role ?? null)]),
       );
-      const held = await holdsLinks(adapter, userId, holder).catch(() => false);
+      const held = await renewLinks(adapter, userId, holder).catch(() => false);
       const restored = !held
         ? 0
         : await adapter
@@ -409,6 +414,11 @@ export async function setRole(siteAuth: SiteAuth, request: Request, userId: stri
     throw new EditorsError(409, "This person's link is being sent or used at the moment. Try again in a moment.");
   }
   try {
+    // Renewed just before writing, so a request that ran on past the lock's time while someone else took it changes
+    // nothing: an invitation that has the lock now may still go back to the account as it found it.
+    if (!(await renewLinks(adapter, userId, holder))) {
+      throw new EditorsError(409, "This person's link is being sent or used at the moment. Try again in a moment.");
+    }
     await siteAuth.api.setRole({ headers: request.headers, body: { userId, role } });
   } finally {
     await unlockLinks(adapter, userId, holder);

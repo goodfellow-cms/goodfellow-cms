@@ -208,22 +208,27 @@ export async function unlockLinks(
 }
 
 /**
- * Whether `holder` still holds the account's links (`lockLinks()`): its row is there and its time hasn't passed, so no
- * other request has taken the lock since, as one may once it has run out.
+ * Keeps the account's links for `holder` (`lockLinks()`) for another `LINK_LOCK_SECONDS`, where it still holds them:
+ * its row is there and its time hasn't passed, so no other request has taken the lock since, as one may once it has
+ * run out. One write that checks and renews together, so a request that goes on to write has the lock's whole time
+ * to do it in, never a moment that could run out between the check and the write: whether it still held them.
  */
-export async function holdsLinks(
-  adapter: Pick<LockAdapter, "findOne">,
+export async function renewLinks(
+  adapter: Pick<AuthContext["adapter"], "updateMany">,
   userId: string,
   holder: string,
 ): Promise<boolean> {
-  const row = await adapter.findOne<{ expiresAt: Date | string }>({
+  const now = new Date();
+  const renewed = await adapter.updateMany({
     model: "verification",
     where: [
       { field: "id", value: `${LINK_LOCK}${userId}` },
       { field: "value", value: holder },
+      { field: "expiresAt", operator: "gt", value: now },
     ],
+    update: { expiresAt: new Date(now.getTime() + LINK_LOCK_SECONDS * 1000), updatedAt: now },
   });
-  return !!row && new Date(row.expiresAt).getTime() > Date.now();
+  return Number(renewed) > 0;
 }
 
 /** Thrown where an account's links are being sent or used at the moment, for the person to try again. */
