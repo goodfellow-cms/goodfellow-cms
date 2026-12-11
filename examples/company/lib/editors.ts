@@ -383,6 +383,8 @@ export async function inviteEditor(
           },
         })
       ).user;
+  // Where the link can't be made, a new account is left without one, and inviting the address again says it has an
+  // account: the editors page lists it as invited, and sending the link again from there reaches them.
   const link = await passwordLink(
     siteAuth,
     siteEnv,

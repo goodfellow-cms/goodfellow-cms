@@ -898,6 +898,39 @@ describe("the editors API", () => {
     }
   });
 
+  it("finishes an invitation whose link lock ran out after the account was changed, where nobody took it", async () => {
+    const { auth, context, close } = await site();
+    const { updateUser } = context.internalAdapter;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      // As if the account's change took longer than the lock's time to come back, while nobody else asked for it.
+      context.internalAdapter.updateUser = (async (...args: Parameters<typeof updateUser>) => {
+        const changed = await updateUser.apply(context.internalAdapter, args);
+        context.internalAdapter.updateUser = updateUser;
+        await context.adapter.updateMany({
+          model: "verification",
+          where: [{ field: "id", value: `${LINK_LOCK}${reader.id}` }],
+          update: { expiresAt: new Date(Date.now() - 1000) },
+        });
+        return changed;
+      }) as typeof updateUser;
+      const link = await passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" });
+      const token = new URL(link).searchParams.get("token");
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa B", role: "editor" });
+      const links = await context.adapter.findMany<{ identifier: string }>({ model: "verification" });
+      expect(links.filter((row) => row.identifier.startsWith(RESET_IDENTIFIER)).map((row) => row.identifier)).toEqual([
+        `${RESET_IDENTIFIER}${token}`,
+      ]);
+    } finally {
+      context.internalAdapter.updateUser = updateUser;
+      close();
+    }
+  });
+
   it("sends no link to an account that's gone, before or while the link is made", async () => {
     const { auth, context, close } = await site();
     const { updateUser } = context.internalAdapter;

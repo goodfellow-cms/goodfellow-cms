@@ -209,8 +209,10 @@ export async function unlockLinks(
 
 /**
  * Keeps the account's links for `holder` (`lockLinks()`) for another `LINK_LOCK_SECONDS`, where it still holds them:
- * its row is there and its time hasn't passed, so no other request has taken the lock since, as one may once it has
- * run out. One write that checks and renews together, so a request that goes on to write has the lock's whole time
+ * its row is there with its holder, so no other request has taken the lock since, as one may once it has run out.
+ * That holds even where its time has passed: taking the lock writes a new holder, which only the request that took it
+ * knows, so a lock that ran out while nobody took it is still this request's, and it goes on as if it had held it
+ * throughout. One write that checks and renews together, so a request that goes on to write has the lock's whole time
  * to do it in, never a moment that could run out between the check and the write: whether it still held them.
  */
 export async function renewLinks(
@@ -224,7 +226,6 @@ export async function renewLinks(
     where: [
       { field: "id", value: `${LINK_LOCK}${userId}` },
       { field: "value", value: holder },
-      { field: "expiresAt", operator: "gt", value: now },
     ],
     update: { expiresAt: new Date(now.getTime() + LINK_LOCK_SECONDS * 1000), updatedAt: now },
   });
