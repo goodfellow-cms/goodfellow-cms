@@ -358,6 +358,31 @@ describe("browserDraftKeeper", () => {
     }
   });
 
+  it("counts another tab's sign-out as after a keeper made before it, however long the table takes to open", async () => {
+    let opened = () => {};
+    const database = fakeIndexedDB(new Promise<void>((resolve) => (opened = resolve)));
+    const locks = sharedLocks();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", full);
+    vi.stubGlobal("navigator", { locks });
+    try {
+      database.rows.set(site, draft);
+      const keeper = browserDraftKeeper(site);
+      // Another tab signs out in its turn, asked for after the keeper was made, while the table hasn't opened yet.
+      const otherTab = locks.request("goodfellow-drafts-clear", async () => {
+        database.rows.clear();
+        database.rows.set("\u0000signed-out", "another tab");
+      });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      opened();
+      await otherTab;
+      await keeper.save(draft);
+      expect(database.rows.has(site)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("records each sign-out in the table it empties, and keeps the record where it's emptied for an earlier one", async () => {
     const database = fakeIndexedDB();
     vi.stubGlobal("indexedDB", database.indexedDB);
@@ -387,8 +412,9 @@ describe("browserDraftKeeper", () => {
  * IndexedDB as far as the keeper uses it: one table, whose requests change it as they're made and answer a moment
  * later, and whose transactions complete once their requests have answered.
  */
-function fakeIndexedDB() {
+function fakeIndexedDB(firstOpen?: Promise<void>) {
   const rows = new Map<string, unknown>();
+  let opens = 0;
   const transaction = () => {
     let pending = 0;
     const tx: { oncomplete?: () => void; onabort?: () => void; onerror?: () => void; objectStore: () => unknown } = {
@@ -420,9 +446,23 @@ function fakeIndexedDB() {
     indexedDB: {
       open: () => {
         const opening: { result: typeof database; onsuccess?: () => void } = { result: database };
-        setTimeout(() => opening.onsuccess?.());
+        // The first open waits for `firstOpen`, as a table that's slow to open does.
+        const ready = opens++ === 0 && firstOpen ? firstOpen : Promise.resolve();
+        ready.then(() => setTimeout(() => opening.onsuccess?.()));
         return opening;
       },
+    },
+  };
+}
+
+/** Web Locks as tabs share them: each request runs once those asked for before it have finished. */
+function sharedLocks() {
+  let last: Promise<unknown> = Promise.resolve();
+  return {
+    request: (_name: string, run: () => Promise<void>) => {
+      const next = last.then(run);
+      last = next.catch(() => {});
+      return next;
     },
   };
 }

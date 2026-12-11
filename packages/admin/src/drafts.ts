@@ -79,10 +79,19 @@ export function browserDraftKeeper(key: string): DraftKeeper {
     return database;
   };
   const table = async (mode: IDBTransactionMode) => (await open()).transaction(TABLE, mode).objectStore(TABLE);
-  // Read as the keeper is made, so a sign-out in another tab after that changes it before this keeper writes. A
-  // keeper made in the moment between another tab's sign-out and this read finishing takes that sign-out as before it,
-  // which is right, since it was made after it.
-  const signedOutAs = table("readonly").then((store) => request(store.get(SIGNED_OUT)));
+  // Read in a turn the keeper asks for as it's made (`webLock`), since tabs are given their turns in the order they
+  // asked: a sign-out that asked before it empties the table and records itself first, and one that asked after waits
+  // for this read, however long the table takes to open, so it always counts as after it. Where tabs can't take turns
+  // (only at an `http://` address other than this computer's), it's read straight away, and only local storage tells
+  // a keeper made just before another tab's sign-out of it.
+  const read = async () => request((await table("readonly")).get(SIGNED_OUT));
+  const signedOutAs = new Promise<unknown>((resolve, reject) => {
+    webLock(async () => {
+      await read().then(resolve, reject);
+    }).then((tookTurn) => {
+      if (!tookTurn) read().then(resolve, reject);
+    }, reject);
+  });
   signedOutAs.catch(() => {});
   /** Whether no sign-out has come since the keeper was made, read in the transaction that goes on to use the table. */
   const unchanged = async (store: IDBObjectStore) => (await request(store.get(SIGNED_OUT))) === (await signedOutAs);
