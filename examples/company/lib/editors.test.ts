@@ -767,6 +767,38 @@ describe("the editors API", () => {
     }
   });
 
+  it("keeps a role given in the invitation's own millisecond by whoever took the link lock after it ran out", async () => {
+    const { auth, context, close } = await site();
+    const deleteMany = context.adapter.deleteMany;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      // The invitation runs past the link lock, another request takes it, and an admin makes the account an admin and
+      // then an editor, the invitation's own role, on a clock that reads the same millisecond as the invitation did.
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        if (!retiring(query)) return deleteMany.call(context.adapter, query);
+        const { updatedAt } = (await context.internalAdapter.findUserById(reader.id)) as { updatedAt: Date };
+        await deleteMany.call(context.adapter, {
+          model: "verification",
+          where: [{ field: "id", value: `${LINK_LOCK}${reader.id}` }],
+        });
+        expect(await lockLinks(context.adapter, reader.id)).toBeTruthy();
+        await context.internalAdapter.updateUser(reader.id, { role: "admin", updatedAt });
+        await context.internalAdapter.updateUser(reader.id, { role: "editor", updatedAt });
+        throw new Error("The database refused it.");
+      }) as typeof deleteMany;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      context.adapter.deleteMany = deleteMany;
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "editor" });
+    } finally {
+      context.adapter.deleteMany = deleteMany;
+      close();
+    }
+  });
+
   it("changes no role while an invitation to the account is being sent, so one that fails goes back to the reader's", async () => {
     const { auth, asking, olive, context, close } = await site();
     const deleteMany = context.adapter.deleteMany;

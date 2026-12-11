@@ -5,6 +5,7 @@
 import { generateRandomString } from "better-auth/crypto";
 import {
   editorAsking,
+  holdsLinks,
   isMemberRole,
   lockLinks,
   RESET_IDENTIFIER,
@@ -243,28 +244,35 @@ export async function passwordLink(
     try {
       await retireResetLinks(adapter, userId, row.id);
     } catch (error) {
-      // The changes go back only while nobody has written to the account since this invitation did (`written`).
-      // Changing someone's role (`setRole()`) waits for the link lock, so no admin's change comes between the two, but
-      // where this request ran past the lock's time (`LINK_LOCK_SECONDS`) one could, and any write, even one that
-      // gave the account the invitation's role again, keeps what the account holds then; its name alone still goes
-      // back where it's still the invitation's. A write from another computer whose clock read exactly `written`
-      // would look like the invitation's own. If going back fails too, the
-      // account keeps the invitation's name and role, with the link it had, to the same address, which the
-      // invitation would have sent anyway: the database refused two writes in a row, and D1 has no transaction that
-      // could hold them together. Admins see the account's new role in the list, and can send a new link from there.
+      // The changes go back only while this request still holds the link lock and nobody has written to the account
+      // since this invitation did (`written`). Changing someone's role (`setRole()`) waits for the link lock, so no
+      // admin's change comes between the two while it's held; where this request ran past the lock's time
+      // (`LINK_LOCK_SECONDS`) and someone took the lock since, the account keeps whatever it holds then, even a role
+      // another admin gave it in the same millisecond, on a clock of their own, as `written`, and its name alone goes
+      // back where it's still the invitation's. While the lock is held, `written` keeps any other write, such as
+      // turning on two-factor sign-in, which changes neither the name nor the role. Two things are accepted: the lock
+      // can run out between the check and going back, a moment's work, and a request whose own lock ran out before this
+      // one took it, still changing the role on another computer whose clock read exactly `written`, would look like
+      // the invitation's own. If going back fails too, the account keeps the invitation's name and role, with the link
+      // it had, to the same address, which the invitation would have sent anyway: the database refused two writes in a
+      // row, and D1 has no transaction that could hold them together. Admins see the account's new role in the list,
+      // and can send a new link from there.
       const previous = Object.fromEntries(
         Object.keys(changes).map((field) => [field, field === "name" ? found?.name : (found?.role ?? null)]),
       );
-      const restored = await adapter
-        .updateMany({
-          model: "user",
-          where: [
-            { field: "id", value: userId },
-            { field: "updatedAt", value: written },
-          ],
-          update: { ...previous, updatedAt: new Date() },
-        })
-        .catch(() => 0);
+      const held = await holdsLinks(adapter, userId, holder).catch(() => false);
+      const restored = !held
+        ? 0
+        : await adapter
+            .updateMany({
+              model: "user",
+              where: [
+                { field: "id", value: userId },
+                { field: "updatedAt", value: written },
+              ],
+              update: { ...previous, updatedAt: new Date() },
+            })
+            .catch(() => 0);
       if (!restored && name !== undefined) {
         await adapter
           .updateMany({

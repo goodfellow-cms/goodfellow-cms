@@ -207,6 +207,25 @@ export async function unlockLinks(
   });
 }
 
+/**
+ * Whether `holder` still holds the account's links (`lockLinks()`): its row is there and its time hasn't passed, so no
+ * other request has taken the lock since, as one may once it has run out.
+ */
+export async function holdsLinks(
+  adapter: Pick<LockAdapter, "findOne">,
+  userId: string,
+  holder: string,
+): Promise<boolean> {
+  const row = await adapter.findOne<{ expiresAt: Date | string }>({
+    model: "verification",
+    where: [
+      { field: "id", value: `${LINK_LOCK}${userId}` },
+      { field: "value", value: holder },
+    ],
+  });
+  return !!row && new Date(row.expiresAt).getTime() > Date.now();
+}
+
 /** Thrown where an account's links are being sent or used at the moment, for the person to try again. */
 export class LinksBusy extends Error {
   override name = "LinksBusy";
