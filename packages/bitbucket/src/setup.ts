@@ -98,6 +98,8 @@ export function bitbucketSetup(options: BitbucketSetupOptions = {}): SetupHost {
         const slug = site.name.toLowerCase();
         if (!SLUG.test(slug)) throw new SetupError("name-invalid", "That name can't be used for a repository.");
         const repo = `${site.owner.path}/${slug}`;
+        // The workspace goes into Bitbucket's addresses too, where `..` or `/` would reach another of them.
+        if (!isRepositoryName(repo)) throw new SetupError("name-invalid", "That name can't be used for a repository.");
         onStep?.("repository");
         const created = await bitbucketRequest(api, `/repositories/${repo}`, {
           body: {

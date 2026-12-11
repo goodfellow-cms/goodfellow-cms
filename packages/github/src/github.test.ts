@@ -709,6 +709,10 @@ describe("drafts", () => {
     expect(await backend.changedPaths(revision, revision)).toEqual([]);
     // Nor a repository's name with `..` in it, which would reach another of GitHub's addresses.
     for (const repo of ["../user", "parish/..", "./site"]) expect(() => github({ repo }), repo).toThrow();
+    // Nor a branch that would.
+    for (const branch of ["..", "../../user", "main/../..", "/main"]) {
+      expect(() => github({ repo: "parish/site", branch }), branch).toThrow(/branch/);
+    }
     // Nor sends tokens to an address that isn't https://, or that carries anything besides the address.
     const repo = "parish/site";
     expect(() => github({ repo, apiUrl: "http://api.example.org" })).toThrow("apiUrl");

@@ -3529,8 +3529,8 @@ pnpm test:e2e
   can't, since a domain with DNS records would otherwise fail every deploy. The example's server publishes with
   `gitToken()` (`lib/git-token.ts`): `publishingAppToken()`, hour-long installation tokens narrowed to the content
   repository and Contents, each made only once `publishingToken()` finds the installation on that repository alone (not
-  `all`, no others, by `/installation/repositories` with a token that can only see them, revoked at once) with no other
-  permissions, or else `GOODFELLOW_GIT_TOKEN`.
+  `all`, no others, by `/installation/repositories` with a token that can only see them, revoked at once, and the app's
+  only installation, by `/app/installations`) with no other permissions, or else `GOODFELLOW_GIT_TOKEN`.
 - **Setup lines:** `create-goodfellow` turns on the commented-out `backend` lines in `goodfellow.config.tsx` and removes
   other hosts' setup files, so keep those lines and file names as they are in every site.
 - **Shared files:** the examples' deploy setups, `.gitignore`, `.npmrc`, `src/styles.css`, `components.json`,

@@ -102,7 +102,10 @@ function allowed(service: ProviderId, method: string, path: string): boolean {
 }
 
 function problem(status: number, message: string): Response {
-  return Response.json({ error: { message } }, { status, headers: { "cache-control": "no-store" } });
+  return Response.json(
+    { error: { message } },
+    { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } },
+  );
 }
 
 export interface AiServerOptions {
@@ -202,8 +205,16 @@ export function aiServer(keys: ServerKeys, options: AiServerOptions = {}) {
   return { services: [...services.keys()] as string[], forward };
 }
 
-/** The kinds of answer the assistant reads, which are all an AI service's answer is sent on as. */
-const ANSWER_TYPES = new Set(["application/json", "text/event-stream", "text/plain"]);
+/**
+ * The kinds of answer the assistant reads, which are all an AI service's answer is sent on as, each written as this
+ * says: what the service sent is never passed on as it is, since a header it gives twice, or with a comma, can hold
+ * another kind that browsers would take.
+ */
+const ANSWER_TYPES: Record<string, string> = {
+  "application/json": "application/json; charset=utf-8",
+  "text/event-stream": "text/event-stream",
+  "text/plain": "text/plain; charset=utf-8",
+};
 
 /**
  * Headers for an AI service's answer on the site's own address: only a kind the assistant reads, never one a
@@ -213,7 +224,11 @@ function answerHeaders(response: Response, fallback: "application/json" | "text/
   const given = response.headers.get("content-type") ?? "";
   const type = given.split(";")[0]?.trim().toLowerCase() ?? "";
   return {
-    "content-type": ANSWER_TYPES.has(type) ? given : type ? "text/plain; charset=utf-8" : fallback,
+    "content-type": Object.hasOwn(ANSWER_TYPES, type)
+      ? (ANSWER_TYPES[type] ?? "text/plain; charset=utf-8")
+      : type
+        ? "text/plain; charset=utf-8"
+        : (ANSWER_TYPES[fallback] ?? "text/plain; charset=utf-8"),
     "x-content-type-options": "nosniff",
     "cache-control": "no-store",
   };

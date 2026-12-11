@@ -1146,16 +1146,15 @@ importers:
 
   packages/worker:
     dependencies:
+      '@goodfellow-cms/core':
+        specifier: workspace:*
+        version: link:../core
       '@goodfellow-cms/github':
         specifier: workspace:*
         version: link:../github
       universal-github-app-jwt:
         specifier: 2.2.2
         version: 2.2.2
-    devDependencies:
-      '@goodfellow-cms/core':
-        specifier: workspace:*
-        version: link:../core
 
   templates/next:
     dependencies:

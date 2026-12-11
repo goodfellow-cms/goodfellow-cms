@@ -220,6 +220,9 @@ describe("the API", () => {
 
   it("refuses a repository that isn't a workspace and a name", () => {
     expect(() => bitbucket({ repo: "parish/site/.." })).toThrow(/workspace\/repository/);
+    for (const branch of ["..", "../../user", "main/../.."]) {
+      expect(() => bitbucket({ repo: "parish/site", branch }), branch).toThrow(/branch/);
+    }
     expect(() => bitbucket({ repo: "parish/site", contentOnly: true, code: "code" })).toThrow(/workspace\/repository/);
   });
 });
@@ -994,6 +997,21 @@ describe("creating a repository", () => {
     for (const name of ["..", "x/../../../user", "x?y"]) {
       await expect(account.isAvailable(owner, name)).rejects.toMatchObject({ problem: "name-invalid" });
     }
+    // Nor a workspace that would, which creates nothing.
+    const asked = fake.created.size;
+    for (const path of ["..", "../user", "editor/x"]) {
+      await expect(
+        account.createSite({
+          owner: { ...owner, path },
+          name: "broker",
+          private: false,
+          pages: false,
+          files: [],
+          message: "x",
+        }),
+      ).rejects.toMatchObject({ problem: "name-invalid" });
+    }
+    expect(fake.created.size).toBe(asked);
     const created = await account.createSite({
       owner,
       name: "broker",

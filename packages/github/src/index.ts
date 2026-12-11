@@ -5,6 +5,7 @@ import {
   type GitHost,
   hostAddress,
   hostSource,
+  isPlainPath,
   isRepositoryName,
   pendingSignIn,
   type RedirectOptions,
@@ -133,6 +134,10 @@ export function github(options: GitHubOptions): GitHost {
   }
   if (options.code !== undefined && !isRepositoryName(options.code)) {
     throw new Error(`github({ code }) must look like "owner/name" (got "${options.code}").`);
+  }
+  // The branch goes into GitHub's addresses, where `..` would reach another of them.
+  if (options.branch !== undefined && !isPlainPath(options.branch)) {
+    throw new Error(`github({ branch }) isn't a branch's name (got "${options.branch}").`);
   }
   // Tokens are sent to these, so only https:// addresses, with nothing that could send them elsewhere.
   const apiUrl = hostAddress(options.apiUrl ?? "https://api.github.com", "github({ apiUrl })");
