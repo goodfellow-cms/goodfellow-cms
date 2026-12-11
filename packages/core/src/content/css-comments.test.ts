@@ -33,6 +33,18 @@ describe("withoutCssComments", () => {
     expect(withoutCssComments("a{b:url(/*)}")).toBe("a{b:url(/*)}");
   });
 
+  it("reads a NUL as U+FFFD, part of a name, so `<NUL>url(` is another function and a comment after it is one", () => {
+    for (const before of ["\u0000", "\ufffd"]) {
+      const css = `body{--x:${before}url(/* ) " */);background:image-set("https://tracker.example/x.png" 1x)}`;
+      expect(withoutCssComments(css), JSON.stringify(before)).toBe(
+        `body{--x:${before}url();background:image-set("https://tracker.example/x.png" 1x)}`,
+      );
+      expect(themeCssLoads(css), JSON.stringify(before)).toContain("https://tracker.example/x.png");
+    }
+    // A NUL before a url( with something between still leaves the url( its own.
+    expect(withoutCssComments("a{b:\u0000 url(/*)}")).toBe("a{b:\u0000 url(/*)}");
+  });
+
   it("lets a theme's checks see the address", () => {
     expect(themeCssLoads("a{b:url(/*);c:url(https://tracker.example/x.png);d:url(*/)}")).toContain(
       "https://tracker.example/x.png",

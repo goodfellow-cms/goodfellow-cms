@@ -12,7 +12,8 @@
  * plugin's own task module, held as `runPluginTask()` holds it.
  */
 import { lstat, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
+import { dirname as posixDirname } from "node:path/posix";
 import { INSTALLED_PLUGINS_FILE } from "./content/paths.js";
 import { type ConfigLoader, runPluginTask, sitePluginsApart } from "./node-plugins.js";
 import {
@@ -90,7 +91,9 @@ function isOwnPath(path: string): boolean {
   const parts = path.split("/");
   return (
     path.length > 0 &&
+    // No backslash or `:`, which Windows reads as a separator or a drive (`C:/task.mjs`), leaving the site's folder.
     !path.includes("\\") &&
+    !path.includes(":") &&
     parts.every((part) => part !== "" && part !== "." && part !== ".." && part !== "node_modules")
   );
 }
@@ -208,11 +211,14 @@ export function describedTask(
  */
 export function siteManifestPaths(module: string): string[] {
   const paths: string[] = [];
-  let folder = dirname(module.slice(2));
+  // The module's path is slash-separated whatever the computer, so its folders are read as such, and the walk stops
+  // at a folder that is its own parent, so no specifier can make it go on.
+  let folder = posixDirname(module.slice(2));
   for (;;) {
     paths.push(folder === "." ? PLUGIN_MANIFEST : `${folder}/${PLUGIN_MANIFEST}`);
-    if (folder === ".") return paths;
-    folder = dirname(folder);
+    const parent = posixDirname(folder);
+    if (folder === "." || parent === folder) return paths;
+    folder = parent;
   }
 }
 

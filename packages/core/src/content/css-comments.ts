@@ -34,7 +34,7 @@ export function withoutCssComments(css: string): string {
       at = Math.max(nameEnd(css, at + 1), at + 1);
       continue;
     }
-    if (char === "\\" || NAME_CHAR.test(char)) {
+    if (char === "\\" || isNameChar(char)) {
       const end = nameEnd(css, at);
       if (end === at) {
         at += 2;
@@ -61,8 +61,12 @@ export function withoutCssComments(css: string): string {
   return result + css.slice(from);
 }
 
-/** A character a CSS name may have: letters, digits, `_`, `-`, and anything outside ASCII. */
+/**
+ * A character a CSS name may have: letters, digits, `_`, `-`, and anything outside ASCII, NUL among them, since CSS
+ * reads it as U+FFFD before anything else (CSS Syntax §3.3), so `<NUL>url(` is one function's name, never a url(.
+ */
 const NAME_CHAR = /[a-zA-Z0-9_\-\u0080-\uffff]/;
+const isNameChar = (char: string) => char === "\u0000" || NAME_CHAR.test(char);
 
 /** Where the name (an identifier, with its escapes) starting at `at` ends, or `at` where an escape there isn't one. */
 function nameEnd(css: string, at: number): number {
@@ -84,7 +88,7 @@ function nameEnd(css: string, at: number): number {
       else if (/[ \t\n\r\f]/.test(css.charAt(end))) end += 1;
       continue;
     }
-    if (!NAME_CHAR.test(char)) break;
+    if (!isNameChar(char)) break;
     end += 1;
   }
   return end;

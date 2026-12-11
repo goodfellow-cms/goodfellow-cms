@@ -4,7 +4,13 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { serializeContent } from "./content/serialize.js";
-import { describedTask, isPluginsOwnModule, runDescribedTask, writeTaskDescription } from "./node-task-runner.js";
+import {
+  describedTask,
+  isPluginsOwnModule,
+  runDescribedTask,
+  siteManifestPaths,
+  writeTaskDescription,
+} from "./node-task-runner.js";
 import { NO_INSTALLED_PLUGINS } from "./plugin-packages.js";
 import { openTaskAnswer, taskKeys } from "./plugin-tasks.js";
 
@@ -21,6 +27,18 @@ const description = (plugin: Record<string, unknown> = {}, task: Record<string, 
     },
     task: { id: "sign", module: "goodfellow-plugin-storage/sign", ...task },
   });
+
+describe("siteManifestPaths", () => {
+  it("looks beside the module, then in each folder up to the site's root, and stops there", () => {
+    expect(siteManifestPaths("./plugins/storage/sign.mjs")).toEqual([
+      "plugins/storage/goodfellow-plugin.json",
+      "plugins/goodfellow-plugin.json",
+      "goodfellow-plugin.json",
+    ]);
+    // Read as slashes whatever the computer, so a folder that's its own parent ends the walk.
+    expect(siteManifestPaths("./C:/sign.mjs")).toEqual(["C:/goodfellow-plugin.json", "goodfellow-plugin.json"]);
+  });
+});
 
 describe("isPluginsOwnModule", () => {
   it("takes the plugin's own package's files, and the site's own outside node_modules", () => {
@@ -40,6 +58,10 @@ describe("isPluginsOwnModule", () => {
       "../outside.mjs",
       "/tmp/sign.mjs",
       "./plugins\\sign.mjs",
+      // Windows reads a `:` as a drive, or a file's other stream: `C:/task.mjs` is outside the site.
+      "./C:/task.mjs",
+      "./plugins/a:b.mjs",
+      "goodfellow-plugin-storage/C:/sign",
     ]) {
       expect(isPluginsOwnModule("goodfellow-plugin-storage", specifier), specifier).toBe(false);
     }
