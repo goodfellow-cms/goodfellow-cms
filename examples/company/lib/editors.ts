@@ -239,8 +239,10 @@ export async function passwordLink(
     try {
       await retireResetLinks(adapter, userId, row.id);
     } catch (error) {
-      // Each change goes back only while the account still holds what this invitation set: changing someone's role
-      // (`setRole()`) takes no link lock, so another admin's change made meanwhile stays. If going back fails too,
+      // Each change goes back only while the account still holds what this invitation set. Changing someone's role
+      // (`setRole()`) waits for the link lock, so no admin's change comes between the two, but where this request ran
+      // past the lock's time (`LINK_LOCK_SECONDS`) one could, and the condition keeps a different role it gave; a role
+      // changed and changed back to the invitation's in that time would go back too. If going back fails too,
       // the account keeps the invitation's name and role, with the link it had, to the same address, which the
       // invitation would have sent anyway: the database refused two writes in a row, and D1 has no transaction that
       // could hold them together. Admins see the account's new role in the list, and can send a new link from there.
@@ -374,7 +376,18 @@ async function keepAnAdmin(siteAuth: SiteAuth, request: Request, userId: string)
 export async function setRole(siteAuth: SiteAuth, request: Request, userId: string, role: unknown): Promise<void> {
   if (role !== "admin" && role !== "editor") throw new EditorsError(400, "Choose admin or editor.");
   await keepAnAdmin(siteAuth, request, userId);
-  await siteAuth.api.setRole({ headers: request.headers, body: { userId, role } });
+  // Under the account's link lock, as an invitation's change of role is (`passwordLink()`), so an invitation that fails
+  // and goes back never finds a role that was changed and changed back meanwhile, and takes it for its own.
+  const { adapter } = await siteAuth.$context;
+  const holder = await lockLinks(adapter, userId);
+  if (!holder) {
+    throw new EditorsError(409, "This person's link is being sent or used at the moment. Try again in a moment.");
+  }
+  try {
+    await siteAuth.api.setRole({ headers: request.headers, body: { userId, role } });
+  } finally {
+    await unlockLinks(adapter, userId, holder);
+  }
 }
 
 /** Removes someone's account, which also ends their sessions. */

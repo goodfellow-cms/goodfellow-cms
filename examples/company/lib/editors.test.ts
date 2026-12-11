@@ -725,8 +725,8 @@ describe("the editors API", () => {
         { method: "admin" },
       );
       await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
-      // Another admin makes the account an admin, which takes no link lock, between the invitation's change and its
-      // failure to retire the account's other links.
+      // Another admin's change of role, made between the invitation's change and its failure to retire the account's
+      // other links, written past the link lock, as where the invitation ran past the lock's time.
       context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
         if (!retiring(query)) return deleteMany.call(context.adapter, query);
         await context.internalAdapter.updateUser(reader.id, { role: "admin" });
@@ -735,6 +735,39 @@ describe("the editors API", () => {
       await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
       context.adapter.deleteMany = deleteMany;
       expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "admin" });
+    } finally {
+      context.adapter.deleteMany = deleteMany;
+      close();
+    }
+  });
+
+  it("changes no role while an invitation to the account is being sent, so one that fails goes back to the reader's", async () => {
+    const { auth, asking, olive, context, close } = await site();
+    const deleteMany = context.adapter.deleteMany;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      // Another admin makes the account an admin and then an editor again, the invitation's role, between the
+      // invitation's change and its failure to retire the account's other links: both wait for the link lock.
+      const tried: unknown[] = [];
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        if (!retiring(query)) return deleteMany.call(context.adapter, query);
+        for (const role of ["admin", "editor"]) {
+          tried.push(await setRole(auth, asking(olive, "PATCH"), reader.id, role).catch((error) => error.status));
+        }
+        throw new Error("The database refused it.");
+      }) as typeof deleteMany;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      context.adapter.deleteMany = deleteMany;
+      expect(tried).toEqual([409, 409]);
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "member" });
+      // Once the invitation has let the account go, changing its role works.
+      await passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" });
+      await setRole(auth, asking(olive, "PATCH"), reader.id, "admin");
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ role: "admin" });
     } finally {
       context.adapter.deleteMany = deleteMany;
       close();
