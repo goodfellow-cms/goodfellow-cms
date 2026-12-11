@@ -271,8 +271,9 @@ function setupAccount(creator: Creator): SetupAccount {
       }
     },
     async startWorkflow(repo, workflow) {
-      // A workflow's file name, which goes into GitHub's address: `.` or `..` would reach another of them.
-      if (!/^[\w.-]+$/.test(workflow) || workflow === "." || workflow === "..") return false;
+      // A workflow's file name, encoded into GitHub's address: any name but none, `.` or `..`, which would reach
+      // another of its addresses, or one with a separator, which only a path outside `.github/workflows/` has.
+      if (!workflow || workflow === "." || workflow === ".." || /[/\\]/.test(workflow)) return false;
       try {
         const response = await githubRequest(
           createdApi(repo),

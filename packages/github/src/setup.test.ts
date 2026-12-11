@@ -269,6 +269,8 @@ describe("githubSetup", () => {
         { path: ".github/workflows/mapped.yml", content: "on: {push: {branches: [main]}, workflow_dispatch: {}}\n" },
         // Only pushes, to a branch that happens to share the name.
         { path: ".github/workflows/branch.yml", content: "on: {push: {branches: [workflow_dispatch]}}\n" },
+        // A name with more than letters in it, which GitHub takes.
+        { path: ".github/workflows/deploy site.yml", content: "on: workflow_dispatch\n" },
       ],
       message: "Create",
     });
@@ -284,6 +286,8 @@ describe("githubSetup", () => {
     expect(await account.startWorkflow?.("someone/site", "listed.yml")).toBe(true);
     expect(await account.startWorkflow?.("someone/site", "mapped.yml")).toBe(true);
     expect(await account.startWorkflow?.("someone/site", "branch.yml")).toBe(false);
+    expect(await account.startWorkflow?.("someone/site", "deploy site.yml")).toBe(true);
+    expect(code?.dispatched.at(-1)).toEqual({ workflow: ".github/workflows/deploy site.yml", ref: "main" });
     expect(await account.readFile?.("someone/site", "package.json")).toBe("{}\n");
     expect(await account.readFile?.("someone/site", "wrangler.jsonc")).toBeUndefined();
     // Never a path or workflow that would reach another of GitHub's addresses with the token.
@@ -291,7 +295,7 @@ describe("githubSetup", () => {
     for (const path of ["../../../user", "..", "a/../../b"]) {
       await expect(account.readFile?.("someone/site", path), path).rejects.toThrow(/isn't a file/);
     }
-    for (const workflow of ["..", ".", "../../hooks"]) {
+    for (const workflow of ["..", ".", "", "../../hooks", "a/b.yml", "a\\b.yml"]) {
       expect(await account.startWorkflow?.("someone/site", workflow), workflow).toBe(false);
     }
     expect(fake.requests.length).toBe(asked);

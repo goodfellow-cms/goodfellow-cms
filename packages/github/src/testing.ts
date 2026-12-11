@@ -836,14 +836,14 @@ export function fakeGitHub(options: FakeGitHubOptions) {
       }
       return new Response(null, { status: 201 });
     }
-    const dispatch = rest.match(/^\/actions\/workflows\/([\w.-]+)\/dispatches$/);
+    const dispatch = rest.match(/^\/actions\/workflows\/([^/]+)\/dispatches$/);
     if (dispatch && method === "POST") {
       // As the site's own dispatch handler: a token runs workflows with Actions write, which `administration` gives.
       const forbidden = principal.app
         ? principal.permissions?.actions !== "write"
         : !(principal.actionsWrite ?? principal.administration);
       if (forbidden) return json({ message: "Resource not accessible by integration" }, 403);
-      const workflow = `.github/workflows/${dispatch[1]}`;
+      const workflow = `.github/workflows/${decodeURIComponent(dispatch[1] ?? "")}`;
       const text = repo.files().get(workflow);
       if (text === undefined) return json({ message: "Not Found" }, 404);
       // GitHub runs by hand only a workflow that says it may be.
