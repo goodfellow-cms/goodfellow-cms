@@ -224,7 +224,8 @@ export async function passwordLink(
     // Under the same lock, so the name an account has is always the one sent with the link that works, and an
     // invitation makes an account that hasn't joined an editor only while no link of its own can be used. The account
     // changes before its other links go, and goes back where they can't be retired, so whatever fails leaves the
-    // account as it was with the link it had, never its new name or role with its old link, nor no link at all.
+    // account as it was with the link it had, never no link at all, and never its new name or role with its old link
+    // but where going back fails too (below).
     const changes = { ...(name !== undefined && { name }), ...(role && { role }) };
     const changing = Object.keys(changes).length > 0;
     const forgetNew = () =>
@@ -238,10 +239,25 @@ export async function passwordLink(
     try {
       await retireResetLinks(adapter, userId, row.id);
     } catch (error) {
-      if (changing) {
-        const before = { ...(name !== undefined && { name: found?.name }), ...(role && { role: found?.role ?? null }) };
-        await internalAdapter.updateUser(userId, before).catch(() => undefined);
-      }
+      // Each change goes back only while the account still holds what this invitation set: changing someone's role
+      // (`setRole()`) takes no link lock, so another admin's change made meanwhile stays. If going back fails too,
+      // the account keeps the invitation's name and role, with the link it had, to the same address, which the
+      // invitation would have sent anyway: the database refused two writes in a row, and D1 has no transaction that
+      // could hold them together. Admins see the account's new role in the list, and can send a new link from there.
+      await Promise.all(
+        Object.entries(changes).map(([field, value]) =>
+          adapter
+            .updateMany({
+              model: "user",
+              where: [
+                { field: "id", value: userId },
+                { field, value },
+              ],
+              update: { [field]: field === "name" ? found?.name : (found?.role ?? null), updatedAt: new Date() },
+            })
+            .catch(() => undefined),
+        ),
+      );
       await forgetNew();
       throw error;
     }

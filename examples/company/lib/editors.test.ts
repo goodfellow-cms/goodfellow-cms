@@ -128,6 +128,16 @@ async function site(siteEnv: SiteEnv = SITE_ENV) {
   return { auth, db, context, person, signIn, asking, olive, oliveId, close: () => db.close() };
 }
 
+/** Whether a `deleteMany` call is the one that retires an account's reset links (`retireResetLinks()`). */
+function retiring(query: { model: string; where?: { field: string; operator?: string; value: unknown }[] }): boolean {
+  return (
+    query.model === "verification" &&
+    (query.where ?? []).some(
+      (w) => w.field === "identifier" && w.operator === "starts_with" && w.value === RESET_IDENTIFIER,
+    )
+  );
+}
+
 /**
  * A barrier on the lock an account's links are sent and used under (`lockLinks()`): no request writes it until
  * `count` are about to, so they all compete for it. Gives what each saw: whether it took the lock.
@@ -686,16 +696,46 @@ describe("the editors API", () => {
       await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
       expect(await links()).toEqual(working);
       context.internalAdapter.updateUser = updateUser;
-      // The account changes, but its other links can't be retired: it goes back to what it was.
-      context.adapter.deleteMany = (async () => {
+      // The account changes, but its other links can't be retired: it goes back to what it was. Only retiring them
+      // fails, so the account's lock is taken and let go as ever.
+      const changedTo: unknown[] = [];
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        if (!retiring(query)) return deleteMany.call(context.adapter, query);
+        changedTo.push(await context.internalAdapter.findUserById(reader.id));
         throw new Error("The database refused it.");
       }) as typeof deleteMany;
       await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
       context.adapter.deleteMany = deleteMany;
+      expect(changedTo).toMatchObject([{ name: "Rosa B", role: "editor" }]);
       expect(await links()).toEqual(working);
       expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "member" });
     } finally {
       context.internalAdapter.updateUser = updateUser;
+      context.adapter.deleteMany = deleteMany;
+      close();
+    }
+  });
+
+  it("keeps another admin's change to the role, made while an invitation that fails is sent", async () => {
+    const { auth, context, close } = await site();
+    const deleteMany = context.adapter.deleteMany;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      // Another admin makes the account an admin, which takes no link lock, between the invitation's change and its
+      // failure to retire the account's other links.
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        if (!retiring(query)) return deleteMany.call(context.adapter, query);
+        await context.internalAdapter.updateUser(reader.id, { role: "admin" });
+        throw new Error("The database refused it.");
+      }) as typeof deleteMany;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      context.adapter.deleteMany = deleteMany;
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "admin" });
+    } finally {
       context.adapter.deleteMany = deleteMany;
       close();
     }
