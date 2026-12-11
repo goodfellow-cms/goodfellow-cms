@@ -374,6 +374,36 @@ describe("built-in blocks", () => {
     expect(shown).not.toContain("onerror");
     // The Markdown itself, made again without highlighting.
     expect(shown).toContain("Food &amp; games");
+    // Made again, its links are as preparing the page leaves them: canonical, and under the base path.
+    const linking = {
+      ...entry,
+      content: { ...entry.content, fields: { ...entry.content.fields, summary: "[guide](/docs/install)" } },
+    };
+    const relinked = renderToStaticMarkup(
+      <SiteProvider
+        value={{
+          settings,
+          menus: {},
+          path: "/",
+          collections: [events],
+          collection: events,
+          entry: linking,
+          base: "/site/",
+        }}
+      >
+        {blocks.EntryField.render({
+          id: "b",
+          field: "summary",
+          style: "text",
+          copyLabel: "",
+          className: "",
+          markdown: [{ kind: "html", html: evil }],
+          puck,
+          editMode: false,
+        } as never)}
+      </SiteProvider>,
+    );
+    expect(relinked).toContain('href="/site/docs/install/"');
   });
 
   it("shows the Dark mode switch only on sites with dark mode, as a switch or a menu", async () => {

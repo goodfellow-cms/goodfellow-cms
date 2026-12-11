@@ -1,4 +1,5 @@
 import {
+  applyBasePath,
   type Collection,
   type CollectionField,
   codeStyle,
@@ -18,6 +19,8 @@ import {
   type MarkdownPart,
   markdownParts,
   markdownText,
+  normalizeBase,
+  pageLinksInHtml,
   type SiteSettings,
   shownOccurrence,
   todayIn,
@@ -115,8 +118,18 @@ function MarkdownBody({
   );
 }
 
+/**
+ * Markdown's HTML made again in `render` with its links as preparing a page leaves them: the site's pages at their
+ * canonical addresses, and under the base path where the site's context has one, as Next.js's does.
+ */
+function preparedLinks(html: string, settings: SiteSettings, base: string | undefined): string {
+  const linked = html.includes("<a") ? pageLinksInHtml(html, settings.trailingSlash !== false) : html;
+  const root = normalizeBase(base);
+  return root !== "/" && linked.includes('="/') ? applyBasePath(linked, root) : linked;
+}
+
 function EntryFieldView({ field, style, value, markdown, copyLabel, className }: EntryFieldProps) {
-  const { collection, entry, settings } = useSite();
+  const { collection, entry, settings, base } = useSite();
   const part = useParts();
   const definition: CollectionField | undefined = collection?.settings.fields.find(
     (candidate) => candidate.name === field,
@@ -147,7 +160,7 @@ function EntryFieldView({ field, style, value, markdown, copyLabel, className }:
       : typeof raw === "string"
         ? markdownParts(raw, {
             externalLinks: { newTab: settings.externalLinksInNewTab === true, siteUrl: settings.url },
-          })
+          }).map((piece) => ({ ...piece, html: preparedLinks(piece.html, settings, base) }))
         : [];
     return <MarkdownBody parts={parts} copyLabel={copyLabel} className={className} />;
   }

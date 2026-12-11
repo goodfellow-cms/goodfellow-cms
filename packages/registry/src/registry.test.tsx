@@ -230,6 +230,9 @@ describe("blocks", () => {
       '<form><input name="q"><button>Search</button></form>',
       "<p>Set option = true, and the data = 5.</p>",
       '<p title="onclick=x src=y">Hi</p>',
+      // An unquoted value's `=` and quotes start nothing, and plain character references read as text.
+      "<p title=a=b class=x>Hi</p>",
+      "<p>Tom &amp; Jerry&nbsp;&mdash; 5 &lt; 6</p>",
     ]) {
       expect(await render({ html }), html).toContain(`<div class="gf-custom-html">${html}</div>`);
     }
@@ -249,6 +252,13 @@ describe("blocks", () => {
       "<div style=\"background:image-set('https://tracker.example/a.png' 1x)\">x</div>",
       // A `>` in a value doesn't end the tag.
       '<table title=">" background="https://tracker.example/a.png"><tr><td>x</td></tr></table>',
+      // An `=` in an unquoted value starts no quoted one, so the handler after it counts.
+      `<button title=x=" onclick="fetch('https://tracker.example/p')">Go</button>`,
+      // CSS spelled with character references or CSS's escapes, as browsers read it.
+      '<div style="background:&#117;rl(https://tracker.example/p)">x</div>',
+      '<div style="background:&#x75;rl(https://tracker.example/p)">x</div>',
+      '<div style="background:u\\72 l(https://tracker.example/p)">x</div>',
+      '<div style="background:url&lpar;https://tracker.example/p)">x</div>',
     ]) {
       expect(await render({ html }), html).toContain(`<template data-gf-consent-code="body">${html}</template>`);
     }

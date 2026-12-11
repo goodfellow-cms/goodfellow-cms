@@ -33,9 +33,10 @@ const LOADING_ATTRIBUTES = /[\s/"'](?:on[a-z-]+|src|srcset|lowsrc|dynsrc|poster|
 const CSS_LOADS = /url\s*\(|image-set\s*\(|@import/i;
 
 /**
- * The tags in `html`, each without what's in its quoted values, so only attributes count, never text or what a value
- * says. A value is quoted only right after `=`, as browsers read it; a quote left open runs to the end. One pass, so
- * any length of HTML takes as long as reading it.
+ * The tags in `html`, each without its attributes' values, quoted or not, so only attributes count, never text or
+ * what a value says. A value is quoted only where its first character after `=` is a quote, as browsers read it, and
+ * a quote left open runs to the end; an unquoted value runs to a space or `>`, and an `=` or a quote inside it starts
+ * nothing. One pass, so any length of HTML takes as long as reading it.
  */
 function tagsOf(html: string): string[] {
   const tags: string[] = [];
@@ -48,6 +49,7 @@ function tagsOf(html: string): string[] {
     let tag = "";
     let quote = "";
     let afterEquals = false;
+    let unquoted = false;
     let end = at + 1;
     for (; end < html.length; end++) {
       const c = html[end] as string;
@@ -59,10 +61,19 @@ function tagsOf(html: string): string[] {
         continue;
       }
       if (c === ">") break;
+      const space = /\s/.test(c);
+      if (unquoted) {
+        if (!space) continue;
+        unquoted = false;
+      } else if (afterEquals && !space) {
+        afterEquals = false;
+        tag += c;
+        if (c === '"' || c === "'") quote = c;
+        else unquoted = true;
+        continue;
+      }
       tag += c;
-      if ((c === '"' || c === "'") && afterEquals) quote = c;
       if (c === "=") afterEquals = true;
-      else if (!/\s/.test(c)) afterEquals = false;
     }
     tags.push(`<${tag}>`);
     at = html.indexOf("<", end + 1);
@@ -70,10 +81,59 @@ function tagsOf(html: string): string[] {
   return tags;
 }
 
+/**
+ * Character references text often holds, which spell nothing CSS could read as loading: the rest of HTML's names are
+ * too many to list, so a site that asks visitors holds HTML used as written with any other.
+ */
+const PLAIN_REFERENCES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: "\u00a0",
+  copy: "©",
+  reg: "®",
+  trade: "™",
+  mdash: "—",
+  ndash: "–",
+  hellip: "…",
+  laquo: "«",
+  raquo: "»",
+  lsquo: "‘",
+  rsquo: "’",
+  ldquo: "“",
+  rdquo: "”",
+  middot: "·",
+  bull: "•",
+  times: "×",
+  deg: "°",
+};
+
+/**
+ * `html` as a browser reads its CSS, for checking it only: character references spelled out, then CSS's escapes, so
+ * `&#117;rl(` and `\75 rl(` read as `url(`. A name not in `PLAIN_REFERENCES` reads as `url(`, so it's held.
+ */
+function asCssReads(html: string): string {
+  const spelled = html.replace(/&(#x[\da-f]+|#\d+|[a-z][a-z\d]*);?/gi, (_, name: string) => {
+    if (name[0] !== "#") return PLAIN_REFERENCES[name] ?? "url(";
+    const code = name[1] === "x" || name[1] === "X" ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd";
+  });
+  return spelled.replace(/\\(?:([\da-f]{1,6})\s?|([^\n\da-f]))/gi, (whole, hex?: string, char?: string) => {
+    if (char !== undefined) return char;
+    const code = Number.parseInt(hex as string, 16);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+}
+
 /** HTML that loads or runs something, which a site that asks visitors first holds back. */
 function loads(html: string): boolean {
   return (
-    LOADING_ELEMENTS.test(html) || CSS_LOADS.test(html) || tagsOf(html).some((tag) => LOADING_ATTRIBUTES.test(tag))
+    LOADING_ELEMENTS.test(html) ||
+    CSS_LOADS.test(html) ||
+    CSS_LOADS.test(asCssReads(html)) ||
+    tagsOf(html).some((tag) => LOADING_ATTRIBUTES.test(tag))
   );
 }
 
