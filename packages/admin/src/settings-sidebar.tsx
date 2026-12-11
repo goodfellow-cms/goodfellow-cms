@@ -157,12 +157,15 @@ export function SettingsSidebar({ current }: { current: SettingsPlace | `plugin/
   };
   return (
     <nav className="gfa-sidebar" data-collapsed={collapsed || undefined} aria-label={t("settings.title")}>
+      <p className="gfa-sidebar-heading">{t("settings.sidebar.site")}</p>
       <ul className="gfa-sidebar-list">{FORM_ITEMS.map((entry) => item(entry, true))}</ul>
       <hr className="gfa-sidebar-divider" />
+      <p className="gfa-sidebar-heading">{t("settings.sidebar.tools")}</p>
       <ul className="gfa-sidebar-list">{SCREEN_ITEMS.map((entry) => item(entry, false))}</ul>
       {pluginScreens.length > 0 && (
         <>
           <hr className="gfa-sidebar-divider" />
+          <p className="gfa-sidebar-heading">{t("settings.sidebar.plugins")}</p>
           <ul className="gfa-sidebar-list">
             {pluginScreens.map((screen) => (
               <li key={screen.key}>

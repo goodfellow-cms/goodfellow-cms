@@ -103,10 +103,9 @@ test("creates a page", async ({ page }) => {
 test("duplicates a page, so a similar one doesn't start from scratch", async ({ page }) => {
   const about = readJson("content/pages/about.json") as { data: { root: { props: object } } };
   await page.goto("/admin");
-  await page
-    .getByRole("row", { name: /About us/ })
-    .getByRole("button", { name: "Duplicate" })
-    .click();
+  const aboutRow = page.getByRole("row", { name: /About us/ });
+  await aboutRow.getByRole("button", { name: "More actions" }).click();
+  await aboutRow.getByRole("menuitem", { name: "Duplicate" }).click();
   await expect(page.getByRole("dialog", { name: 'Duplicate "About us"' })).toBeVisible();
   await expect(page.getByLabel("Page title")).toHaveValue("About us (copy)");
   await expect(page.getByLabel("Address")).toHaveValue("/about-us-copy");
@@ -147,10 +146,9 @@ test("refuses addresses that can't be used", async ({ page }) => {
 
 test("changes a page's address, updates links to it, and sends visitors on from the old one", async ({ page }) => {
   await page.goto("/admin");
-  await page
-    .getByRole("row", { name: /About us/ })
-    .getByRole("button", { name: "Change address" })
-    .click();
+  const aboutRow = page.getByRole("row", { name: /About us/ });
+  await aboutRow.getByRole("button", { name: "More actions" }).click();
+  await aboutRow.getByRole("menuitem", { name: "Change address" }).click();
   await page.getByLabel("New address").fill("/about-us");
   await page.getByRole("button", { name: "Change address" }).last().click();
 
@@ -171,11 +169,12 @@ test("changes a page's address, updates links to it, and sends visitors on from 
 
 test("deletes a page", async ({ page }) => {
   await page.goto("/admin");
-  await expect(page.getByRole("row", { name: /Welcome/ }).getByRole("button", { name: "Delete" })).toBeDisabled();
-  await page
-    .getByRole("row", { name: /Page not found/ })
-    .getByRole("button", { name: "Delete" })
-    .click();
+  const homeRow = page.getByRole("row", { name: /Welcome/ });
+  await homeRow.getByRole("button", { name: "More actions" }).click();
+  await expect(homeRow.getByRole("menuitem", { name: "Delete" })).toBeDisabled();
+  const notFoundRow = page.getByRole("row", { name: /Page not found/ });
+  await notFoundRow.getByRole("button", { name: "More actions" }).click();
+  await notFoundRow.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete page" }).click();
 
   await expect(page.getByRole("link", { name: "Page not found" })).toHaveCount(0);
