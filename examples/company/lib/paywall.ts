@@ -99,7 +99,8 @@ function requestCookie(request: Request, name: string): string | undefined {
 export function onPrivateNetwork(url: string): boolean {
   const host = new URL(url).hostname.toLowerCase();
   if (host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || host === "[::]") return true;
-  if (/^\[f[cd][0-9a-f]{0,2}:/.test(host) || /^\[fe[89ab][0-9a-f]?:/.test(host)) return true;
+  // Whole first groups only: `fc::1` is `00fc::1`, outside `fc00::/7`, as `fe8::1` is outside `fe80::/10`.
+  if (/^\[f[cd][0-9a-f]{2}:/.test(host) || /^\[fe[89ab][0-9a-f]:/.test(host)) return true;
   const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(host);
   if (!v4) return false;
   const a = Number(v4[1]);
@@ -115,8 +116,9 @@ export function onPrivateNetwork(url: string): boolean {
 }
 
 /**
- * The cookie, `Secure` everywhere but this computer and its private network (`onPrivateNetwork()`): a host that ends HTTPS before the site's server (a load balancer
- * or a reverse proxy) hands it `http:` addresses, which aren't how browsers reached it.
+ * The cookie, `Secure` everywhere but this computer and its private network (`onPrivateNetwork()`): a host that ends
+ * HTTPS before the site's server (a load balancer or a reverse proxy) hands it `http:` addresses, which aren't how
+ * browsers reached it.
  */
 function cookieHeader(request: Request, value: string, seconds: number): string {
   const secure = onPrivateNetwork(request.url) ? "" : "; Secure";

@@ -210,6 +210,8 @@ describe("readerFor", () => {
       "http://172.20.1.1/",
       "http://[::1]:3000/",
       "http://[fd12::1]/",
+      "http://[fc00::1]/",
+      "http://[fe80::1]/",
     ]) {
       expect(onPrivateNetwork(url), url).toBe(true);
     }
@@ -218,6 +220,10 @@ describe("readerFor", () => {
       "http://172.32.0.1/",
       "http://8.8.8.8/",
       "http://192.168.example.org/",
+      // A first group shorter than four digits is outside `fc00::/7` and `fe80::/10`.
+      "http://[fc::1]/",
+      "http://[fd0::1]/",
+      "http://[fe8::1]/",
     ]) {
       expect(onPrivateNetwork(url), url).toBe(false);
     }

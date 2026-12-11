@@ -706,7 +706,8 @@ Content files are the product's data format; treat changes to them like API chan
   each block in a box with its `view` styles and gives `SiteText` in it the `text` ones, which blocks in its slots
   inherit, unless the block is marked `stylesItself()` and applies `useBlockStyle()` itself, as Button does),
   `MediaPlayer` (the phone's player in a WebView with scripts off, from the site's address) and `WebFrame` (another
-  site's `https:` page only, links elsewhere opening in the browser, and frames within it only over `https:`,
+  site's `https:` page only, links elsewhere opening in the browser, and frames within it only over `https:` or as what
+  a page makes for itself (`about:blank`, `about:srcdoc`, `blob:`, and `data:`), never another app's address,
   `frameRequest()`). `nativeTheme()` (`theme.ts`) gives the site's colors, light or dark as the site's dark mode allows.
 - **Native blocks:** every built-in block has a `.native.tsx` beside its web file in `@goodfellow-cms/blocks`, exported
   as `nativeBlocks` from `@goodfellow-cms/blocks/native` (`src/native.ts`, an entry of its own), with
@@ -1432,8 +1433,9 @@ Content files are the product's data format; treat changes to them like API chan
   stops counting at sign-out), read again from the database only once it runs out (`PAYWALL_SECONDS`, or the
   subscription's end), and loads sign-in at all only for requests with a session cookie (`readerFor()`); it answers
   "Page not found" to the members' version's own address in any spelling (`routedPaths()`: `.` and `..` segments
-  resolved, and, where that differs, not, since an escaped slash stays in one segment for the router, every check in
-  `proxy.ts` covering both), and the cookie is `Secure` everywhere but this computer and its private network
+  resolved, and, where that differs, not, since an escaped slash stays in one segment for the router: the members'
+  version's and signed-in pages' checks in `proxy.ts` cover both, and whether it's a page to choose a version of reads
+  the resolved one), and the cookie is `Secure` everywhere but this computer and its private network
   (`onPrivateNetwork()`), since hosts that end HTTPS first hand the server `http:` addresses. Subscriptions and
   purchases are Better Auth's `entitlement` model (`lib/entitlements.ts`, the only file that reads it: `can()`,
   `subscribedUntil()`, `grant()`, `giveByHand()`, `currentSubscriptions()`), and the Paywall block is

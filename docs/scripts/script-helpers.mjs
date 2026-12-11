@@ -1,6 +1,6 @@
 // What the docs' build scripts share, with no imports but Node's own, so it runs before any package is built and is
 // tested on its own (script-helpers.test.mjs).
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /** An argument as cmd.exe reads it back as one, as `cmdArgument()` in @goodfellow-cms/core/node writes it. */
 function cmdArgument(arg) {
@@ -38,6 +38,6 @@ export function servedPath(root, prefix, url) {
   const folder = resolve(root);
   const file = join(folder, path.slice(prefix.length));
   const inside = relative(folder, file);
-  if (inside.startsWith("..") || isAbsolute(inside)) return undefined;
+  if (inside === ".." || inside.startsWith(`..${sep}`) || isAbsolute(inside)) return undefined;
   return file;
 }

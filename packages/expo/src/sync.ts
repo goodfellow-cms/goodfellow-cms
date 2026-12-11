@@ -142,6 +142,27 @@ export function siteAddress(site: string, manifest: Pick<ApiManifest, "base"> | 
   return `${origin}${base}${href.slice(1)}`;
 }
 
+/**
+ * The web address a redirect to another site opens, read against the site's own as a browser would, so `//host/…`
+ * and `/\\host/…` take its scheme, or `undefined` for anything but `http:` and `https:`.
+ */
+export function redirectAddress(site: string, target: string): string | undefined {
+  try {
+    const url = new URL(target, site.endsWith("/") ? site : `${site}/`);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The media files of `names`, a kept copy's, that the app reads: `media/` files whose names `isKeptName()` takes, so
+ * one an earlier release kept under a name it now refuses is passed over rather than stopping the site showing.
+ */
+export function keptMedia(names: string[]): string[] {
+  return names.filter((name) => name.startsWith(MEDIA_FOLDER) && isKeptName(name));
+}
+
 /** Whether the app reads every kind of content file the site's build did, so it can show what it downloads. */
 export function readsContent(manifest: Pick<ApiManifest, "version" | "content">): boolean {
   if (manifest.version !== 1) return false;

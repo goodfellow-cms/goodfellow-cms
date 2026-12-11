@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { type StyleProp, View, type ViewStyle } from "react-native";
 import { WebView } from "react-native-webview";
-import { frameRequest, isFramedAddress } from "./frames.js";
+import { FRAME_ORIGINS, frameRequest, isFramedAddress } from "./frames.js";
 import { useNativeSite } from "./site.js";
 
 /** An HTML attribute's value, escaped. */
@@ -53,7 +53,7 @@ export function WebFrame({
       {isFramedAddress(uri) && (
         <WebView
           source={{ uri }}
-          originWhitelist={["https://*"]}
+          originWhitelist={FRAME_ORIGINS}
           allowsFullscreenVideo
           allowsInlineMediaPlayback
           mediaPlaybackRequiresUserAction

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { frameRequest, isFramedAddress } from "./frames.js";
+import { FRAME_ORIGINS, frameRequest, isFramedAddress } from "./frames.js";
 
 describe("frameRequest", () => {
+  it("is asked about every address, since the WebView sends any outside its whitelist to the phone unasked", () => {
+    expect(FRAME_ORIGINS).toEqual(["*"]);
+  });
+
   const player = "https://www.youtube-nocookie.com/embed/abc";
 
   it("stays on the frame's site, on iOS and Android alike", () => {

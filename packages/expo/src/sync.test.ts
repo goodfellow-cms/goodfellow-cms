@@ -6,6 +6,7 @@ import {
   findPage,
   isKeptName,
   isSitePath,
+  keptMedia,
   loadPage,
   MANIFEST_FILE,
   mediaAddresses,
@@ -14,6 +15,7 @@ import {
   readSearchFile,
   readSiteFiles,
   readsContent,
+  redirectAddress,
   redirectFor,
   siteAddress,
   syncSite,
@@ -444,6 +446,21 @@ describe("the app's copy", () => {
     } as ApiManifest;
     expect(redirectFor(manifest, "/elsewhere")).toBe("//other.example/about");
     expect(findPage(manifest, "/elsewhere")).toBeUndefined();
+  });
+
+  it("opens a redirect to another site at its web address, read against the site's own", () => {
+    expect(redirectAddress(SITE, "//other.example/about")).toBe("https://other.example/about");
+    expect(redirectAddress(SITE, "/\\other.example/about")).toBe("https://other.example/about");
+    expect(redirectAddress(SITE, "https://other.example/about?x#y")).toBe("https://other.example/about?x#y");
+    expect(redirectAddress(SITE, "mailto:office@example.org")).toBeUndefined();
+    expect(redirectAddress(SITE, "javascript:alert(1)")).toBeUndefined();
+  });
+
+  it("reads only the media it may keep, passing over names an earlier release kept", () => {
+    expect(keptMedia(["media/a.jpg", "media/a:b.jpg", "media/x%2Fy.png", "site.json", "media/sub/c.png"])).toEqual([
+      "media/a.jpg",
+      "media/sub/c.png",
+    ]);
   });
 
   it("keeps the pictures a file shows, never other media", () => {

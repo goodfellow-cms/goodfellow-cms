@@ -199,6 +199,7 @@ export async function passwordLink(
   try {
     const found = (await internalAdapter.findUserById(userId)) as {
       emailVerified?: boolean;
+      name?: string;
       role?: string | null;
     } | null;
     if (found?.emailVerified) {
@@ -220,12 +221,29 @@ export async function passwordLink(
         updatedAt: now,
       },
     });
-    await retireResetLinks(adapter, userId, row.id);
     // Under the same lock, so the name an account has is always the one sent with the link that works, and an
-    // invitation makes an account that hasn't joined an editor only once its link is the one that works: never an
-    // account whose own link is being used at that moment, which would join as an editor with no invitation.
-    if (name !== undefined || role !== undefined) {
-      await internalAdapter.updateUser(userId, { ...(name !== undefined && { name }), ...(role && { role }) });
+    // invitation makes an account that hasn't joined an editor only while no link of its own can be used. The account
+    // changes before its other links go, and goes back where they can't be retired, so whatever fails leaves the
+    // account as it was with the link it had, never its new name or role with its old link, nor no link at all.
+    const changes = { ...(name !== undefined && { name }), ...(role && { role }) };
+    const changing = Object.keys(changes).length > 0;
+    const forgetNew = () =>
+      adapter.delete({ model: "verification", where: [{ field: "id", value: row.id }] }).catch(() => undefined);
+    try {
+      if (changing) await internalAdapter.updateUser(userId, changes);
+    } catch (error) {
+      await forgetNew();
+      throw error;
+    }
+    try {
+      await retireResetLinks(adapter, userId, row.id);
+    } catch (error) {
+      if (changing) {
+        const before = { ...(name !== undefined && { name: found?.name }), ...(role && { role: found?.role ?? null }) };
+        await internalAdapter.updateUser(userId, before).catch(() => undefined);
+      }
+      await forgetNew();
+      throw error;
     }
   } finally {
     await unlockLinks(adapter, userId, holder);

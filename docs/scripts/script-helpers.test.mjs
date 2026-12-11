@@ -36,6 +36,8 @@ describe("servedPath", () => {
   it("serves files under the prefix from the folder", () => {
     expect(servedPath(root, "/docs", "/docs/guide/index.html")).toBe(join(root, "guide/index.html"));
     expect(servedPath(root, "/docs", "/docs/")).toBe(join(root, "/"));
+    // A name that only starts with two dots is a file in the folder.
+    expect(servedPath(root, "/docs", "/docs/..assets/style.css")).toBe(join(root, "..assets/style.css"));
   });
 
   it("serves nothing outside the folder, however the address is written", () => {

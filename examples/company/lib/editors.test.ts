@@ -13,6 +13,7 @@ import {
   LINK_LOCK,
   lockLinks,
   RESET_ACCOUNT_LIMIT,
+  RESET_IDENTIFIER,
   TWO_FACTOR_LIMIT,
   unlockLinks,
 } from "./auth.ts";
@@ -653,6 +654,49 @@ describe("the editors API", () => {
       });
       expect(await context.internalAdapter.findUserById(ivy.id)).toMatchObject({ role: "admin", name: "Ivy" });
     } finally {
+      close();
+    }
+  });
+
+  it("leaves a reader's link working, and the account as it was, where taking it over fails", async () => {
+    const { auth, context, close } = await site();
+    const updateUser = context.internalAdapter.updateUser;
+    const deleteMany = context.adapter.deleteMany;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      const tokenOf = (link: string) => new URL(link).searchParams.get("token") ?? "";
+      const links = async () =>
+        (
+          (await context.adapter.findMany({
+            model: "verification",
+            where: [{ field: "value", value: reader.id }],
+          })) as { identifier: string }[]
+        )
+          .map((row) => row.identifier)
+          .filter((identifier) => identifier.startsWith(RESET_IDENTIFIER));
+      const first = await passwordLink(auth, SITE_ENV, reader.id, { hours: 24, next: "/" });
+      const working = [`${RESET_IDENTIFIER}${tokenOf(first)}`];
+      // The account can't take the invitation's name and role.
+      context.internalAdapter.updateUser = (async () => {
+        throw new Error("The database refused it.");
+      }) as typeof updateUser;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      expect(await links()).toEqual(working);
+      context.internalAdapter.updateUser = updateUser;
+      // The account changes, but its other links can't be retired: it goes back to what it was.
+      context.adapter.deleteMany = (async () => {
+        throw new Error("The database refused it.");
+      }) as typeof deleteMany;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toThrow();
+      context.adapter.deleteMany = deleteMany;
+      expect(await links()).toEqual(working);
+      expect(await context.internalAdapter.findUserById(reader.id)).toMatchObject({ name: "Rosa", role: "member" });
+    } finally {
+      context.internalAdapter.updateUser = updateUser;
+      context.adapter.deleteMany = deleteMany;
       close();
     }
   });

@@ -7,6 +7,13 @@ export function isFramedAddress(uri: string): boolean {
   }
 }
 
+/**
+ * The WebView's `originWhitelist` for another site's page: every address, so each request reaches `frameRequest()`.
+ * The library sends an address outside its whitelist to the phone (`Linking.openURL`) without asking, so a narrower
+ * one would let a frame inside the page open `tel:` or another app, and refuse what pages make for themselves.
+ */
+export const FRAME_ORIGINS = ["*"];
+
 /** What a frame of another site's page does with a page it's asked to go to: no React Native, so it's tested in Node. */
 export type FrameRequest = "stay" | "open" | "refuse";
 

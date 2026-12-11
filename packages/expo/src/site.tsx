@@ -27,12 +27,14 @@ import {
   type ContentStorage,
   findPage,
   isSitePath,
+  keptMedia,
   loadPage,
   type ManifestPage,
   MEDIA_FOLDER,
   readManifest,
   readSearchFile,
   readSiteFiles,
+  redirectAddress,
   redirectFor,
   type SiteFiles,
   type SyncResult,
@@ -209,8 +211,7 @@ export interface GoodfellowSiteProps {
 async function readMedia(storage: ContentStorage): Promise<Map<string, string>> {
   const media = new Map<string, string>();
   if (!storage.fileUri) return media;
-  for (const name of await storage.list()) {
-    if (!name.startsWith(MEDIA_FOLDER)) continue;
+  for (const name of keptMedia(await storage.list())) {
     const uri = await storage.fileUri(name);
     if (uri) media.set(`/media/${name.slice(MEDIA_FOLDER.length)}`, uri);
   }
@@ -378,7 +379,8 @@ export function useNativeSiteValue(
         const redirected = manifest && redirectFor(manifest, href);
         // Another site's address only over the web, as the site's own redirects take.
         if (redirected && !isSitePath(redirected)) {
-          if (/^https?:/i.test(redirected)) Linking.openURL(redirected);
+          const address = redirectAddress(root.site, redirected);
+          if (address) Linking.openURL(address);
           return;
         }
         return root.navigate(redirected ?? href);
