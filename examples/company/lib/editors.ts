@@ -257,6 +257,11 @@ export async function passwordLink(
       throw error;
     }
     try {
+      // Renewed again before the other links go, so an invitation that stalled past the lock's time once its change
+      // was written retires no link someone else made meanwhile, and goes back below as one whose turn was taken.
+      if (!(await renewLinks(adapter, userId, holder))) {
+        throw new EditorsError(409, "This person's link is being sent or used at the moment. Try again in a moment.");
+      }
       await retireResetLinks(adapter, userId, row.id);
     } catch (error) {
       // The changes go back only while this request still holds the link lock, which it renews as it checks

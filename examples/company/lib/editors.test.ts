@@ -853,6 +853,51 @@ describe("the editors API", () => {
     }
   });
 
+  it("retires no one else's link where its link lock ran out after the account was changed", async () => {
+    const { auth, context, close } = await site();
+    const { updateUser } = context.internalAdapter;
+    try {
+      const reader = await context.internalAdapter.createUser(
+        { email: "rosa@example.org", name: "Rosa", emailVerified: false, role: "member" },
+        { method: "admin" },
+      );
+      // As if the invitation stalled once its change was written, past the lock's time, and someone else took the lock
+      // and made a link of their own before it went on to retire the account's other links.
+      let theirs: string | undefined;
+      context.internalAdapter.updateUser = (async (...args: Parameters<typeof updateUser>) => {
+        const changed = await updateUser.apply(context.internalAdapter, args);
+        context.internalAdapter.updateUser = updateUser;
+        await context.adapter.updateMany({
+          model: "verification",
+          where: [{ field: "id", value: `${LINK_LOCK}${reader.id}` }],
+          update: { expiresAt: new Date(Date.now() - 1000) },
+        });
+        expect(await lockLinks(context.adapter, reader.id)).toBeTruthy();
+        ({ id: theirs } = await context.adapter.create<{ id: string }>({
+          model: "verification",
+          data: {
+            identifier: `${RESET_IDENTIFIER}theirs`,
+            value: reader.id,
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        }));
+        return changed;
+      }) as typeof updateUser;
+      await expect(passwordLink(auth, SITE_ENV, reader.id, { name: "Rosa B", role: "editor" })).rejects.toMatchObject({
+        status: 409,
+      });
+      const links = await context.adapter.findMany<{ id: string; identifier: string }>({ model: "verification" });
+      expect(links.filter((link) => link.identifier.startsWith(RESET_IDENTIFIER)).map((link) => link.id)).toEqual([
+        theirs,
+      ]);
+    } finally {
+      context.internalAdapter.updateUser = updateUser;
+      close();
+    }
+  });
+
   it("sends no link to an account that's gone, before or while the link is made", async () => {
     const { auth, context, close } = await site();
     const { updateUser } = context.internalAdapter;
