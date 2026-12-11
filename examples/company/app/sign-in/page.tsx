@@ -8,7 +8,12 @@ export const metadata: Metadata = { title: "Sign in", robots: { index: false } }
 export default function SignInPage() {
   return (
     <main className="mx-auto max-w-sm px-6 py-16">
-      <h1 className="mb-6 text-2xl font-semibold">Sign in</h1>
+      <p className="mb-8 text-sm">
+        <a href="/" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+          ← Back to Northbridge Brief
+        </a>
+      </p>
+      <h1 className="mb-6 font-heading text-2xl font-semibold">Sign in</h1>
       <SignInForm />
     </main>
   );

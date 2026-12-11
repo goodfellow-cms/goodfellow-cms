@@ -47,6 +47,19 @@
                       "signInLabel": "Sign in",
                       "signOutLabel": "Sign out"
                     }
+                  },
+                  {
+                    "type": "DarkModeSwitch",
+                    "props": {
+                      "id": "DarkModeSwitch-header",
+                      "className": "",
+                      "darkLabel": "Dark",
+                      "display": "switch",
+                      "label": "Dark mode",
+                      "labels": "hide",
+                      "lightLabel": "Light",
+                      "systemLabel": "Follow my computer"
+                    }
                   }
                 ],
                 "justify": "between",

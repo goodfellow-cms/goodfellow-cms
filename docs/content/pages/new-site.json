@@ -25,7 +25,7 @@
               "props": {
                 "id": "Text-setup",
                 "align": "left",
-                "className": "mx-auto mt-4 mb-10 max-w-3xl text-lg",
+                "className": "mx-auto mt-4 mb-4 max-w-3xl text-lg",
                 "content": "<p>Answer a few questions, and this page creates your site in your own GitHub or GitLab account and puts it online, for free. Nothing to install: it all happens in this browser tab. On a computer with Node.js, <a href=\"/docs/create-a-site\">npm create goodfellow</a> does the same.</p>"
               }
             },
@@ -34,7 +34,7 @@
               "props": {
                 "id": "Text-full-stack-link",
                 "align": "left",
-                "className": "mx-auto -mt-6 mb-10 max-w-3xl",
+                "className": "mx-auto mb-10 max-w-3xl",
                 "content": "<p>Want editors to sign in with accounts the site keeps itself, and readers to sign up and subscribe? <a href=\"/new-site/full-stack/\">Create a full-stack site</a> instead, on Cloudflare.</p>"
               }
             },

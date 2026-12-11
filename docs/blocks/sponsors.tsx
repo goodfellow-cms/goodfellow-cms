@@ -48,7 +48,11 @@ function SponsorsView({ heading, text }: SponsorsProps) {
         <h2 className="font-heading text-3xl font-bold">{heading}</h2>
         {text && (
           <p className="max-w-prose text-muted-foreground">
-            {text} <SiteLink href={SPONSOR_PAGE}>Become a sponsor</SiteLink>.
+            {text}{" "}
+            <SiteLink href={SPONSOR_PAGE} className={SPONSOR_CLASSES.link}>
+              Become a sponsor
+            </SiteLink>
+            .
           </p>
         )}
         <div className="flex flex-col items-center gap-6" data-gf-sponsors-list="" suppressHydrationWarning>

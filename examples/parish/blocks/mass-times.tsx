@@ -41,19 +41,21 @@ export const MassTimes: ComponentConfig<MassTimesProps> = {
   },
   render: ({ title, times, className }) => (
     <div className={cx("rounded-lg border border-border bg-background p-6 text-foreground", className)}>
-      {title && <h2 className="font-heading text-2xl font-semibold">{title}</h2>}
-      <dl className="mt-4 divide-y divide-border">
-        {times.map((item, index) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: times have no ids, and can repeat
-          <div key={index} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2">
-            <dt className="font-medium">{item.day}</dt>
-            <dd className="text-right">
-              {item.time}
-              {item.note && <span className="block text-sm text-muted-foreground">{item.note}</span>}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {title && <h3 className="font-heading text-2xl font-semibold">{title}</h3>}
+      {times.length > 0 && (
+        <dl className="mt-4 divide-y divide-border">
+          {times.map((item, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: times have no ids, and can repeat
+            <div key={index} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5">
+              <dt className="font-medium">{item.day}</dt>
+              <dd className="text-right tabular-nums">
+                {item.time}
+                {item.note && <span className="block text-sm text-muted-foreground">{item.note}</span>}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   ),
 };

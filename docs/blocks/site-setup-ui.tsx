@@ -4,8 +4,9 @@ import { useSite } from "@goodfellow-cms/react";
 import { type ReactNode, useEffect, useState } from "react";
 
 export const button =
-  "inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-50";
-export const input = "w-full rounded-lg border border-border bg-background px-3 py-2";
+  "inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50";
+export const input =
+  "w-full rounded-md border border-input bg-background px-3 py-2 placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
 export const link = "underline underline-offset-2";
 
 export function Choice<T extends string>({
@@ -27,7 +28,7 @@ export function Choice<T extends string>({
 }) {
   const id = `${name}-${value}`;
   return (
-    <label className="flex cursor-pointer gap-3 rounded-lg border border-border p-3 has-[:checked]:border-primary has-[:checked]:bg-muted">
+    <label className="flex cursor-pointer gap-3 rounded-md border border-border p-3 transition-colors hover:border-primary/50 hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:bg-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
       <input
         type="radio"
         name={name}
@@ -70,8 +71,8 @@ export function Note({ tone = "info", children }: { tone?: "info" | "warning"; c
       role={tone === "warning" ? "alert" : undefined}
       className={
         tone === "warning"
-          ? "rounded-lg border-2 border-primary bg-muted p-3 text-sm font-medium"
-          : "rounded-lg bg-muted p-3 text-sm"
+          ? "rounded-md border border-amber-500/60 bg-amber-50/80 p-3 text-sm font-medium text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-100"
+          : "rounded-md bg-muted p-3 text-sm"
       }
     >
       {children}

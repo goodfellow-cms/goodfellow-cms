@@ -6,6 +6,14 @@
 @source "../content";
 
 /* Headings linked from "On this page" stay clear of the top of the window. */
-.gf-prose :is(h2, h3) {
+.gf-prose :is(h2, h3, h4) {
   scroll-margin-top: 1.5rem;
+}
+
+/* Keep the home hero deep forest green in dark mode rather than flipping to light sage primary. */
+.gf-docs-hero {
+  @variant dark {
+    background-color: #132a1d;
+    color: #f5ece2;
+  }
 }

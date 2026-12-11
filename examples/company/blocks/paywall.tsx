@@ -45,30 +45,32 @@ export const Paywall: ComponentConfig<PaywallProps> = {
     const shown = { ...PAYWALL_DEFAULTS, ...definedProps(props) };
     const signIn = `/sign-in/?${new URLSearchParams({ next: path ?? "/" })}`;
     return (
-      <section
-        className={cx(
-          "mx-auto my-8 max-w-2xl rounded-lg border border-border bg-muted p-6 text-center text-foreground",
-          shown.className,
-        )}
-      >
-        {shown.heading && <h2 className="font-heading text-2xl font-semibold">{shown.heading}</h2>}
-        {shown.text && <p className="mt-2 text-muted-foreground">{shown.text}</p>}
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-4">
-          {shown.subscribeHref && shown.subscribeLabel && (
-            <SiteLink
-              href={shown.subscribeHref}
-              className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground"
-            >
-              {shown.subscribeLabel}
-            </SiteLink>
+      <div className="px-4">
+        <section
+          className={cx(
+            "mx-auto my-8 max-w-2xl rounded-lg border border-border bg-muted p-6 text-center text-foreground",
+            shown.className,
           )}
-          {shown.signInLabel && (
-            <SiteLink href={signIn} className="font-medium text-primary underline">
-              {shown.signInLabel}
-            </SiteLink>
-          )}
-        </div>
-      </section>
+        >
+          {shown.heading && <h2 className="font-heading text-2xl font-semibold">{shown.heading}</h2>}
+          {shown.text && <p className="mt-2 text-muted-foreground">{shown.text}</p>}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-4">
+            {shown.subscribeHref && shown.subscribeLabel && (
+              <SiteLink
+                href={shown.subscribeHref}
+                className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90"
+              >
+                {shown.subscribeLabel}
+              </SiteLink>
+            )}
+            {shown.signInLabel && (
+              <SiteLink href={signIn} className="font-medium text-primary underline underline-offset-4">
+                {shown.signInLabel}
+              </SiteLink>
+            )}
+          </div>
+        </section>
+      </div>
     );
   },
 };

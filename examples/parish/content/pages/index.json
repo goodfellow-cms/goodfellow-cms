@@ -8,7 +8,7 @@
           "id": "Section-hero",
           "background": "primary",
           "backgroundImage": "/media/church.svg",
-          "className": "py-28 text-shadow-lg md:py-36",
+          "className": "py-20 md:py-28",
           "content": [
             {
               "type": "Heading",
@@ -68,6 +68,9 @@
               }
             }
           ],
+          "minHeight": "medium",
+          "overlay": "dark",
+          "overlayStrength": "light",
           "padding": "lg",
           "width": "normal"
         }
