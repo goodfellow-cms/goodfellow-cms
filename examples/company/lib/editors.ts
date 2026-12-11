@@ -228,10 +228,14 @@ export async function passwordLink(
     // but where going back fails too (below).
     const changes = { ...(name !== undefined && { name }), ...(role && { role }) };
     const changing = Object.keys(changes).length > 0;
+    // When this invitation's change was written, which any later write to the account replaces (Better Auth sets
+    // `updatedAt` on every update), so going back can tell whether anyone has changed the account since. It's a
+    // millisecond before now, so no later write on this computer's clock, however soon, writes the same time.
+    const written = new Date(Date.now() - 1);
     const forgetNew = () =>
       adapter.delete({ model: "verification", where: [{ field: "id", value: row.id }] }).catch(() => undefined);
     try {
-      if (changing) await internalAdapter.updateUser(userId, changes);
+      if (changing) await internalAdapter.updateUser(userId, { ...changes, updatedAt: written });
     } catch (error) {
       await forgetNew();
       throw error;
@@ -239,27 +243,40 @@ export async function passwordLink(
     try {
       await retireResetLinks(adapter, userId, row.id);
     } catch (error) {
-      // Each change goes back only while the account still holds what this invitation set. Changing someone's role
-      // (`setRole()`) waits for the link lock, so no admin's change comes between the two, but where this request ran
-      // past the lock's time (`LINK_LOCK_SECONDS`) one could, and the condition keeps a different role it gave; a role
-      // changed and changed back to the invitation's in that time would go back too. If going back fails too,
-      // the account keeps the invitation's name and role, with the link it had, to the same address, which the
+      // The changes go back only while nobody has written to the account since this invitation did (`written`).
+      // Changing someone's role (`setRole()`) waits for the link lock, so no admin's change comes between the two, but
+      // where this request ran past the lock's time (`LINK_LOCK_SECONDS`) one could, and any write, even one that
+      // gave the account the invitation's role again, keeps what the account holds then; its name alone still goes
+      // back where it's still the invitation's. A write from another computer whose clock read exactly `written`
+      // would look like the invitation's own. If going back fails too, the
+      // account keeps the invitation's name and role, with the link it had, to the same address, which the
       // invitation would have sent anyway: the database refused two writes in a row, and D1 has no transaction that
       // could hold them together. Admins see the account's new role in the list, and can send a new link from there.
-      await Promise.all(
-        Object.entries(changes).map(([field, value]) =>
-          adapter
-            .updateMany({
-              model: "user",
-              where: [
-                { field: "id", value: userId },
-                { field, value },
-              ],
-              update: { [field]: field === "name" ? found?.name : (found?.role ?? null), updatedAt: new Date() },
-            })
-            .catch(() => undefined),
-        ),
+      const previous = Object.fromEntries(
+        Object.keys(changes).map((field) => [field, field === "name" ? found?.name : (found?.role ?? null)]),
       );
+      const restored = await adapter
+        .updateMany({
+          model: "user",
+          where: [
+            { field: "id", value: userId },
+            { field: "updatedAt", value: written },
+          ],
+          update: { ...previous, updatedAt: new Date() },
+        })
+        .catch(() => 0);
+      if (!restored && name !== undefined) {
+        await adapter
+          .updateMany({
+            model: "user",
+            where: [
+              { field: "id", value: userId },
+              { field: "name", value: name },
+            ],
+            update: { name: found?.name, updatedAt: new Date() },
+          })
+          .catch(() => undefined);
+      }
       await forgetNew();
       throw error;
     }
