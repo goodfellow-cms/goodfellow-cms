@@ -15,6 +15,8 @@ export {
   cloudflareAdminHeaders,
   cloudflareSiteHeaders,
   configAdmin,
+  EDITOR_FRAME_HEADERS,
+  editorFrameHeaders,
   GUARD_ATTRIBUTE,
   HOST_VARIABLE,
   type HostHeaderRule,
@@ -146,6 +148,7 @@ export {
   type BrokerHost,
   type BrokerPlan,
   type BrokerRelease,
+  brokerDomainProblem,
   brokerHostsFor,
   brokerReleaseUrl,
   fetchBrokerRelease,
@@ -1038,7 +1041,15 @@ export {
   type StorageLike,
   type TokenLink,
 } from "./git.js";
-export { UPDATE_CHECK, UPDATE_FILES, UPDATE_REGISTRY } from "./github-workflows.js";
+export {
+  RELEASED_SITE_FILES,
+  SITE_FILES_PACKAGE,
+  SITE_FILES_RECORD,
+  type SiteFilesRecord,
+  UPDATE_CHECK,
+  UPDATE_FILES,
+  UPDATE_REGISTRY,
+} from "./github-workflows.js";
 export {
   BUILD_DECISION,
   DEPLOY_KEY_TITLE,

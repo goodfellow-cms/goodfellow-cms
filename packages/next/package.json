@@ -67,7 +67,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "node scripts/embed.mjs && tsdown",
+    "build": "node scripts/embed.mjs && tsdown && node scripts/site-files.mjs",
     "typecheck": "node scripts/embed.mjs && tsc -p tsconfig.json",
     "test": "node scripts/embed.mjs && vitest run"
   },

@@ -2127,17 +2127,31 @@ Content files are the product's data format; treat changes to them like API chan
   Next.js's `_next/static/`, and the self-hosted Google Fonts (`fonts/google/`, written out in `admin-domain.ts`, which
   imports nothing), leaving out `assets/` where a file there has no hash in its name (`cachedFolders()`, as a site's own
   `public/assets/` wouldn't); never `/media/`, whose files keep their names when replaced, uploaded fonts included.
-  Vercel gets the same (`vercelSiteHeaders()`, and `vercelHeaders()` with an admin address's after them, caching only
-  `fonts/google/`, and `assets/` with `assets`, which the starters' `vercel.ts` asks for where the site has no
-  `public/assets/`, since Vercel caches Next.js's files itself and Next.js warns about rules for `/_next/`) from the
-  starters' `vercel.ts` and `withGoodfellow()` (on static exports only where `VERCEL` is set or there's an admin
-  address, since Next.js warns that an export can't send headers). Pages' Content Security Policy (in `SITE_HEADERS`) is
-  only `object-src 'none'; base-uri 'self'`: limiting scripts, styles, or frames would break custom code and embeds.
-  Where `headersHost()` says Netlify (`NETLIFY`, which Netlify's builds set, or `GOODFELLOW_HOST`, `HOST_VARIABLE`),
-  `writeSiteHeaders()` writes `netlifySiteHeaders()` instead: Netlify reads `_headers` too, but its documentation
-  doesn't say how rules matching one path combine and has no `! Header`, so its rules never set a header twice for one
-  path but the Content Security Policy, each rule's policy carrying `SITE_HEADERS`' own (the cache rules' too), and the
-  admin panel's headers go on its page's exact addresses, never on the frames under it.
+  Vercel gets the same (`vercelSiteHeaders()`, every policy carrying `SITE_HEADERS`' own since a later rule's header
+  takes an earlier one's place there, and the admin panel's rules, at `/admin`, `/admin.html`, and under `/admin/`, at
+  every host, and `vercelHeaders()` with an admin address's after them, caching only `fonts/google/`, and `assets/` with
+  `assets`, which the starters' `vercel.ts` asks for where the site has no `public/assets/`, since Vercel caches
+  Next.js's files itself and Next.js warns about rules for `/_next/`) from the starters' `vercel.ts` and
+  `withGoodfellow()` (on static exports only where `VERCEL` is set or there's an admin address, since Next.js warns that
+  an export can't send headers). Pages' Content Security Policy (in `SITE_HEADERS`) is only `object-src 'none'; base-uri
+  'self'`: limiting scripts, styles, or frames would break custom code and embeds. Where `headersHost()` says Netlify
+  (`NETLIFY`, which Netlify's builds set, or `GOODFELLOW_HOST`, `HOST_VARIABLE`), `writeSiteHeaders()` writes
+  `netlifySiteHeaders()` instead: Netlify reads `_headers` too, but its documentation doesn't say how rules matching one
+  path combine and has no `! Header`, so its rules never set a header twice for one path but the Content Security
+  Policy, each rule's policy carrying `SITE_HEADERS`' own (the cache rules' too), and the admin panel's headers go on
+  its page's exact addresses, never on the frames under it.
+- **On this computer:** `goodfellow preview` sends what the build's `_headers` says for each address
+  (`readHeaderRules()` and `headersFor()` in the CLI's `host-headers.ts`, a rule's `! Name` taking away what rules
+  before it gave, a folder's page taking its address with the slash), leaving out rules for another host, such as an
+  admin address's, which this computer doesn't have, so the guards keep it apart there as on hosts that can't match
+  hosts; `goodfellow dev` sends `SITE_HEADERS` with the media library's files and the admin panel's page, with
+  `ADMIN_PAGE_HEADERS`, and its frames' files with `EDITOR_FRAME_HEADERS` (`sendFrameFile()`). Both sandbox the media
+  library's SVGs (`mediaFileHeaders()`, by its folder in any case in the preview, and at any spelling of its address in
+  `goodfellow dev`, which reads it decoded once, as Vite does), say `nosniff` (the preview on every file, `goodfellow
+  dev` on those it sends these headers with), and serve only files inside their folder once links are followed
+  (`staysInside()`, answering 404 rather than passing a link out of the folder on to Vite, which would follow it),
+  though the folder itself may be a link, as `goodfellow content link` makes `public/media/`; each frame's files come
+  only from its own folder, the editor's or one plugin's. The preview listens on `127.0.0.1` unless `--network`.
 - **Host rules:** Cloudflare Pages and Workers get `_headers` rules (`cloudflareAdminHeaders()`, which
   `guardBuiltSite()` appends): `Content-Security-Policy: sandbox` for everything at the admin address, and
   `ADMIN_PAGE_HEADERS` (COOP, `frame-ancestors 'none'`, `Origin-Agent-Cluster`) for the admin panel, with its editor's
@@ -2235,8 +2249,9 @@ Content files are the product's data format; treat changes to them like API chan
   `security-screen.tsx`, with `withBrokerConfig()`), `Admin` uses `BrokerGate` (`broker-gate.tsx`) in place of signing
   in: it waits for the broker, says where to sign in when it's opened anywhere else, and forgets any sign-in kept at its
   own address. The admin address's guard (`adminGuard(admin, broker)`) and header rules (`adminPageHeaders()`) let the
-  broker frame it; the sign-in worker gives tokens only to the broker once `goodfellow-site.json` names one. Full-stack
-  sites don't use it: `server` wins.
+  broker frame it, and its frames' (`editorFrameHeaders()`) let the broker be above them, since `frame-ancestors` holds
+  for every window above a frame; the sign-in worker gives tokens only to the broker once `goodfellow-site.json` names
+  one. Full-stack sites don't use it: `server` wins.
 - **Adding one:** `planBroker()` (core's `broker-setup.ts`) works out a broker's repository with no disk or network
   access: the released page in `site/` (`fetchBrokerRelease()` reads it from `brokerReleaseUrl()`, jsDelivr, by the
   `files.json` the broker's build writes, with each file's SHA-256; the admin panel's build keeps those from the broker
@@ -2619,14 +2634,22 @@ of it.
   `deploy.yml` runs it with `--commit` in an `update` job on schedules and when dispatched with an `update` input, with
   a token that can only read, and a `publish-update` job (`PUBLISH_UPDATE_JOB`) that runs none of the site's code pushes
   the commit it made, as a patch, once `UPDATE_CHECK` finds it changes only `UPDATE_FILES`' plain files (never blocks'
-  or any other code, which the update job could have written) and takes new packages only from `UPDATE_REGISTRY` (a site
-  file a release adds needs adding to `UPDATE_FILES`, which a test checks for `NEXT_SITE_FILES`); and their
-  `.gitlab-ci.yml` with `--commit` too, in a `prepare` job (`PREPARE_JOB`, core's `gitlab-publish.ts`:
-  `gitlabPrepareJob()`, which also writes the lockfile, `gitlabLockfileScript()`, committing only) on scheduled
-  pipelines, with `GOODFELLOW_UPDATE`, and when `package.json` changes (`gitlabPublishRules()`), whose commits a
-  `publish` job (`PUBLISH_JOB`, `gitlabPublishJob()`) that runs none of the site's code checks with `UPDATE_CHECK` and
-  pushes over SSH with a deploy key (`DEPLOY_KEY_TITLE`), whose private half is `DEPLOY_KEY_VARIABLE`, masked, protected
-  and scoped to `PUBLISH_ENVIRONMENT`, so only that job has it, running git and Node.js under `env -i` so a pipeline's
+  or any other code, which the update job could have written), in `package.json` only Goodfellow's and Puck's versions
+  and overrides, as plain versions, in `package-lock.json`, which npm must read by its `packages` (`lockfileVersion` 2
+  or later), only entries whose tarball is `UPDATE_REGISTRY`'s own for their name and version, an address the lockfile
+  had before for the same package, or none, which npm fetches from the registry `.npmrc` names, and that install the
+  package their path names, or an alias the lockfile already had (a release bringing a new alias needs a developer to
+  run the update), and `RELEASED_SITE_FILES` only to a text the lockfile's release of `@goodfellow-cms/next`, installed
+  as itself, lists in its `SITE_FILES_RECORD` (`dist/site-files.json`, `siteFilesRecord()`, which its build writes),
+  read from its tarball on npm at the address its own name gives and checked against the lockfile's integrity (a site
+  file a release adds needs adding to `UPDATE_FILES` and `RELEASED_SITE_FILES`, which a test checks for
+  `NEXT_SITE_FILES`); and their `.gitlab-ci.yml` with `--commit` too, in a `prepare` job (`PREPARE_JOB`, core's
+  `gitlab-publish.ts`: `gitlabPrepareJob()`, which also writes the lockfile, `gitlabLockfileScript()`, committing only)
+  on scheduled pipelines, with `GOODFELLOW_UPDATE`, and when `package.json` changes (`gitlabPublishRules()`), whose
+  commits a `publish` job (`PUBLISH_JOB`, `gitlabPublishJob()`) that runs none of the site's code checks with
+  `UPDATE_CHECK` and pushes over SSH with a deploy key (`DEPLOY_KEY_TITLE`), checking GitLab's host key against
+  `KNOWN_HOSTS_VARIABLE` where the project has it, whose private half is `DEPLOY_KEY_VARIABLE`, masked, protected and
+  scoped to `PUBLISH_ENVIRONMENT`, so only that job has it, running git and Node.js under `env -i` so a pipeline's
   variables can't change them; the prepare job hands over files only (`PUBLISH_PATCH`, `BUILD_DECISION`), never a dotenv
   report, whose variables would reach the publish job. The pages job (`gitlabPagesJob()`) builds, writing the lockfile
   itself where the publish job couldn't publish it (`gitlabLockfileScript({ build: true })`), as builds did before, or

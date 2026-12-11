@@ -86,7 +86,7 @@ import {
 } from "./plugins.js";
 
 export { EDITOR_FRAMES_PAGE, EDITOR_FRAMES_PATH } from "./editor-frames-path.js";
-export { NEXT_SITE_FILES, nextSiteFiles } from "./site-files.js";
+export { NEXT_SITE_FILES, nextSiteFiles, siteFilesRecord } from "./site-files.js";
 
 const loaded = new Map<string, Promise<SiteContent>>();
 

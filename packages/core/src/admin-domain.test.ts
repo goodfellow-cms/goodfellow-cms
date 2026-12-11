@@ -7,6 +7,7 @@ import {
   cloudflareAdminHeaders,
   cloudflareSiteHeaders,
   configAdmin,
+  netlifySiteHeaders,
   pageFileKind,
   SITE_HEADERS_MARK,
   siteGuard,
@@ -271,15 +272,20 @@ describe("host rules", () => {
   it("does the same on Vercel, for the admin address's host only", () => {
     const rules = vercelAdminHeaders(admin, "/site/");
     expect(rules.map((rule) => rule.source)).toEqual([
-      "/site/((?!admin/|admin$).*)",
+      "/site/((?!admin/|admin$|admin\\.html$).*)",
       "/site/admin",
+      "/site/admin.html",
       "/site/admin/((?!editor/|editor$|editor\\.html$|plugins/).*)",
       "/site/admin/editor/:path*",
       "/site/admin/editor.html",
       "/site/admin/plugins/:path*",
     ]);
     expect(rules.every((rule) => rule.has?.[0]?.value === "admin.example.org")).toBe(true);
-    expect(rules[0]?.headers).toEqual([{ key: "Content-Security-Policy", value: "sandbox" }]);
+    // A later rule's header takes an earlier one's place on Vercel, so each keeps the site's own policy.
+    expect(rules[0]?.headers).toEqual([
+      { key: "Content-Security-Policy", value: "object-src 'none'; base-uri 'self'; sandbox" },
+    ]);
+    expect(new RegExp(`^${rules[0]?.source}$`).test("/site/admin.html")).toBe(false);
   });
 
   it("sends pages opened at the wrong address where the guards would, on Vercel", () => {
@@ -337,10 +343,22 @@ describe("host rules", () => {
         `${page}  ! Content-Security-Policy\n  ! Cross-Origin-Opener-Policy\n  ! Origin-Agent-Cluster\n  Content-Security-Policy: sandbox allow-scripts; frame-ancestors 'self'\n`,
       );
     }
-    // A token broker frames the admin panel.
-    expect(cloudflareSiteHeaders("/", { broker: "https://signin.example.org" })).toContain(
-      "frame-ancestors https://signin.example.org",
-    );
+    // A token broker frames the admin panel, and so is above its frames too, which frame-ancestors checks.
+    const framed = cloudflareSiteHeaders("/", { broker: "https://signin.example.org" });
+    expect(framed).toContain("frame-ancestors https://signin.example.org");
+    for (const page of ["/admin/editor/*\n", "/admin/editor\n", "/admin/editor.html\n"]) {
+      expect(framed).toContain(
+        `${page}  ! Content-Security-Policy\n  ! Cross-Origin-Opener-Policy\n  ! Origin-Agent-Cluster\n  Content-Security-Policy: sandbox allow-scripts; frame-ancestors 'self' https://signin.example.org\n`,
+      );
+    }
+    for (const rules of [
+      netlifySiteHeaders("/", { broker: "https://signin.example.org" }),
+      cloudflareAdminHeaders(admin, "/", "https://signin.example.org"),
+      JSON.stringify(vercelHeaders({ admin, broker: "https://signin.example.org" })),
+    ]) {
+      expect(rules).toContain("sandbox allow-scripts; frame-ancestors 'self' https://signin.example.org");
+      expect(rules).not.toContain("frame-ancestors 'self'\n");
+    }
     // An admin address's own rules cover the admin panel there.
     const withAdmin = cloudflareSiteHeaders("/", { admin });
     expect(withAdmin).toContain("/media/*.svg");
@@ -392,6 +410,7 @@ describe("host rules", () => {
       "/minisearch/assets/(.*)",
       "/api/search/([^/]+\\.[0-9a-f]{16}\\.json)",
       "/admin",
+      "/admin.html",
       "/admin/((?!editor/|editor$|editor\\.html$|plugins/).*)",
       "/admin/editor/:path*",
       "/admin/editor.html",
@@ -400,7 +419,15 @@ describe("host rules", () => {
     expect(vercelHeaders().every((rule) => rule.has === undefined)).toBe(true);
     expect(vercelHeaders({ base: "/site/" })[1]?.source).toBe("/site/media/(.*)\\.([sS][vV][gG])");
     expect(vercelHeaders({ admin })).toEqual([...vercelSiteHeaders("/", { admin }), ...vercelAdminHeaders(admin)]);
-    expect(vercelSiteHeaders("/", { admin })).toHaveLength(5);
+    // The admin panel's rules hold at the Site address too, where it opens until the admin address is checked.
+    expect(vercelSiteHeaders("/", { admin })).toEqual(vercelSiteHeaders("/"));
+    // Every policy keeps the site's own, since Vercel sends only the last rule's.
+    const policies = vercelHeaders({ admin }).flatMap((rule) =>
+      rule.headers.filter((header) => header.key === "Content-Security-Policy").map((header) => header.value),
+    );
+    expect(policies.every((policy) => policy.startsWith("object-src 'none'; base-uri 'self'"))).toBe(true);
+    expect(policies).toContain("object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+    expect(policies).toContain("object-src 'none'; base-uri 'self'; sandbox allow-scripts; frame-ancestors 'self'");
   });
 });
 

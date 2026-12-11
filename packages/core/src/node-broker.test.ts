@@ -74,6 +74,13 @@ describe("addBroker", { timeout: GIT_TIMEOUT }, () => {
     await expect(
       addBroker(site, { source, host: "github-pages", domain: "signin.parish.github.io", digests, fetch: fakeFetch }),
     ).rejects.toThrow("shared");
+    // In any case, since browsers read the domain without it.
+    await expect(
+      addBroker(site, { source, host: "github-pages", domain: "Signin.Parish.GitHub.io", fetch: fakeFetch }),
+    ).rejects.toThrow("shared");
+    await expect(
+      addBroker(site, { source, host: "github-pages", domain: "signin.example.org\nx", fetch: fakeFetch }),
+    ).rejects.toThrow("isn't a domain");
     await mkdir(join(dir, "parish-signin"));
     await writeFile(join(dir, "parish-signin/notes.txt"), "mine");
     await expect(addBroker(site, { source, host: "vercel", digests, fetch: fakeFetch })).rejects.toThrow(

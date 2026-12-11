@@ -6,6 +6,7 @@ import {
   type Backend,
   type BrokerHost,
   BUNDLED_NAMES,
+  brokerDomainProblem,
   CONTENT_REPOSITORY_DIR,
   chooseRelease,
   fetchPluginPackage,
@@ -36,6 +37,7 @@ export {
   type BrokerHost,
   BUNDLED_GITIGNORE,
   BUNDLED_NPMRC,
+  brokerDomainProblem,
   brokerHostsFor,
   CONTENT_BUILDS,
   CONTENT_REPOSITORY_DIR,
@@ -339,16 +341,20 @@ export interface BrokerScaffoldOptions {
   domain?: string;
   /** The site's name, for its README. */
   name?: string;
+  /** Where the site keeps its content apart from its code: the broker signs in to that repository then. */
+  content?: SeparateContent;
 }
 
 /** Writes a site's token broker's repository into a folder of its own, as the Security tab makes it. */
-export async function scaffoldBroker({ release, target, backend, host, domain, name }: BrokerScaffoldOptions) {
+export async function scaffoldBroker({ release, target, backend, host, domain, name, content }: BrokerScaffoldOptions) {
   if (!(await isEmptyFolder(target))) {
     throw new ScaffoldError(`The folder ${target} already has files in it. Choose a new folder for the sign-in page.`);
   }
   if (host === "github-pages" && !domain) {
     throw new ScaffoldError("A sign-in page on GitHub Pages needs a domain of its own (--broker-domain).");
   }
+  const problem = domain === undefined ? undefined : brokerDomainProblem(domain);
+  if (problem) throw new ScaffoldError(brokerDomainMessage(problem));
   const files = planBroker({
     release: new Map(
       [...(await readTemplate(release))].map(([path, file]) => [
@@ -356,7 +362,11 @@ export async function scaffoldBroker({ release, target, backend, host, domain, n
         typeof file === "string" ? new TextEncoder().encode(file) : file,
       ]),
     ),
-    site: newSiteSource(backend),
+    // Editors sign in to the repository they publish to, which is the content's where it's kept apart, never the
+    // code's, which their tokens may not change.
+    site: content
+      ? newSiteSource({ host: backend.host, repo: content.repo }, { code: backend.repo })
+      : newSiteSource(backend),
     host,
     ...(domain && { domain }),
     ...(name && { name }),
@@ -366,6 +376,13 @@ export async function scaffoldBroker({ release, target, backend, host, domain, n
     await mkdir(dirname(join(target, file.path)), { recursive: true });
     await writeFile(join(target, file.path), "content" in file ? file.content : file.bytes);
   }
+}
+
+/** What to tell someone whose sign-in page's domain `brokerDomainProblem()` refuses. */
+export function brokerDomainMessage(problem: "domain" | "shared"): string {
+  return problem === "shared"
+    ? "github.io and gitlab.io addresses are shared with other sites. Give the sign-in page a domain of yours, such as signin.example.org."
+    : "The sign-in page's domain is its name alone, in lowercase, such as signin.example.org.";
 }
 
 /** The content repository's folder, inside the site's. */
@@ -406,7 +423,9 @@ export function pluginAsks(plugin: PluginPackage): string[] {
   const { manifest } = plugin;
   const { permissions } = manifest;
   const list = (values: readonly string[] | undefined, words: string) =>
-    values?.length ? [`${words}: ${values.join(", ")}`] : [];
+    values?.length ? [`${words}: ${values.map(printable).join(", ")}`] : [];
+  const named = (items: readonly { id: string; title?: string | undefined }[] | undefined) =>
+    items?.map((item) => item.title ?? item.id);
   return [
     ...list(permissions.connect, "Reach these addresses from the admin panel"),
     ...list(permissions.files, "Read and publish these files"),
@@ -415,7 +434,25 @@ export function pluginAsks(plugin: PluginPackage): string[] {
     ...list(permissions.write, "Write these parts of the built site"),
     ...list(manifest.blocks, "Add these blocks"),
     ...(manifest.admin ? ["Run in the admin panel, in a frame of its own"] : []),
-    ...(manifest.build?.length ? ["Run steps when the site is built"] : []),
+    ...list(named(manifest.screens), "Add these screens to Site Settings"),
+    ...list(named(manifest.build), "Run these steps when the site is built"),
+    ...list(named(manifest.tasks), "Run these tasks with its secrets when the admin panel asks"),
+    ...(manifest.mediaStorage ? ["Keep the site's media in a storage service, outside the site's own files"] : []),
+    ...(manifest.editor
+      ? [
+          `Offer its own page editor, ${printable(manifest.editor.title)}, which anyone editing the site can choose, and which is given what they edit there`,
+        ]
+      : []),
     ...(manifest.server ? ["Answer requests on the site's server, with everything the server can do"] : []),
+    "Like any plugin, its code is included when the site is built, and its blocks run on the site's pages, where nothing holds them to what it asks",
   ];
+}
+
+/**
+ * Text a plugin's package wrote, put on one line for the terminal: control characters, its escapes among them, become
+ * spaces, so a manifest can't redraw what the person is asked or hide a line of it.
+ */
+export function printable(text: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it takes out.
+  return text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ");
 }

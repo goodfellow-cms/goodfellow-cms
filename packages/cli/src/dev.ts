@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join, resolve, sep } from "node:path";
 import {
+  ADMIN_PAGE_HEADERS,
   adminSiteForCopy,
   CONTENT_DIR,
   ContentError,
@@ -15,6 +16,7 @@ import {
   PLUGINS_PATH,
   redirectPage,
   SITE_DESCRIPTION_PATH,
+  SITE_HEADERS,
   shownContent,
   siteCopyFrom,
   TRAILING_SLASH_VARIABLE,
@@ -41,6 +43,7 @@ import {
 } from "./admin-entry.js";
 import { buildEditor } from "./editor-bundle.js";
 import { sendFrameFile } from "./frame-files.js";
+import { addHeaders, mediaFileHeaders, requestPath, setHeaders, staysInside } from "./host-headers.js";
 import { type ClientModules, ISLANDS_DEV_URL, slashes } from "./islands.js";
 import { devPluginFrames } from "./plugin-frames.js";
 import {
@@ -160,25 +163,41 @@ const MEDIA_TYPES: Record<string, string> = {
  * Serves `public/media/` straight from disk. Vite serves `public/` from a list
  * it keeps as files change, which misses files when the folder itself is
  * replaced (such as by switching branches), and uploads must show up at once.
+ * With the headers builds give media (`SITE_HEADERS`, and SVGs sandboxed), since
+ * an SVG opened here at the admin panel's address could otherwise use the
+ * development API as the admin panel does; and only files in the folder once
+ * links are followed, though the folder itself may be a link
+ * (`goodfellow content link`).
  */
-function serveMedia(root: string) {
+export function serveMedia(root: string) {
   const dir = resolve(root, MEDIA_DIR);
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
-    const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
-    if (!pathname.startsWith("/media/")) return next();
-    let file: string;
+    // Decoded once, as Vite reads it, so `/%6dedia/` is media here too, and never passed on to be served without
+    // these headers.
+    let pathname: string;
     try {
-      file = resolve(dir, decodeURIComponent(pathname.slice("/media/".length)));
+      pathname = decodeURIComponent(requestPath(req.url) ?? "");
     } catch {
       return next();
     }
-    if (!file.startsWith(`${dir}${sep}`)) return next();
+    if (!pathname.startsWith("/media/")) return next();
+    const file = resolve(dir, pathname.slice("/media/".length));
+    // Anything outside the folder, through a link or `..`, is answered here, since Vite would serve it as it is.
+    if (!file.startsWith(`${dir}${sep}`) || !(await staysInside(dir, file))) {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
     try {
       const data = await readFile(file);
       const extension = file.slice(file.lastIndexOf(".") + 1).toLowerCase();
-      res.setHeader("Content-Type", MEDIA_TYPES[extension] ?? "application/octet-stream");
-      res.setHeader("Cache-Control", "no-cache");
+      const headers = addHeaders(addHeaders(new Map(), SITE_HEADERS), mediaFileHeaders(file));
+      addHeaders(headers, {
+        "Content-Type": MEDIA_TYPES[extension] ?? "application/octet-stream",
+        "Cache-Control": "no-cache",
+      });
+      setHeaders(res, headers);
       res.end(req.method === "HEAD" ? undefined : data);
     } catch {
       next();
@@ -190,7 +209,7 @@ function serveMedia(root: string) {
 const REBUILT_DELAY = 300;
 
 /** The editor's frames' bundle, which `goodfellow dev` rebuilds as the site's code changes. */
-interface DevEditor {
+export interface DevEditor {
   outDir: string;
   /** Settles once the first build has finished, whether or not it worked. */
   ready: Promise<void>;
@@ -201,13 +220,15 @@ interface DevEditor {
  * it: a classic script, which a frame sandboxed with `allow-scripts` alone can
  * load without the server letting other websites' sandboxed frames read it.
  */
-function serveEditor(editor: DevEditor) {
+export function serveEditor(editor: DevEditor) {
   const prefix = `/${EDITOR_PATH}`;
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
-    const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
-    if (!pathname.startsWith(prefix)) return next();
+    const pathname = requestPath(req.url);
+    if (!pathname?.startsWith(prefix)) return next();
     await editor.ready;
+    // Only the frames' own folder, never the rest of the bundle's, such as its manifest.
+    const folder = resolve(editor.outDir, EDITOR_PATH);
     let file: string;
     try {
       file = resolve(
@@ -217,8 +238,8 @@ function serveEditor(editor: DevEditor) {
     } catch {
       return next();
     }
-    if (!file.startsWith(`${editor.outDir}${sep}`)) return next();
-    if (!(await sendFrameFile(req, res, join(editor.outDir, EDITOR_PATH), file))) next();
+    if (!file.startsWith(`${folder}${sep}`)) return next();
+    if (!(await sendFrameFile(req, res, folder, file))) next();
   };
 }
 
@@ -226,12 +247,12 @@ function serveEditor(editor: DevEditor) {
  * Serves plugins' admin frames from their bundles, each built the first time
  * it's asked for (`devPluginFrames()`), as classic scripts like the editor's.
  */
-function servePluginFrames(frames: DevPluginFrames) {
+export function servePluginFrames(frames: DevPluginFrames) {
   const prefix = `/${PLUGINS_PATH}`;
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
-    const pathname = new URL(req.url ?? "/", "http://localhost").pathname;
-    if (!pathname.startsWith(prefix)) return next();
+    const pathname = requestPath(req.url);
+    if (!pathname?.startsWith(prefix)) return next();
     let file: string;
     let id: string;
     try {
@@ -241,12 +262,14 @@ function servePluginFrames(frames: DevPluginFrames) {
     } catch {
       return next();
     }
-    if (!file.startsWith(`${frames.outDir}${sep}`) || !(await frames.ensure(id))) return next();
-    if (!(await sendFrameFile(req, res, join(frames.outDir, PLUGINS_PATH, id), file))) next();
+    // Only that plugin's own folder, never another's, or the bundles' manifests beside them.
+    const folder = resolve(frames.outDir, PLUGINS_PATH, id);
+    if (!id || !file.startsWith(`${folder}${sep}`) || !(await frames.ensure(id))) return next();
+    if (!(await sendFrameFile(req, res, folder, file))) next();
   };
 }
 
-type DevPluginFrames = ReturnType<typeof devPluginFrames> & { outDir: string };
+export type DevPluginFrames = ReturnType<typeof devPluginFrames> & { outDir: string };
 
 /** Serves the local backend's API, the admin panel at /admin, and pages rendered on request from the files on disk. */
 function devPlugin(
@@ -291,12 +314,22 @@ function devPlugin(
           // here and at the development API's own addresses alike.
           const sourcedSite = async (files: ContentSource) =>
             loadSourcedSite(server, root, (await loadServerEntry(server)).config, files);
+          // An address that can't be read is answered here, before anything reads it.
+          let url: URL;
+          try {
+            url = new URL(req.url ?? "/", "http://localhost");
+          } catch {
+            res.statusCode = 400;
+            res.end();
+            return;
+          }
           if (await handleDevApi(store, req, res, { registryDir, tasks, allowedHosts, load: sourcedSite })) return;
           if (req.method !== "GET" && req.method !== "HEAD") return next();
-          const url = new URL(req.url ?? "/", "http://localhost");
 
           res.setHeader("Content-Type", "text/html; charset=utf-8");
           if (url.pathname === "/admin" || url.pathname === "/admin/") {
+            // As hosts send it: no other website can frame it, or keep a window of it, while it writes to the site.
+            setHeaders(res, addHeaders(addHeaders(new Map(), SITE_HEADERS), ADMIN_PAGE_HEADERS));
             // Content with a problem still opens the admin panel, which explains it.
             const sourced = await sourcedIds(server);
             const icon = await loadSiteContent(fileSystemSource(root), { sourced }).then(
@@ -359,7 +392,13 @@ function devPlugin(
               server.config.logger.warn(`Page not found: ${JSON.stringify(url.pathname)}`, { timestamp: true });
             }
             const transformed = await server.transformIndexHtml(url.pathname, html);
-            res.end(transformed.replace("</body>", `${RELOAD_ON_CONTENT_CHANGE}</body>`));
+            // Before the page's own end, never a `</body>` written in its content, such as in a code sample.
+            const end = transformed.lastIndexOf("</body>");
+            res.end(
+              end === -1
+                ? `${transformed}${RELOAD_ON_CONTENT_CHANGE}`
+                : `${transformed.slice(0, end)}${RELOAD_ON_CONTENT_CHANGE}${transformed.slice(end)}`,
+            );
           } catch (error) {
             res.statusCode = 500;
             if (error instanceof ContentError) {
