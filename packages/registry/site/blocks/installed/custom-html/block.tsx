@@ -36,10 +36,11 @@ const CSS_LOADS = /url\s*\(|image-set\s*\(|@import/i;
  * The tags in `html`, each without its attributes' values, quoted or not, so only attributes count, never text or
  * what a value says. A value is quoted only where its first character after `=` is a quote, as browsers read it, and
  * a quote left open runs to the end; an unquoted value runs to a space or `>`, and an `=` or a quote inside it starts
- * nothing. One pass, so any length of HTML takes as long as reading it.
+ * nothing. One pass, so any length of HTML takes as long as reading it. Each comes with where it starts and ends in
+ * `html`, its `>` or the end.
  */
-function tagsOf(html: string): string[] {
-  const tags: string[] = [];
+function scanTags(html: string): { tag: string; start: number; end: number }[] {
+  const tags: { tag: string; start: number; end: number }[] = [];
   let at = html.indexOf("<");
   while (at !== -1) {
     if (!/[a-z]/i.test(html[at + 1] ?? "")) {
@@ -75,11 +76,13 @@ function tagsOf(html: string): string[] {
       tag += c;
       if (c === "=") afterEquals = true;
     }
-    tags.push(`<${tag}>`);
+    tags.push({ tag: `<${tag}>`, start: at, end });
     at = html.indexOf("<", end + 1);
   }
   return tags;
 }
+
+const tagsOf = (html: string) => scanTags(html).map(({ tag }) => tag);
 
 /**
  * Character references text often holds, which spell nothing CSS could read as loading: the rest of HTML's names are
@@ -112,15 +115,24 @@ const PLAIN_REFERENCES: Record<string, string> = {
 
 /**
  * `html` as a browser reads its CSS, for checking it only: character references spelled out, then CSS's escapes, so
- * `&#117;rl(` and `\75 rl(` read as `url(`. A name not in `PLAIN_REFERENCES` reads as `url(`, so it's held.
+ * `&#117;rl(` and `\75 rl(` read as `url(`. A name not in `PLAIN_REFERENCES` reads as `url(` inside a tag, where an
+ * attribute's CSS could hold it, so it's held; in text, which CSS never reads (a style element is held anyway), it's
+ * only text. A CR LF after a hex escape ends it as one character, as CSS reads it.
  */
 function asCssReads(html: string): string {
-  const spelled = html.replace(/&(#x[\da-f]+|#\d+|[a-z][a-z\d]*);?/gi, (_, name: string) => {
-    if (name[0] !== "#") return PLAIN_REFERENCES[name] ?? "url(";
+  const tags = scanTags(html);
+  let next = 0;
+  const inTag = (at: number) => {
+    while (next < tags.length && (tags[next] as { end: number }).end < at) next++;
+    const tag = tags[next];
+    return tag !== undefined && tag.start < at;
+  };
+  const spelled = html.replace(/&(#x[\da-f]+|#\d+|[a-z][a-z\d]*);?/gi, (_, name: string, at: number) => {
+    if (name[0] !== "#") return PLAIN_REFERENCES[name] ?? (inTag(at) ? "url(" : "\ufffd");
     const code = name[1] === "x" || name[1] === "X" ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd";
   });
-  return spelled.replace(/\\(?:([\da-f]{1,6})\s?|([^\n\da-f]))/gi, (whole, hex?: string, char?: string) => {
+  return spelled.replace(/\\(?:([\da-f]{1,6})(?:\r\n|\s)?|([^\n\da-f]))/gi, (whole, hex?: string, char?: string) => {
     if (char !== undefined) return char;
     const code = Number.parseInt(hex as string, 16);
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;

@@ -233,6 +233,8 @@ describe("blocks", () => {
       // An unquoted value's `=` and quotes start nothing, and plain character references read as text.
       "<p title=a=b class=x>Hi</p>",
       "<p>Tom &amp; Jerry&nbsp;&mdash; 5 &lt; 6</p>",
+      // Other references in text, which CSS never reads, are only text.
+      "<p>caf&eacute; &bsol;75 rl(x)</p>",
     ]) {
       expect(await render({ html }), html).toContain(`<div class="gf-custom-html">${html}</div>`);
     }
@@ -259,6 +261,10 @@ describe("blocks", () => {
       '<div style="background:&#x75;rl(https://tracker.example/p)">x</div>',
       '<div style="background:u\\72 l(https://tracker.example/p)">x</div>',
       '<div style="background:url&lpar;https://tracker.example/p)">x</div>',
+      // Any other reference in a tag may spell CSS, and a CR LF after a hex escape ends it as one character.
+      '<div style="background:&bsol;75 rl(https://tracker.example/p)">x</div>',
+      '<div style="background:u\\72&#13;&#10;l(https://tracker.example/p)">x</div>',
+      '<div style="background:u\\72\r\nl(https://tracker.example/p)">x</div>',
     ]) {
       expect(await render({ html }), html).toContain(`<template data-gf-consent-code="body">${html}</template>`);
     }
