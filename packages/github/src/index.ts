@@ -361,8 +361,8 @@ export function github(options: GitHubOptions): GitHost {
   return {
     name: "GitHub",
     forget() {
-      storage.clear();
-      pending.clear();
+      storage.close();
+      pending.close();
     },
     source: hostSource("@goodfellow-cms/github", "github", options, ["fetch", "storage", "location"]),
     canRedirect: service !== undefined,

@@ -85,6 +85,14 @@ describe("forgetting a sign-in", () => {
     expect([...local.items.keys(), ...session.items.keys()].filter((key) => key.startsWith("goodfellow:"))).toEqual([]);
     expect(await host.restore()).toBeNull();
   });
+
+  it("keeps nothing a sign-in under way saves once the sign-in is forgotten", async () => {
+    const { host, local, session } = setup();
+    const signingIn = host.signInWithToken(TOKEN, true);
+    host.forget?.();
+    await signingIn;
+    expect([...local.items.keys(), ...session.items.keys()].filter((key) => key.startsWith("goodfellow:"))).toEqual([]);
+  });
 });
 
 describe("signing in with a token", () => {

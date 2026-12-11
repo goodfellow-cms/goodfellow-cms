@@ -245,8 +245,8 @@ export function bitbucket(options: BitbucketOptions): GitHost {
   return {
     name: "Bitbucket",
     forget() {
-      storage.clear();
-      pending.clear();
+      storage.close();
+      pending.close();
     },
     source: hostSource("@goodfellow-cms/bitbucket", "bitbucket", options, ["fetch", "storage", "location"]),
     canRedirect: Boolean(options.clientId),

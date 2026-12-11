@@ -330,8 +330,8 @@ export function gitlab(options: GitLabOptions): GitHost {
   return {
     name: "GitLab",
     forget() {
-      storage.clear();
-      pending.clear();
+      storage.close();
+      pending.close();
     },
     source: hostSource("@goodfellow-cms/gitlab", "gitlab", options, ["fetch", "storage", "location"]),
     canRedirect: Boolean(options.clientId),

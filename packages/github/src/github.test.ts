@@ -54,6 +54,14 @@ describe("signing in", () => {
     expect(await host.restore()).toBeNull();
   });
 
+  it("keeps nothing a sign-in under way saves once the sign-in is forgotten", async () => {
+    const { host, local, session } = setup();
+    const signingIn = host.signInWithToken("test-token", true);
+    host.forget?.();
+    await signingIn;
+    expect([...local.items.keys(), ...session.items.keys()].filter((key) => key.startsWith("goodfellow:"))).toEqual([]);
+  });
+
   it("links to a token page with the right permissions filled in", () => {
     const { fineGrained, classic } = githubTokenLinks("parish/site");
     const url = new URL(fineGrained);

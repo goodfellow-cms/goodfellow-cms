@@ -2261,12 +2261,13 @@ Content files are the product's data format; treat changes to them like API chan
   `security-screen.tsx`, with `withBrokerConfig()`), `Admin` uses `BrokerGate` (`broker-gate.tsx`) in place of signing
   in: it waits for the broker, says where to sign in when it's opened anywhere else, and forgets any sign-in and AI keys
   kept at its own address (`forgetSignIn()`, signing out at the host where it answers within `FORGET_WAIT_MS`, then
-  `GitHost.forget()`, which needs no network). The AI panel takes no keys there (`ai.keyInBroker`), nor asks a service
-  of one's own (`ai.customInBroker`, `aiReady()`), and the owner token is asked for in the broker's dialog
-  (`trackedOwnerAccess()` passes on `requestToken()`). The admin address's guard (`adminGuard(admin, broker)`) and
-  header rules (`adminPageHeaders()`) let the broker frame it, and its frames' (`editorFrameHeaders()`) let the broker
-  be above them, since `frame-ancestors` holds for every window above a frame; the sign-in worker gives tokens only to
-  the broker once `goodfellow-site.json` names one. Full-stack sites don't use it: `server` wins.
+  `GitHost.forget()`, which needs no network and after which the host saves nothing, so a restore still renewing the
+  sign-in keeps nothing). The AI panel takes no keys there (`ai.keyInBroker`), nor asks a service of one's own
+  (`ai.customInBroker`, `aiReady()`), and the owner token is asked for in the broker's dialog (`trackedOwnerAccess()`
+  passes on `requestToken()`). The admin address's guard (`adminGuard(admin, broker)`) and header rules
+  (`adminPageHeaders()`) let the broker frame it, and its frames' (`editorFrameHeaders()`) let the broker be above them,
+  since `frame-ancestors` holds for every window above a frame; the sign-in worker gives tokens only to the broker once
+  `goodfellow-site.json` names one. Full-stack sites don't use it: `server` wins.
 - **Adding one:** `planBroker()` (core's `broker-setup.ts`) works out a broker's repository with no disk or network
   access: the released page in `site/` (`fetchBrokerRelease()` reads it from `brokerReleaseUrl()`, jsDelivr, by the
   `files.json` the broker's build writes, with each file's SHA-256; the admin panel's build keeps those from the broker

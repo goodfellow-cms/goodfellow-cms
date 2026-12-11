@@ -113,8 +113,9 @@ export const FORGET_WAIT_MS = 10_000;
  * Signs out of a sign-in kept in this browser from before the site had a token broker, then forgets it whatever
  * happened, since signing out needs the host, which may not answer: once `wait` has passed, it's forgotten, and the
  * host's answer, should it come, still signs it out, since the host read the sign-in before it asked. A restore still
- * running then may save what it renews (GitLab renews a sign-in as it restores it) and fail after, so it's forgotten
- * again once that restore settles, however it ends: what it saved is kept only while the host takes to answer.
+ * running then may renew the sign-in (GitLab does as it restores it): the host saves nothing once it's forgotten
+ * (`GitHost.forget()`), however long the rest of the restore takes, and it's forgotten again once that restore
+ * settles, however it ends.
  */
 export async function forgetSignIn(host: GitHost | undefined, wait = FORGET_WAIT_MS): Promise<void> {
   if (!host) return;
