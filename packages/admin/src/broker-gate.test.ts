@@ -29,4 +29,14 @@ describe("forgetSignIn", () => {
     await forgetSignIn(online.host);
     expect(online.happened).toEqual(["signed out", "forgotten"]);
   });
+
+  it("forgets the sign-in where the host never answers, and still signs out should it answer later", async () => {
+    let answer: (value: Awaited<ReturnType<GitHost["restore"]>>) => void = () => {};
+    const silent = host(() => new Promise((resolve) => (answer = resolve)));
+    await forgetSignIn(silent.host, 5);
+    expect(silent.happened).toEqual(["forgotten"]);
+    answer({ signOut: async () => void silent.happened.push("signed out") } as never);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(silent.happened).toEqual(["forgotten", "signed out"]);
+  });
 });

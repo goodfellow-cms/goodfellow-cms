@@ -64,6 +64,8 @@ export const strings: Strings = {
   "owners.onlyHint": "Pídeselo a alguno de ellos si hay que cambiar algo aquí.",
   "account.signedInAs": "Sesión iniciada como {name}",
   "account.signOut": "Cerrar sesión",
+  "account.draftsKept":
+    "Este navegador no pudo eliminar los borradores guardados en él. Antes de que otra persona use este equipo, borra los datos de este sitio en la configuración del navegador.",
   "deploy.building": "Actualizando el sitio publicado…",
   "deploy.live": "El sitio publicado está al día",
   "deploy.failed": "No se pudo actualizar el sitio publicado",

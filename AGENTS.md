@@ -1924,10 +1924,12 @@ Content files are the product's data format; treat changes to them like API chan
   the screen so forms start again from what's loaded. Backends without `drafts` (full-stack sites' `appServer()`, demos,
   the local backend) keep one draft in the browser with `keptDrafts()` (core's `kept-drafts.ts`, over the live store,
   kept by `browserDraftKeeper()` in IndexedDB, and forgotten on signing out with `forgetBrowserDrafts()`, which marks
-  the table until it's emptied, so a keeper made later shows and keeps nothing until it has emptied it
-  (`clearedSinceSignOut()`), as kept changes are), which can't be submitted for review, and catches someone else's
-  change to its files with `changedPaths()` from the revision it started at, or else by keeping each file as it was.
-  Vercel's `vercel.ts` turns off previews of `goodfellow-draft-*` and `goodfellow-task-*` branches
+  the table until it's emptied, so a keeper made later shows and keeps nothing until it has emptied it, and changes
+  `SIGN_OUT_KEY`, so a keeper another tab made before keeps nothing after, each reading and writing the table only in
+  its turn (`inTurn()`), as kept changes are, and says where it could neither empty nor mark the table, which the
+  account menu's sign-out tells the person (`account.draftsKept`)), which can't be submitted for review, and catches
+  someone else's change to its files with `changedPaths()` from the revision it started at, or else by keeping each file
+  as it was. Vercel's `vercel.ts` turns off previews of `goodfellow-draft-*` and `goodfellow-task-*` branches
   (`git.deploymentEnabled`), as the Next.js starter's `vercel.json` does (`VERCEL_JSON` in `NEXT_SITE_FILES`, so updates
   add it to older Next.js sites), since a preview would build what's submitted for review with the project's secrets;
   Cloudflare Pages has it in its setup steps.
@@ -2242,11 +2244,11 @@ Content files are the product's data format; treat changes to them like API chan
 - **The admin panel:** with the config's `broker` (`BrokerAddress`, written by Site Settings' Security tab,
   `security-screen.tsx`, with `withBrokerConfig()`), `Admin` uses `BrokerGate` (`broker-gate.tsx`) in place of signing
   in: it waits for the broker, says where to sign in when it's opened anywhere else, and forgets any sign-in and AI keys
-  kept at its own address (`forgetSignIn()`, signing out at the host where it answers, then `GitHost.forget()`, which
-  needs no network). The AI panel takes no keys there (`ai.keyInBroker`), nor asks a service of one's own
-  (`ai.customInBroker`, `aiReady()`), and the owner token is asked for in the broker's dialog (`trackedOwnerAccess()`
-  passes on `requestToken()`). The admin address's guard (`adminGuard(admin, broker)`) and header rules
-  (`adminPageHeaders()`) let the broker frame it; the sign-in worker gives tokens only to the broker once
+  kept at its own address (`forgetSignIn()`, signing out at the host where it answers within `FORGET_WAIT_MS`, then
+  `GitHost.forget()`, which needs no network). The AI panel takes no keys there (`ai.keyInBroker`), nor asks a service
+  of one's own (`ai.customInBroker`, `aiReady()`), and the owner token is asked for in the broker's dialog
+  (`trackedOwnerAccess()` passes on `requestToken()`). The admin address's guard (`adminGuard(admin, broker)`) and
+  header rules (`adminPageHeaders()`) let the broker frame it; the sign-in worker gives tokens only to the broker once
   `goodfellow-site.json` names one. Full-stack sites don't use it: `server` wins.
 - **Adding one:** `planBroker()` (core's `broker-setup.ts`) works out a broker's repository with no disk or network
   access: the released page in `site/` (`fetchBrokerRelease()` reads it from `brokerReleaseUrl()`, jsDelivr, by the

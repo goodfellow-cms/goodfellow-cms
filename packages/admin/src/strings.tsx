@@ -69,6 +69,8 @@ export const defaultStrings = {
   "owners.onlyHint": "Ask one of them if something here needs changing.",
   "account.signedInAs": "Signed in as {name}",
   "account.signOut": "Sign out",
+  "account.draftsKept":
+    "This browser couldn't remove the drafts kept in it. Before anyone else uses this computer, clear this site's data in the browser's settings.",
   "deploy.building": "Updating the live site…",
   "deploy.live": "The live site is up to date",
   "deploy.failed": "The live site couldn't be updated",

@@ -537,7 +537,9 @@ function AccountMenu() {
           variant="ghost"
           onClick={async () => {
             // Changes and drafts kept in this browser go too, so the next person on this computer doesn't find them.
-            await Promise.all([forgetKeptEdits(), forgetBrowserDrafts()]);
+            const [, forgotten] = await Promise.all([forgetKeptEdits(), forgetBrowserDrafts()]);
+            // Where the browser could neither remove them nor mark them for removal, the person is told how to.
+            if (!forgotten) window.alert(t("account.draftsKept"));
             account.signOut?.();
           }}
         >

@@ -106,17 +106,28 @@ export function BrokerGate({
   return children(state.backend, { ...state.account, fetch: state.fetch });
 }
 
+/** How long forgetting a sign-in waits for the host to sign it out before forgetting it all the same. */
+export const FORGET_WAIT_MS = 10_000;
+
 /**
  * Signs out of a sign-in kept in this browser from before the site had a token broker, then forgets it whatever
- * happened, since signing out needs the host, which may not answer.
+ * happened, since signing out needs the host, which may not answer: once `wait` has passed, it's forgotten, and the
+ * host's answer, should it come, still signs it out, since the host read the sign-in before it asked.
  */
-export async function forgetSignIn(host: GitHost | undefined): Promise<void> {
+export async function forgetSignIn(host: GitHost | undefined, wait = FORGET_WAIT_MS): Promise<void> {
   if (!host) return;
+  const signedOut = (async () => {
+    try {
+      await (await host.restore())?.signOut();
+    } catch {
+      // Forgotten below all the same.
+    }
+  })();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await (await host.restore())?.signOut();
-  } catch {
-    // Forgotten below all the same.
+    await Promise.race([signedOut, new Promise<void>((resolve) => (timer = setTimeout(resolve, wait)))]);
   } finally {
+    clearTimeout(timer);
     host.forget?.();
   }
 }

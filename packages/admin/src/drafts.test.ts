@@ -87,7 +87,8 @@ describe("forgetBrowserDrafts", () => {
     };
     const cleared = vi.fn(async () => {});
     await forgetBrowserDrafts(storage, cleared);
-    expect([...items.keys()]).toEqual(["goodfellow.ai"]);
+    // What's left is only the sign-out's own mark (`SIGN_OUT_KEY`), which names no draft.
+    expect([...items.keys()]).toEqual(["goodfellow.ai", "goodfellow.drafts-sign-out"]);
     expect(cleared).toHaveBeenCalledOnce();
   });
 
@@ -118,7 +119,7 @@ describe("forgetBrowserDrafts", () => {
     // Once the table can be emptied, it is, the mark goes, and drafts are kept again.
     clearing = () => inner.save(undefined);
     expect(await next.load()).toBeUndefined();
-    expect(items.size).toBe(0);
+    expect(items.has("goodfellow.drafts-uncleared")).toBe(false);
     await next.save(draft);
     expect(await next.load()).toEqual(draft);
   });
@@ -230,6 +231,64 @@ describe("forgetBrowserDrafts", () => {
     expect(clearTable).toHaveBeenCalledOnce();
     expect(items.has("goodfellow.drafts-uncleared")).toBe(false);
     expect(await inner.load()).toBeUndefined();
+  });
+
+  it("keeps nothing from a keeper another tab made before it signed out, even where its save was waiting its turn", async () => {
+    const items = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => void items.set(key, value),
+      removeItem: (key: string) => void items.delete(key),
+    };
+    const inner = memoryKeeper();
+    const lock = turns();
+    const keeper = closedOnSignOut(inner, { storage, clearTable: () => inner.save(undefined), lock });
+    const draft: KeptDraft = { name: "20261209-abc", version: 1, base: "abc", changes: [], originals: {} };
+    // Another tab signs out in its turn while this tab's save waits for it: it marks the sign-out, empties the
+    // table, and takes its mark away, so the save finds no mark to act on.
+    let release = () => {};
+    const otherTab = lock(async () => {
+      await new Promise<void>((resolve) => (release = resolve));
+      storage.setItem("goodfellow.drafts-sign-out", "another");
+      await inner.save(undefined);
+    });
+    const saving = keeper.save(draft);
+    for (let tick = 0; tick < 10; tick++) await Promise.resolve();
+    release();
+    await Promise.all([otherTab, saving]);
+    expect(await inner.load()).toBeUndefined();
+    expect(await keeper.load()).toBeUndefined();
+    // A save asked for afterwards keeps nothing either, while a keeper made since keeps drafts as before.
+    await keeper.save(draft);
+    expect(await inner.load()).toBeUndefined();
+    const fresh = closedOnSignOut(inner, { storage, clearTable: () => inner.save(undefined), lock });
+    await fresh.save(draft);
+    expect(await fresh.load()).toEqual(draft);
+  });
+
+  it("says where the table could be neither emptied nor marked", async () => {
+    const items = new Map<string, string>();
+    let full = false;
+    const storage = {
+      get length() {
+        return items.size;
+      },
+      key: (index: number) => [...items.keys()][index] ?? null,
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (full) throw new DOMException("Full", "QuotaExceededError");
+        items.set(key, value);
+      },
+      removeItem: (key: string) => void items.delete(key),
+    };
+    const blocked = () => Promise.reject(new Error("blocked"));
+    expect(await forgetBrowserDrafts(storage, async () => {}, turns())).toBe(true);
+    // Marked, though not emptied: keepers show nothing until they've emptied it.
+    expect(await forgetBrowserDrafts(storage, blocked, turns())).toBe(true);
+    items.clear();
+    full = true;
+    expect(await forgetBrowserDrafts(storage, blocked, turns())).toBe(false);
+    expect(await forgetBrowserDrafts(undefined, blocked, turns())).toBe(false);
   });
 
   it("keeps the mark where the table's emptying is aborted after its request succeeded", async () => {
