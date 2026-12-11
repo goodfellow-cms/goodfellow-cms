@@ -2616,14 +2616,22 @@ of it.
   `deploy.yml` runs it with `--commit` in an `update` job on schedules and when dispatched with an `update` input, with
   a token that can only read, and a `publish-update` job (`PUBLISH_UPDATE_JOB`) that runs none of the site's code pushes
   the commit it made, as a patch, once `UPDATE_CHECK` finds it changes only `UPDATE_FILES`' plain files (never blocks'
-  or any other code, which the update job could have written) and takes new packages only from `UPDATE_REGISTRY` (a site
-  file a release adds needs adding to `UPDATE_FILES`, which a test checks for `NEXT_SITE_FILES`); and their
-  `.gitlab-ci.yml` with `--commit` too, in a `prepare` job (`PREPARE_JOB`, core's `gitlab-publish.ts`:
-  `gitlabPrepareJob()`, which also writes the lockfile, `gitlabLockfileScript()`, committing only) on scheduled
-  pipelines, with `GOODFELLOW_UPDATE`, and when `package.json` changes (`gitlabPublishRules()`), whose commits a
-  `publish` job (`PUBLISH_JOB`, `gitlabPublishJob()`) that runs none of the site's code checks with `UPDATE_CHECK` and
-  pushes over SSH with a deploy key (`DEPLOY_KEY_TITLE`), whose private half is `DEPLOY_KEY_VARIABLE`, masked, protected
-  and scoped to `PUBLISH_ENVIRONMENT`, so only that job has it, running git and Node.js under `env -i` so a pipeline's
+  or any other code, which the update job could have written), in `package.json` only Goodfellow's and Puck's versions
+  and overrides, as plain versions, in `package-lock.json`, which npm must read by its `packages` (`lockfileVersion` 2
+  or later), only entries whose tarball is `UPDATE_REGISTRY`'s own for their name and version, an address the lockfile
+  had before for the same package, or none, which npm fetches from the registry `.npmrc` names, and that install the
+  package their path names, or an alias the lockfile already had (a release bringing a new alias needs a developer to
+  run the update), and `RELEASED_SITE_FILES` only to a text the lockfile's release of `@goodfellow-cms/next`, installed
+  as itself, lists in its `SITE_FILES_RECORD` (`dist/site-files.json`, `siteFilesRecord()`, which its build writes),
+  read from its tarball on npm at the address its own name gives and checked against the lockfile's integrity (a site
+  file a release adds needs adding to `UPDATE_FILES` and `RELEASED_SITE_FILES`, which a test checks for
+  `NEXT_SITE_FILES`); and their `.gitlab-ci.yml` with `--commit` too, in a `prepare` job (`PREPARE_JOB`, core's
+  `gitlab-publish.ts`: `gitlabPrepareJob()`, which also writes the lockfile, `gitlabLockfileScript()`, committing only)
+  on scheduled pipelines, with `GOODFELLOW_UPDATE`, and when `package.json` changes (`gitlabPublishRules()`), whose
+  commits a `publish` job (`PUBLISH_JOB`, `gitlabPublishJob()`) that runs none of the site's code checks with
+  `UPDATE_CHECK` and pushes over SSH with a deploy key (`DEPLOY_KEY_TITLE`), checking GitLab's host key against
+  `KNOWN_HOSTS_VARIABLE` where the project has it, whose private half is `DEPLOY_KEY_VARIABLE`, masked, protected and
+  scoped to `PUBLISH_ENVIRONMENT`, so only that job has it, running git and Node.js under `env -i` so a pipeline's
   variables can't change them; the prepare job hands over files only (`PUBLISH_PATCH`, `BUILD_DECISION`), never a dotenv
   report, whose variables would reach the publish job. The pages job (`gitlabPagesJob()`) builds, writing the lockfile
   itself where the publish job couldn't publish it (`gitlabLockfileScript({ build: true })`), as builds did before, or

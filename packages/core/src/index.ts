@@ -1038,7 +1038,15 @@ export {
   type StorageLike,
   type TokenLink,
 } from "./git.js";
-export { UPDATE_CHECK, UPDATE_FILES, UPDATE_REGISTRY } from "./github-workflows.js";
+export {
+  RELEASED_SITE_FILES,
+  SITE_FILES_PACKAGE,
+  SITE_FILES_RECORD,
+  type SiteFilesRecord,
+  UPDATE_CHECK,
+  UPDATE_FILES,
+  UPDATE_REGISTRY,
+} from "./github-workflows.js";
 export {
   BUILD_DECISION,
   DEPLOY_KEY_TITLE,

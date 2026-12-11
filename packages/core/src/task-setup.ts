@@ -98,6 +98,16 @@ export function taskRunner(dir: string): string {
 }
 
 /**
+ * Shell lines, indented for a step's `run`, that set a step's output `name` to
+ * a file's text, between a delimiter made for the step alone, so the text, which
+ * the site's code wrote, can't end the value early and set outputs of its own.
+ */
+function githubOutput(name: string, file: string): string {
+  return `          delimiter="goodfellow-$(openssl rand -hex 16)"
+          { echo "${name}<<$delimiter"; cat "${file}"; echo; echo "$delimiter"; } >> "$GITHUB_OUTPUT"`;
+}
+
+/**
  * `.github/workflows/plugin-task.yml`: `describe` loads the site's config
  * and writes down the task, with no secrets; `task` runs it with the
  * repository's Actions secrets, which GitHub hands a workflow only as a
@@ -146,7 +156,7 @@ ${GITHUB_INSTALL_STEPS}
           GOODFELLOW_TASK_NAME: \${{ github.event.client_payload.task }}
         run: |
           npx ${cli} task --describe --out "$RUNNER_TEMP/${TASK_DESCRIPTION}"
-          echo "description=$(cat "$RUNNER_TEMP/${TASK_DESCRIPTION}")" >> "$GITHUB_OUTPUT"
+${githubOutput("description", `$RUNNER_TEMP/${TASK_DESCRIPTION}`)}
 
   task:
     # Runs the task with the secrets, from Goodfellow's task runner, running none of the site's other code.
@@ -181,7 +191,7 @@ ${taskRunnerInstall("$RUNNER_TEMP/goodfellow-runner", "          ")}
         run: |
           printf '%s' "$GOODFELLOW_TASK_DESCRIPTION" > "$RUNNER_TEMP/${TASK_DESCRIPTION}"
           ${taskRunner("$RUNNER_TEMP/goodfellow-runner")} --description "$RUNNER_TEMP/${TASK_DESCRIPTION}" --out "$RUNNER_TEMP/${TASK_RESULT_FILE}"
-          echo "result=$(cat "$RUNNER_TEMP/${TASK_RESULT_FILE}")" >> "$GITHUB_OUTPUT"
+${githubOutput("result", `$RUNNER_TEMP/${TASK_RESULT_FILE}`)}
 
   answer:
     # Leaves the sealed answer for the admin panel, running none of the site's code.

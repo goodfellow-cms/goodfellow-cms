@@ -31,29 +31,126 @@ export const UPDATE_FILES: readonly string[] = [
 export const UPDATE_REGISTRY = "https://registry.npmjs.org/";
 
 /**
+ * The files of `UPDATE_FILES` that only the Next.js adapter's releases write
+ * (`NEXT_SITE_FILES`), which an update may change only to a text the release
+ * of `SITE_FILES_PACKAGE` its lockfile installs lists in `SITE_FILES_RECORD`.
+ */
+export const RELEASED_SITE_FILES: readonly string[] = [
+  "vercel.json",
+  "app/admin/page.tsx",
+  "app/admin/editor/page.tsx",
+];
+
+/** The package whose releases say what `RELEASED_SITE_FILES` may hold. */
+export const SITE_FILES_PACKAGE = "@goodfellow-cms/next";
+
+/**
+ * Where in `SITE_FILES_PACKAGE`'s package the record of its site files is: by
+ * path, the SHA-256 (hex) of every text a release has written there, the one
+ * it writes now and the ones before (`SiteFilesRecord`). A file it doesn't
+ * list is one it doesn't have, which going back to it deletes.
+ */
+export const SITE_FILES_RECORD = "dist/site-files.json";
+
+/** What `SITE_FILES_RECORD` holds. */
+export interface SiteFilesRecord {
+  version: 1;
+  files: Record<string, string[]>;
+}
+
+/** A plain version, as an update writes one for Goodfellow's and Puck's packages and their overrides. */
+const PLAIN_VERSION = "/^[\\^~]?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/";
+
+/** A version as a lockfile names one for a package from a registry. */
+const LOCKED_VERSION = "/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.+-]+)?$/";
+
+/**
  * A Node.js script, on one line with no single quotes, that exits with 1 when
- * the commits since `BASE` change anything but `UPDATE_FILES`, as plain
- * files, or have `package-lock.json` take a
- * package from anywhere but npm's registry: run by `publish-update` before it
- * publishes, reading only git, never the site's packages.
+ * the commits since `BASE` change anything an update doesn't: run by
+ * `publish-update` (and GitLab's and Bitbucket's publish jobs) before it
+ * publishes, reading git and npm's registry, never the site's packages, since
+ * the job that made the commits ran the site's code and its packages' code,
+ * any of which could have written anything. It refuses
+ *
+ * - any file but `UPDATE_FILES`, as plain files;
+ * - in `package.json`, any change but a plain version for Goodfellow's
+ *   packages and Puck (`dependencies` and `devDependencies` keep the same
+ *   packages), and overrides of plain versions, so no script, package, or
+ *   address another can come in;
+ * - in `package-lock.json`, a changed entry that installs another package
+ *   than its path names, unless the lockfile already installed that package
+ *   under that name (an alias such as `string-width-cjs` moving in the tree;
+ *   a release that brings a new alias needs a developer to run the update), or
+ *   whose tarball isn't npm's own for its name and version, unless the
+ *   lockfile had that address before for the same package or the entry has
+ *   none, which npm then fetches from the registry the site's `.npmrc` names,
+ *   which an update can't change, so no package's code can be swapped for
+ *   another's; and a lockfile npm would read other than by its `packages`
+ *   (`lockfileVersion` 1, whose `dependencies` the check doesn't read);
+ * - `RELEASED_SITE_FILES`, unless the text is one the lockfile's release of
+ *   `SITE_FILES_PACKAGE` (installed as itself, never an alias) lists in its
+ *   `SITE_FILES_RECORD`, read from its tarball on npm, at the address made
+ *   from that package's own name, and checked against the lockfile's
+ *   integrity, or the file
+ *   is deleted and the record doesn't list it. Releases from before the
+ *   record let an update change none of them.
+ *
+ * An update can still choose another release of a package it may change, or a
+ * package's other release in the lockfile or an override, as going back does.
  */
 export const UPDATE_CHECK = [
-  'const { execFileSync } = require("child_process");',
-  'const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });',
-  `const files = ${JSON.stringify(UPDATE_FILES)};`,
-  "const refused = [];",
+  'const { execFileSync } = require("child_process"); const crypto = require("crypto"); const zlib = require("zlib");',
+  'const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });',
+  `const files = ${JSON.stringify(UPDATE_FILES)}; const released = ${JSON.stringify(RELEASED_SITE_FILES)};`,
+  `const registry = ${JSON.stringify(UPDATE_REGISTRY)}; const plain = ${PLAIN_VERSION}; const locked = ${LOCKED_VERSION};`,
+  'const refused = []; const refuse = (path, why) => refused.push(path + (why ? ": " + why : ""));',
+  "const changed = [];",
   'const raw = git("diff", "--no-renames", "--raw", "-z", process.env.BASE, "HEAD").split("\\0");',
   "for (let i = 0; i + 1 < raw.length; i += 2) {",
   'const mode = raw[i].split(" ")[1]; const path = raw[i + 1];',
-  'const plain = ["000000", "100644", "100755"].includes(mode);',
-  "if (!plain || !files.includes(path)) refused.push(path); }",
-  'const found = (value, into) => { if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) { if (key === "resolved") into.add(String(item)); else found(item, into); } return into; };',
-  'const lock = (rev) => { try { return JSON.parse(git("show", rev + ":package-lock.json")); } catch { return undefined; } };',
-  "const before = found(lock(process.env.BASE), new Set());",
-  'for (const address of found(lock("HEAD"), new Set())) {',
-  `if (!before.has(address) && !address.startsWith(${JSON.stringify(UPDATE_REGISTRY)})) refused.push("package-lock.json: " + address); }`,
+  'if (!["000000", "100644", "100755"].includes(mode) || !files.includes(path)) refuse(path); else changed.push(path); }',
+  'const show = (rev, path) => { try { return git("show", rev + ":" + path); } catch { return undefined; } };',
+  "const json = (rev, path) => { try { return JSON.parse(show(rev, path)); } catch { return undefined; } };",
+  'const object = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});',
+  "const own = (value, key) => (Object.hasOwn(object(value), key) ? object(value)[key] : undefined);",
+  "const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);",
+  'const goodfellow = (name) => name.startsWith("@goodfellow-cms/") || name === "goodfellow" || name === "create-goodfellow";',
+  'const overrides = (was, now, at) => { for (const [key, value] of Object.entries(object(now))) { const old = own(was, key); if (same(old, value)) continue; if (value && typeof value === "object" && !Array.isArray(value)) overrides(old, value, at + key + " "); else if (typeof value !== "string" || !plain.test(value)) refuse("package.json", "the override of " + at + key); } };',
+  'if (changed.includes("package.json")) { const before = json(process.env.BASE, "package.json"); const after = json("HEAD", "package.json");',
+  'if (!before || !after) refuse("package.json", "not JSON"); else {',
+  'for (const key of new Set([...Object.keys(object(before)), ...Object.keys(object(after))])) if (!["dependencies", "devDependencies", "overrides"].includes(key) && !same(own(before, key), own(after, key))) refuse("package.json", key);',
+  'for (const group of ["dependencies", "devDependencies"]) { const was = object(own(before, group)); const now = object(own(after, group));',
+  'if (!same(Object.keys(was).sort(), Object.keys(now).sort())) refuse("package.json", "the packages in " + group);',
+  'for (const [name, range] of Object.entries(now)) if (Object.hasOwn(was, name) && was[name] !== range && !((goodfellow(name) || name === "@puckeditor/core") && typeof range === "string" && plain.test(range))) refuse("package.json", name); }',
+  'overrides(own(before, "overrides"), own(after, "overrides"), ""); } }',
+  'const lock = object(json("HEAD", "package-lock.json")); const entries = object(own(lock, "packages"));',
+  'const pathName = (path) => path.slice(path.lastIndexOf("node_modules/") + 13);',
+  'const tarball = (name, version) => registry + name + "/-/" + name.split("/").pop() + "-" + version + ".tgz";',
+  'const named = (at, entry) => (typeof own(entry, "name") === "string" ? own(entry, "name") : pathName(at));',
+  'if (changed.includes("package-lock.json")) { const was = object(own(json(process.env.BASE, "package-lock.json"), "packages"));',
+  'if (!(typeof own(lock, "lockfileVersion") === "number" && own(lock, "lockfileVersion") >= 2) || !own(lock, "packages") || typeof own(lock, "packages") !== "object" || Array.isArray(own(lock, "packages"))) refuse("package-lock.json", "a lockfile read other than by its packages");',
+  'const before = new Set(Object.entries(was).map(([at, entry]) => named(at, entry) + " " + own(entry, "resolved")));',
+  'const aliases = new Set(Object.entries(was).flatMap(([at, entry]) => typeof own(entry, "name") === "string" && own(entry, "name") !== pathName(at) ? [pathName(at) + " " + own(entry, "name")] : []));',
+  'for (const [path, item] of Object.entries(entries)) { if (path === "" || same(own(was, path), item)) continue; const entry = object(item);',
+  'if (entry.link || typeof entry.version !== "string" || !locked.test(entry.version)) { refuse("package-lock.json", path); continue; }',
+  "const name = named(path, entry);",
+  'if (name !== pathName(path) && !aliases.has(pathName(path) + " " + name)) { refuse("package-lock.json", path + " installs " + name); continue; }',
+  'if (entry.resolved !== undefined && !before.has(name + " " + entry.resolved) && entry.resolved !== tarball(name, entry.version)) refuse("package-lock.json", String(entry.resolved)); } }',
+  "const main = async () => { const site = changed.filter((path) => released.includes(path)); if (site.length === 0) return;",
+  `const path = "node_modules/${SITE_FILES_PACKAGE}"; const entry = object(own(entries, path)); let record;`,
+  `if ((entry.name === undefined || entry.name === "${SITE_FILES_PACKAGE}") && typeof entry.version === "string" && locked.test(entry.version) && entry.resolved === tarball("${SITE_FILES_PACKAGE}", entry.version) && typeof entry.integrity === "string") {`,
+  "const answer = await fetch(entry.resolved); const bytes = Buffer.from(await answer.arrayBuffer());",
+  'if (answer.ok && "sha512-" + crypto.createHash("sha512").update(bytes).digest("base64") === entry.integrity) { const tar = zlib.gunzipSync(bytes);',
+  'for (let at = 0; at + 512 <= tar.length; ) { const name = tar.toString("utf8", at, at + 100).split("\\0")[0]; if (!name) break;',
+  'const prefix = tar.toString("utf8", at + 345, at + 500).split("\\0")[0]; const size = parseInt(tar.toString("ascii", at + 124, at + 136).split("\\0")[0].trim() || "0", 8);',
+  `if ((prefix ? prefix + "/" : "") + name === "package/${SITE_FILES_RECORD}") record = JSON.parse(tar.toString("utf8", at + 512, at + 512 + size));`,
+  "at += 512 + Math.ceil(size / 512) * 512; } } }",
+  'const listed = own(record, "files"); for (const file of site) { const known = own(listed, file); const text = show("HEAD", file);',
+  'const fits = text === undefined ? Boolean(listed) && typeof listed === "object" && known === undefined : Array.isArray(known) && known.includes(crypto.createHash("sha256").update(text).digest("hex"));',
+  `if (!fits) refuse(file, "not what the release of ${SITE_FILES_PACKAGE} it installs writes"); } };`,
+  'main().catch((error) => refuse("the check", String(error))).then(() => {',
   'for (const path of refused) console.log("::error::The update changed what an update never does, so it was not published: " + path);',
-  "process.exit(refused.length > 0 ? 1 : 0);",
+  "process.exit(refused.length > 0 ? 1 : 0); });",
 ].join(" ");
 
 /** The steps that set up Node.js and install the site's packages. */

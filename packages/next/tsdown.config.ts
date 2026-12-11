@@ -9,6 +9,8 @@ export default defineConfig({
     "src/components.tsx",
     "src/export.ts",
     "src/server.ts",
+    // An entry of its own, so the build writes its record without loading the export helpers.
+    "src/site-files.ts",
   ],
   format: "esm",
   dts: true,

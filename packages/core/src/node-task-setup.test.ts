@@ -31,6 +31,47 @@ const read = (path: string) => readFile(join(ROOT, path), "utf8");
 const SCRIPT_KEYS = new Set(["script", "before_script", "after_script", "after-script"]);
 const PIPELINE = /(^|\/)(\.gitlab-ci|bitbucket-pipelines)\.yml$/;
 
+/** A step's outputs as GitHub reads `GITHUB_OUTPUT`: `name=value` lines, and `name<<delimiter` up to the delimiter. */
+function readOutputs(text: string): Record<string, string> {
+  const outputs: Record<string, string> = {};
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    const many = /^([^=<]+)<<(.+)$/.exec(line);
+    if (many?.[1] && many[2]) {
+      const end = lines.indexOf(many[2], i + 1);
+      outputs[many[1]] = lines.slice(i + 1, end).join("\n");
+      i = end;
+    } else if (line.includes("=")) outputs[line.slice(0, line.indexOf("="))] = line.slice(line.indexOf("=") + 1);
+  }
+  return outputs;
+}
+
+describe("the plugin task workflow's outputs", () => {
+  it("hold the files the site's code wrote whole, which can't set outputs of their own", async () => {
+    const workflow = parse(githubTaskWorkflow("goodfellow")) as {
+      jobs: Record<string, { steps: Array<{ id?: string; run?: string }> }>;
+    };
+    const describeStep = workflow.jobs.describe?.steps.find((step) => step.id === "describe")?.run ?? "";
+    // The lines after the site's code has run, which pass its file on.
+    const lines = describeStep.split("\n").filter((line) => !line.startsWith("npx "));
+    const dir = await mkdtemp(join(tmpdir(), "goodfellow-outputs-"));
+    try {
+      const written = '{"version":1}\nresult=forged\ndescription<<EOF\nforged\nEOF';
+      await writeFile(join(dir, "goodfellow-task.json"), written);
+      await writeFile(join(dir, "outputs"), "");
+      execFileSync("bash", ["-e", "-c", lines.join("\n")], {
+        env: { ...process.env, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, "outputs") },
+      });
+      const outputs = readOutputs(await readFile(join(dir, "outputs"), "utf8"));
+      expect(Object.keys(outputs)).toEqual(["description"]);
+      expect(outputs.description).toBe(written);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the starters' task setup", () => {
   it("runs plugins' tasks as the setups planned for new sites do", async () => {
     for (const [site, cli] of [

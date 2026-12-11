@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import type { SiteFilesRecord } from "@goodfellow-cms/core";
 import type { SiteFile } from "@goodfellow-cms/core/node";
 
 /** The release whose Next.js sites have the editor's sandboxed frames at `app/admin/editor/`. */
@@ -80,4 +82,20 @@ export function nextSiteFiles(adminPage: string | undefined): readonly SiteFile[
   const starters = NEXT_SITE_FILES.find((file) => file.path === "app/admin/page.tsx");
   if (starters && (text === starters.content || starters.earlier.includes(text))) return NEXT_SITE_FILES;
   return NEXT_SITE_FILES.filter((file) => file.path !== "app/admin/editor/page.tsx");
+}
+
+/**
+ * What this release's package says its site files may hold (`SITE_FILES_RECORD`, which the build writes): by path,
+ * the SHA-256 of the text it writes and of every text before it, a hash of nothing where a release before had no such
+ * file. The jobs that publish nightly updates read it from npm, so an update can change those files only to
+ * Goodfellow's own texts, whatever the job that made it ran.
+ */
+export function siteFilesRecord(files: readonly SiteFile[] = NEXT_SITE_FILES): SiteFilesRecord {
+  const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+  return {
+    version: 1,
+    files: Object.fromEntries(
+      files.map((file) => [file.path, [...new Set([file.content, ...file.earlier].map(hash))]]),
+    ),
+  };
 }

@@ -10,6 +10,10 @@ import { gitlabPagesPipelineJobs, PUBLISH_PATCH } from "./gitlab-publish.js";
 
 const ROOT = join(import.meta.dirname, "../../..");
 
+/** A site's `package.json`, and as an update leaves it. */
+const SITE = '{ "name": "site", "dependencies": { "goodfellow": "0.9.0" } }\n';
+const UPDATED = '{ "name": "site", "dependencies": { "goodfellow": "0.10.0" } }\n';
+
 /** Tests that run git and Node processes, which can take seconds each on Windows while many tests run at once. */
 const PROCESS_TIMEOUT = 180_000;
 
@@ -63,7 +67,7 @@ describe("the GitLab publish job's script", { timeout: PROCESS_TIMEOUT }, () => 
     git("init", "-q", "-b", "main");
     git("config", "user.name", "Test");
     git("config", "user.email", "test@example.org");
-    await writeFile(join(dir, "package.json"), '{ "name": "site" }\n');
+    await writeFile(join(dir, "package.json"), SITE);
     await writeFile(join(dir, "goodfellow.config.tsx"), "export default {};\n");
     git("add", ".");
     git("commit", "-q", "-m", "Start");
@@ -99,7 +103,7 @@ describe("the GitLab publish job's script", { timeout: PROCESS_TIMEOUT }, () => 
 
   it("refuses commits that change what an update never does", async () => {
     const result = await publish({
-      "package.json": '{ "name": "site", "version": "2" }\n',
+      "package.json": UPDATED,
       "goodfellow.config.tsx": "x",
     });
     expect(result.status).not.toBe(0);
@@ -108,14 +112,14 @@ describe("the GitLab publish job's script", { timeout: PROCESS_TIMEOUT }, () => 
   });
 
   it("checks an update, then needs the key to publish it", async () => {
-    const result = await publish({ "package.json": '{ "name": "site", "version": "2" }\n' });
+    const result = await publish({ "package.json": UPDATED });
     expect(result.status).not.toBe(0);
     expect(result.stdout).toContain("no key to publish with");
   });
 
   it("runs git and Node.js without the variables the pipeline was started with", async () => {
     const result = await publish(
-      { "package.json": '{ "name": "site", "version": "2" }\n', "goodfellow.config.tsx": "x" },
+      { "package.json": UPDATED, "goodfellow.config.tsx": "x" },
       { NODE_OPTIONS: "--require ./missing.cjs", GIT_DIR: "/nowhere" },
     );
     expect(result.stdout).toContain("not published: goodfellow.config.tsx");
@@ -139,7 +143,7 @@ describe("Bitbucket's publish step", { timeout: PROCESS_TIMEOUT }, () => {
     git(dir, "init", "-q", "-b", "main");
     git(dir, "config", "user.name", "Test");
     git(dir, "config", "user.email", "test@example.org");
-    await writeFile(join(dir, "package.json"), '{ "name": "site" }\n');
+    await writeFile(join(dir, "package.json"), SITE);
     await writeFile(join(dir, "goodfellow.config.tsx"), "export default {};\n");
     git(dir, "add", ".");
     git(dir, "commit", "-q", "-m", "Start");
@@ -173,9 +177,9 @@ describe("Bitbucket's publish step", { timeout: PROCESS_TIMEOUT }, () => {
   }
 
   it("publishes an update that changes only what an update does", async () => {
-    const result = await publish({ "package.json": '{ "name": "site", "version": "2" }\n' });
+    const result = await publish({ "package.json": UPDATED });
     expect(result.status, result.stderr).toBe(0);
-    expect(git(origin, "show", "main:package.json")).toContain('"version": "2"');
+    expect(git(origin, "show", "main:package.json")).toContain('"goodfellow": "0.10.0"');
   });
 
   it("publishes nothing else the step before committed", async () => {
