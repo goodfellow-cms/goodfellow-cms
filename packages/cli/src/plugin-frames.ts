@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import {
   EDITOR_PRELUDE,
   type GoodfellowPlugin,
+  isPluginName,
   PLUGINS_PATH,
   pluginFrameEntry,
   pluginFramePage,
@@ -48,6 +49,8 @@ export async function buildPluginFrame(
   { root, base, outDir, watch }: PluginFrameOptions,
 ): Promise<{ url: string; close(): Promise<void> }> {
   if (!plugin.admin) throw new Error(`${plugin.name} has no admin module.`);
+  // Its id names its folder, so a name that isn't a plugin's could write anywhere under the build.
+  if (!isPluginName(plugin.name)) throw new Error(`${JSON.stringify(plugin.name)} isn't a plugin's name.`);
   const id = pluginId(plugin.name);
   const dir = `${PLUGINS_PATH}${id}/`;
   const manifestName = `${dir}manifest.json`;
@@ -160,40 +163,55 @@ export function devPluginFrames(options: {
   plugins: () => Promise<readonly GoodfellowPlugin[]>;
   onError: (message: string) => void;
 }) {
-  const started = new Map<string, Promise<void>>();
+  const started = new Map<string, Promise<boolean>>();
   const closers: Array<() => Promise<void>> = [];
+  const start = async (id: string): Promise<boolean> => {
+    let plugins: readonly GoodfellowPlugin[];
+    try {
+      plugins = await options.plugins();
+    } catch (error) {
+      options.onError(`The site's plugins couldn't be read: ${(error as Error).message}`);
+      return false;
+    }
+    const plugin = plugins.find((candidate) => pluginId(candidate.name) === id && candidate.admin);
+    if (!plugin) return false;
+    await new Promise<void>((done) => {
+      buildPluginFrame(plugin, {
+        root: options.root,
+        base: "/",
+        outDir: options.outDir,
+        watch: {
+          onBuilt(error) {
+            if (error) options.onError(`${plugin.title}'s admin frame couldn't be built: ${error.message}`);
+            done();
+          },
+        },
+      }).then(
+        (frame) => closers.push(frame.close),
+        (error: Error) => {
+          options.onError(`${plugin.title}'s admin frame couldn't be built: ${error.message}`);
+          done();
+        },
+      );
+    });
+    return true;
+  };
   return {
-    /** Builds a plugin's frame, by its id, if the config has it and it isn't built yet. Answers whether there is one. */
-    async ensure(id: string): Promise<boolean> {
+    /**
+     * Builds a plugin's frame, by its id, if the config has it and it isn't built yet. Answers whether there is one.
+     * Requests that arrive together share one build, since each starts a watcher; one for a plugin the config
+     * doesn't have is asked again next time, as the config may have it by then.
+     */
+    ensure(id: string): Promise<boolean> {
       let ready = started.get(id);
       if (!ready) {
-        const plugin = (await options.plugins()).find(
-          (candidate) => pluginId(candidate.name) === id && candidate.admin,
-        );
-        if (!plugin) return false;
-        ready = new Promise<void>((done) => {
-          buildPluginFrame(plugin, {
-            root: options.root,
-            base: "/",
-            outDir: options.outDir,
-            watch: {
-              onBuilt(error) {
-                if (error) options.onError(`${plugin.title}'s admin frame couldn't be built: ${error.message}`);
-                done();
-              },
-            },
-          }).then(
-            (frame) => closers.push(frame.close),
-            (error: Error) => {
-              options.onError(`${plugin.title}'s admin frame couldn't be built: ${error.message}`);
-              done();
-            },
-          );
-        });
+        ready = start(id);
         started.set(id, ready);
+        void ready.then((found) => {
+          if (!found && started.get(id) === ready) started.delete(id);
+        });
       }
-      await ready;
-      return true;
+      return ready;
     },
     async close() {
       await Promise.all(closers.map((close) => close()));

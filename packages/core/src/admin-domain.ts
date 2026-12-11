@@ -421,6 +421,16 @@ export const EDITOR_FRAME_HEADERS: Readonly<Record<string, string>> = {
   "Origin-Agent-Cluster": "?1",
 };
 
+/**
+ * `EDITOR_FRAME_HEADERS`, letting the site's token broker, at `broker`, be among the frames' ancestors: it frames the
+ * admin panel that frames them, and `frame-ancestors` holds for every window above a frame, not only its parent.
+ */
+export function editorFrameHeaders(broker?: string): Readonly<Record<string, string>> {
+  return broker
+    ? { ...EDITOR_FRAME_HEADERS, "Content-Security-Policy": `sandbox allow-scripts; frame-ancestors 'self' ${broker}` }
+    : EDITOR_FRAME_HEADERS;
+}
+
 /** The folders of the admin panel's frames, the editor's and plugins', relative to the site's base path. */
 export const FRAME_FOLDERS: readonly string[] = ["admin/editor/", "admin/plugins/"];
 
@@ -477,8 +487,8 @@ export function cloudflareAdminHeaders(admin: AdminAddress, base = "/", broker?:
   return `${[
     block("/*", ["Content-Security-Policy: sandbox"]),
     block(`${adminPath}*`, ["! Content-Security-Policy", ...headers(adminPageHeaders(broker))]),
-    block(`${adminPath}editor/*`, ["! Content-Security-Policy", ...headers(EDITOR_FRAME_HEADERS)]),
-    block(`${adminPath}plugins/*`, ["! Content-Security-Policy", ...headers(EDITOR_FRAME_HEADERS)]),
+    block(`${adminPath}editor/*`, ["! Content-Security-Policy", ...headers(editorFrameHeaders(broker))]),
+    block(`${adminPath}plugins/*`, ["! Content-Security-Policy", ...headers(editorFrameHeaders(broker))]),
   ].join("\n\n")}\n`;
 }
 
@@ -490,23 +500,52 @@ export interface HostHeaderRule {
   headers: { key: string; value: string }[];
 }
 
-/** Vercel's header rules for an admin address, the same as `cloudflareAdminHeaders()`'s. `base` is the site's base path. */
+/**
+ * Vercel's header rules for an admin address, the same as `cloudflareAdminHeaders()`'s, each policy carrying
+ * `SITE_HEADERS`' own, since on Vercel a later rule's header takes an earlier one's place. `base` is the site's base
+ * path.
+ */
 export function vercelAdminHeaders(admin: AdminAddress, base = "/", broker?: string): HostHeaderRule[] {
   const origin = adminOrigin(admin);
   if (!origin) return [];
   const has = [{ type: "host" as const, value: origin.replace(/^https?:\/\//, "") }];
   const prefix = base.replace(/\/$/, "");
-  const list = (record: Readonly<Record<string, string>>) =>
-    Object.entries(record).map(([key, value]) => ({ key, value }));
   return [
     {
-      source: `${prefix}/((?!admin/|admin$).*)`,
+      // Every page there but the admin panel's own, at any of its addresses.
+      source: `${prefix}/((?!admin/|admin$|admin\\.html$).*)`,
       has,
-      headers: [{ key: "Content-Security-Policy", value: "sandbox" }],
+      headers: headerList(withSitePolicy({ "Content-Security-Policy": "sandbox" })),
     },
-    { source: `${prefix}/admin/((?!editor/|editor$|plugins/).*)`, has, headers: list(adminPageHeaders(broker)) },
-    { source: `${prefix}/admin/editor/:path*`, has, headers: list(EDITOR_FRAME_HEADERS) },
-    { source: `${prefix}/admin/plugins/:path*`, has, headers: list(EDITOR_FRAME_HEADERS) },
+    ...vercelAdminPanelRules(prefix, broker).map((rule) => ({ ...rule, has })),
+  ];
+}
+
+/** Header rules' headers, as Vercel and Next.js take them. */
+function headerList(record: Readonly<Record<string, string>>): { key: string; value: string }[] {
+  return Object.entries(record).map(([key, value]) => ({ key, value }));
+}
+
+/** `record` with `SITE_HEADERS`' Content Security Policy before its own, for hosts where one rule's replaces another's. */
+function withSitePolicy(record: Readonly<Record<string, string>>): Record<string, string> {
+  const own = record["Content-Security-Policy"];
+  const site = SITE_HEADERS["Content-Security-Policy"] ?? "";
+  return { ...record, "Content-Security-Policy": own ? `${site}; ${own}` : site };
+}
+
+/**
+ * The admin panel's page, at each address it opens at (`/admin`, `/admin/`, and a Next.js export's `/admin.html`),
+ * and its frames' folders, for Vercel: their headers with the site's policy kept.
+ */
+function vercelAdminPanelRules(prefix: string, broker?: string): HostHeaderRule[] {
+  const page = headerList(withSitePolicy(adminPageHeaders(broker)));
+  const frames = headerList(withSitePolicy(editorFrameHeaders(broker)));
+  return [
+    { source: `${prefix}/admin`, headers: page },
+    { source: `${prefix}/admin.html`, headers: page },
+    { source: `${prefix}/admin/((?!editor/|editor$|plugins/).*)`, headers: page },
+    { source: `${prefix}/admin/editor/:path*`, headers: frames },
+    { source: `${prefix}/admin/plugins/:path*`, headers: frames },
   ];
 }
 
@@ -662,8 +701,8 @@ export function cloudflareSiteHeaders(
     const frames = ["! Content-Security-Policy", "! Cross-Origin-Opener-Policy", "! Origin-Agent-Cluster"];
     blocks.push(
       block(`${adminPath}*`, headers(adminPageHeaders(broker))),
-      block(`${adminPath}editor/*`, [...frames, ...headers(EDITOR_FRAME_HEADERS)]),
-      block(`${adminPath}plugins/*`, [...frames, ...headers(EDITOR_FRAME_HEADERS)]),
+      block(`${adminPath}editor/*`, [...frames, ...headers(editorFrameHeaders(broker))]),
+      block(`${adminPath}plugins/*`, [...frames, ...headers(editorFrameHeaders(broker))]),
     );
   }
   return `${SITE_HEADERS_MARK}\n${blocks.join("\n\n")}\n`;
@@ -704,7 +743,7 @@ export function netlifySiteHeaders(
   const site = SITE_HEADERS["Content-Security-Policy"] ?? "";
   const withSite = (policy: string) => ({ "Content-Security-Policy": `${site}; ${policy}` });
   const { "Content-Security-Policy": adminPolicy = "", ...adminRest } = adminPageHeaders(broker);
-  const { "Content-Security-Policy": framePolicy = "", ...frameRest } = EDITOR_FRAME_HEADERS;
+  const { "Content-Security-Policy": framePolicy = "", ...frameRest } = editorFrameHeaders(broker);
   const adminPage = [`${root}admin`, `${root}admin/`, `${root}admin/index.html`, `${root}admin.html`];
   const blocks = [
     block(`${root}*`, headers(SITE_HEADERS)),
@@ -725,31 +764,30 @@ export function netlifySiteHeaders(
  * but long caching only for the Google Fonts builds copy in and MiniSearch's
  * files (the content API's by their names alone): Vercel caches Next.js's own
  * files itself (and Next.js warns about rules for them), and `assets/` only with `assets`, as the starters' `vercel.ts` asks where the
- * site has no `public/assets/` of its own. `base` is the site's base path.
+ * site has no `public/assets/` of its own. On Vercel a later rule's header
+ * takes an earlier one's place, so every policy carries the site's own. The
+ * admin panel's rules hold at every address, the Site address's too, where a
+ * site with an admin address still serves it until Site Settings has
+ * checked the address, and the admin address's own (`vercelAdminHeaders()`),
+ * which `vercelHeaders()` puts after them, take their place there. `base` is
+ * the site's base path.
  */
 export function vercelSiteHeaders(
   base = "/",
-  { admin, broker, assets = false }: { admin?: AdminAddress; broker?: string; assets?: boolean } = {},
+  { broker, assets = false }: { admin?: AdminAddress; broker?: string; assets?: boolean } = {},
 ): HostHeaderRule[] {
   const prefix = base.replace(/\/$/, "");
-  const list = (record: Readonly<Record<string, string>>) =>
-    Object.entries(record).map(([key, value]) => ({ key, value }));
-  const rules: HostHeaderRule[] = [
+  const list = headerList;
+  return [
     { source: `${prefix}/(.*)`, headers: list(SITE_HEADERS) },
-    { source: `${prefix}/media/(.*)\\.([sS][vV][gG])`, headers: list(SVG_MEDIA_HEADERS) },
+    { source: `${prefix}/media/(.*)\\.([sS][vV][gG])`, headers: list(withSitePolicy(SVG_MEDIA_HEADERS)) },
     { source: `${prefix}/fonts/google/(.*)`, headers: list(CACHED_HEADERS) },
     { source: `${prefix}/minisearch/assets/(.*)`, headers: list(CACHED_HEADERS) },
     // Only the index files, named by their hash: Next.js sends these rules for a full-stack site's own routes too,
     // and `/api/search/…` is where a site may answer searches itself.
     { source: `${prefix}/api/search/${HASHED_JSON}`, headers: list(CACHED_HEADERS) },
     ...(assets ? [{ source: `${prefix}/assets/(.*)`, headers: list(CACHED_HEADERS) }] : []),
-  ];
-  if (adminOrigin(admin)) return rules;
-  return [
-    ...rules,
-    { source: `${prefix}/admin/((?!editor/|editor$|plugins/).*)`, headers: list(adminPageHeaders(broker)) },
-    { source: `${prefix}/admin/editor/:path*`, headers: list(EDITOR_FRAME_HEADERS) },
-    { source: `${prefix}/admin/plugins/:path*`, headers: list(EDITOR_FRAME_HEADERS) },
+    ...vercelAdminPanelRules(prefix, broker),
   ];
 }
 

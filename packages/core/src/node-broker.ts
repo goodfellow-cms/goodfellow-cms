@@ -12,7 +12,14 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { configAdmin } from "./admin-domain.js";
 import { brokerAddressProblem, brokerOrigin, withBrokerConfig } from "./broker.js";
-import { type BrokerFetch, type BrokerHost, brokerReleaseUrl, fetchBrokerRelease, planBroker } from "./broker-setup.js";
+import {
+  type BrokerFetch,
+  type BrokerHost,
+  brokerDomainProblem,
+  brokerReleaseUrl,
+  fetchBrokerRelease,
+  planBroker,
+} from "./broker-setup.js";
 import { SITE_FILE } from "./content/paths.js";
 import type { HostSource } from "./git.js";
 import { syncContentHeaders } from "./node-admin.js";
@@ -62,9 +69,14 @@ export async function addBroker(root: string, options: AddBrokerOptions): Promis
       "GitHub Pages' own addresses are shared by every site in the same account, so a sign-in page there needs --domain, such as signin.example.org.",
     );
   }
-  if (options.domain && /(^|\.)(github|gitlab)\.io$/.test(options.domain)) {
+  const domain = options.domain?.trim().toLowerCase().replace(/\.$/, "");
+  const problem = domain === undefined ? undefined : brokerDomainProblem(domain);
+  if (problem === "shared") {
+    throw new BrokerSetupError(`${domain} is shared with other sites. Give the sign-in page a domain of yours.`);
+  }
+  if (problem) {
     throw new BrokerSetupError(
-      `${options.domain} is shared with other sites. Give the sign-in page a domain of yours.`,
+      `${JSON.stringify(options.domain)} isn't a domain. Type one such as signin.example.org.`,
     );
   }
   const folder = resolve(options.folder ?? join(dirname(site), `${basename(site)}-signin`));
@@ -78,7 +90,7 @@ export async function addBroker(root: string, options: AddBrokerOptions): Promis
     release,
     site: options.source,
     host: options.host,
-    ...(options.domain && { domain: options.domain }),
+    ...(domain && { domain }),
     ...(title && { name: title }),
   });
   for (const file of files) {

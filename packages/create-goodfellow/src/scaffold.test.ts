@@ -265,6 +265,8 @@ describe("scaffold", { timeout: GIT_TIMEOUT }, () => {
       "Reach these addresses from the admin panel: https://guestbook.example.com",
       "Read and publish these files: content/guestbook.json",
       "Run in the admin panel, in a frame of its own",
+      "Add these screens to Site Settings: Guestbook",
+      "Like any plugin, its code is included when the site is built, and its blocks run on the site's pages, where nothing holds them to what it asks",
     ]);
     await expect(findPlugin("goodfellow-plugin-guestbook", "2.0.0", { fetch: fake.fetch, now })).rejects.toThrow(
       "No version of goodfellow-plugin-guestbook says it works with Goodfellow 2.0.0.",
@@ -389,6 +391,69 @@ describe("sign-in", { timeout: GIT_TIMEOUT }, () => {
         host: "github-pages",
       }),
     ).rejects.toBeInstanceOf(ScaffoldError);
+  });
+
+  it("points a token broker at the content's repository where the content is kept apart from the code", async () => {
+    const target = join(dir, "site-signin");
+    await scaffoldBroker({
+      release: join(repo, "packages/broker/site"),
+      target,
+      backend: { host: "github", repo: "parish/site" },
+      host: "vercel",
+      content: { repo: "parish/site-content", build: "content" },
+    });
+    expect(JSON.parse(await readFile(join(target, "site/broker.json"), "utf8"))).toEqual({
+      sites: [
+        {
+          package: "@goodfellow-cms/github",
+          export: "github",
+          options: { repo: "parish/site-content", contentOnly: true, code: "parish/site" },
+        },
+      ],
+    });
+  });
+
+  it("gives a token broker no domain other sites share, or that isn't a domain, however it's given", async () => {
+    for (const [index, domain] of [
+      "parish.github.io",
+      "Parish.GitHub.IO",
+      "signin.example.org\nX",
+      "https://a.example.org",
+    ].entries()) {
+      await expect(
+        scaffoldBroker({
+          release: join(repo, "packages/broker/site"),
+          target: join(dir, `signin-${index}`),
+          backend: { host: "github", repo: "parish/site" },
+          host: "github-pages",
+          domain,
+        }),
+      ).rejects.toBeInstanceOf(ScaffoldError);
+      expect(existsSync(join(dir, `signin-${index}`, "site/CNAME"))).toBe(false);
+    }
+  });
+});
+
+describe("pluginAsks", () => {
+  it("lists everything a plugin asks for, in plain text whatever its package wrote", () => {
+    const plugin = {
+      manifest: {
+        version: 1,
+        title: "Gallery",
+        permissions: {},
+        screens: [{ id: "albums", title: "Albums" }],
+        tasks: [{ id: "sign" }],
+        mediaStorage: true,
+        editor: { title: "Outline\u001b[2J\nfake line" },
+      },
+    } as unknown as Parameters<typeof pluginAsks>[0];
+    expect(pluginAsks(plugin)).toEqual([
+      "Add these screens to Site Settings: Albums",
+      "Run these tasks with its secrets when the admin panel asks: sign",
+      "Keep the site's media in a storage service, outside the site's own files",
+      "Offer its own page editor, Outline [2J fake line, which anyone editing the site can choose, and which is given what they edit there",
+      "Like any plugin, its code is included when the site is built, and its blocks run on the site's pages, where nothing holds them to what it asks",
+    ]);
   });
 });
 
