@@ -14,7 +14,7 @@
  * makes the same one every time.
  */
 
-import { UPDATE_CHECK } from "./github-workflows.js";
+import { UPDATE_CHECK, updateLockfileScript } from "./github-workflows.js";
 import { BUILD_DECISION, PUBLISH_PATCH } from "./gitlab-publish.js";
 import {
   EARLY_CHECK,
@@ -121,11 +121,14 @@ ${yamlItems([`git format-patch --binary --stdout "$BITBUCKET_COMMIT..HEAD" > ${P
 /**
  * A step that publishes what the step before it committed, running none of
  * the site's code: it applies the commits, checks they change only what an
- * update or a lockfile does (`UPDATE_CHECK`), with git and Node.js given only
- * the variables they need, and pushes them. `unpublished` runs where there
- * was nothing to publish.
+ * update or a lockfile does (`UPDATE_CHECK`), writes an update's lockfile
+ * again (`updateLockfileScript()`) and checks once more, with git and Node.js
+ * given only the variables they need, and pushes them. `writtenFirst` is for
+ * the lockfile step's, which runs none of the site's code, so the lockfile it
+ * wrote is published as it is. `unpublished` runs where there was nothing to
+ * publish.
  */
-function publishStep(name: string, condition: string, unpublished?: string): string {
+function publishStep(name: string, condition: string, unpublished?: string, writtenFirst = false): string {
   return `      - step:
           name: ${name}
           ${BITBUCKET_PUBLISHES}
@@ -135,6 +138,10 @@ ${condition}          script:
               if [ -f ${PUBLISH_PATCH} ] && [ ! -L ${PUBLISH_PATCH} ] && [ -s ${PUBLISH_PATCH} ]; then
                 run git -c user.name="Goodfellow" -c user.email=publish@goodfellow.invalid am ${PUBLISH_PATCH}
                 # The commits were made where the site's code ran, so only what an update or a lockfile changes is published.
+                run BASE="$BITBUCKET_COMMIT" node -e '${UPDATE_CHECK}'
+                # An update's lockfile could name any package, so it's written again here, installing nothing and
+                # running none of the packages' code, and checked once more.
+                run BASE="$BITBUCKET_COMMIT" node -e '${updateLockfileScript({ writtenFirst })}'
                 run BASE="$BITBUCKET_COMMIT" node -e '${UPDATE_CHECK}'
                 git push origin "HEAD:refs/heads/$BITBUCKET_BRANCH"
 ${unpublished ? `              else\n${unpublished}` : ""}              fi`;
@@ -212,7 +219,7 @@ ${PACKAGE_CHANGED}          script:
 ${LEAVE_PATCH}
           artifacts:
             - ${PUBLISH_PATCH}
-${publishStep("Publish the lockfile", PACKAGE_CHANGED)}
+${publishStep("Publish the lockfile", PACKAGE_CHANGED, undefined, true)}
 
   custom:
     ${update}:

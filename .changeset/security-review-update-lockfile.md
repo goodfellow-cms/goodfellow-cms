@@ -1,0 +1,6 @@
+---
+"@goodfellow-cms/core": patch
+"@goodfellow-cms/next": patch
+---
+
+The jobs that publish nightly updates no longer publish the `package-lock.json` the update job wrote. After checking the update's `package.json`, they write the lockfile again themselves, from the one before and that `package.json`, with `npm install --package-lock-only --ignore-scripts` and a cache of their own, taking only releases npm had a day after the new Goodfellow release came out, so a package the update job added, such as one with an install script, never reaches the main branch. They check the result again before publishing. Where the lockfile before didn't have every package `package.json` named, the update waits for the lockfile to be written first; on GitLab, the `prepare` job now stops once it has written the lockfile, and the update runs the next night. `@goodfellow-cms/next`'s `dist/site-files.json` now lists only the text each release writes for the Next.js starter's admin pages and `vercel.json`, so an update can't put back an earlier release's text, such as the admin page from before its sandbox. An existing site gets these checks once a developer brings its setup files up to date from a copy made for its host and template, as the Upgrading page's "Bringing setup files up to date" says.

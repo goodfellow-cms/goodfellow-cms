@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { bitbucketPipelines } from "./bitbucket-setup.js";
 import { cloudflareSetupFiles } from "./cloudflare-setup.js";
+import { separateSetupFiles } from "./content-repository-setup.js";
+import { githubUpdateJobs, UPDATE_CHECK, UPDATE_LOCKFILE, updateLockfileScript } from "./github-workflows.js";
 import { gitlabPagesPipelineJobs, PUBLISH_PATCH } from "./gitlab-publish.js";
 
 const ROOT = join(import.meta.dirname, "../../..");
@@ -27,9 +29,55 @@ describe("the GitLab publish job", () => {
   it("runs none of the site's code, and is the only job with the publishing key's environment", () => {
     const publish = jobs.publish;
     expect(publish?.environment?.name).toBe("goodfellow-publish");
-    expect(publish?.script.join("\n")).not.toMatch(/\bnpm\b|\bnpx\b/);
+    // npm runs only to write the lockfile again, installing nothing and running none of the packages' code.
+    const lockfile = updateLockfileScript({ writtenFirst: true });
+    expect(lockfile).toContain('execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts",');
+    expect(lockfile.match(/"npm"/g)).toHaveLength(1);
+    expect(publish?.script.join("\n").replaceAll(lockfile, "")).not.toMatch(/\bnpm\b|\bnpx\b/);
     expect(jobs.prepare?.environment).toBeUndefined();
     expect(jobs.pages?.environment).toBeUndefined();
+  });
+
+  it("writes an update's lockfile again between two checks, and the prepare job ends once it writes the lockfile", () => {
+    const script = jobs.publish?.script.join("\n") ?? "";
+    const check = script.indexOf(UPDATE_CHECK);
+    const lockfile = script.indexOf(updateLockfileScript({ writtenFirst: true }));
+    expect(check).toBeGreaterThan(script.indexOf(" am "));
+    expect(lockfile).toBeGreaterThan(check);
+    expect(script.indexOf(UPDATE_CHECK, lockfile)).toBeGreaterThan(lockfile);
+    expect(script.indexOf("git push")).toBeGreaterThan(script.lastIndexOf(UPDATE_CHECK));
+    // The prepare job writes the lockfile before any of the site's code runs, and leaves it for the publish job
+    // without running any after, so the publish job can keep it as it was written.
+    const prepare = jobs.prepare?.script ?? [];
+    expect(prepare[0]).toContain("package-lock.json");
+    expect(prepare[0]).toMatch(
+      /commit -m "Write package-lock\.json[^\n]*\n(?:\s*#.*\n)*\s*git format-patch [^\n]*\n\s*exit 0\n/,
+    );
+    expect(prepare.slice(1).join("\n")).toContain("npm ci");
+  });
+
+  it("never keeps a lockfile from a job that ran the site's code first", () => {
+    const { code } = separateSetupFiles({
+      git: "gitlab",
+      host: "gitlab-pages",
+      build: "content",
+      code: "parish/site",
+      content: "parish/site-content",
+      next: false,
+    });
+    const pipeline = parse(code.get(".gitlab-ci.yml") ?? "") as Record<string, Job>;
+    const script = pipeline.publish?.script.join("\n") ?? "";
+    expect(script).toContain(UPDATE_LOCKFILE);
+    expect(script).not.toContain(updateLockfileScript({ writtenFirst: true }));
+    const github = githubUpdateJobs({ update: "npx goodfellow update", lockfile: true });
+    expect(github).toContain(`LOCKFILE: '${UPDATE_LOCKFILE}'`);
+    expect(github).toMatch(
+      /node -e "\$CHECK"\n\s*BASE="\$base" node -e "\$LOCKFILE"\n\s*BASE="\$base" node -e "\$CHECK"/,
+    );
+    // Its own Node.js and npm, with no cache another job could have saved.
+    expect(github).toMatch(
+      /actions\/setup-node@v5\n\s*with:\n\s*node-version: 22\n\s*check-latest: true\n\s*package-manager-cache: false\n\s*- uses: actions\/download-artifact/,
+    );
   });
 
   it("gets only files from the prepare job, never variables", () => {
@@ -117,6 +165,17 @@ describe("the GitLab publish job's script", { timeout: PROCESS_TIMEOUT }, () => 
     expect(result.stdout).toContain("no key to publish with");
   });
 
+  it("refuses an update's lockfile where the lockfile before didn't have every package package.json named", async () => {
+    // The lockfile the site had before has none of its packages, so the one the update brings isn't the update's.
+    const result = await publish({
+      "package.json": UPDATED,
+      "package-lock.json": `${JSON.stringify({ lockfileVersion: 3, packages: { "": {} } })}\n`,
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toContain("package-lock.json was not published");
+    expect(result.stdout).not.toContain("no key");
+  });
+
   it("runs git and Node.js without the variables the pipeline was started with", async () => {
     const result = await publish(
       { "package.json": UPDATED, "goodfellow.config.tsx": "x" },
@@ -180,6 +239,23 @@ describe("Bitbucket's publish step", { timeout: PROCESS_TIMEOUT }, () => {
     const result = await publish({ "package.json": UPDATED });
     expect(result.status, result.stderr).toBe(0);
     expect(git(origin, "show", "main:package.json")).toContain('"goodfellow": "0.10.0"');
+  });
+
+  it("writes an update's lockfile again, and keeps only the lockfile step's as it was written", () => {
+    const text = bitbucketPipelines("goodfellow");
+    const pipeline = parse(text) as {
+      pipelines: {
+        branches: { main: Array<{ step?: { script: string[] } }> };
+        custom: { update: Array<{ step?: { script: string[] } }> };
+      };
+    };
+    const lockfileStep = pipeline.pipelines.branches.main[1]?.step?.script.join("\n") ?? "";
+    const updateStep = pipeline.pipelines.custom.update[2]?.step?.script.join("\n") ?? "";
+    expect(lockfileStep).toContain(updateLockfileScript({ writtenFirst: true }));
+    expect(updateStep).toContain(UPDATE_LOCKFILE);
+    expect(updateStep).not.toContain(updateLockfileScript({ writtenFirst: true }));
+    expect(updateStep.indexOf(UPDATE_LOCKFILE)).toBeGreaterThan(updateStep.indexOf(UPDATE_CHECK));
+    expect(updateStep.lastIndexOf(UPDATE_CHECK)).toBeGreaterThan(updateStep.indexOf(UPDATE_LOCKFILE));
   });
 
   it("publishes nothing else the step before committed", async () => {

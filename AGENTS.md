@@ -2637,27 +2637,36 @@ of it.
   had before for the same package, or none, which npm fetches from the registry `.npmrc` names, and that install the
   package their path names, or an alias the lockfile already had (a release bringing a new alias needs a developer to
   run the update), and `RELEASED_SITE_FILES` only to a text the lockfile's release of `@goodfellow-cms/next`, installed
-  as itself, lists in its `SITE_FILES_RECORD` (`dist/site-files.json`, `siteFilesRecord()`, which its build writes),
-  read from its tarball on npm at the address its own name gives and checked against the lockfile's integrity (a site
-  file a release adds needs adding to `UPDATE_FILES` and `RELEASED_SITE_FILES`, which a test checks for
-  `NEXT_SITE_FILES`); and their `.gitlab-ci.yml` with `--commit` too, in a `prepare` job (`PREPARE_JOB`, core's
-  `gitlab-publish.ts`: `gitlabPrepareJob()`, which also writes the lockfile, `gitlabLockfileScript()`, committing only)
-  on scheduled pipelines, with `GOODFELLOW_UPDATE`, and when `package.json` changes (`gitlabPublishRules()`), whose
-  commits a `publish` job (`PUBLISH_JOB`, `gitlabPublishJob()`) that runs none of the site's code checks with
-  `UPDATE_CHECK` and pushes over SSH with a deploy key (`DEPLOY_KEY_TITLE`), checking GitLab's host key against
-  `KNOWN_HOSTS_VARIABLE` where the project has it, whose private half is `DEPLOY_KEY_VARIABLE`, masked, protected and
-  scoped to `PUBLISH_ENVIRONMENT`, so only that job has it, running git and Node.js under `env -i` so a pipeline's
-  variables can't change them; the prepare job hands over files only (`PUBLISH_PATCH`, `BUILD_DECISION`), never a dotenv
-  report, whose variables would reach the publish job. The pages job (`gitlabPagesJob()`) builds, writing the lockfile
-  itself where the publish job couldn't publish it (`gitlabLockfileScript({ build: true })`), as builds did before, or
-  publishes the live files again where nothing changed or the branch moved (`GITLAB_BRANCH_MOVED`), since the publish
-  starts a pipeline of its own; `gitlabPagesPipelineJobs()` is all three as the starters have them, which a test checks.
-  Cloudflare and Netlify sites run the same jobs (`gitlabHookDecision()`, `gitlabHookUnpublished()`, which calls the
-  deploy hook from the publish job where nothing was published), as does a content repository's code project. A
-  backend's optional `updates` (`SiteUpdates`) says whether the site's setup runs it, turns on what GitLab needs
-  (`addPublishingKey()` in `@goodfellow-cms/gitlab`'s `updates.ts`: a new deploy key that may push to the main branch,
-  protecting it for Developers where it wasn't, the variable, removing older keys and turning job token pushes off; or,
-  for a `.gitlab-ci.yml` without `PUBLISH_MARK`, from before, job token pushes; and a nightly schedule, throwing
+  as itself, lists in its `SITE_FILES_RECORD` (`dist/site-files.json`, `siteFilesRecord()`, which its build writes,
+  listing only the text that release writes, so no file goes back to an earlier release's text, such as the admin page
+  from before its sandbox), read from its tarball on npm at the address its own name gives and checked against the
+  lockfile's integrity (a site file a release adds needs adding to `UPDATE_FILES` and `RELEASED_SITE_FILES`, which a
+  test checks for `NEXT_SITE_FILES`), and then writes `package-lock.json` itself and checks again (`UPDATE_LOCKFILE`,
+  `updateLockfileScript()`): npm starts from the lockfile before, less the entries the update's left out, and the
+  checked `package.json`, with `--package-lock-only`, `--ignore-scripts` and a cache of its own, taking only what npm
+  had a day after the new Goodfellow release came out (`RELEASE_AGE_DAYS` ago where none changed), so no package the
+  update job put in the lockfile reaches the main branch, and it refuses where the lockfile before didn't have every
+  package `package.json` named, since npm would add those unchecked; and their `.gitlab-ci.yml` with `--commit` too, in
+  a `prepare` job (`PREPARE_JOB`, core's `gitlab-publish.ts`: `gitlabPrepareJob()`, which also writes the lockfile,
+  `gitlabLockfileScript()`, committing only, and stops once it has written one, running none of the site's code after,
+  so the update waits for the next pipeline) on scheduled pipelines, with `GOODFELLOW_UPDATE`, and when `package.json`
+  changes (`gitlabPublishRules()`), whose commits a `publish` job (`PUBLISH_JOB`, `gitlabPublishJob()`) that runs none
+  of the site's code checks with `UPDATE_CHECK`, writes the lockfile as `publish-update` does (`updateLockfileScript({
+  writtenFirst: true })`, which keeps a lockfile the prepare job wrote for an unchanged `package.json`) and pushes over
+  SSH with a deploy key (`DEPLOY_KEY_TITLE`), checking GitLab's host key against `KNOWN_HOSTS_VARIABLE` where the
+  project has it, whose private half is `DEPLOY_KEY_VARIABLE`, masked, protected and scoped to `PUBLISH_ENVIRONMENT`, so
+  only that job has it, running git and Node.js under `env -i` so a pipeline's variables can't change them; the prepare
+  job hands over files only (`PUBLISH_PATCH`, `BUILD_DECISION`), never a dotenv report, whose variables would reach the
+  publish job. The pages job (`gitlabPagesJob()`) builds, writing the lockfile itself where the publish job couldn't
+  publish it (`gitlabLockfileScript({ build: true })`), as builds did before, or publishes the live files again where
+  nothing changed or the branch moved (`GITLAB_BRANCH_MOVED`), since the publish starts a pipeline of its own;
+  `gitlabPagesPipelineJobs()` is all three as the starters have them, which a test checks. Cloudflare and Netlify sites
+  run the same jobs (`gitlabHookDecision()`, `gitlabHookUnpublished()`, which calls the deploy hook from the publish job
+  where nothing was published), as does a content repository's code project. A backend's optional `updates`
+  (`SiteUpdates`) says whether the site's setup runs it, turns on what GitLab needs (`addPublishingKey()` in
+  `@goodfellow-cms/gitlab`'s `updates.ts`: a new deploy key that may push to the main branch, protecting it for
+  Developers where it wasn't, the variable, removing older keys and turning job token pushes off; or, for a
+  `.gitlab-ci.yml` without `PUBLISH_MARK`, from before, job token pushes; and a nightly schedule, throwing
   `UpdatesError` `publishing` where GitLab won't let the key push), reads the last run (GitHub: the workflow's `update`
   and `publish-update` jobs and the site's version before and after; GitLab: the result line in the prepare job's log,
   or the pages or `update` job's in older pipelines) and starts it. `letEditorsPublish()` keeps the key's place in the
@@ -2719,8 +2728,9 @@ of it.
   Scheduled publishing). Every step gets every repository variable, which the docs say, but the steps that run the
   site's code declare `BITBUCKET_READ_ONLY` (`auth.system.scopes` of `read:git:bitbucket` alone), so their token can't
   push: the lockfile and update steps leave their commits as `PUBLISH_PATCH`, which a step with `BITBUCKET_PUBLISHES`
-  that runs none of the site's code checks with `UPDATE_CHECK` and pushes (`publishStep()`, which also asks Vercel to
-  rebuild where the update step's `BUILD_DECISION` says so and nothing was published), and a plugin task's answer is
+  that runs none of the site's code checks with `UPDATE_CHECK`, writes the lockfile as `publish-update` does (the
+  lockfile step's with `writtenFirst`), and pushes (`publishStep()`, which also asks Vercel to rebuild where the update
+  step's `BUILD_DECISION` says so and nothing was published), and a plugin task's answer is
   pushed by a step of its own. `bitbucketUpdates().setup()` takes `update --commit` and, from older setups,
   `update --publish`.
 - **Editors:** Bitbucket gives permissions only to people already in the repository's workspace, so

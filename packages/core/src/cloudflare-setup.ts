@@ -200,6 +200,7 @@ ${gitlabPrepareJob({
 })}
 ${gitlabPublishJob({
   rules: gitlabPublishRules(HOOK_RULES),
+  lockfile: true,
   unpublished: gitlabHookUnpublished(host.hook, host.hookName, host.short),
 })}
 ${gitlabTaskJob(cli)}`;

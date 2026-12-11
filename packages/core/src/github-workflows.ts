@@ -6,6 +6,8 @@
  * of the site's code.
  */
 import { LOCKFILE_CHECK, LOCKFILE_WAIT_STEP } from "./lockfile-check.js";
+import { RELEASE_AGE_DAYS } from "./npm-packages.js";
+import { NPM_REGISTRY, VERSION_PACKAGE } from "./updates.js";
 
 /** The job that publishes the update, which the job that builds the site with it can't. */
 export const PUBLISH_UPDATE_JOB = "publish-update";
@@ -46,9 +48,11 @@ export const SITE_FILES_PACKAGE = "@goodfellow-cms/next";
 
 /**
  * Where in `SITE_FILES_PACKAGE`'s package the record of its site files is: by
- * path, the SHA-256 (hex) of every text a release has written there, the one
- * it writes now and the ones before (`SiteFilesRecord`). A file it doesn't
- * list is one it doesn't have, which going back to it deletes.
+ * path, the SHA-256 (hex) of the text that release writes there
+ * (`SiteFilesRecord`), never the texts earlier releases wrote, so an update
+ * can't put back an earlier text while installing a release that replaced
+ * it. A file it doesn't list is one it doesn't have, which going back to it
+ * deletes.
  */
 export const SITE_FILES_RECORD = "dist/site-files.json";
 
@@ -97,6 +101,9 @@ const LOCKED_VERSION = "/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.+-]+)?$/";
  *
  * An update can still choose another release of a package it may change, or a
  * package's other release in the lockfile or an override, as going back does.
+ * The check alone would let the lockfile bring any package from npm, at its
+ * own tarball, so the jobs that publish an update write the lockfile again
+ * themselves (`UPDATE_LOCKFILE`) and run the check once more on what they wrote.
  */
 export const UPDATE_CHECK = [
   'const { execFileSync } = require("child_process"); const crypto = require("crypto"); const zlib = require("zlib");',
@@ -152,6 +159,72 @@ export const UPDATE_CHECK = [
   'for (const path of refused) console.log("::error::The update changed what an update never does, so it was not published: " + path);',
   "process.exit(refused.length > 0 ? 1 : 0); });",
 ].join(" ");
+
+/**
+ * A Node.js script, on one line with no single quotes, that writes
+ * `package-lock.json` again where the commits since `BASE` change it, and
+ * commits what it wrote: run by `publish-update` (and GitLab's and Bitbucket's
+ * publish jobs) after `UPDATE_CHECK` has checked `package.json`, and before it
+ * checks again, since the job that made the commits ran the site's code, which
+ * could have put any package from npm in the lockfile, such as one whose
+ * install script runs at the next `npm ci`, or whose command takes the place
+ * of one the build runs. The update's lockfile is used only for which entries
+ * it left out (a release's packages it no longer needs, or the copies of what
+ * an override it added replaces, which `update()` leaves out for npm to
+ * install again): npm starts from `BASE`'s lockfile without them and
+ * `package.json` as the update left it, with `--package-lock-only` and
+ * `--ignore-scripts`, so it installs nothing and runs no package's code, and
+ * with a cache of its own, so nothing another job saved is read. As
+ * `update()` does, it takes only what npm had a day after the Goodfellow
+ * release `package.json` now names came out (`--before`, or now where that's
+ * sooner, and nothing where npm doesn't say when it came out), or what's
+ * `RELEASE_AGE_DAYS` old where no Goodfellow release changed.
+ *
+ * Where `BASE`'s lockfile didn't have every package its `package.json` named,
+ * the lockfile isn't the update's, and npm would add those packages with no
+ * check of their own, so the lockfile isn't published: the update waits for
+ * the lockfile to be written first. With `writtenFirst`, the commits come from
+ * a job that wrote the lockfile before running any of the site's code and ran
+ * none after (`gitlabLockfileScript()`, and Bitbucket's lockfile step), so a
+ * lockfile written there for `BASE`'s `package.json` is kept as it is, for
+ * `UPDATE_CHECK` to check, and one that comes with an update is refused.
+ */
+export function updateLockfileScript({ writtenFirst = false }: { writtenFirst?: boolean } = {}): string {
+  return [
+    'const { execFileSync } = require("child_process"); const fs = require("fs"); const os = require("os"); const path = require("path");',
+    'const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });',
+    'const show = (rev, file) => { try { return git("show", rev + ":" + file); } catch { return undefined; } };',
+    "const read = (text) => { try { return JSON.parse(text); } catch { return undefined; } };",
+    'const object = (value) => (value && typeof value === "object" && !Array.isArray(value) ? value : {});',
+    "const own = (value, key) => (Object.hasOwn(object(value), key) ? object(value)[key] : undefined);",
+    "const same = (a, b) => JSON.stringify(Object.entries(object(a)).sort()) === JSON.stringify(Object.entries(object(b)).sort());",
+    'const stop = (why) => { console.log("::error::package-lock.json was not published: " + why); process.exit(1); };',
+    'const base = process.env.BASE; const changed = (file) => git("diff", "--name-only", base, "HEAD", "--", file).trim() !== "";',
+    'if (!changed("package-lock.json")) process.exit(0);',
+    'const site = read(show(base, "package.json")); const was = read(show(base, "package-lock.json")); const root = own(own(was, "packages"), "");',
+    'const current = Boolean(site) && root !== undefined && ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].every((key) => same(own(site, key), own(root, key)));',
+    writtenFirst
+      ? 'if (!current) { if (changed("package.json")) stop("it was written for packages package.json named before the update, which waits until it is published."); process.exit(0); }'
+      : 'if (!current) stop("package.json named packages it did not have before the update, so the update waits until it is written.");',
+    'const kept = object(own(read(show("HEAD", "package-lock.json")), "packages"));',
+    'const lock = { ...object(was), packages: Object.fromEntries(Object.entries(object(own(was, "packages"))).filter(([at]) => at === "" || Object.hasOwn(kept, at))) };',
+    'const after = read(show("HEAD", "package.json")); const goodfellow = (name) => name.startsWith("@goodfellow-cms/") || name === "goodfellow" || name === "create-goodfellow";',
+    'const release = ["dependencies", "devDependencies"].flatMap((group) => Object.entries(object(own(after, group))).filter(([name, range]) => goodfellow(name) && typeof range === "string" && range !== own(own(site, group), name)).map(([, range]) => range.replace(/^[~^]/, ""))).find((version) => /^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(version));',
+    "const main = async () => { let before;",
+    `if (release) { const answer = await fetch(${JSON.stringify(`${NPM_REGISTRY}/${VERSION_PACKAGE}`)}); if (!answer.ok) stop("npm could not say when Goodfellow " + release + " came out.");`,
+    'const published = Date.parse(own(own(await answer.json(), "time"), release)); if (!Number.isNaN(published)) before = new Date(Math.min(published + 86400000, Date.now())).toISOString(); }',
+    `else before = new Date(Date.now() - ${RELEASE_AGE_DAYS} * 86400000).toISOString();`,
+    'const packageText = fs.readFileSync("package.json", "utf8"); fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\\n");',
+    'const cache = fs.mkdtempSync(path.join(os.tmpdir(), "goodfellow-npm-")); let written = true;',
+    'try { execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--cache", cache, ...(before ? ["--before=" + before] : [])], { stdio: ["ignore", "inherit", "inherit"] }); } catch { written = false; }',
+    'fs.writeFileSync("package.json", packageText); fs.rmSync(cache, { recursive: true, force: true }); if (!written) stop("npm could not write it.");',
+    'if (git("status", "--porcelain", "--", "package-lock.json").trim()) { git("add", "package-lock.json"); git("-c", "user.name=Goodfellow", "-c", "user.email=publish@goodfellow.invalid", "commit", "--quiet", "--message", "Write package-lock.json where the update is published"); } };',
+    "main().catch((error) => stop(String(error)));",
+  ].join(" ");
+}
+
+/** `updateLockfileScript()` for jobs whose commits only ever come from a job that ran the site's code. */
+export const UPDATE_LOCKFILE = updateLockfileScript();
 
 /** The steps that set up Node.js and install the site's packages. */
 export const GITHUB_INSTALL_STEPS = `      - uses: actions/setup-node@v5
@@ -310,6 +383,11 @@ ${lockfile ? "        if: steps.lockfile.outputs.current == 'true'\n" : ""}     
       sha: \${{ steps.publish.outputs.sha }}
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          check-latest: true
+          package-manager-cache: false
       - uses: actions/download-artifact@v4
         with:
           name: update
@@ -318,9 +396,14 @@ ${lockfile ? "        if: steps.lockfile.outputs.current == 'true'\n" : ""}     
         env:
           # The update was made where the site's code ran, so only what an update changes is published.
           CHECK: '${UPDATE_CHECK}'
+          # Its lockfile could name any package, so it's written again here, installing nothing and running none of
+          # the packages' code, and checked once more.
+          LOCKFILE: '${UPDATE_LOCKFILE}'
         run: |
           base=$(git rev-parse HEAD)
           git -c user.name="Goodfellow updates" -c user.email=updates@goodfellow.invalid am "$RUNNER_TEMP/update.patch"
+          BASE="$base" node -e "$CHECK"
+          BASE="$base" node -e "$LOCKFILE"
           BASE="$base" node -e "$CHECK"
           git push origin "HEAD:$GITHUB_REF_NAME"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
