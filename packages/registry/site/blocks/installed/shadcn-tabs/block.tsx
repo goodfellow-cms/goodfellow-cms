@@ -45,7 +45,12 @@ const Tabs: ComponentConfig<TabsProps> = withParts(
             classes={{
               list: part("gf-shadcn-tabs-list", "flex-wrap"),
               tab: part("gf-shadcn-tabs-tab"),
-              content: part("gf-shadcn-tabs-content", "pt-4", "data-[state=inactive]:hidden"),
+              content: part(
+                "gf-shadcn-tabs-content",
+                "pt-4",
+                "data-[state=inactive]:hidden",
+                "rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
+              ),
             }}
           />
         </section>

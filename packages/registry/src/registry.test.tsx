@@ -129,7 +129,7 @@ describe("blocks", () => {
         },
       },
     });
-    expect(html).toContain('<main class="gf-main" data-pagefind-body="">');
+    expect(html).toContain('<main id="gf-main" tabindex="-1" class="gf-main" data-pagefind-body="">');
     expect(html).not.toContain("<!--$!-->");
   });
 

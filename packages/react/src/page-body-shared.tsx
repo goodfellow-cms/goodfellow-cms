@@ -4,6 +4,7 @@ import {
   isScriptUrl,
   neverIndexed,
   type PageCredit,
+  pathLanguage,
   VISIBILITY_PROP,
 } from "@goodfellow-cms/core";
 import type { Config, Data, Metadata } from "@puckeditor/core";
@@ -36,6 +37,31 @@ export interface PageContentProps {
   page: Data;
   /** What search engines are told about the page, as JSON-LD (`PreparedPage.structuredData`). */
   structuredData?: string;
+}
+
+/** Where the skip link goes: the page's own content, past the site's header. */
+export const MAIN_ID = "gf-main";
+
+/** The skip link's words, by language, for the languages there are words for; English for the rest. */
+const SKIP_LINK_WORDS: Record<string, string> = { en: "Skip to content", es: "Saltar al contenido" };
+
+/** The skip link's words in a language (`es`, `es-MX`), or in English where there are none in it. */
+export function skipLinkWords(language: string | undefined): string {
+  const code = language?.toLowerCase().split("-")[0];
+  return (code && SKIP_LINK_WORDS[code]) || "Skip to content";
+}
+
+/**
+ * The first link on a page with a site header, hidden until it has the
+ * keyboard's focus, which takes keyboard and screen reader users past the
+ * header's menu to the page's content.
+ */
+function SkipLink({ site }: { site: SiteContextValue }) {
+  return (
+    <a href={`#${MAIN_ID}`} className="gf-skip-link">
+      {skipLinkWords(pathLanguage(site.settings, site.path ?? "/"))}
+    </a>
+  );
 }
 
 /** A link out of the site, from a photo's credit, which opens in a new tab if the site's links to other sites do. */
@@ -114,6 +140,7 @@ export function createPageBody({ Render, SiteProvider }: Renderers) {
     if (data.content.length === 0) return null;
     return (
       <SiteProvider value={site}>
+        <SkipLink site={site} />
         <header className="gf-header">
           <Render config={layoutConfig} data={data} metadata={siteMetadata(site)} site={site} />
         </header>
@@ -156,6 +183,9 @@ export function createPageBody({ Render, SiteProvider }: Renderers) {
       <SiteProvider value={site}>
         {/* Search indexes only pages' own content, not their header and footer. */}
         <main
+          id={MAIN_ID}
+          // The skip link moves the keyboard's focus here, which only an element that can take it keeps.
+          tabIndex={-1}
           className={cx("gf-main", typeof rootClassName === "string" && rootClassName)}
           data-pagefind-body={searched ? "" : undefined}
         >

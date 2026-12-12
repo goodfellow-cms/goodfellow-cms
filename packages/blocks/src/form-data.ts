@@ -39,6 +39,13 @@ export interface FormProps {
    */
   sentText?: string;
   failedText?: string;
+  /**
+   * The note above the questions that says what the * beside a question means,
+   * where any must be answered, and the first choice of a list, before one is
+   * picked. Stored forms may predate them.
+   */
+  requiredText?: string;
+  chooseText?: string;
   /** A Google form's embed code or address. */
   google: string;
   /** A Google form's height in pixels, when its embed code doesn't say. */

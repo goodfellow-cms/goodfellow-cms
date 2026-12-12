@@ -22,7 +22,21 @@ function Notice({ text, className }: { text: string; className: string }) {
   );
 }
 
-function ShareButtonsView({ label, sites, look, className, isEditing }: ShareButtonsProps & { isEditing: boolean }) {
+/** Words only screen readers hear, such as that a link opens a new tab. */
+function Hidden({ text }: { text: string }) {
+  return <span className="sr-only"> {text}</span>;
+}
+
+const NEW_TAB_TEXT = "(opens in a new tab)";
+
+function ShareButtonsView({
+  label,
+  sites,
+  look,
+  newTabText,
+  className,
+  isEditing,
+}: ShareButtonsProps & { isEditing: boolean }) {
   const { settings, path, pages, entry } = useSite();
   const part = useParts();
   const url = pageAddress(settings, path || "/");
@@ -58,6 +72,7 @@ function ShareButtonsView({ label, sites, look, className, isEditing }: ShareBut
               {...(site !== "email" && { target: "_blank", rel: "noopener noreferrer" })}
             >
               {SHARE_SITE_NAMES[site]}
+              {site !== "email" && <Hidden text={newTabText || NEW_TAB_TEXT} />}
             </SiteLink>
           </li>
         ))}
@@ -80,12 +95,14 @@ export const ShareButtons: ComponentConfig<ShareButtonsProps> = withParts(
         getItemSummary: (item) => SHARE_SITE_NAMES[item.site] ?? "",
       },
       look: { type: "radio", label: "Look", options: options({ buttons: "Buttons", links: "Links" }) },
+      newTabText: { type: "text", label: "What screen readers hear after each link, which opens a new tab" },
       className: classNameField,
     },
     defaultProps: {
       label: "Share this page",
       sites: SHARE_SITES.filter((site) => site !== "linkedin").map((site) => ({ site })),
       look: "buttons",
+      newTabText: NEW_TAB_TEXT,
       className: "",
     },
     render: ({ puck, ...props }) => <ShareButtonsView {...props} isEditing={puck?.isEditing === true} />,
@@ -100,6 +117,7 @@ function DonateView({
   buttonLabel,
   showNote,
   align,
+  newTabText,
   className,
   isEditing,
 }: DonateProps & { isEditing: boolean }) {
@@ -138,6 +156,7 @@ function DonateView({
         rel="noopener noreferrer"
       >
         {buttonLabel || "Give"}
+        <Hidden text={newTabText || NEW_TAB_TEXT} />
       </SiteLink>
       {showNote && (
         <p className={part("gf-donate-note", "text-sm text-muted-foreground")}>{givingNote(page.service)}</p>
@@ -160,6 +179,7 @@ export const Donate: ComponentConfig<DonateProps> = withParts(
       buttonLabel: { type: "text", label: "Button's text", contentEditable: true },
       showNote: { type: "radio", label: "Say where people give", options: yesNo },
       align: { type: "radio", label: "Alignment", options: options({ left: "Left", center: "Center" }) },
+      newTabText: { type: "text", label: "What screen readers hear after the button, which opens a new tab" },
       className: classNameField,
     },
     defaultProps: {
@@ -169,6 +189,7 @@ export const Donate: ComponentConfig<DonateProps> = withParts(
       buttonLabel: "Give",
       showNote: true,
       align: "center",
+      newTabText: NEW_TAB_TEXT,
       className: "",
     },
     render: ({ puck, ...props }) => <DonateView {...props} isEditing={puck?.isEditing === true} />,

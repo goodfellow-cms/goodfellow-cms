@@ -122,6 +122,7 @@ export const FORM_PARTS: BlockParts = {
   "gf-form-choice": "Choice",
   "gf-form-check": "Checkbox or option",
   "gf-form-required": "Required mark",
+  "gf-form-required-note": "Note about required questions",
   "gf-form-submit": "Send button",
 };
 

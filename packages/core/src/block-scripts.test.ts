@@ -66,7 +66,7 @@ describe("the built-in blocks' scripts", () => {
 
   it("copy a code block's text, and show they did for a moment", async () => {
     const { window, find } = open(
-      `<figure><div><pre><code><span>npm create</span>\n<span>goodfellow</span></code></pre></div><button type="button" ${COPY_ATTRIBUTE}=""><svg></svg></button></figure>`,
+      `<figure><div><pre><code><span>npm create</span>\n<span>goodfellow</span></code></pre></div><button type="button" ${COPY_ATTRIBUTE}="" data-gf-copied-label="Copied"><svg></svg></button><span aria-live="polite" data-gf-copy-status=""></span></figure>`,
       [copyScript(), copyScript()],
     );
     let copied: string[] = [];
@@ -78,6 +78,8 @@ describe("the built-in blocks' scripts", () => {
     // Once, though the page ran the script twice.
     expect(copied).toEqual(["npm create\ngoodfellow"]);
     expect(find("button").hasAttribute("data-gf-copied")).toBe(true);
+    // And screen readers hear it.
+    expect(find("[data-gf-copy-status]").textContent).toBe("Copied");
     copied = [];
     find("svg").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     await tick();
@@ -131,8 +133,8 @@ describe("the built-in blocks' scripts", () => {
 
   it("show the Search box's results only while it's in use, saying so where search isn't available", async () => {
     const { window, document, find } = open(
-      `<search ${SEARCH_BOX_ATTRIBUTE}="" data-gf-base="/" data-gf-no-results="Nothing matches “{query}”." data-gf-unavailable="Search works on the published site.">
-<input type="search"><div hidden data-gf-search-results=""><p hidden data-gf-search-message=""></p><ul data-gf-search-list=""></ul></div></search>`,
+      `<search ${SEARCH_BOX_ATTRIBUTE}="" data-gf-base="/" data-gf-no-results="Nothing matches “{query}”." data-gf-unavailable="Search works on the published site." data-gf-found="Pages found: {count}">
+<input type="search"><p aria-live="polite" data-gf-search-status=""></p><div hidden data-gf-search-results=""><p hidden data-gf-search-message=""></p><ul data-gf-search-list=""></ul></div></search>`,
       [searchScript()],
     );
     const input = find<HTMLInputElement>("input");
@@ -153,6 +155,7 @@ describe("the built-in blocks' scripts", () => {
     input.value = "  ";
     input.dispatchEvent(new window.Event("input", { bubbles: true }));
     expect(results.hidden).toBe(true);
+    expect(find("[data-gf-search-status]").textContent).toBe("");
   });
 
   it("open a Gallery's pictures larger, move between them, and give the focus back when closed", () => {

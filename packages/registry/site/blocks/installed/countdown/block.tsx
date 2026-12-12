@@ -10,7 +10,7 @@ export interface CountdownProps {
   time: string;
   /** What it says once the moment has come. */
   finished: string;
-  words: { days: string; hours: string; minutes: string; seconds: string };
+  words: { days: string; hours: string; minutes: string; seconds: string; pause?: string; resume?: string };
   className: string;
 }
 
@@ -83,6 +83,10 @@ function CountdownView({
             ),
             number: part("gf-countdown-number", "font-heading text-4xl font-bold tabular-nums"),
             label: part("gf-countdown-label", "text-sm text-muted-foreground"),
+            pause: part(
+              "gf-countdown-pause",
+              "min-h-6 rounded-md px-2 py-1 text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+            ),
             finished: finishedClass,
           }}
         />
@@ -112,6 +116,8 @@ const Countdown: ComponentConfig<CountdownProps> = withParts(
           hours: { type: "text", label: "Hours" },
           minutes: { type: "text", label: "Minutes" },
           seconds: { type: "text", label: "Seconds" },
+          pause: { type: "text", label: "Button that stops the count" },
+          resume: { type: "text", label: "Button that starts it again" },
         },
       },
       className: classNameField,
@@ -121,7 +127,7 @@ const Countdown: ComponentConfig<CountdownProps> = withParts(
       date: "",
       time: "",
       finished: "It's here!",
-      words: { days: "Days", hours: "Hours", minutes: "Minutes", seconds: "Seconds" },
+      words: { days: "Days", hours: "Hours", minutes: "Minutes", seconds: "Seconds", pause: "Pause", resume: "Resume" },
       className: "",
     },
     render: (props) => <CountdownView {...props} />,
@@ -134,6 +140,7 @@ const Countdown: ComponentConfig<CountdownProps> = withParts(
     "gf-countdown-unit": "Number with its word",
     "gf-countdown-number": "Number",
     "gf-countdown-label": "Word under the number",
+    "gf-countdown-pause": "Pause button",
     "gf-countdown-finished": "What it says once the moment has come",
   },
 );

@@ -20,6 +20,31 @@ export const labels: Record<string, string> = {
   "This page's links": "Los enlaces de esta página",
   "Who can see this page": "Quién puede ver esta página",
   "And the ones under them": "Y los que hay debajo",
+  "A list's first choice, before one is picked": "La primera opción de una lista, antes de elegir una",
+  "Label: say where it goes, such as See service times": "Texto: di adónde lleva, como Ver los horarios",
+  "Note that says what * means, when a question must be answered":
+    "Nota que explica qué significa *, cuando hay que responder una pregunta",
+  "The code's name for screen readers, when it has no title":
+    "Nombre del código para lectores de pantalla, si no tiene título",
+  "The table's name for screen readers, when it has no caption":
+    "Nombre de la tabla para lectores de pantalla, si no tiene leyenda",
+  "What screen readers hear after each link, which opens a new tab":
+    "Lo que oyen los lectores de pantalla tras cada enlace, que se abre en una pestaña nueva",
+  "What screen readers hear after the button, which opens a new tab":
+    "Lo que oyen los lectores de pantalla tras el botón, que se abre en una pestaña nueva",
+  "What screen readers hear once it's copied": "Lo que oyen los lectores de pantalla al copiarlo",
+  "What screen readers hear when results show ({count} is how many)":
+    "Lo que oyen los lectores de pantalla cuando aparecen resultados ({count} es cuántos)",
+  "A picture's link's name when it has no description ({n} and {total} are its place)":
+    "Nombre del enlace de una imagen sin descripción ({n} y {total} son su posición)",
+  "Button that stops the count": "Botón que detiene la cuenta",
+  "Button that starts it again": "Botón que la reanuda",
+  "Previous button, for screen readers": "Botón de anterior, para lectores de pantalla",
+  "Next button, for screen readers": "Botón de siguiente, para lectores de pantalla",
+  "Kind of heading": "Tipo de título",
+  "The page's main heading": "El título principal de la página",
+  "A section heading": "Un título de sección",
+  "Word before the heading, for each kind": "Palabra antes del título, para cada tipo",
   "Announcement bar": "Barra de aviso",
   "Another service (its signup form's HTML)": "Otro servicio (el HTML de su formulario de suscripción)",
   "Close button's name, for screen readers": "Nombre del botón de cerrar, para lectores de pantalla",

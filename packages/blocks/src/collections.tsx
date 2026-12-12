@@ -473,9 +473,17 @@ function CollectionListView({
   const own = alone ? className : "";
   const list =
     entries.length === 0 ? (
-      emptyText ? (
-        <p className={part("gf-collection-list-empty", "text-muted-foreground", own)}>{emptyText}</p>
-      ) : null
+      <>
+        {/* In the editor, what fills it, since an empty list on its own looks broken. */}
+        {isEditing && (
+          <p className="rounded-md border border-dashed border-border p-4 text-muted-foreground">
+            Add entries to {collection.settings.name} and they'll show here.
+          </p>
+        )}
+        {emptyText ? (
+          <p className={part("gf-collection-list-empty", "text-muted-foreground", own)}>{emptyText}</p>
+        ) : null}
+      </>
     ) : (
       <ul
         className={part(
@@ -596,7 +604,7 @@ const collectionList: ComponentConfig<CollectionListProps> = {
     columns: "3",
     imageField: "",
     summaryField: "",
-    emptyText: "",
+    emptyText: "Nothing here yet.",
     className: "",
   },
   resolveFields: ({ props }, { fields, metadata }) => {

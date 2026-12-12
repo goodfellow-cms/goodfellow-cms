@@ -89,7 +89,9 @@ describe("Form", () => {
     );
     expect(html).toMatch(/type="number" [^>]*name="Guests"/);
     expect(html).toMatch(/type="date" [^>]*name="Arriving"/);
-    expect(html).toContain('<option value="" disabled="" selected="">—</option><option value="Saturday 5 pm">');
+    expect(html).toContain(
+      '<option value="" disabled="" selected="">Choose one</option><option value="Saturday 5 pm">',
+    );
     expect(html.match(/<option value="Sunday 9 am">/g)).toHaveLength(1);
     expect(html).toContain('<legend class="gf-form-label font-medium">Ministry');
     expect(html).toMatch(/<input type="radio" required="" [^>]*name="Ministry" value="Choir"\/>/);
