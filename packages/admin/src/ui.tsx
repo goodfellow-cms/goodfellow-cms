@@ -13,10 +13,12 @@ export interface ActionMenuItem {
 
 /**
  * An accessible overflow menu for secondary and destructive row actions.
- * Supports Escape, click-outside, and ArrowUp/ArrowDown/Home/End keyboard navigation.
+ * Supports Escape, click-outside, and ArrowUp/ArrowDown/Home/End keyboard navigation, while focus is in the menu
+ * or on its button, and closes once focus leaves both.
  */
 export function ActionMenu({ label, items }: { label: string; items: ActionMenuItem[] }) {
   const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -28,6 +30,8 @@ export function ActionMenu({ label, items }: { label: string; items: ActionMenuI
       if (!list.current?.contains(target) && !trigger.current?.contains(target)) setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
+      // Keys typed anywhere else on the page are someone else's.
+      if (!root.current?.contains(document.activeElement)) return;
       if (event.key === "Escape") {
         event.preventDefault();
         setOpen(false);
@@ -48,21 +52,30 @@ export function ActionMenu({ label, items }: { label: string; items: ActionMenuI
             ? buttons.length - 1
             : event.key === "ArrowDown"
               ? (current + 1) % buttons.length
-              : (current - 1 + buttons.length) % buttons.length;
+              : current === -1
+                ? buttons.length - 1
+                : (current - 1 + buttons.length) % buttons.length;
       buttons[next]?.focus();
     };
+    // Tabbing or clicking away closes it, so it never stays open behind what has focus.
+    const onFocusOut = (event: FocusEvent) => {
+      if (!root.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+    };
+    const container = root.current;
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
+    container?.addEventListener("focusout", onFocusOut);
     return () => {
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
+      container?.removeEventListener("focusout", onFocusOut);
     };
   }, [open]);
 
   if (items.length === 0) return null;
 
   return (
-    <div className="gfa-action-menu">
+    <div ref={root} className="gfa-action-menu">
       <button
         ref={trigger}
         type="button"
@@ -77,7 +90,7 @@ export function ActionMenu({ label, items }: { label: string; items: ActionMenuI
         <MoreHorizontal size={16} aria-hidden="true" />
       </button>
       {open && (
-        <div ref={list} id={menuId} role="menu" className="gfa-action-menu-list">
+        <div ref={list} id={menuId} role="menu" tabIndex={-1} className="gfa-action-menu-list">
           {items.map((item) => (
             <Fragment key={item.label}>
               {item.dividerBefore && <hr className="gfa-action-menu-sep" />}

@@ -172,6 +172,9 @@ test("deletes a page", async ({ page }) => {
   const homeRow = page.getByRole("row", { name: /Welcome/ });
   await homeRow.getByRole("button", { name: "More actions" }).click();
   await expect(homeRow.getByRole("menuitem", { name: "Delete" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(homeRow.getByRole("menu")).toBeHidden();
+  await expect(homeRow.getByRole("button", { name: "More actions" })).toBeFocused();
   const notFoundRow = page.getByRole("row", { name: /Page not found/ });
   await notFoundRow.getByRole("button", { name: "More actions" }).click();
   await notFoundRow.getByRole("menuitem", { name: "Delete" }).click();
@@ -179,6 +182,25 @@ test("deletes a page", async ({ page }) => {
 
   await expect(page.getByRole("link", { name: "Page not found" })).toHaveCount(0);
   expect(() => readSiteFile("content/pages/404.json")).toThrow();
+});
+
+test("opens a page's other actions from the keyboard", async ({ page }) => {
+  await page.goto("/admin");
+  const row = page.getByRole("row", { name: /About us/ });
+  await row.getByRole("button", { name: "More actions" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(row.getByRole("menu")).toBeVisible();
+
+  // Up from the button goes to the last action, as menus do.
+  await page.keyboard.press("ArrowUp");
+  await expect(row.getByRole("menuitem", { name: "Delete" })).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(row.getByRole("menuitem", { name: "Change address" })).toBeFocused();
+
+  // Tabbing past the last action closes the menu, so it never stays open behind what has focus.
+  await page.keyboard.press("End");
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("menu")).toBeHidden();
 });
 
 test("doesn't overwrite changes someone else made in the meantime", async ({ page }) => {

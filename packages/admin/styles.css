@@ -443,7 +443,7 @@ body,
 .gfa-sidebar-heading {
   flex-shrink: 0;
   margin: 12px 10px 4px;
-  color: var(--gfa-text-faint);
+  color: var(--gfa-muted);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.05em;
@@ -889,6 +889,11 @@ body,
   box-shadow: var(--gfa-shadow-overlay);
   transform-origin: top right;
   animation: gfa-popover-in 140ms var(--gfa-ease-out);
+}
+
+.gfa-action-menu-list:focus {
+  /* It takes focus only from clicks, so a click on its padding or a disabled action doesn't close it. */
+  outline: none;
 }
 
 @keyframes gfa-popover-in {
