@@ -271,6 +271,8 @@ describe("blocks", () => {
       // CSS in any attribute a drawing reads, as in a tag left open to the end.
       '<svg><rect width="2" height="2" fill="url(https://tracker.example/p#g)"/></svg>',
       '<p title="x">Hi</p><b class="a" style="background:url(https://tracker.example/p)',
+      // A no-break space isn't one of HTML's spaces, so after `=` it starts an unquoted value, quote and all.
+      `<div title=\u00a0" style="--x:'>';background:url(https://tracker.example/p)">x</div>`,
     ]) {
       expect(await render({ html }), html).toContain(`<template data-gf-consent-code="body">${html}</template>`);
     }

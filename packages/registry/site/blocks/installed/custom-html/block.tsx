@@ -33,11 +33,11 @@ const LOADING_ATTRIBUTES = /[\s/"'](?:on[a-z-]+|src|srcset|lowsrc|dynsrc|poster|
 const CSS_LOADS = /url\s*\(|image-set\s*\(|@import/i;
 
 /**
- * The tags in `html`, each without its attributes' values, quoted or not, so only attributes count, never text or
- * what a value says. A value is quoted only where its first character after `=` is a quote, as browsers read it, and
- * a quote left open runs to the end; an unquoted value runs to a space or `>`, and an `=` or a quote inside it starts
- * nothing. One pass, so any length of HTML takes as long as reading it. Each comes with where it starts and ends in
- * `html`, its `>` or the end.
+ * The tags in `html`, each without its attributes' values, quoted or not, so only attributes count, never text or what
+ * a value says. A value is quoted only where its first character after `=` is a quote, as browsers read it, and a quote
+ * left open runs to the end; an unquoted value runs to one of HTML's spaces (never a no-break space) or `>`, and an `=`
+ * or a quote inside it starts nothing. One pass, so any length of HTML takes as long as reading it. Each comes with
+ * where it starts and ends in `html`, its `>` or the end.
  */
 function scanTags(html: string): { tag: string; start: number; end: number }[] {
   const tags: { tag: string; start: number; end: number }[] = [];
@@ -62,7 +62,8 @@ function scanTags(html: string): { tag: string; start: number; end: number }[] {
         continue;
       }
       if (c === ">") break;
-      const space = /\s/.test(c);
+      // HTML's own spaces only: a no-break space, which JavaScript's `\s` counts, starts or stays in a value.
+      const space = /[\t\n\f\r ]/.test(c);
       if (unquoted) {
         if (!space) continue;
         unquoted = false;
