@@ -235,6 +235,9 @@ describe("blocks", () => {
       "<p>Tom &amp; Jerry&nbsp;&mdash; 5 &lt; 6</p>",
       // Other references in text, which CSS never reads, are only text.
       "<p>caf&eacute; &bsol;75 rl(x)</p>",
+      // CSS named in text loads nothing, however it's spelled.
+      "<p>Use url() for CSS images, or image-set() and @import.</p>",
+      "<p>Or write &#117;rl() and \\75 rl().</p>",
     ]) {
       expect(await render({ html }), html).toContain(`<div class="gf-custom-html">${html}</div>`);
     }
@@ -265,6 +268,9 @@ describe("blocks", () => {
       '<div style="background:&bsol;75 rl(https://tracker.example/p)">x</div>',
       '<div style="background:u\\72&#13;&#10;l(https://tracker.example/p)">x</div>',
       '<div style="background:u\\72\r\nl(https://tracker.example/p)">x</div>',
+      // CSS in any attribute a drawing reads, as in a tag left open to the end.
+      '<svg><rect width="2" height="2" fill="url(https://tracker.example/p#g)"/></svg>',
+      '<p title="x">Hi</p><b class="a" style="background:url(https://tracker.example/p)',
     ]) {
       expect(await render({ html }), html).toContain(`<template data-gf-consent-code="body">${html}</template>`);
     }

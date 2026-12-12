@@ -82,8 +82,6 @@ function scanTags(html: string): { tag: string; start: number; end: number }[] {
   return tags;
 }
 
-const tagsOf = (html: string) => scanTags(html).map(({ tag }) => tag);
-
 /**
  * Character references text often holds, which spell nothing CSS could read as loading: the rest of HTML's names are
  * too many to list, so a site that asks visitors holds HTML used as written with any other.
@@ -139,14 +137,18 @@ function asCssReads(html: string): string {
   });
 }
 
-/** HTML that loads or runs something, which a site that asks visitors first holds back. */
+/**
+ * HTML that loads or runs something, which a site that asks visitors first holds back. CSS is looked for only in
+ * tags, values included, where a style attribute or a drawing's `fill="url(…)"` can load it: a style element is held
+ * as an element, and text, which CSS never reads, can say `url()` and still show at once.
+ */
 function loads(html: string): boolean {
-  return (
-    LOADING_ELEMENTS.test(html) ||
-    CSS_LOADS.test(html) ||
-    CSS_LOADS.test(asCssReads(html)) ||
-    tagsOf(html).some((tag) => LOADING_ATTRIBUTES.test(tag))
-  );
+  if (LOADING_ELEMENTS.test(html)) return true;
+  return scanTags(html).some(({ tag, start, end }) => {
+    if (LOADING_ATTRIBUTES.test(tag)) return true;
+    const written = html.slice(start, end + 1);
+    return CSS_LOADS.test(written) || CSS_LOADS.test(asCssReads(written));
+  });
 }
 
 const escapeText = (text: string) =>
