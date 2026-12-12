@@ -282,10 +282,10 @@ function Choose({
           </Question>
 
           <Question title="Where editors sign in">
-            <label className="flex items-start gap-2">
+            <label className="flex cursor-pointer items-start gap-2">
               <input
                 type="checkbox"
-                className="mt-1"
+                className="mt-1 accent-primary"
                 checked={choices.domain}
                 onChange={(event) => choose({ domain: event.target.checked })}
               />
@@ -342,7 +342,6 @@ function Choose({
                 )}
               </fieldset>
             )}
-            {unfinished && <Note tone="warning">{unfinished}</Note>}
             <Note>
               Read{" "}
               <SiteLink className={link} href="/docs/security">
@@ -355,7 +354,7 @@ function Choose({
       )}
 
       {unfinished ? (
-        <p className="text-sm">{unfinished}</p>
+        <Note tone="warning">{unfinished}</Note>
       ) : (
         <SiteLink className={`${button} justify-self-start`} href={`${CREATE_PATH}?${choicesQuery(choices)}`}>
           Continue

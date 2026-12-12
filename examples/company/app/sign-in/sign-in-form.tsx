@@ -56,26 +56,37 @@ export function SignInForm() {
     }
   }
 
+  const fieldClass = "rounded-md border border-input bg-background px-3 py-2 text-foreground";
+  const submitClass =
+    "rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50";
+  const alertClass = "rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive";
+  const linkClass = "text-primary underline underline-offset-4 hover:opacity-80";
+
   if (code) {
     return (
       <form onSubmit={verify} className="grid gap-4" key={code}>
-        <label className="grid gap-1">
+        <label className="grid gap-1 text-sm font-medium">
           {code === "app" ? "Code from your authenticator app" : "Backup code"}
           <input
             name="code"
             autoComplete="one-time-code"
             inputMode={code === "app" ? "numeric" : "text"}
             required
-            className="rounded border px-3 py-2"
+            className={fieldClass}
           />
         </label>
-        {problem && <p role="alert">{problem}</p>}
-        <button type="submit" disabled={busy} className="rounded bg-primary px-4 py-2 text-primary-foreground">
+        {problem && (
+          <p role="alert" className={alertClass}>
+            {problem}
+          </p>
+        )}
+        <button type="submit" disabled={busy} className={submitClass}>
           {busy ? "Checking…" : "Continue"}
         </button>
-        <p>
+        <p className="text-sm">
           <button
             type="button"
+            className={linkClass}
             onClick={() => {
               setProblem(undefined);
               setCode(code === "app" ? "backup" : "app");
@@ -90,29 +101,32 @@ export function SignInForm() {
 
   return (
     <form onSubmit={signIn} className="grid gap-4">
-      <label className="grid gap-1">
+      <label className="grid gap-1 text-sm font-medium">
         Email address
-        <input name="email" type="email" autoComplete="email" required className="rounded border px-3 py-2" />
+        <input name="email" type="email" autoComplete="email" required className={fieldClass} />
       </label>
-      <label className="grid gap-1">
+      <label className="grid gap-1 text-sm font-medium">
         Password
-        <input
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          className="rounded border px-3 py-2"
-        />
+        <input name="password" type="password" autoComplete="current-password" required className={fieldClass} />
       </label>
-      {problem && <p role="alert">{problem}</p>}
-      <button type="submit" disabled={busy} className="rounded bg-primary px-4 py-2 text-primary-foreground">
+      {problem && (
+        <p role="alert" className={alertClass}>
+          {problem}
+        </p>
+      )}
+      <button type="submit" disabled={busy} className={submitClass}>
         {busy ? "Signing in…" : "Sign in"}
       </button>
-      <p>
-        <a href="/reset-password/">Forgot your password?</a>
+      <p className="text-sm">
+        <a href="/reset-password/" className={linkClass}>
+          Forgot your password?
+        </a>
       </p>
-      <p>
-        No account? <a href={signUp}>Sign up</a>
+      <p className="text-sm text-muted-foreground">
+        No account?{" "}
+        <a href={signUp} className={linkClass}>
+          Sign up
+        </a>
       </p>
     </form>
   );

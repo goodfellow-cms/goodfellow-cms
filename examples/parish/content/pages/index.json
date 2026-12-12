@@ -8,7 +8,7 @@
           "id": "Section-hero",
           "background": "primary",
           "backgroundImage": "/media/church.svg",
-          "className": "py-28 text-shadow-lg md:py-36",
+          "className": "py-28 md:py-36",
           "content": [
             {
               "type": "Heading",
@@ -68,6 +68,8 @@
               }
             }
           ],
+          "overlay": "dark",
+          "overlayStrength": "light",
           "padding": "lg",
           "width": "normal"
         }
@@ -103,6 +105,7 @@
                     "props": {
                       "id": "MassTimes-weekend",
                       "className": "",
+                      "headingLevel": "h3",
                       "times": [
                         {
                           "day": "Saturday",
@@ -128,6 +131,7 @@
                     "props": {
                       "id": "MassTimes-weekday",
                       "className": "",
+                      "headingLevel": "h3",
                       "times": [
                         {
                           "day": "Monday to Friday",
@@ -148,6 +152,7 @@
                     "props": {
                       "id": "MassTimes-confession",
                       "className": "",
+                      "headingLevel": "h3",
                       "times": [
                         {
                           "day": "Saturday",

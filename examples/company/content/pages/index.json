@@ -15,9 +15,9 @@
               "props": {
                 "id": "Heading-hero",
                 "align": "left",
-                "className": "",
+                "className": "max-w-3xl",
                 "level": "h1",
-                "text": "Welcome to my site"
+                "text": "Independent research for member organizations"
               }
             },
             {
@@ -26,7 +26,7 @@
                 "id": "Text-hero",
                 "align": "left",
                 "className": "mt-4 max-w-2xl text-lg opacity-90",
-                "content": "<p>This page is stored as a file in your site's repository. Edit it in the admin panel, or change <code>content/pages/index.json</code> directly.</p>"
+                "content": "<p>Northbridge Brief publishes quarterly reports, practical field guides, and the subscribers' handbook—written and maintained by our editorial team.</p>"
               }
             },
             {
@@ -43,11 +43,23 @@
                     "props": {
                       "id": "Button-primary",
                       "className": "",
-                      "href": "/about",
-                      "label": "About us",
+                      "href": "/subscribe",
+                      "label": "Subscribe",
                       "newTab": false,
                       "size": "lg",
                       "variant": "secondary"
+                    }
+                  },
+                  {
+                    "type": "Button",
+                    "props": {
+                      "id": "Button-handbook",
+                      "className": "",
+                      "href": "/handbook",
+                      "label": "Read the handbook",
+                      "newTab": false,
+                      "size": "lg",
+                      "variant": "outline"
                     }
                   }
                 ],

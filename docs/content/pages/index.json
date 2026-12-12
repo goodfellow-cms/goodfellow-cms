@@ -8,7 +8,7 @@
           "id": "Section-14",
           "background": "primary",
           "backgroundImage": "",
-          "className": "",
+          "className": "gf-docs-hero",
           "content": [
             {
               "type": "Heading",
@@ -26,7 +26,7 @@
                 "id": "Text-10",
                 "align": "left",
                 "className": "mt-6 max-w-2xl text-lg opacity-90",
-                "content": "<p>Goodfellow CMS is a drag-and-drop website builder for churches, clubs, small businesses, and anyone else without a developer on hand, and for larger organizations whose marketing team runs the content while developers own the code. Its pages are files in your own GitHub, GitLab, or Bitbucket repository, and free hosts put them online, so there's no server, database, or monthly bill.</p>"
+                "content": "<p>Goodfellow CMS is a drag-and-drop website builder for organizations without a developer on hand, and for teams where editors run the content while developers own the code. Pages live as files in your GitHub, GitLab, or Bitbucket repository and publish on free static hosts—with no server, database, or monthly bill.</p>"
               }
             },
             {
@@ -34,56 +34,56 @@
               "props": {
                 "id": "Flex-13",
                 "align": "center",
-                "className": "mt-8 grid max-w-2xl grid-cols-2 gap-3 md:grid-cols-4",
+                "className": "mt-8 max-w-2xl",
                 "direction": "row",
-                "gap": "md",
+                "gap": "sm",
                 "items": [
                   {
                     "type": "Button",
                     "props": {
-                      "id": "Button-11",
-                      "className": "w-full px-0",
-                      "href": "/docs/introduction",
-                      "label": "Get started",
-                      "newTab": false,
-                      "size": "lg",
-                      "variant": "secondary"
-                    }
-                  },
-                  {
-                    "type": "Button",
-                    "props": {
                       "id": "Button-create",
-                      "className": "w-full px-0",
+                      "className": "",
                       "href": "/new-site",
                       "label": "Create a site",
                       "newTab": false,
-                      "size": "lg",
+                      "size": "md",
                       "variant": "secondary"
-                    }
-                  },
-                  {
-                    "type": "Button",
-                    "props": {
-                      "id": "Button-12",
-                      "className": "w-full px-0",
-                      "href": "/docs/why-goodfellow",
-                      "label": "Why Goodfellow?",
-                      "newTab": false,
-                      "size": "lg",
-                      "variant": "outline"
                     }
                   },
                   {
                     "type": "Button",
                     "props": {
                       "id": "Button-demo",
-                      "className": "w-full px-0",
+                      "className": "",
                       "href": "https://goodfellowcms.com/demo/admin/",
                       "label": "Try the demo",
                       "newTab": false,
-                      "size": "lg",
+                      "size": "md",
                       "variant": "outline"
+                    }
+                  },
+                  {
+                    "type": "Button",
+                    "props": {
+                      "id": "Button-11",
+                      "className": "px-2 text-current",
+                      "href": "/docs/introduction",
+                      "label": "Read the docs",
+                      "newTab": false,
+                      "size": "md",
+                      "variant": "link"
+                    }
+                  },
+                  {
+                    "type": "Button",
+                    "props": {
+                      "id": "Button-12",
+                      "className": "px-2 text-current",
+                      "href": "/docs/why-goodfellow",
+                      "label": "Why Goodfellow?",
+                      "newTab": false,
+                      "size": "md",
+                      "variant": "link"
                     }
                   }
                 ],
@@ -350,17 +350,17 @@
               "props": {
                 "id": "Flex-39",
                 "align": "center",
-                "className": "mx-auto mt-6 grid grid-cols-2 gap-3 sm:max-w-82.5",
+                "className": "mx-auto mt-6",
                 "direction": "row",
-                "gap": "md",
+                "gap": "sm",
                 "items": [
                   {
                     "type": "Button",
                     "props": {
                       "id": "Button-37",
-                      "className": "w-full px-0",
+                      "className": "",
                       "href": "/docs/create-a-site",
-                      "label": "Create a site",
+                      "label": "Install with the CLI",
                       "newTab": false,
                       "size": "lg",
                       "variant": "primary"
@@ -370,7 +370,7 @@
                     "type": "Button",
                     "props": {
                       "id": "Button-38",
-                      "className": "w-full px-0",
+                      "className": "",
                       "href": "/docs/why-goodfellow#how-goodfellow-compares",
                       "label": "Compare",
                       "newTab": false,

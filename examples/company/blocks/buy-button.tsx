@@ -73,7 +73,10 @@ function BuyButtonView({ id, label, price, className }: BuyButtonProps & { id: s
       <input type="hidden" name="page" value={view?.path || path || ""} />
       <input type="hidden" name="back" value={path || ""} />
       <input type="hidden" name="block" value={String(id)} />
-      <button type="submit" className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground">
+      <button
+        type="submit"
+        className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90"
+      >
         {label || "Subscribe"}
       </button>
     </form>

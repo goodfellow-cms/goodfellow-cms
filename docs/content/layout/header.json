@@ -41,7 +41,7 @@
                           "props": {
                             "id": "Menu-2",
                             "buttonLabel": "Menu",
-                            "className": "max-lg:hidden",
+                            "className": "max-xl:hidden",
                             "menu": "main",
                             "menuButton": "never",
                             "orientation": "horizontal"
@@ -89,7 +89,7 @@
                           "props": {
                             "id": "Menu-8",
                             "buttonLabel": "Menu",
-                            "className": "lg:hidden",
+                            "className": "xl:hidden",
                             "menu": "main",
                             "menuButton": "always",
                             "orientation": "horizontal"

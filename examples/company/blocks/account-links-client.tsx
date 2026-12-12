@@ -26,7 +26,7 @@ export function AccountLinksView({
   const [here, setHere] = useState("/");
   useEffect(() => setHere(currentPage()), []);
   const links = cx("flex items-center gap-4 text-sm", className);
-  if (isPending) return <div className={links} aria-hidden="true" />;
+  if (isPending) return <div className={cx(links, "min-w-16")} aria-hidden="true" />;
   if (!data) {
     return (
       <div className={links}>
