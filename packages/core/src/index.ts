@@ -165,6 +165,7 @@ export {
   buildStepFor,
   findBuildCause,
   formatBuildCause,
+  oneLine,
 } from "./build-problems.js";
 export {
   BUILD_RECORD_PATH,
