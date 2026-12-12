@@ -79,3 +79,60 @@ test("opens a Gallery's pictures larger, and keeps an Announcement bar a visitor
   await expect(page.getByRole("region", { name: "Christmas Mass times are here" })).toBeHidden();
   await expect(page.getByText("Christmas Mass times are here")).toBeHidden();
 });
+
+test("keeps the theme's muted text in a Search box inside a Section set to the main color", async ({ page }) => {
+  // Dark mode on, with its own muted text color, so both color schemes are checked.
+  const settings = JSON.parse(readSiteFile("content/site.json"));
+  settings.theme = {
+    ...settings.theme,
+    darkMode: true,
+    darkColors: { background: "#0f172a", foreground: "#f8fafc", mutedForeground: "#94a3b8" },
+  };
+  writeSiteFile("content/site.json", `${JSON.stringify(settings, null, 2)}\n`);
+  writeSiteFile(
+    "content/pages/find.json",
+    file({
+      root: { props: { title: "Find" } },
+      content: [
+        block("Section", "band", {
+          width: "normal",
+          padding: "md",
+          background: "primary",
+          backgroundImage: "",
+          content: [
+            block("Search", "search", {
+              placeholder: "Search",
+              label: "Search this site",
+              noResults: "No pages match “{query}”.",
+              unavailable: "Search works on the published site.",
+              found: "Pages found: {count}",
+            }),
+          ],
+        }),
+      ],
+    }),
+  );
+  await page.goto("/find");
+  // The page's own Section, not the starter header's.
+  const band = page.locator(".gf-section", { has: page.locator(".gf-search-input") });
+  await expect(band).toHaveClass(/\bgf-on-primary\b/);
+  const muted = (selector?: string) =>
+    (selector ? band.locator(selector).first() : band).evaluate((element) =>
+      getComputedStyle(element).getPropertyValue("--muted-foreground").trim().toLowerCase(),
+    );
+  const theme = () =>
+    page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--muted-foreground").trim().toLowerCase(),
+    );
+  for (const [scheme, color] of [
+    ["light", "#5e6e84"],
+    ["dark", "#94a3b8"],
+  ] as const) {
+    await page.evaluate((value) => document.documentElement.setAttribute("data-gf-color-scheme", value), scheme);
+    expect(await theme()).toBe(color);
+    // On the main color, muted text is a mix of the Section's text color; on the box's own background, the theme's.
+    expect(await muted()).not.toBe(await theme());
+    expect(await muted(".gf-search-input")).toBe(await theme());
+    expect(await muted(".gf-search-results")).toBe(await theme());
+  }
+});

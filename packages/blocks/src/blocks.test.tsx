@@ -148,7 +148,7 @@ describe("built-in blocks", () => {
       },
     ]);
 
-    expect(html).toContain('<section class="gf-section py-20 bg-primary text-primary-foreground hero">');
+    expect(html).toContain('<section class="gf-section py-20 gf-on-primary bg-primary text-primary-foreground hero">');
     expect(html).toContain('class="gf-section-content mx-auto px-4 max-w-2xl"');
     expect(html).toContain('class="gf-columns grid grid-cols-1 md:grid-cols-3 gap-3"');
     expect(html).toMatch(/<h1 class="[^"]*text-center text-red-500" id="hi">Hi<\/h1>/);
@@ -691,7 +691,18 @@ describe("built-in blocks", () => {
         template: {
           root: { props: { title: "{title}" } },
           content: [
-            { type: "EntryField", props: { id: "b", field: "body", style: "text", copyLabel: "Copy", className: "" } },
+            {
+              type: "EntryField",
+              props: {
+                id: "b",
+                field: "body",
+                style: "text",
+                copyLabel: "Copy",
+                copiedLabel: "Copied to the clipboard",
+                codeLabel: "Shell command",
+                className: "",
+              },
+            },
           ],
         },
       }),
@@ -730,6 +741,9 @@ describe("built-in blocks", () => {
     // Light-only sites' code needs only the light colors.
     expect(main).toContain('<pre class="shiki github-light"');
     expect(main).toContain('aria-label="Copy"');
+    // Its code says what it is and that it was copied in the words given, as the Code block's does.
+    expect(main).toContain('data-gf-copied-label="Copied to the clipboard"');
+    expect(main).toContain('aria-label="Shell command"');
     expect(main).not.toMatch(/<script|href="javascript/);
   });
 

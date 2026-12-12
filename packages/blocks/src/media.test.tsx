@@ -140,6 +140,44 @@ describe("WordPress's media blocks", () => {
     );
     expect(html).toMatch(/<figcaption class="gf-gallery-caption[^"]*">Easter<\/figcaption><\/figure>/);
   });
+
+  it("names a larger picture's link by its description, or the media library's, or else by its place", async () => {
+    const page = {
+      path: "/",
+      file: "",
+      content: {
+        version: 1,
+        data: {
+          root: { props: {} },
+          content: [
+            {
+              type: "Gallery",
+              props: {
+                id: "g",
+                images: [
+                  { src: "/media/a.jpg", alt: "", caption: "" },
+                  { src: "/media/b.jpg", alt: "", caption: "" },
+                ],
+                columns: "2",
+                crop: true,
+                rounded: false,
+                caption: "",
+                lightbox: true,
+                className: "",
+              },
+            },
+          ],
+        },
+      },
+    };
+    const html = await renderPage(
+      { ...content, descriptions: { "/media/a.jpg": { text: "The altar" } } },
+      page as Page,
+    );
+    expect(html).toContain('alt="The altar"');
+    expect(html).not.toContain('aria-label="Open image 1 of 2"');
+    expect(html).toContain('aria-label="Open image 2 of 2"');
+  });
 });
 
 describe("the Document viewer's addresses", () => {

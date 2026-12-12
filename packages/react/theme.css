@@ -42,8 +42,13 @@
   --color-popover: var(--popover, var(--background));
   --color-popover-foreground: var(--popover-foreground, var(--foreground));
   --color-destructive: var(--destructive, #dc2626);
-  --color-input: var(--input, var(--border));
-  --color-ring: var(--ring, var(--primary));
+  /*
+   * Fields' borders and focus rings stand out at 3:1 or more against the page, as WCAG asks of controls, unless
+   * custom CSS sets them: the border mixes the text color into the background, and rings (shadcn/ui draws them at
+   * half strength) take the text color, which every theme keeps far from the background.
+   */
+  --color-input: var(--input, color-mix(in oklab, var(--foreground) 45%, var(--background)));
+  --color-ring: var(--ring, var(--foreground));
   --font-sans: var(--gf-font-body);
   --font-heading: var(--gf-font-heading);
   --radius-sm: calc(var(--radius) - 4px);
@@ -88,6 +93,31 @@
 
   .gf-main {
     flex: 1;
+  }
+
+  /* The skip link moves focus to the page's content, which shows no outline of its own for that. */
+  .gf-main:focus {
+    outline: none;
+  }
+
+  /* The skip link: hidden until it has the keyboard's focus, then shown at the top of the page. */
+  .gf-skip-link {
+    position: absolute;
+    top: 0.5rem;
+    left: 0.5rem;
+    z-index: 100;
+    padding: 0.5rem 1rem;
+    border-radius: var(--radius);
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    text-decoration: underline;
+    transform: translateY(-200%);
+  }
+
+  .gf-skip-link:focus {
+    transform: none;
+    outline: 2px solid var(--color-foreground);
+    outline-offset: 2px;
   }
 
   /* The credits of the photos on a page, which their licenses ask for. */

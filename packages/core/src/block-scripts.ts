@@ -20,6 +20,12 @@ import { MINISEARCH_MODULE, SEARCH_ENGINE_ATTRIBUTE, SEARCH_INDEX_DIR } from "./
 /** On the Code block's copy button: copies the text of the `<pre>` in the `<figure>` it's in. */
 export const COPY_ATTRIBUTE = "data-gf-copy";
 
+/** On the copy button: what its live region says once it copied, for screen readers. */
+export const COPIED_LABEL_ATTRIBUTE = "data-gf-copied-label";
+
+/** On the polite live region beside the copy button, which says the button's `COPIED_LABEL_ATTRIBUTE` for two seconds after it copied. */
+export const COPY_STATUS_ATTRIBUTE = "data-gf-copy-status";
+
 /** On the copy button for two seconds after it copied, which its icons show with `[[data-gf-copied]_&]:` classes. */
 export const COPIED_ATTRIBUTE = "data-gf-copied";
 
@@ -31,9 +37,10 @@ export const DARK_MODE_READY_ATTRIBUTE = "data-gf-ready";
 
 /**
  * On the Search box's `<search>`, with its words (`data-gf-no-results`,
- * `data-gf-unavailable`) and the site's address (`data-gf-base`, which
+ * `data-gf-unavailable`, `data-gf-found`) and the site's address (`data-gf-base`, which
  * `applyBasePath()` gives the base path, as `SiteLink` does in Next.js).
- * Inside it are the box, `[data-gf-search-results]` with a
+ * Inside it are the box, a polite live region (`[data-gf-search-status]`)
+ * that says how many results there are, none included, `[data-gf-search-results]` with a
  * `[data-gf-search-message]` and a `[data-gf-search-list]`, which carries
  * the classes of the results' links, titles, and excerpts.
  */
@@ -87,8 +94,8 @@ const q = scriptValue;
 
 /** The Code block's copy button. */
 export function copyScript(): string {
-  return `(function(){if(window.__gfCopy)return;window.__gfCopy=1;var C=${q(COPY_ATTRIBUTE)},D=${q(COPIED_ATTRIBUTE)};
-document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("["+C+"]"):null,f=b&&b.closest("figure"),p=f&&f.querySelector("pre");if(!p||!navigator.clipboard)return;navigator.clipboard.writeText(p.textContent||"").then(function(){b.setAttribute(D,"");clearTimeout(b.__gfCopied);b.__gfCopied=setTimeout(function(){b.removeAttribute(D)},2000)},function(){})})})();`;
+  return `(function(){if(window.__gfCopy)return;window.__gfCopy=1;var C=${q(COPY_ATTRIBUTE)},D=${q(COPIED_ATTRIBUTE)},L=${q(COPIED_LABEL_ATTRIBUTE)},S=${q(COPY_STATUS_ATTRIBUTE)};
+document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("["+C+"]"):null,f=b&&b.closest("figure"),p=f&&f.querySelector("pre");if(!p||!navigator.clipboard)return;navigator.clipboard.writeText(p.textContent||"").then(function(){var s=f.querySelector("["+S+"]");b.setAttribute(D,"");if(s)s.textContent=b.getAttribute(L)||"";clearTimeout(b.__gfCopied);b.__gfCopied=setTimeout(function(){b.removeAttribute(D);if(s)s.textContent=""},2000)},function(){})})})();`;
 }
 
 /**
@@ -136,10 +143,12 @@ function marks(t){return String(t||"").split(/(<\\/?mark>)/).map(function(x){ret
 function box(t){return t&&t.closest?t.closest("["+B+"]"):null}
 function part(s,n){return s.querySelector("[data-gf-search-"+n+"]")}
 function show(s,open){part(s,"results").hidden=!(open&&s.querySelector("input").value.trim())}
+function status(s,t){var a=part(s,"status");if(a&&a.textContent!==t)a.textContent=t}
+function count(s,n){status(s,(s.getAttribute("data-gf-found")||"").replace("{count}",String(n)))}
 function say(s,t){part(s,"list").replaceChildren();var m=part(s,"message");m.textContent=t;m.hidden=false}
-function search(s){var q=s.querySelector("input").value.trim(),n=s.__gfSearch=(s.__gfSearch||0)+1;show(s,true);if(!q)return;
-load(module(s)).then(function(f){return f.debouncedSearch(q)}).then(function(r){return r&&n===s.__gfSearch?Promise.all(r.results.slice(0,8).map(function(x){return x.data()})):null}).then(function(found){if(!found||n!==s.__gfSearch)return;if(!found.length)return say(s,(s.getAttribute("data-gf-no-results")||"").replace("{query}",q));
-var u=part(s,"list"),at=base(s).slice(0,-1);part(s,"message").hidden=true;u.replaceChildren.apply(u,found.map(function(x){var li=d.createElement("li"),a=d.createElement("a"),t=d.createElement("span"),e=d.createElement("span");a.className=u.getAttribute("data-gf-link-class")||"";a.href=at+x.url;t.className=u.getAttribute("data-gf-title-class")||"";t.textContent=x.meta&&x.meta.title||x.url;e.className=u.getAttribute("data-gf-excerpt-class")||"";e.innerHTML=marks(x.excerpt);a.append(t,e);li.append(a);return li}))},function(){if(n===s.__gfSearch)say(s,s.getAttribute("data-gf-unavailable")||"")})}
+function search(s){var q=s.querySelector("input").value.trim(),n=s.__gfSearch=(s.__gfSearch||0)+1;show(s,true);status(s,"");if(!q)return;
+load(module(s)).then(function(f){return f.debouncedSearch(q)}).then(function(r){return r&&n===s.__gfSearch?Promise.all(r.results.slice(0,8).map(function(x){return x.data()})):null}).then(function(found){if(!found||n!==s.__gfSearch)return;if(!found.length)return count(s,0),say(s,(s.getAttribute("data-gf-no-results")||"").replace("{query}",q));
+var u=part(s,"list"),at=base(s).slice(0,-1);part(s,"message").hidden=true;count(s,found.length);u.replaceChildren.apply(u,found.map(function(x){var li=d.createElement("li"),a=d.createElement("a"),t=d.createElement("span"),e=d.createElement("span");a.className=u.getAttribute("data-gf-link-class")||"";a.href=at+x.url;t.className=u.getAttribute("data-gf-title-class")||"";t.textContent=x.meta&&x.meta.title||x.url;e.className=u.getAttribute("data-gf-excerpt-class")||"";e.innerHTML=marks(x.excerpt);a.append(t,e);li.append(a);return li}))},function(){if(n===s.__gfSearch){status(s,"");say(s,s.getAttribute("data-gf-unavailable")||"")}})}
 d.addEventListener("input",function(e){var s=box(e.target);if(s&&e.target.tagName==="INPUT")search(s)});
 d.addEventListener("focusin",function(e){var s=box(e.target);if(s&&e.target.tagName==="INPUT")show(s,true)});
 d.addEventListener("pointerdown",function(e){d.querySelectorAll("["+B+"]").forEach(function(s){if(!s.contains(e.target))show(s,false)})});

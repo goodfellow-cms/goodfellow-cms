@@ -191,6 +191,8 @@ export interface TableProps {
   footer: boolean;
   caption: string;
   striped: boolean;
+  /** The table's name for screen readers where it has no caption. "Table" where it's missing. */
+  label?: string;
   className: string;
 }
 
@@ -208,6 +210,7 @@ export const Table: ComponentConfig<TableProps> = withParts(
       footer: { type: "radio", label: "Last row is a footer", options: yesNo },
       caption: { type: "text", label: "Caption" },
       striped: { type: "radio", label: "Stripes", options: yesNo },
+      label: { type: "text", label: "The table's name for screen readers, when it has no caption" },
       className: classNameField,
     },
     defaultProps: {
@@ -220,6 +223,7 @@ export const Table: ComponentConfig<TableProps> = withParts(
       footer: false,
       caption: "",
       striped: false,
+      label: "Table",
       className: "",
     },
     // A table from before cells could be formatted has plain text, which becomes formatted text that says the
@@ -238,7 +242,7 @@ export const Table: ComponentConfig<TableProps> = withParts(
         },
       };
     },
-    render: ({ cells, format, header, footer, caption, striped, className }) => {
+    render: ({ cells, format, header, footer, caption, striped, label, className }) => {
       const part = useParts();
       // Cells from before they could be formatted, as the editor opens them, are plain text.
       const rows = tableCells(cells).map((row) => (format === "html" ? row : row.map(escapeCellText)));
@@ -249,8 +253,23 @@ export const Table: ComponentConfig<TableProps> = withParts(
       const headingClass = part("gf-table-header-cell", "border border-border bg-muted px-3 py-2 font-semibold");
       const rowClass = part("gf-table-row", striped && "even:bg-muted/50");
       return (
-        <figure className={part("gf-table", "my-6 overflow-x-auto", className)}>
-          <table className={part("gf-table-grid", "w-full border-collapse text-left text-sm")}>
+        // biome-ignore lint/a11y/useSemanticElements: a named group, not a fieldset, which is for a form's fields; not a region, since a page's tables can share a name, which regions mustn't
+        <figure
+          className={part(
+            "gf-table",
+            "my-6 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            className,
+          )}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a wide table scrolls, which keyboard users can only do once it has focus
+          tabIndex={0}
+          role="group"
+          aria-label={caption || label || "Table"}
+        >
+          <table
+            className={part("gf-table-grid", "w-full border-collapse text-left text-sm")}
+            // A caption names the table itself; without one, it takes the same name as its group.
+            aria-label={caption ? undefined : label || "Table"}
+          >
             {caption && (
               <caption className={part("gf-table-caption", "mt-2 caption-bottom text-sm text-muted-foreground")}>
                 {caption}

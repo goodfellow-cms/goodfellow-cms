@@ -41,7 +41,7 @@ export function ColorSchemeControl({
         aria-label={label}
         className={part(
           "gf-dark-mode-switch",
-          "rounded-md border border-border bg-background px-3 py-1.5 text-sm text-foreground",
+          "rounded-md border border-input bg-background px-3 py-1.5 text-sm text-foreground",
           // A menu can't be set by CSS, so where the visitor has chosen light or dark it's hidden until its
           // script shows their choice, rather than showing "Follow my computer" first.
           interactive && "[[data-gf-color-scheme]_&:not([data-gf-ready])]:invisible",
@@ -77,7 +77,7 @@ export function ColorSchemeControl({
       <span
         className={part(
           "gf-dark-mode-switch-track",
-          "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-border bg-muted",
+          "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-input bg-muted",
         )}
       >
         <span

@@ -337,6 +337,8 @@ export interface GalleryProps {
   closeLabel?: string;
   previousLabel?: string;
   nextLabel?: string;
+  /** A picture's link's name where it has no description, with `{n}` and `{total}`. */
+  openLabel?: string;
   className: string;
 }
 
@@ -385,6 +387,7 @@ export const Gallery: ComponentConfig<GalleryProps> = withParts(
       closeLabel: "Close",
       previousLabel: "Previous picture",
       nextLabel: "Next picture",
+      openLabel: "Open image {n} of {total}",
       className: "",
     },
     // The lightbox's buttons' words, which editors can translate, only where it's on.
@@ -396,6 +399,10 @@ export const Gallery: ComponentConfig<GalleryProps> = withParts(
         closeLabel: { type: "text", label: "Close button's name, for screen readers" },
         previousLabel: { type: "text", label: "Previous button's name, for screen readers" },
         nextLabel: { type: "text", label: "Next button's name, for screen readers" },
+        openLabel: {
+          type: "text",
+          label: "A picture's link's name when it has no description ({n} and {total} are its place)",
+        },
         className,
       } as typeof fields;
     },
@@ -414,10 +421,12 @@ function GalleryView({
   closeLabel = "Close",
   previousLabel = "Previous picture",
   nextLabel = "Next picture",
+  openLabel = "Open image {n} of {total}",
   className,
   isEditing,
 }: GalleryProps & { isEditing: boolean }) {
   const part = useParts();
+  const { descriptions } = useSite();
   const shown = (images ?? []).filter((image) => image.src);
   if (shown.length === 0) {
     return isEditing ? <EditorPlaceholder text="Add pictures to the gallery" className={className} /> : null;
@@ -446,7 +455,18 @@ function GalleryView({
               <figure>
                 {/* Larger, each picture is a link to its file, which opens without JavaScript too. */}
                 {larger ? (
-                  <SiteLink href={image.src} className="block" {...{ [LIGHTBOX_ITEM_ATTRIBUTE]: "" }}>
+                  <SiteLink
+                    href={image.src}
+                    className="block"
+                    // A picture with no description, its own or the media library's, leaves its link with no name,
+                    // so it says which one it opens.
+                    aria-label={
+                      image.alt || (descriptions && Object.hasOwn(descriptions, image.src) && descriptions[image.src])
+                        ? undefined
+                        : openLabel.replace("{n}", String(index + 1)).replace("{total}", String(shown.length))
+                    }
+                    {...{ [LIGHTBOX_ITEM_ATTRIBUTE]: "" }}
+                  >
                     {picture}
                   </SiteLink>
                 ) : (

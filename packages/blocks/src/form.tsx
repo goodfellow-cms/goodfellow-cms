@@ -71,7 +71,7 @@ function Notice({ children }: { children: ReactNode }) {
 }
 
 const INPUT_CLASSES =
-  "block w-full rounded-md border border-border bg-background px-3 py-2 text-foreground focus:outline-2 focus:outline-offset-1 focus:outline-primary";
+  "block w-full rounded-md border border-input bg-background px-3 py-2 text-foreground focus:outline-2 focus:outline-offset-1 focus:outline-primary";
 
 function Required() {
   const part = useParts();
@@ -83,7 +83,7 @@ function Required() {
   );
 }
 
-function Question({ field, name, id }: { field: FormField; name: string; id: string }) {
+function Question({ field, name, id, choose }: { field: FormField; name: string; id: string; choose: string }) {
   const part = useParts();
   const inputClass = part("gf-form-input", INPUT_CLASSES);
   const choiceClass = part("gf-form-choice", "flex items-start gap-2");
@@ -168,7 +168,7 @@ function Question({ field, name, id }: { field: FormField; name: string; id: str
         className={inputClass}
       >
         <option value="" disabled={field.required}>
-          —
+          {choose}
         </option>
         {choices.map((choice) => (
           <option key={choice} value={choice}>
@@ -326,8 +326,20 @@ function FormView({ isEditing, id, ...stored }: FormProps & { isEditing: boolean
             aria-hidden="true"
           />
         )}
+        {props.fields.some((field) => field.required) && props.requiredText && (
+          // The * beside a question is hidden from screen readers, which say "required" themselves.
+          <p aria-hidden="true" className={part("gf-form-required-note", "text-sm text-muted-foreground")}>
+            {props.requiredText}
+          </p>
+        )}
         {props.fields.map((field, index) => (
-          <Question key={names[index]} field={field} name={names[index] ?? ""} id={`${id}-${index}`} />
+          <Question
+            key={names[index]}
+            field={field}
+            name={names[index] ?? ""}
+            id={`${id}-${index}`}
+            choose={props.chooseText || "Choose one"}
+          />
         ))}
         {"captcha" in target &&
           target.captcha &&
@@ -383,6 +395,8 @@ const formFields: Fields<FormProps> = {
     label: "In the site's app: what it says once the answers are sent, without a thank-you page",
   },
   failedText: { type: "text", label: "In the site's app: what it says when the answers couldn't be sent" },
+  requiredText: { type: "text", label: "Note that says what * means, when a question must be answered" },
+  chooseText: { type: "text", label: "A list's first choice, before one is picked" },
   google: {
     type: "textarea",
     label: "The Google form's embed code (in Google Forms: Send, then the <> tab)",
@@ -411,6 +425,8 @@ export const Form: ComponentConfig<FormProps> = withParts(
       thankYou: "",
       sentText: "Thank you. Your answers were sent.",
       failedText: "Your answers couldn't be sent. Check your connection and try again.",
+      requiredText: "* Required",
+      chooseText: "Choose one",
       google: "",
       height: 800,
       className: "",
@@ -423,6 +439,8 @@ export const Form: ComponentConfig<FormProps> = withParts(
         delete resolved.thankYou;
         delete resolved.sentText;
         delete resolved.failedText;
+        delete resolved.requiredText;
+        delete resolved.chooseText;
         resolved.title = { type: "text", label: "The form's name, for screen readers" };
         // The embed code says how tall the form is.
         const form = googleFormUrl(props.google ?? "");

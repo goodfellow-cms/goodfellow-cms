@@ -139,7 +139,7 @@ const collectionLoop: ComponentConfig<CollectionLoopProps> = {
     columns: "3",
     gap: "md",
     linkToPage: true,
-    emptyText: "",
+    emptyText: "Nothing here yet.",
     className: "",
   },
   resolveFields: ({ props }, { fields, metadata }) => {

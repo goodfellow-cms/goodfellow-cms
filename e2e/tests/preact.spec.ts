@@ -83,8 +83,8 @@ test("moves the slideshow on by itself, and stops it with its button", async ({ 
   await page.goto(PAGE, { waitUntil: "networkidle" });
   const dot = (n: number) => page.getByRole("button", { name: new RegExp(`^Show picture ${n}`) });
   await expect(dot(2)).toHaveAttribute("aria-current", "true", { timeout: 5_000 });
-  await page.getByRole("button", { name: "Pause" }).click();
-  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
   await dot(3).click();
   await expect(dot(3)).toHaveAttribute("aria-current", "true");
   await page.waitForTimeout(2_500);
@@ -96,6 +96,15 @@ test("counts down, loads Giscus once, and runs custom HTML's scripts", async ({ 
   const clock = page.locator(".gf-countdown");
   const before = await clock.innerText();
   await expect.poll(() => clock.innerText(), { timeout: 3_000 }).not.toBe(before);
+  // Its own button stops it, named apart from the slideshow's.
+  const numbers = clock.locator(".gf-countdown-units");
+  await page.getByRole("button", { name: "Pause countdown" }).click();
+  await expect(page.getByRole("button", { name: "Resume countdown" })).toBeVisible();
+  const paused = await numbers.innerText();
+  await page.waitForTimeout(1_500);
+  expect(await numbers.innerText()).toBe(paused);
+  await page.getByRole("button", { name: "Resume countdown" }).click();
+  await expect.poll(() => numbers.innerText(), { timeout: 3_000 }).not.toBe(paused);
   await expect(page.locator(".giscus")).toHaveText("Giscus ran");
   await expect(page.locator('script[src^="https://giscus.app/"]')).toHaveCount(1);
   await expect(page.getByText("Script ran")).toBeVisible();

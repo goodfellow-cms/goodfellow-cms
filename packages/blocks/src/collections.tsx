@@ -84,6 +84,10 @@ export interface EntryFieldProps {
   markdown?: MarkdownPart[];
   /** The label of code blocks' copy buttons in Markdown, or empty for none. */
   copyLabel: string;
+  /** What screen readers hear once a code block in Markdown is copied. */
+  copiedLabel?: string;
+  /** What screen readers call a code block in Markdown, which has no title. */
+  codeLabel?: string;
   className: string;
 }
 
@@ -91,10 +95,14 @@ export interface EntryFieldProps {
 function MarkdownBody({
   parts,
   copyLabel,
+  copiedLabel,
+  codeLabel,
   className,
 }: {
   parts: MarkdownPart[];
   copyLabel: string;
+  copiedLabel?: string;
+  codeLabel?: string;
   className: string;
 }) {
   const part = useParts();
@@ -102,8 +110,14 @@ function MarkdownBody({
     <div className={part("gf-entry-field", "gf-prose", className)}>
       {parts.map((piece, index) =>
         piece.kind === "code" ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: parts have no ids, and only change all together
-          <CodeView key={index} html={piece.html} copyLabel={copyLabel || undefined} />
+          <CodeView
+            // biome-ignore lint/suspicious/noArrayIndexKey: parts have no ids, and only change all together
+            key={index}
+            html={piece.html}
+            copyLabel={copyLabel || undefined}
+            copiedLabel={copiedLabel || undefined}
+            label={codeLabel || undefined}
+          />
         ) : (
           <div
             // biome-ignore lint/suspicious/noArrayIndexKey: as above
@@ -128,7 +142,16 @@ function preparedLinks(html: string, settings: SiteSettings, base: string | unde
   return root !== "/" && linked.includes('="/') ? applyBasePath(linked, root) : linked;
 }
 
-function EntryFieldView({ field, style, value, markdown, copyLabel, className }: EntryFieldProps) {
+function EntryFieldView({
+  field,
+  style,
+  value,
+  markdown,
+  copyLabel,
+  copiedLabel,
+  codeLabel,
+  className,
+}: EntryFieldProps) {
   const { collection, entry, settings, base } = useSite();
   const part = useParts();
   const definition: CollectionField | undefined = collection?.settings.fields.find(
@@ -162,7 +185,15 @@ function EntryFieldView({ field, style, value, markdown, copyLabel, className }:
             externalLinks: { newTab: settings.externalLinksInNewTab === true, siteUrl: settings.url },
           }).map((piece) => ({ ...piece, html: preparedLinks(piece.html, settings, base) }))
         : [];
-    return <MarkdownBody parts={parts} copyLabel={copyLabel} className={className} />;
+    return (
+      <MarkdownBody
+        parts={parts}
+        copyLabel={copyLabel}
+        copiedLabel={copiedLabel}
+        codeLabel={codeLabel}
+        className={className}
+      />
+    );
   }
 
   switch (definition.type) {
@@ -344,9 +375,18 @@ const entryField: ComponentConfig<EntryFieldProps> = {
     // Filled in from the entry, so Puck renders it like any rich text: sanitized.
     value: { type: "richtext", visible: false },
     copyLabel: { type: "text", label: "Copy button's label, for code in Markdown (leave empty for none)" },
+    copiedLabel: { type: "text", label: "What screen readers hear once code in Markdown is copied" },
+    codeLabel: { type: "text", label: "The name for screen readers of code in Markdown" },
     className: classNameField,
   },
-  defaultProps: { field: "title", style: "text", copyLabel: "Copy code", className: "" },
+  defaultProps: {
+    field: "title",
+    style: "text",
+    copyLabel: "Copy code",
+    copiedLabel: "Copied",
+    codeLabel: "Code",
+    className: "",
+  },
   resolveFields: (_data, { fields, metadata }) => {
     const choices = fieldChoices(metadata.collection as Collection | undefined);
     return { ...fields, field: { type: "select", label: "Field", options: choices } };
@@ -473,9 +513,17 @@ function CollectionListView({
   const own = alone ? className : "";
   const list =
     entries.length === 0 ? (
-      emptyText ? (
-        <p className={part("gf-collection-list-empty", "text-muted-foreground", own)}>{emptyText}</p>
-      ) : null
+      <>
+        {/* In the editor, what fills it, since an empty list on its own looks broken. */}
+        {isEditing && (
+          <p className="rounded-md border border-dashed border-border p-4 text-muted-foreground">
+            Add entries to {collection.settings.name} and they'll show here.
+          </p>
+        )}
+        {emptyText ? (
+          <p className={part("gf-collection-list-empty", "text-muted-foreground", own)}>{emptyText}</p>
+        ) : null}
+      </>
     ) : (
       <ul
         className={part(
@@ -596,7 +644,7 @@ const collectionList: ComponentConfig<CollectionListProps> = {
     columns: "3",
     imageField: "",
     summaryField: "",
-    emptyText: "",
+    emptyText: "Nothing here yet.",
     className: "",
   },
   resolveFields: ({ props }, { fields, metadata }) => {
