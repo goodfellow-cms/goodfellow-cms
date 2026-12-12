@@ -227,8 +227,12 @@ export function ServiceSettings({
   siteAi?: { server: string; services: string[]; fetch?: typeof fetch };
 }) {
   const t = useStrings();
+  const { account } = useAdmin();
   const info = PROVIDERS[settings.provider];
   const sitePays = siteAi?.services.includes(settings.provider) ?? false;
+  // Signed in at a token broker, keys go only in the broker's page, out of the site's pages' reach. The development
+  // servers' admin panel of a site with one signs in nowhere, so keys are kept here there.
+  const keysInBroker = account?.broker === true;
   const service = serviceName(settings.provider, t);
   const [models, setModels] = useState<string[]>(info.models ?? []);
   const listId = useRef(`gfa-ai-models-${Math.random().toString(36).slice(2)}`).current;
@@ -282,7 +286,7 @@ export function ServiceSettings({
 
       {sitePays && <p className="gfa-hint">{t("ai.siteKeyHint", { service })}</p>}
 
-      {settings.provider === "custom" && !sitePays && (
+      {settings.provider === "custom" && !sitePays && !keysInBroker && (
         <TextField
           label={t("ai.baseUrl")}
           hint={t("ai.baseUrlHint")}
@@ -292,40 +296,48 @@ export function ServiceSettings({
         />
       )}
 
-      {settings.provider !== "manual" && !sitePays && (info.needsKey || settings.provider === "custom") && (
-        <>
-          <TextField
-            label={t("ai.key")}
-            hint={t("ai.keyHint", { service })}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={settings.apiKey ?? ""}
-            onChange={(apiKey) => onChange({ apiKey: apiKey.trim() || undefined })}
-          />
-          {info.keyUrl && (
-            <a className="gfa-hint" href={info.keyUrl} target="_blank" rel="noreferrer">
-              {t("ai.getKey", { service })}
-            </a>
-          )}
-          <label className="gfa-checkbox">
-            <input
-              type="checkbox"
-              checked={settings.remember}
-              onChange={(event) => onChange({ remember: event.target.checked })}
-            />
-            {t("ai.remember")}
-          </label>
-          {info.needsKey && <p className="gfa-hint">{t("ai.costHint", { service })}</p>}
-          {settings.apiKey && (
-            <div>
-              <Button variant="ghost" onClick={() => onChange({ apiKey: undefined })}>
-                {t("ai.forget")}
-              </Button>
-            </div>
-          )}
-        </>
+      {keysInBroker && settings.provider === "custom" && <p className="gfa-hint">{t("ai.customInBroker")}</p>}
+      {settings.provider !== "manual" && !sitePays && keysInBroker && info.needsKey && (
+        <p className="gfa-hint">{t("ai.keyInBroker", { service })}</p>
       )}
+
+      {settings.provider !== "manual" &&
+        !sitePays &&
+        !keysInBroker &&
+        (info.needsKey || settings.provider === "custom") && (
+          <>
+            <TextField
+              label={t("ai.key")}
+              hint={t("ai.keyHint", { service })}
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={settings.apiKey ?? ""}
+              onChange={(apiKey) => onChange({ apiKey: apiKey.trim() || undefined })}
+            />
+            {info.keyUrl && (
+              <a className="gfa-hint" href={info.keyUrl} target="_blank" rel="noreferrer">
+                {t("ai.getKey", { service })}
+              </a>
+            )}
+            <label className="gfa-checkbox">
+              <input
+                type="checkbox"
+                checked={settings.remember}
+                onChange={(event) => onChange({ remember: event.target.checked })}
+              />
+              {t("ai.remember")}
+            </label>
+            {info.needsKey && <p className="gfa-hint">{t("ai.costHint", { service })}</p>}
+            {settings.apiKey && (
+              <div>
+                <Button variant="ghost" onClick={() => onChange({ apiKey: undefined })}>
+                  {t("ai.forget")}
+                </Button>
+              </div>
+            )}
+          </>
+        )}
 
       {settings.provider === "anthropic" ? (
         <Field label={t("ai.model")}>
@@ -383,9 +395,23 @@ function serviceName(id: ProviderId, t: ReturnType<typeof useStrings>): string {
  * screen both use it: the site's services first, asked through its server
  * with its key where it has one, otherwise with the editor's own.
  */
+export function aiReady(
+  settings: Pick<ReturnType<typeof useAiSettings>[0], "provider" | "model" | "apiKey"> & { server?: string },
+  inBroker: boolean,
+): boolean {
+  if (settings.provider === "manual") return true;
+  // A service of one's own isn't one the broker sends requests to, so it can't be asked from a broker's session.
+  if (inBroker && settings.provider === "custom") return false;
+  return (
+    Boolean(settings.model) &&
+    (!PROVIDERS[settings.provider].needsKey || Boolean(settings.apiKey) || Boolean(settings.server))
+  );
+}
+
 export function useAiService() {
   const { site, account } = useAdmin();
   const siteAi = account?.ai;
+  const inBroker = account?.broker === true;
   const providers = useMemo(() => {
     const allowed = allowedProviders(site.ai ? site.ai.providers : undefined);
     // The services the site pays for come first, so editors start with one that needs no key.
@@ -400,10 +426,7 @@ export function useAiService() {
         : chosen,
     [chosen, siteAi],
   );
-  const ready =
-    settings.provider === "manual" ||
-    (Boolean(settings.model) &&
-      (!PROVIDERS[settings.provider].needsKey || Boolean(settings.apiKey) || Boolean(settings.server)));
+  const ready = aiReady(settings, inBroker);
   /** What `runRequest()` needs besides the settings: the broker's `fetch`, where it sends requests on. */
   const runOptions = useMemo(
     () => (settings.server && siteAi?.fetch ? { fetch: siteAi.fetch } : {}),

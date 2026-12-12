@@ -888,12 +888,14 @@ Content files are the product's data format; treat changes to them like API chan
   `installable`, and counted present when `installing`. Media the export's storage keeps is linked at its address
   (`withStoredAddresses()`), or listed in the site's storage where it's the same. Blocks set as only owners would
   (`options.ownersOnly`, `ownersOnlyChanges()` against the site's files) are noted (`owners-blocks`), and a visit
-  counter's script with custom code (`code`). Notes are data the admin panel and `formatSiteImport()` put in words.
-- **Where:** the Import / Export tab's `SiteImportSection` reads the zip with fflate, compares media both have by their
-  bytes (`sameMedia`), leaves out what uploads refuse (`uncopied`), re-plans as choices change, and publishes
-  everything, with Goodfellow's registry blocks it chose added in the same publish through `planBlockChanges()` (only
-  `GOODFELLOW_REGISTRY`, and not where code can't be published from the admin panel: content repositories, demos,
-  full-stack sites' code review). `importSite()` in `@goodfellow-cms/core/node` does it on disk for
+  counter's or comments service's script, or another form service, with custom code (`code`), and the admin panel's
+  words (`admin-text`). Notes are data the admin panel and `formatSiteImport()` put in words.
+- **Where:** the Import / Export tab's `SiteImportSection` reads the zip with fflate, unpacking only the export's files
+  and none past `MAX_TRANSFER_FILES` or `MAX_TRANSFER_BYTES` (`unzipTransfer()`, which `importSite()` uses too),
+  compares media both have by their bytes (`sameMedia`), leaves out what uploads refuse (`uncopied`), re-plans as
+  choices change, and publishes everything, with Goodfellow's registry blocks it chose added in the same publish through
+  `planBlockChanges()` (only `GOODFELLOW_REGISTRY`, and not where code can't be published from the admin panel: content
+  repositories, demos, full-stack sites' code review). `importSite()` in `@goodfellow-cms/core/node` does it on disk for
   `goodfellow import site` and `goodfellow-next import site` (`--take site|export`, `--replace`, `--menus`,
   `--settings`, `--layout`, `--redirects`, `--without-missing-blocks`, `--dry-run`), with the site's blocks from its
   config (`loadTaskConfig()`), leaving out media `unsafeMediaChanges()` refuses.
@@ -1860,14 +1862,15 @@ Content files are the product's data format; treat changes to them like API chan
   ones taken out), and a string `adminTextProblem()` refuses keeps Publish off. Goodfellow's own languages open the same
   way, their files (`en.json`, `es.json`) holding only what the owner changed over Goodfellow's words, which the editor
   shows as each box's placeholder (`shippedDefaults()`); they aren't listed among the site's languages, and
-  `composeAdminText()`'s `english` leaves the English off English's own changed words.
+  `composeAdminText()`'s `english` leaves the English off English's own changed words, but keeps Goodfellow's own
+  English for `showsEnglish()`'s strings, which nothing beside them would show had changed.
 - **Language packs:** the admin panel's text in one language as an npm package with no code,
   `goodfellow-language-<name>` (`isLanguagePackName()`, `LANGUAGE_PACK_KEYWORD`) holding `goodfellow-language.json`
   (`LANGUAGE_PACK_MANIFEST`, `languagePackManifestSchema` in core's `content/language-packs.ts`: a language's file with
-  its `code`), found and read like themes (`searchLanguagePacks()`, `languagePackReleases()`,
-  `chooseLanguagePackRelease()`, `fetchLanguagePack()` in `language-packs.ts`, over `npm-packages.ts`).
-  `planLanguagePack(code, file, pack, { replaceOwn })` writes the language's file with no network access: the file's
-  `pack` names the release, and each string it wrote carries `pack`, `englishHash()` of its text, so
+  its `code`, never `en`, the admin panel's own), found and read like themes (`searchLanguagePacks()`,
+  `languagePackReleases()`, `chooseLanguagePackRelease()`, `fetchLanguagePack()` in `language-packs.ts`, over
+  `npm-packages.ts`). `planLanguagePack(code, file, pack, { replaceOwn })` writes the language's file with no network
+  access: the file's `pack` names the release, and each string it wrote carries `pack`, `englishHash()` of its text, so
   `fromLanguagePack()` tells what nobody has changed since, which an update or removal (`pack` undefined) replaces or
   takes out, keeping the rest as `kept` (or listing it as `replaced` with `replaceOwn`), and deleting a file left empty.
   `withEdits()` and `withTranslations()` keep both marks. The Admin panel languages screen's `LanguagePacks`
@@ -1935,8 +1938,15 @@ Content files are the product's data format; treat changes to them like API chan
   (`rememberDraft()` in `drafts.ts`) and opened again; opening or leaving one counts in `LoadState`'s `view`, which keys
   the screen so forms start again from what's loaded. Backends without `drafts` (full-stack sites' `appServer()`, demos,
   the local backend) keep one draft in the browser with `keptDrafts()` (core's `kept-drafts.ts`, over the live store,
-  kept by `browserDraftKeeper()` in IndexedDB), which can't be submitted for review, and catches someone else's change
-  to its files with `changedPaths()` from the revision it started at, or else by keeping each file as it was. Vercel's
+  kept by `browserDraftKeeper()` in IndexedDB, and forgotten on signing out with `forgetBrowserDrafts()`, which marks
+  the table until it's emptied, so a keeper made later shows and keeps nothing until it has emptied it, and changes
+  `SIGN_OUT_KEY`, and the table's own `SIGNED_OUT` record in the transaction that empties it, which keepers read in a
+  turn they ask for as they're made and check in the transaction they write in, so a keeper another tab made before
+  keeps nothing after, even where local storage is full, refusing such a save with a `DraftError` (`not-found`) rather
+  than reporting it saved, each reading and writing the table only in its turn (`inTurn()`), as kept changes are, and
+  says where it could neither empty the table nor mark it and tell other tabs, which the account menu's sign-out tells
+  the person (`account.draftsKept`)), which can't be submitted for review, and catches someone else's change to its
+  files with `changedPaths()` from the revision it started at, or else by keeping each file as it was. Vercel's
   `vercel.ts` turns off previews of `goodfellow-draft-*` and `goodfellow-task-*` branches (`git.deploymentEnabled`), as
   the Next.js starter's `vercel.json` does (`VERCEL_JSON` in `NEXT_SITE_FILES`, so updates add it to older Next.js
   sites), since a preview would build what's submitted for review with the project's secrets; Cloudflare Pages has it in
@@ -2055,7 +2065,10 @@ Content files are the product's data format; treat changes to them like API chan
   after that they speak only through `createChannel()` (`frame/channel.ts`) in `frame/protocol.ts`'s terms: `init`,
   `site`, `theme`, `editor.*`, `render.show`, `code.*`, and `media.remember` for the frame, and only `navigate`,
   `media.choose`, and `media.bytes` for the page, which checks everything a frame sends as the site's code may have
-  written it. A frame that starts again more than `MAX_CONNECTIONS` times is given up on. Plugins' admin frames are
+  written it. A frame that starts again more than `MAX_CONNECTIONS` times is given up on. Only the page's own frame,
+  whose origin is `null` (`fromSandboxedFrame()`), with the key the page put in its address after `#` (`newFrameKey()`,
+  `keyedFrameUrl()`), which it sends back with `READY_MESSAGE` (`readyMessage()`, `isReadyMessage()`), connects: a
+  sandboxed frame that has gone to another site's page is `null` too, but never has the key. Plugins' admin frames are
   sandboxed the same way, with protocols of their own (see Plugins).
 - **Frames:** the editor (`PuckEditor` in the page draws the header, Undo, Redo, the sidebars' buttons, preview widths,
   the AI panel, and Publish; `FrameEditor` in the frame is Puck with its own header hidden, which `Bridge` reports as
@@ -2262,11 +2275,17 @@ Content files are the product's data format; treat changes to them like API chan
   after the window comes back (`holdAnswers()` in `hold.ts`), so a click the frame timed for it does nothing.
 - **The admin panel:** with the config's `broker` (`BrokerAddress`, written by Site Settings' Security tab,
   `security-screen.tsx`, with `withBrokerConfig()`), `Admin` uses `BrokerGate` (`broker-gate.tsx`) in place of signing
-  in: it waits for the broker, says where to sign in when it's opened anywhere else, and forgets any sign-in kept at its
-  own address. The admin address's guard (`adminGuard(admin, broker)`) and header rules (`adminPageHeaders()`) let the
-  broker frame it, and its frames' (`editorFrameHeaders()`) let the broker be above them, since `frame-ancestors` holds
-  for every window above a frame; the sign-in worker gives tokens only to the broker once `goodfellow-site.json` names
-  one. Full-stack sites don't use it: `server` wins.
+  in: it waits for the broker, says where to sign in when it's opened anywhere else, and forgets any sign-in and AI keys
+  kept at its own address (`forgetSignIn()`, signing out at the host where it answers within `FORGET_WAIT_MS`, then
+  `GitHost.forget()`, which needs no network and after which the host saves nothing, so a restore still renewing the
+  sign-in keeps nothing), and the Security tab's publish of the broker's address forgets them in the owner's browser at
+  once (`publishBrokerAddress()`, `Account.forgetKept`), since a broker on another site gets a frame whose storage the
+  browser keeps apart. The AI panel takes no keys there (`ai.keyInBroker`), nor asks a service of one's own
+  (`ai.customInBroker`, `aiReady()`), and the owner token is asked for in the broker's dialog (`trackedOwnerAccess()`
+  passes on `requestToken()`). The admin address's guard (`adminGuard(admin, broker)`) and header rules
+  (`adminPageHeaders()`) let the broker frame it, and its frames' (`editorFrameHeaders()`) let the broker be above them,
+  since `frame-ancestors` holds for every window above a frame; the sign-in worker gives tokens only to the broker once
+  `goodfellow-site.json` names one. Full-stack sites don't use it: `server` wins.
 - **Adding one:** `planBroker()` (core's `broker-setup.ts`) works out a broker's repository with no disk or network
   access: the released page in `site/` (`fetchBrokerRelease()` reads it from `brokerReleaseUrl()`, jsDelivr, by the
   `files.json` the broker's build writes, with each file's SHA-256; the admin panel's build keeps those from the broker
@@ -2504,7 +2523,8 @@ of it.
   (`pageAddress()`, from the Site address, without which Share buttons show nothing).
 - **Kept by a plugin:** where `content/media-storage.json` says a plugin keeps media (see Plugins' Media storage),
   uploads go to it through its frame, larger ones too, up to its `mediaStorage.maxBytes`, prepared with
-  `prepareStoredUpload()`, and never into `public/media/`.
+  `prepareStoredUpload()`, which refuses a file that starts as a page does, as `safeMediaChanges()` does the site's own,
+  and never into `public/media/`.
 - **Smaller copies:** builds write copies of the media library's JPEG, PNG, and WebP photos at each of `IMAGE_WIDTHS`
   narrower than them (by `imageSize()`, which swaps a JPEG's width and height where Exif says it's turned,
   `exifOrientation()`), into `media-sizes/<width>/`, as WebP named after the photo with `.webp` after it
@@ -2843,7 +2863,8 @@ of it.
   reach them, and are told who's signed in (`PluginServerEditor`) only for requests from the site's own pages. The admin
   panel's page sends plugins' frames' `server()` requests there with `APP_API_HEADER` (`Account.plugins`), only to
   addresses under the plugin's own (`pluginServerAddress()`, which refuses `..` in any spelling, since browsers read
-  `%2e%2e` as `..`).
+  `%2e%2e` as `..`), never following a redirect (`askPluginServer()`), which would carry the person's cookies and that
+  header elsewhere.
 - **Early updates:** an owner may install an update of a plugin or theme the site has before it's `RELEASE_AGE_DAYS` old
   only where the release installed and the new one were built by the same repository and workflow file, by their
   provenance (`mayInstallEarly()` in core's `provenance.ts`, DOM-free, which reads attestations without checking them,
@@ -2932,27 +2953,30 @@ of it.
   `SiteCodeService.drawBlock()` (`site-code.ts`, run in the frame with the site's code by `localSiteCode()`): one of the
   blocks the editor may use, drawn in the page edited with the config for what's edited, each of its slots holding only
   a block of drawing's own that leaves an empty `DRAWN_SLOT_ELEMENT` (`<gf-slot data-slot>`) where its blocks go,
-  without the element Puck puts a page's blocks in or the page's photo credits; `styles()` (`PluginEditorStyles`) is the
-  editor's `siteCss()` and `themeToCss()` as `stylesheets`, the previews' Tailwind source (`preview.themeCss` and the
-  custom CSS) as `tailwind`, for `@tailwindcss/browser`, and `googleFontsUrl()` as `fonts`, which only editor plugins'
-  frames may load (`pluginPolicy(permissions, { editor })`, `pluginFramePage()`'s `editor`). Their frames
-  (`gfa-plugin-editor`) get `plugin.css`'s colors and font, never the screens' spacing and plain element styles, which
-  would reach the site's blocks. They show the site's media as Puck's frame does (`showEditorMedia()` in `plugin.ts`:
-  `showMediaInPreview()` over the frame's page, with `keep` leaving text edited in place alone, since its HTML is read
-  back into content; uploads not yet published through the editor frame's `media.bytes` and `media.remember`, and the
-  storage through `media.storage`), which `PluginEditorSession.showsMedia` tells plugins, so they leave `/media/`
-  addresses as they are; a storage plugin's origin is in their `img-src` and `media-src` (`mediaStorageOrigins()` in
-  `@goodfellow-cms/core/node`, read where frame pages are written, `pluginFramePage()`'s `media`). Pasted HTML becomes
-  blocks with `htmlBlocks()` (`wordpress/paste.ts` in `@goodfellow-cms/core/wordpress`), which editor plugins import
-  themselves. `PuckEditor` keeps the header, shows `PluginEditorFrame`'s spinner until the frame says it's open, and
-  publishes only what passes `checkEditedData()` (core's `content/edited-data.ts`: the site's blocks, values fitting
-  their fields or as the editor opened them, any plain value for a choice of a block whose fields change with it,
-  `resolvesFields` in the description, ids of their own, and undeclared props only as the editor opened them, each
-  problem named by its block and setting), which also guards switching back to Puck: switching takes what's edited along
-  (Puck's current data, fetched with `editor.data`, or the plugin's checked data), and asks before leaving behind
-  changes that fail the check (`editor.plugin.switchLoses`). Its frame never loads the site's config or blocks' code.
-  Installing one shows that it offers an editor, and `unapproved()` counts an editor, and each kind it edits, as
-  something to approve. `e2e/fixtures/plugins/outline` is the tests' own (`editor-plugins.spec.ts`).
+  without the element Puck puts a page's blocks in or the page's photo credits, places for slots the block's own markup
+  made (drawing marks its own for each drawing, `DRAWN_MARK`), or what would style or run in the plugin's page
+  (`<style>`, `<link>`, `<script>`, `on…` attributes, `srcdoc`, in templates' content too), as Custom HTML used as
+  written could hold; `styles()` (`PluginEditorStyles`) is the editor's `siteCss()` and `themeToCss()` as `stylesheets`,
+  the previews' Tailwind source (`preview.themeCss` and the custom CSS) as `tailwind`, for `@tailwindcss/browser`, and
+  `googleFontsUrl()` as `fonts`, which only editor plugins' frames may load (`pluginPolicy(permissions, { editor })`,
+  `pluginFramePage()`'s `editor`). Their frames (`gfa-plugin-editor`) get `plugin.css`'s colors and font, never the
+  screens' spacing and plain element styles, which would reach the site's blocks. They show the site's media as Puck's
+  frame does (`showEditorMedia()` in `plugin.ts`: `showMediaInPreview()` over the frame's page, with `keep` leaving text
+  edited in place alone, since its HTML is read back into content; uploads not yet published through the editor frame's
+  `media.bytes` and `media.remember`, and the storage through `media.storage`), which `PluginEditorSession.showsMedia`
+  tells plugins, so they leave `/media/` addresses as they are; a storage plugin's origin is in their `img-src` and
+  `media-src` (`mediaStorageOrigins()` in `@goodfellow-cms/core/node`, read where frame pages are written,
+  `pluginFramePage()`'s `media`). Pasted HTML becomes blocks with `htmlBlocks()` (`wordpress/paste.ts` in
+  `@goodfellow-cms/core/wordpress`), which editor plugins import themselves. `PuckEditor` keeps the header, shows
+  `PluginEditorFrame`'s spinner until the frame says it's open, and publishes only what passes `checkEditedData()`
+  (core's `content/edited-data.ts`: the site's blocks, values fitting their fields or as the editor opened them, any
+  plain value for a choice of a block whose fields change with it, `resolvesFields` in the description, ids of their
+  own, and undeclared props only as the editor opened them, each problem named by its block and setting), which also
+  guards switching back to Puck: switching takes what's edited along (Puck's current data, fetched with `editor.data`,
+  or the plugin's checked data), and asks before leaving behind changes that fail the check
+  (`editor.plugin.switchLoses`). Its frame never loads the site's config or blocks' code. Installing one shows that it
+  offers an editor, and `unapproved()` counts an editor, and each kind it edits, as something to approve.
+  `e2e/fixtures/plugins/outline` is the tests' own (`editor-plugins.spec.ts`).
 - **Installing from the admin panel:** Site Settings' Plugins screen (`plugins-screen.tsx`) finds plugins on npm
   (`searchPlugins()`, `pluginReleases()` in core's `plugin-packages.ts`, over `npm-packages.ts`, which themes share:
   `packageReleases()`, `chooseRelease()`, `RELEASE_AGE_DAYS`, `GOODFELLOW_PEER`), reads what each says it does from its

@@ -365,6 +365,10 @@ export function github(options: GitHubOptions): GitHost {
 
   return {
     name: "GitHub",
+    forget() {
+      storage.close();
+      pending.close();
+    },
     source: hostSource("@goodfellow-cms/github", "github", options, ["fetch", "storage", "location"]),
     canRedirect: service !== undefined,
     // With a token only: the sign-in worker sends setup sign-ins back to the setup page alone.

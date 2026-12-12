@@ -1501,6 +1501,8 @@ export {
 export {
   type InstallableBlock,
   isTransferPath,
+  MAX_TRANSFER_BYTES,
+  MAX_TRANSFER_FILES,
   NEVER_IMPORTED,
   parseTransferManifest,
   planSiteImport,
@@ -1516,11 +1518,13 @@ export {
   TRANSFER_RECORDS,
   type TransferFiles,
   type TransferManifest,
+  type TransferUnzip,
   transferManifest,
   transferManifestFile,
   transferName,
   transferPaths,
   transferRoot,
+  unzipTransfer,
 } from "./site-transfer.js";
 export { type DeployKey, newDeployKey } from "./ssh-keys.js";
 export {

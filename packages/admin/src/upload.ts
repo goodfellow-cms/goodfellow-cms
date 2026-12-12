@@ -10,8 +10,7 @@ import {
   startsAsMarkup,
   withoutImageDetails,
 } from "@goodfellow-cms/core";
-import { extensionOf, MAX_UPLOAD_BYTES, mediaKind } from "./media.js";
-import { mediaType } from "./media-previews.js";
+import { extensionOf, MAX_UPLOAD_BYTES, mediaKind, mediaType } from "./media.js";
 
 /** Photos are made no larger than this on their longest side, which is plenty for any screen. */
 export const MAX_IMAGE_SIDE = 2400;
@@ -161,8 +160,16 @@ async function prepared(file: File, maxBytes: number): Promise<Blob> {
   if (blob.size > maxBytes) {
     throw new UploadError("size", file.name, `${file.name} is ${blob.size} bytes, over the ${maxBytes}-byte limit.`);
   }
+  // A file that starts as a page does may be served as one where it's kept, as `safeMediaChanges()` refuses for the
+  // site's own files: media storage gets no such file either.
+  if (extension !== "svg" && startsAsMarkup(new Uint8Array(await blob.slice(0, MARKUP_PREFIX_BYTES).arrayBuffer()))) {
+    throw new UploadError("markup", file.name, `${file.name} starts as a web page does.`);
+  }
   return blob;
 }
+
+/** As much of a file as `startsAsMarkup()` reads to tell, with room for a byte order mark and wide characters. */
+const MARKUP_PREFIX_BYTES = 8192;
 
 /** Checks a file chosen for upload and gets it ready: photos made web-sized, SVGs made safe. */
 export async function prepareUpload(file: File): Promise<PreparedUpload> {

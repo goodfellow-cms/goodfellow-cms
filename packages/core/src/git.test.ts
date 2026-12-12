@@ -30,6 +30,19 @@ describe("credentialStorage", () => {
     expect(storage.load()).toBeNull();
   });
 
+  it("saves nothing once it's closed, so nothing under way when a sign-in is forgotten is kept", () => {
+    const local = memoryStorage();
+    const session = memoryStorage();
+    const storage = credentialStorage("k", { local, session });
+    storage.save("a", true);
+    storage.close();
+    expect(storage.load()).toBeNull();
+    storage.save("b", true);
+    storage.save("c", false);
+    expect(storage.load()).toBeNull();
+    expect([local.items.size, session.items.size]).toEqual([0, 0]);
+  });
+
   it("works without storage", () => {
     const storage = credentialStorage("k", {});
     storage.save("a", true);

@@ -33,6 +33,31 @@ export function useSignInExposed(): "site" | "server" | undefined {
   return account.role ? "server" : "site";
 }
 
+/**
+ * Publishes the broker's address, or its removal, in the config, giving the config as published. Where it publishes
+ * an address, the sign-in and AI keys kept at this address are forgotten (`forgetKept`) once it's published: the admin
+ * panel then runs in the broker's frame, whose storage the browser may keep apart from this address's when the broker
+ * is on another site, so only a page shown here directly, as this one is, can reach them. Other editors' browsers
+ * forget theirs the next time the admin panel is opened here directly (`BrokerGate`).
+ */
+export async function publishBrokerAddress(
+  config: string,
+  broker: BrokerAddress | undefined,
+  message: string,
+  publish: (
+    changes: { path: string; content: string }[],
+    message: string,
+  ) => Promise<{ ok: true } | { ok: false; error: unknown }>,
+  forgetKept?: () => void,
+): Promise<string> {
+  const next = withBrokerConfig(config, broker);
+  if (next === undefined) throw new Error(`${CONFIG_FILE} has no defineConfig({ to put the broker's address in.`);
+  const result = await publish([{ path: CONFIG_FILE, content: next }], message);
+  if (!result.ok) throw result.error;
+  if (broker) forgetKept?.();
+  return next;
+}
+
 export function SecurityScreen() {
   const t = useStrings();
   const { versions, state, publish, contentOnly, demo, account, site } = useAdmin();
@@ -59,13 +84,16 @@ export function SecurityScreen() {
   const save = useCallback(
     async (broker: BrokerAddress | undefined, message: string) => {
       if (!config) return;
-      const next = withBrokerConfig(config, broker);
-      if (next === undefined) throw new Error(`${CONFIG_FILE} has no defineConfig({ to put the broker's address in.`);
-      const result = await publish([{ path: CONFIG_FILE, content: next }], message, { checks: false });
-      if (!result.ok) throw result.error;
+      const next = await publishBrokerAddress(
+        config,
+        broker,
+        message,
+        (changes, text) => publish(changes, text, { checks: false }),
+        account?.forgetKept,
+      );
       setConfig(next);
     },
-    [config, publish],
+    [config, publish, account],
   );
 
   const saveConfig = useCallback(

@@ -70,6 +70,7 @@ import { type NewerSite, useNewerSite } from "./live-changes.js";
 import { allMedia, mediaUrl } from "./media.js";
 import { MediaPickerDialog } from "./media-library.js";
 import { createMediaPreviews, type MediaPreviews } from "./media-previews.js";
+import { trackedOwnerAccess } from "./owner-access.js";
 import { type PluginHost, PluginServices } from "./plugin-frames.js";
 import { pluginSecretsHelp } from "./plugin-secrets.js";
 import { REGISTRY_VERSION } from "./registry-version.js";
@@ -174,6 +175,15 @@ export interface Account {
    * through `fetch`, which sends the requests to the broker.
    */
   ai?: { server: string; services: string[]; fetch?: typeof fetch };
+  /** Whether this session signed in at the site's token broker, which keeps AI keys on its own page. */
+  broker?: boolean;
+  /**
+   * Forgets the sign-in and AI keys kept at this address, leaving this session
+   * signed in until it ends, for when the site gets a token broker: once the
+   * admin panel is shown in the broker's frame, which another site's storage
+   * keeps apart, it can no longer reach them here.
+   */
+  forgetKept?(): void;
   /** Creates another repository on the site's host, such as its token broker's, with a token the owner pastes. */
   setup?: () => SetupHost;
   /** On a full-stack site, where its server answers for plugins, such as `https://example.org/api/goodfellow/plugins`. */
@@ -467,24 +477,10 @@ export function AdminProvider({
   // The backend's owner access, with whether it's in use as state, so every screen showing it updates together.
   const backendOwner = isGitBackend(store) ? store.ownerAccess : undefined;
   const [ownerActive, setOwnerActive] = useState(backendOwner?.active ?? false);
+  // A new sign-in brings a new backend, whose owner access starts as it is, not as the last one's was.
+  useEffect(() => setOwnerActive(backendOwner?.active ?? false), [backendOwner]);
   const ownerAccess = useMemo<OwnerAccess | undefined>(
-    () =>
-      backendOwner && {
-        tokenLink: backendOwner.tokenLink,
-        active: ownerActive,
-        problem: backendOwner.problem,
-        ...(backendOwner.startRedirect && {
-          startRedirect: (options) => backendOwner.startRedirect?.(options) ?? Promise.resolve(),
-        }),
-        async applyToken(token) {
-          await backendOwner.applyToken(token);
-          setOwnerActive(true);
-        },
-        forget() {
-          backendOwner.forget();
-          setOwnerActive(false);
-        },
-      },
+    () => backendOwner && trackedOwnerAccess(backendOwner, ownerActive, setOwnerActive),
     [backendOwner, ownerActive],
   );
 

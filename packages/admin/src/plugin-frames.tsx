@@ -31,8 +31,15 @@ import {
   useRef,
   useState,
 } from "react";
-import { type Channel, CONNECT_MESSAGE, createChannel } from "./frame/channel.js";
-import { FRAME_SANDBOX } from "./frame/host.js";
+import {
+  type Channel,
+  CONNECT_MESSAGE,
+  createChannel,
+  isReadyMessage,
+  keyedFrameUrl,
+  newFrameKey,
+} from "./frame/channel.js";
+import { FRAME_SANDBOX, fromSandboxedFrame } from "./frame/host.js";
 import {
   PLUGIN_READY_MESSAGE,
   type PluginFrameChange,
@@ -43,7 +50,7 @@ import {
   type PluginPageRequests,
 } from "./frame/plugin-protocol.js";
 import { MEDIA_URL_PREFIX } from "./media.js";
-import { pluginServerAddress } from "./plugin-server.js";
+import { askPluginServer, pluginServerAddress } from "./plugin-server.js";
 import type { ThemeChoice } from "./theme.js";
 
 /** What plugins' frames may ask for, which the admin panel gives each only within what it declared. */
@@ -75,8 +82,11 @@ class RefusedError extends Error {
   override name = "RefusedError";
 }
 
-/** How many times a plugin's frame may start again before it's given up on. */
-const MAX_CONNECTIONS = 5;
+/**
+ * How many times a plugin's frame may start. Nothing loads one again, so a second start is the frame having gone
+ * to another page, such as another plugin's, which mustn't get this one's permissions.
+ */
+const MAX_CONNECTIONS = 1;
 /** How long a service call waits for the plugin's frame to start. */
 const START_TIMEOUT = 20_000;
 
@@ -203,14 +213,8 @@ function pluginHandlers(
             typeof value === "string" && /^(content-type|accept|x-goodfellow-plugin-[\w-]+)$/i.test(name),
         ),
       );
-      const response = await fetch(address, {
-        method,
-        headers: { ...headers, [APP_API_HEADER]: "1" },
-        ...(typeof params.body === "string" && method !== "GET" && method !== "HEAD" && { body: params.body }),
-        credentials: "same-origin",
-        cache: "no-store",
-      });
-      return { status: response.status, body: await response.text() };
+      const body = typeof params.body === "string" && method !== "GET" && method !== "HEAD" ? params.body : undefined;
+      return await askPluginServer(address, { method, headers, ...(body !== undefined && { body }) }, APP_API_HEADER);
     },
     navigate: (href) => {
       if (isAdminScreen(href)) host().navigate(href);
@@ -313,6 +317,7 @@ export function usePluginFrame(
   editor?: PluginEditorHooks,
 ): PluginFrameConnection {
   const element = useRef<HTMLIFrameElement | null>(null);
+  const [key] = useState(newFrameKey);
   const [channel, setChannel] = useState<Channel>();
   const [failed, setFailed] = useState(false);
   const [height, setHeight] = useState<number>();
@@ -328,7 +333,9 @@ export function usePluginFrame(
     let stopRemembering: (() => void) | undefined;
     const onMessage = (event: MessageEvent) => {
       const frame = element.current?.contentWindow;
-      if (!frame || event.source !== frame || event.data !== PLUGIN_READY_MESSAGE) return;
+      if (!frame || !fromSandboxedFrame(event, frame) || !isReadyMessage(event.data, PLUGIN_READY_MESSAGE, key)) {
+        return;
+      }
       current?.close();
       stopRemembering?.();
       stopRemembering = undefined;
@@ -388,7 +395,7 @@ export function usePluginFrame(
       stopRemembering?.();
       current?.close();
     };
-  }, [plugin, mode, screen]);
+  }, [plugin, mode, screen, key]);
 
   useEffect(() => {
     void channel?.call("theme", host.theme).catch(() => {});
@@ -403,7 +410,7 @@ export function usePluginFrame(
     frameProps: {
       ref,
       sandbox: FRAME_SANDBOX,
-      src: pluginFrameUrl(host.editorUrl, plugin.id),
+      src: keyedFrameUrl(pluginFrameUrl(host.editorUrl, plugin.id), key),
       ...(height !== undefined && { style: { height } }),
     },
   };
