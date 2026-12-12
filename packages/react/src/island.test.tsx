@@ -114,6 +114,36 @@ describe("islands", () => {
     expect(end).toMatch(/<script type="module" src="\/assets\/islands.js"><\/script><\/body><\/html>$/);
   });
 
+  it("gives islands, and the browser, the site without what's for members only", async () => {
+    const reports = {
+      id: "reports",
+      file: "content/collections/reports/_collection.json",
+      settings: { version: 1, name: "Reports", visibility: "members", fields: [] },
+      entries: [
+        {
+          collection: "reports",
+          slug: "q3",
+          file: "content/collections/reports/q3.json",
+          content: { version: 1, fields: { title: "Members' secret report" } },
+        },
+      ],
+    } as unknown as SiteContent["collections"][number];
+    const members = { ...content, collections: [reports] };
+    const asked: IslandToRender[] = [];
+    setIslandRenderer(async (island) => {
+      asked.push(island);
+      return "<p>Drawn</p>";
+    });
+    try {
+      const html = await renderPage(members, page([{ type: "Counter", props: { label: "Clicked" } }]), { islands });
+      expect(html).toContain('id="gf-site"');
+      expect(html).not.toContain("secret report");
+      expect(asked[0]?.site.collections).toEqual([]);
+    } finally {
+      setIslandRenderer(undefined);
+    }
+  });
+
   it("loads no JavaScript on pages without Client Components", async () => {
     const html = await renderPage(content, page([{ type: "Plain" }]), { islands });
     expect(html).not.toContain("<script");
@@ -353,5 +383,14 @@ describe("fillSlots", () => {
   it("keeps templates whose slots weren't rendered", () => {
     const html = `<gf-island></gf-island><template data-gf-slot="a.0">Later</template><p>After</p>`;
     expect(fillSlots(html)).toBe(html);
+  });
+
+  it("keeps every template in its place, whatever characters the page's own text holds", () => {
+    const html = `<meta content="a\u0000b"><gf-island></gf-island><template data-gf-slot="a.0">Later</template><p>x\u0000y</p>`;
+    expect(fillSlots(html)).toBe(html);
+    const filled = `<p>\u0000</p><gf-slot data-gf-slot="b.0" style="display:contents"></gf-slot><template data-gf-slot="b.0">In</template><template data-gf-slot="c.0">Kept</template><i>\u0000</i>`;
+    expect(fillSlots(filled)).toBe(
+      `<p>\u0000</p><gf-slot data-gf-slot="b.0" style="display:contents">In</gf-slot><template data-gf-slot="c.0">Kept</template><i>\u0000</i>`,
+    );
   });
 });

@@ -9,6 +9,7 @@ import {
   useId,
 } from "react";
 import { prerender } from "react-dom/static";
+import { browserSite } from "./browser-site.js";
 import {
   asciiLower,
   attributeText,
@@ -190,7 +191,8 @@ export function island<T>(component: T, module: string, name: string): T {
 
   function IslandRoot(props: Record<string, unknown>) {
     const id = domId(useId());
-    const site = useSite();
+    // The site as the browser gets it (`islandScripts()`), so the island renders here as it will there.
+    const site = browserSite(useSite());
     const encoded = encodeProps(props, id, where);
     let html = rendered.get(props);
     if (!html) {
@@ -453,23 +455,20 @@ export function fillSlots(html: string): string {
     position = template.end;
   }
   parts.push(html.slice(position));
-  let rest = parts.join("\u0000");
 
+  // Each part on its own, never joined with a character to split on again, which the page's own text could hold.
+  // An empty slot is a whole element, which a template, removed between two parts, can't be in the middle of.
   const kept = new Map<number, string>();
   templates.forEach((template, index) => {
     const inner = fillSlots(template.inner);
     const empty = `<${SLOT_TAG} data-gf-slot="${template.id}" style="display:contents"></${SLOT_TAG}>`;
-    if (rest.includes(empty)) {
-      rest = rest
-        .split(empty)
-        .join(`<${SLOT_TAG} data-gf-slot="${template.id}" style="display:contents">${inner}</${SLOT_TAG}>`);
+    if (parts.some((part) => part.includes(empty))) {
+      const filled = `<${SLOT_TAG} data-gf-slot="${template.id}" style="display:contents">${inner}</${SLOT_TAG}>`;
+      for (let at = 0; at < parts.length; at++) parts[at] = (parts[at] ?? "").split(empty).join(filled);
     } else {
       kept.set(index, `<template data-gf-slot="${template.id}">${inner}</template>`);
     }
   });
 
-  return rest
-    .split("\u0000")
-    .map((part, index) => (index === 0 ? part : (kept.get(index - 1) ?? "") + part))
-    .join("");
+  return parts.map((part, index) => (index === 0 ? part : (kept.get(index - 1) ?? "") + part)).join("");
 }

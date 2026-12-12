@@ -179,9 +179,11 @@ export async function preactIslands(
     setIslandRenderer(render: IslandRenderer | undefined): void;
   };
   islands.setIslandRenderer(async ({ module, name, props, site, prefix, slots }) => {
-    const load = bundle.modules[module];
+    // Only what the bundle lists and exports itself, never what an object has by inheritance.
+    const load = Object.hasOwn(bundle.modules, module) ? bundle.modules[module] : undefined;
     if (!load) throw new Error(`No Client Component module named ${module}.`);
-    return bundle.renderIsland((await load())[name], props, site, prefix, slots);
+    const loaded = await load();
+    return bundle.renderIsland(Object.hasOwn(loaded, name) ? loaded[name] : undefined, props, site, prefix, slots);
   });
   return async () => {
     islands.setIslandRenderer(undefined);
