@@ -44,7 +44,7 @@ npx goodfellow broker use https://signin.example.org   # once it's online
 npx goodfellow broker remove                           # to stop using it
 ```
 
-`broker add` writes the broker's repository into a folder beside the site's (or the one you name), as a git repository with everything in its first commit, for you to push to a repository of its own. New sites can start with a broker too: choose **At a sign-in page of its own** under **Where editors sign in** on the [setup page](/new-site/), or run `npm create goodfellow@latest -- --broker gitlab-pages`.
+`broker add` writes the broker's repository into a folder beside the site's (or the one you name), as a git repository with everything in its first commit, for you to push to a repository of its own. It copies the broker's page from the release of Goodfellow you have, and only files with the SHA-256 that release's build recorded, as the Security tab does. New sites can start with a broker too: choose **At a sign-in page of its own** under **Where editors sign in** on the [setup page](/new-site/), or run `npm create goodfellow@latest -- --broker gitlab-pages`.
 
 To set one up by hand instead, the broker is released as `@goodfellow-cms/broker`, whose `site/` folder is the whole page:
 
