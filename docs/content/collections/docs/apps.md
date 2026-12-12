@@ -54,7 +54,7 @@ export default function App() {
 | Setting | What it does |
 |---|---|
 | `site` | The Site address, as Site settings has it, such as `https://name.github.io/parish/`. |
-| `storage` | Where the app keeps its copy: `fileStorage()` keeps it in the app's documents; `memoryStorage()` keeps nothing between launches. |
+| `storage` | Where the app keeps its copy: `fileStorage()` keeps it in the app's documents, in a folder of them named `goodfellow` unless given another, such as `fileStorage("parish")` (plain names, never `..` or the documents folder itself); `memoryStorage()` keeps nothing between launches. A store of the app's own (`ContentStorage`) is given only plain paths within its copy, never the manifest's name or one in its `media/` folder for a text file. |
 | `blocks` | The blocks the app draws: `nativeBlocks`, with the site's own after them. |
 | `keep` | Which pages to download ahead. Every page unless given; a large site can keep only some, such as `(page) => !page.entry`, and the rest download when they're opened. |
 | `fallback` | What shows in place of a block the app has no version of. A note that opens the page on the website unless given. |
