@@ -8,6 +8,8 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 export const defaultStrings = {
   "app.title": "Site admin",
   "app.viewSite": "View site",
+  "app.documentTitle": "{screen} · {site}",
+  "app.opensNewTab": "(opens in a new tab)",
   "nav.pages": "Pages",
   "nav.collections": "Collections",
   "nav.media": "Media",
@@ -130,6 +132,14 @@ export const defaultStrings = {
   "editor.blockSearch": "Search blocks",
   "editor.blockSearchNone": 'No blocks match. Try another word, such as "picture" or "columns".',
   "editor.blockSearchFound": "Blocks found",
+  "editor.addBlock": "Add {block} to the page",
+  "editor.addBlockHint": "Press Enter to add this block after the chosen one, or drag it onto the page.",
+  "editor.blockAdded": "{block} added to the page.",
+  "editor.blockMoved": "Moved to position {position} of {total}.",
+  "editor.moveGroup": "Move this block",
+  "editor.moveUp": "Move up",
+  "editor.moveDown": "Move down",
+  "editor.canvasBlock": "{block} block",
   "editor.standard": "Standard editor",
   "editor.plugin.switchLoses":
     "Some of what you changed in {editor} can't be kept in the other editor, so switching now leaves behind everything you changed since you opened {editor}. Switch anyway?\n\n{problems}",
@@ -146,7 +156,14 @@ export const defaultStrings = {
   "publish.done": "Published.",
   "publish.conflict":
     "Someone else changed the site since you opened this page, so your changes weren't published. Reload to see their changes, then make yours again.",
-  "publish.error": "Your changes couldn't be published. Check your connection and try again.",
+  "publish.error":
+    "Your changes couldn't be published. They're still here, so try again. If it keeps happening, the details below can help a developer.",
+  "publish.offline": "Your changes couldn't be published. Check your connection and try again.",
+  "publish.forbidden":
+    "Your account can't publish to this site any more. Ask one of the site's owners to give you access again.",
+  "publish.rateLimited": "{host} is getting too many requests from this account. Wait a minute, then publish again.",
+  "publish.rateLimitedNoHost":
+    "The site's host is getting too many requests from this account. Wait a minute, then publish again.",
   "publish.reloaded":
     "This is the page as the other person left it. Make your changes again, or put yours back to publish them over theirs.",
   "publish.putMineBack": "Put my changes back",
@@ -163,7 +180,7 @@ export const defaultStrings = {
   "kept.theirs":
     "Someone has published changes here since then. If you put yours back, publishing them replaces theirs.",
   "kept.putBack": "Put them back",
-  "kept.throwAway": "Throw them away",
+  "kept.throwAway": "Discard them",
   "kept.invalid": "Your changes from {time} can't be put back, since the site's blocks have changed since.",
   "publish.invalid": "Fix the highlighted problems before publishing.",
   "draft.label": "Draft",
@@ -183,8 +200,8 @@ export const defaultStrings = {
   "draft.submit": "Submit for review",
   "draft.submitted": "Submitted for review.",
   "draft.seeReview": "See it",
-  "draft.discard": "Throw away",
-  "draft.discardTitle": "Throw away this draft?",
+  "draft.discard": "Discard draft",
+  "draft.discardTitle": "Discard this draft?",
   "draft.discardBody": "Everything in it will be lost. The live site stays as it is.",
   "draft.leave": "Back to the live site",
   "draft.waiting": "A draft started {date} is waiting to be published.",
@@ -197,9 +214,9 @@ export const defaultStrings = {
   "draft.open": "Open",
   "draft.gone": "That draft has been published or thrown away.",
   "draft.conflict":
-    "Someone else has published changes to some of the same pages or settings since this draft started, so it can't be published as it is. Submit it for review, or throw it away and make the changes again.",
+    "Someone else has published changes to some of the same pages or settings since this draft started, so it can't be published as it is. Submit it for review, or discard it and make the changes again.",
   "draft.conflictKept":
-    "Someone else has published changes to some of the same pages or settings since this draft started, so it can't be published as it is. Throw it away and make the changes again.",
+    "Someone else has published changes to some of the same pages or settings since this draft started, so it can't be published as it is. Discard it and make the changes again.",
   "draft.error": "The draft couldn't be published. Check your connection and try again.",
   "draft.notEditable":
     "This draft changes files the admin panel doesn't edit, such as the site's configuration, which can't be published from a draft. Ask a developer to look at the changes, or throw the draft away and make your changes again.",
@@ -279,22 +296,28 @@ export const defaultStrings = {
   "checks.place.settings": "Site Settings",
   "checks.place.redirects": "A redirect",
   "checks.place.file": "{file}",
-  "unsaved.confirm": "You have changes that aren't published yet. Leave anyway and lose them?",
+  "unsaved.confirm":
+    "Leave without publishing? Your changes on this page will be lost. Choose OK to leave, or Cancel to stay.",
+  "unsaved.title": "Leave without publishing?",
+  "unsaved.body": "Your changes on this page will be lost.",
+  "unsaved.leave": "Leave and lose changes",
+  "unsaved.stay": "Stay on this page",
   "unsaved.label": "Unpublished changes",
 
   "pages.title": "Pages",
   "pages.new": "New page",
-  "pages.empty": "This site has no pages yet.",
+  "pages.empty": "This site has no pages yet. Choose New page to add the first one.",
   "pages.column.title": "Title",
   "pages.column.address": "Address",
   "pages.look": "Look",
   "pages.edit": "Edit",
+  "pages.actions": "Actions",
   "pages.move": "Change address",
   "pages.duplicate": "Duplicate",
   "pages.delete": "Delete",
   "pages.view": "View",
   "pages.publishPage": "Publish",
-  "pages.homeCantDelete": "The home page can't be deleted.",
+  "pages.homeFixed": "The home page always stays at /, so it can't be moved, scheduled, or deleted.",
   "pages.schedule": "Schedule",
   "pageSettings.search": "More for search engines",
   "pageSettings.sharing": "Sharing",
@@ -364,7 +387,7 @@ export const defaultStrings = {
 
   "deletePage.title": "Delete {title}?",
   "deletePage.body":
-    "The page at {path} will be removed from the site. If anything on the site links to it, those links need changing first.",
+    "The page at {path} will be removed from the site. If anything on the site links to it, those links need changing first. If you need it again, Site Settings → Site history can restore the site as it was before.",
   "deletePage.submit": "Delete page",
   "deletePage.message": 'Delete page "{title}"',
 
@@ -422,7 +445,8 @@ export const defaultStrings = {
   "collections.intro":
     "Collections are groups of similar items, such as videos, events, or staff. Each collection has its own fields, and can give every item a page that shares one design.",
   "collections.new": "New collection",
-  "collections.empty": "There are no collections yet.",
+  "collections.empty":
+    "There are no collections yet. A collection holds things like events or news posts. Choose New collection to make one.",
   "collections.column.name": "Name",
   "collections.column.count": "Items",
   "collections.column.address": "Pages",
@@ -456,6 +480,7 @@ export const defaultStrings = {
 
   "entries.add": "Add {entry}",
   "entries.empty": "There's nothing in {name} yet.",
+  "entries.emptyAdd": "There's nothing in {name} yet. Choose Add {entry} to add the first one.",
   "entries.sourced":
     "The items in {name} come from another system ({source}), where they're added and changed. They're shown here as the site shows them.",
   "entries.sourceUnread": "The items in {name} can't be read from {source} just now. Try again in a few minutes.",
@@ -494,10 +519,10 @@ export const defaultStrings = {
   "editEntry.items.none": "Nothing in {name} matches.",
   "editEntry.items.empty": "{name} has nothing to link to yet.",
   "editEntry.items.missing": "The collection this field links to isn't on the site any more.",
-  "editEntry.items.remove": "Take out {title}",
+  "editEntry.items.remove": "Remove {title}",
   "editEntry.images.up": "Move earlier",
   "editEntry.images.down": "Move later",
-  "editEntry.images.remove": "Take out",
+  "editEntry.images.remove": "Remove",
   "editEntry.required": "Fill in {fields} before publishing.",
   "editEntry.invalidEvent": "Check {fields}: an event has to end after it starts.",
   "editEntry.noPage":
@@ -709,13 +734,17 @@ export const defaultStrings = {
   "media.upload": "Upload files",
   "media.uploading": "Uploading…",
   "media.drop": "Drop files here to upload them",
-  "media.empty": "There are no images or files yet.",
+  "media.empty": "There are no images or files yet. Choose Upload files, or drop files here.",
   "media.search": "Find a file",
   "media.noMatches": "No files match.",
   "media.copy": "Copy address",
   "media.copied": "Copied",
+  "media.copyFile": "Copy the address of {name}",
+  "media.copiedAnnounced": "The address of {name} was copied.",
   "media.replace": "Replace",
+  "media.replaceFile": "Replace {name}",
   "media.delete": "Delete",
+  "media.deleteFile": "Delete {name}",
   "media.uploaded": "Uploaded. Visitors see new files once the live site is updated.",
   "media.uploadMessage": "Add {names}",
   "media.replaceMessage": "Replace {name}",
@@ -723,11 +752,12 @@ export const defaultStrings = {
     "{name} is a different kind of file from {target}. Replace it with a file of the same kind, or upload {name} as a new file.",
   "media.deleteMessage": "Delete {name}",
   "media.deleteTitle": "Delete {name}?",
-  "media.deleteBody": "{name} will be removed from the site.",
+  "media.deleteBody":
+    "{name} will be removed from the site. If you need it again, Site Settings → Site history can restore the site as it was before.",
   "media.deleteUsed":
     "It's used in: {places}. Choose another file there first, since the site can't be published using a file that's gone.",
   "media.notUsed": "Nothing on the site uses it.",
-  "media.select": "Select files",
+  "media.select": "Select",
   "media.selection": "Selected files",
   "media.selected": "{count} selected",
   "media.selectShown": "Select all shown",
@@ -748,6 +778,7 @@ export const defaultStrings = {
   "media.descriptionIn": "Description in {language}",
   "media.describeLanguages": "Languages left empty use the description in the site's main language.",
   "media.details": "Details",
+  "media.detailsFile": "Details for {name}",
   "media.detailsTitle": "Details of {name}",
   "media.detailsMessage": "Change the details of {name}",
   "media.focus": "Focal point",
@@ -759,7 +790,7 @@ export const defaultStrings = {
   "media.tags": "Tags",
   "media.tagsHint": 'Words to find files by, such as "Events" or "Staff". Visitors don\'t see them.',
   "media.tagAdd": "Add a tag",
-  "media.tagRemove": "Take off {tag}",
+  "media.tagRemove": "Remove {tag}",
   "media.tagFilter": "Show files tagged",
   "media.tagAll": "All",
   "media.tagSelected": "Tag selected ({count})",
@@ -1039,7 +1070,7 @@ export const defaultStrings = {
   "adminText.editor.message": "Change the admin panel's words in {language}",
   "adminText.problem.placeholders": "This needs the same words in curly braces as the English, no more and no fewer.",
   "adminText.problem.too-long": "This is too long.",
-  "adminText.problem.empty": "This is empty.",
+  "adminText.problem.empty": "Type a translation, or leave the English by removing your change.",
   "adminText.table.strings": "The admin panel",
   "adminText.table.puck": "The editor's controls",
   "adminText.table.labels": "Blocks' labels",
@@ -1260,7 +1291,8 @@ export const defaultStrings = {
   "domain.error.invalid": "{host} doesn't accept this domain.",
   "domain.error.not-ready": "The HTTPS certificate isn't ready yet. Try again in a while.",
   "domain.error.changed": "The site's domain on {host} changed meanwhile, so nothing was changed. Reload this screen.",
-  "domain.error.other": "Something went wrong.",
+  "domain.error.other":
+    "The change didn't go through, and no reason was given. Try again in a moment. If it keeps happening, the details below can help a developer.",
   "owner.signIn.title": "Sign in as an owner",
   "owner.signIn.intro":
     "Inviting and removing editors, and connecting a domain, need an owner's access on {host}, which everyday sign-in doesn't have. Sign in as an owner for this tab only.",
@@ -1325,7 +1357,8 @@ export const defaultStrings = {
   "security.add.error.name-invalid": "{host} can't use that as a project's name.",
   "security.add.error.not-allowed": "That token can't create projects, or write their build setup.",
   "security.add.error.not-installed": "{host} needs the sign-in service's app installed there first.",
-  "security.add.error.other": "The sign-in page couldn't be made.",
+  "security.add.error.other":
+    "The sign-in page couldn't be made. Try again. If it keeps happening, the details below can help a developer.",
   "security.added.project": "The sign-in page's project is ready:",
   "security.added.github-pages":
     "GitHub Pages is putting it online. Point the domain at GitHub Pages as the project's Settings → Pages says, and wait for its certificate.",
@@ -1965,7 +1998,8 @@ export const defaultStrings = {
     "{address} doesn't look like a WordPress site, or its API is turned off. Import an export file instead.",
   "import.error.blocks":
     "Importing needs blocks this site doesn't have: {blocks}. A developer can add Goodfellow's built-in blocks to goodfellow.config.tsx.",
-  "import.error.other": "The WordPress site couldn't be imported.",
+  "import.error.other":
+    "The WordPress site couldn't be imported. Try again. If it keeps happening, the details below can help a developer.",
   "markdownImport.title": "Import Markdown files",
   "markdownImport.intro":
     "Bring in a folder of Markdown files, such as another website's content or notes. You choose which folders become pages and which become collections, and see what comes across before anything changes. Links between the files and the pictures beside them come too.",
@@ -1993,7 +2027,8 @@ export const defaultStrings = {
   "markdownImport.doneDraft": "Imported {name} into a draft. Publish it from the bar at the top when it's ready.",
   "markdownImport.message": "Import the Markdown files in {name}",
   "markdownImport.error.none": "That folder has no Markdown files in it. Choose the folder the .md files are in.",
-  "markdownImport.error.other": "The files couldn't be imported.",
+  "markdownImport.error.other":
+    "The files couldn't be imported. Try again. If it keeps happening, the details below can help a developer.",
   "markdownImport.names.item": "Item",
   "markdownImport.names.all": "See all",
   "markdownImport.note.drafts": "Drafts aren't imported unless you ask: {items}.",
@@ -2023,7 +2058,8 @@ export const defaultStrings = {
     "Download this site as a WordPress export file, to move it to WordPress or keep a copy. Pages keep their addresses and blocks become WordPress's, items of collections with pages become posts, and menus come too. In WordPress, go to Tools → Import → WordPress, choose the file, and tick “Download and import file attachments”, which copies the media from this site.",
   "export.download": "Download the export file",
   "export.done": "Downloaded the export file.",
-  "export.error": "The export file couldn't be made.",
+  "export.error":
+    "The export file couldn't be made. Try again. If it keeps happening, the details below can help a developer.",
   "export.summary.pages": "Pages: {count}",
   "export.summary.posts": "Posts: {count}",
   "export.summary.media": "Media files, which WordPress copies from this site: {count}",
@@ -2049,7 +2085,8 @@ export const defaultStrings = {
   "markdownExport.download": "Download the Markdown files",
   "markdownExport.working": "Adding files to the download: {done} of {total}",
   "markdownExport.done": "Downloaded the Markdown files.",
-  "markdownExport.error": "The Markdown files couldn't be made.",
+  "markdownExport.error":
+    "The Markdown files couldn't be made. Try again. If it keeps happening, the details below can help a developer.",
   "markdownExport.summary.items": "Collection items: {count}",
   "markdownExport.summary.media": "Media files: {count}",
   "markdownExport.note.leftOutBlock": "Markdown can't hold the {name} block, so it was left out: {items}.",
@@ -2524,6 +2561,8 @@ export const defaultStrings = {
   "theme.previewDark": "Dark",
   "theme.pickColor": "Choose a color for {name}",
   "preview.darkMode": "Preview in dark mode",
+  "preview.frameTitle": "Preview of the site",
+  "preview.frameTitlePage": "Preview of {path}",
   "theme.code": "Code colors",
   "theme.codeHint":
     "The colors of code in Code blocks and Markdown. Code that looks like the page uses the light colors, and the dark colors in dark mode.",
@@ -2537,8 +2576,8 @@ export const defaultStrings = {
   "theme.codePreviewTitle": "My site",
 
   "menus.intro": "Menus are lists of links. Show one anywhere with the Menu block, using its name.",
-  "menus.empty": "There are no menus yet.",
-  "menus.add": "Add menu",
+  "menus.empty": "There are no menus yet. Choose New menu to make one for the header or footer.",
+  "menus.add": "New menu",
   "menus.newName": "New menu name",
   "menus.nameInvalid": "Use lowercase letters, numbers, and hyphens, and a name no other menu uses.",
   "menus.deleteMenu": "Delete menu",
@@ -2582,10 +2621,10 @@ export const defaultStrings = {
 
   "redirects.intro":
     "Send visitors from an old address to a new one, such as when a page has moved or this site replaced an older one. Search engines move the old address's place in their results to the new one.",
-  "redirects.empty": "There are no redirects yet.",
+  "redirects.empty": "There are no redirects yet. Choose New redirect when a page moves, so old links still work.",
   "redirects.from": "Old address",
   "redirects.to": "Send visitors to",
-  "redirects.add": "Add redirect",
+  "redirects.add": "New redirect",
   "redirects.remove": "Remove",
   "redirects.message": "Message while visitors are sent on",
   "redirects.messageHint":
@@ -2644,7 +2683,8 @@ export const defaultStrings = {
   "synced.screenTitle": "Synced blocks",
   "synced.intro":
     "A synced block is kept once and shown wherever it's placed: change it here, and every page that shows it changes when you publish. Place one on a page with the Synced block block, or choose a block on a page and use Save as synced block.",
-  "synced.empty": "There are no synced blocks yet.",
+  "synced.empty":
+    "There are no synced blocks yet. Make one to show the same content, like opening hours, on many pages and change it in one place.",
   "synced.new": "New synced block",
   "synced.newTitle": "New synced block",
   "synced.create": "Create",
@@ -2667,7 +2707,8 @@ export const defaultStrings = {
   "synced.back": "All synced blocks",
   "synced.message": "Update the synced block {title}",
   "synced.editorUsed": "Changes show on {places} when you publish.",
-  "synced.editorUnused": "Nothing shows this synced block yet. Place it on a page with the Synced block block.",
+  "synced.editorUnused":
+    "Nothing shows this synced block yet. To use it, add a Synced block to a page and choose it there.",
   "synced.languageShared":
     "Pages in {language} show the main language's version of this synced block. Give {language} a version of its own to translate its words.",
   "synced.languageCopy": "Make a version for {language}",
@@ -2681,7 +2722,7 @@ export const defaultStrings = {
   "synced.save": "Save as synced block",
   "synced.saveHint": "Keep the chosen block once, to show it on other pages too and change it everywhere at once",
   "synced.saveTitle": "Save as synced block",
-  "synced.saveAction": "Save",
+  "synced.saveAction": "Save as synced block",
   "synced.detach": "Detach",
   "synced.detachHint": "Put the synced block's own blocks here, to change them on this page alone",
 } as const;

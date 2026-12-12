@@ -229,12 +229,14 @@ test("asks before leaving a page with unpublished changes", async ({ page }) => 
   await canvas(page).getByRole("heading", { name: "About us" }).click();
   await field(page, "text").fill("Unsaved heading");
 
-  page.once("dialog", (dialog) => void dialog.dismiss());
   await page.getByRole("link", { name: "Site settings" }).click();
+  const leave = page.getByRole("dialog", { name: "Leave without publishing?" });
+  await leave.getByRole("button", { name: "Stay on this page" }).click();
+  await expect(leave).toBeHidden();
   await expect(page).toHaveURL(/#\/pages\/edit/);
 
-  page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("link", { name: "Site settings" }).click();
+  await leave.getByRole("button", { name: "Leave and lose changes" }).click();
   await expect(page).toHaveURL(/#\/settings\/general$/);
 });
 

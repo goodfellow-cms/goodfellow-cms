@@ -16,9 +16,9 @@ Click **Edit** beside a page. The editor shows the page with the site's own head
 
 ![The editor, with the blocks to add on the left, the home page in the middle and the page's settings on the right](/screenshots/editor.png)
 
-- **Add a block** by dragging it from the list on the left onto the page. Each block has its own icon. Blocks are grouped: layout, text, buttons and forms, media, navigation, collections, and any [added to the site](/docs/add-blocks). The groups that fit what you're editing start open, such as navigation in the header and footer, and the rest open with a click. To find a block without looking through the groups, type in **Search blocks** at the top of the list: it finds blocks by their names and by other words for them, such as "divider", "columns", or "picture", and WordPress's names for its blocks, such as "Cover". Drag a block from what it finds as from the list; Escape shows the groups again.
+- **Add a block** by dragging it from the list on the left onto the page. Each block has its own icon. Blocks are grouped: layout, text, buttons and forms, media, navigation, collections, and any [added to the site](/docs/add-blocks). The groups that fit what you're editing start open, such as navigation in the header and footer, and the rest open with a click. To find a block without looking through the groups, type in **Search blocks** at the top of the list: it finds blocks by their names and by other words for them, such as "divider", "columns", or "picture", and WordPress's names for its blocks, such as "Cover". Drag a block from what it finds as from the list; Escape shows the groups again. Without dragging, the **+** beside a block, or Enter on it, adds it just after the chosen block, or at the end of the page.
 - **Change a block** by clicking it: its settings appear on the right. Text in headings and text blocks can also be typed straight onto the page.
-- **Move a block** by dragging it, or by the handle in its toolbar, which is easier with a large block such as a section; remove it from its toolbar.
+- **Move a block** by dragging it, or by the handle in its toolbar, which is easier with a large block such as a section; or choose it and use **Move up** and **Move down** at the top of its settings. Remove it from its toolbar.
 - **Undo and redo** with the buttons above the page, or Ctrl+Z and Ctrl+Shift+Z (see [Keyboard shortcuts](#keyboard-shortcuts)).
 - **Phones and tablets:** **Tablet** and **Phone** above the page show it as wide as one, and **Full width** goes back.
 - **Another editor:** where the site has a [plugin with a page editor of its own](/docs/plugins#a-page-editor-of-its-own), **Editor** above the page chooses it or the standard editor, and your browser remembers your choice. What you've changed so far comes with you when you switch. If the other editor can't keep something you changed, such as a block the site doesn't have, you're asked first, since switching would leave those changes behind.
@@ -37,6 +37,7 @@ On a Mac, use ⌘ where these say Ctrl. Press **?** anywhere in the admin panel,
 - **Ctrl+Z** undoes, and **Ctrl+Shift+Z** or **Ctrl+Y** redoes, in the editors and in Site Settings. In a text box, they undo and redo your typing instead.
 - **Ctrl+K** opens **Go to…**: type part of a page's, item's, collection's, or synced block's name, or a screen's, such as Media or Colors & fonts, then choose it with the arrow keys and Enter. Leaving a screen with unpublished changes asks first, as any link does.
 - **?** lists these shortcuts.
+- **Without a mouse:** Tab reaches the **Blocks** and **Outline** tabs, the blocks in the list, and the blocks on the page. Enter or Space on a block in the list adds it, and on a block on the page chooses it, so its settings, with **Move up** and **Move down**, appear on the right.
 
 They work in the standard editor; a [plugin's page editor](/docs/plugins#a-page-editor-of-its-own) has its own.
 

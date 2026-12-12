@@ -127,7 +127,8 @@ export function PublishedNotice({ onHide }: { onHide: () => void }) {
     return () => window.clearTimeout(timer);
   }, [onHide]);
   return (
-    <p ref={ref} className="gfa-published" role="status" style={place ?? { visibility: "hidden" }}>
+    // Transparent, not hidden, until it's placed: screen readers skip a status message that's hidden when it appears.
+    <p ref={ref} className="gfa-published" role="status" style={place ?? { opacity: 0 }}>
       {t("publish.done")}
     </p>
   );
@@ -156,12 +157,52 @@ export function docsLink(page: string, section?: string): string {
  * and choosing it opens `href`, a page of the documentation, in a new tab.
  */
 export function InfoBubble({ label, text, href }: { label: string; text: string; href: string }) {
+  const t = useStrings();
   const id = useId();
+  // Escape hides the words, as WCAG 1.4.13 asks, until the pointer and focus have both left and come back.
+  const [dismissed, setDismissed] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const bubble = ref.current;
+    if (!bubble) return;
+    let hovered = false;
+    const focused = () => bubble.contains(document.activeElement);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || (!hovered && !focused()) || bubble.hasAttribute("data-dismissed")) return;
+      setDismissed(true);
+      // Only the words close: a dialog around the bubble stays open.
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const onEnter = () => {
+      hovered = true;
+    };
+    const onLeave = () => {
+      hovered = false;
+      if (!focused()) setDismissed(false);
+    };
+    const onFocusOut = (event: FocusEvent) => {
+      if (!hovered && !bubble.contains(event.relatedTarget as Node | null)) setDismissed(false);
+    };
+    // Captured, so Escape reaches the bubble before a dialog it's in.
+    document.addEventListener("keydown", onKeyDown, true);
+    bubble.addEventListener("mouseenter", onEnter);
+    bubble.addEventListener("mouseleave", onLeave);
+    bubble.addEventListener("focusout", onFocusOut);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      bubble.removeEventListener("mouseenter", onEnter);
+      bubble.removeEventListener("mouseleave", onLeave);
+      bubble.removeEventListener("focusout", onFocusOut);
+    };
+  }, []);
   return (
-    <span className="gfa-info">
+    <span ref={ref} className="gfa-info" data-dismissed={dismissed || undefined}>
       <a className="gfa-info-button" href={href} target="_blank" rel="noopener noreferrer" aria-describedby={id}>
         <Info size={16} aria-hidden="true" />
-        <span className="gfa-visually-hidden">{label}</span>
+        <span className="gfa-visually-hidden">
+          {label} {t("app.opensNewTab")}
+        </span>
       </a>
       <span id={id} role="tooltip" className="gfa-info-text">
         {text}

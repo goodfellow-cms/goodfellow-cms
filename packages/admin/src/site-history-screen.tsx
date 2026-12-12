@@ -22,6 +22,7 @@ import { pageTitle } from "./changes.js";
 import { mediaUrl } from "./media.js";
 import { createMediaPreviews } from "./media-previews.js";
 import { PreviewFrame } from "./preview.js";
+import { usePublishErrorMessage } from "./publish-failure.js";
 import { type DownloadProgress, downloadName, siteCopyArchive } from "./site-download.js";
 import { type StringKey, type Translate, useStrings } from "./strings.js";
 import { Button, Dialog, ErrorMessage, Field } from "./ui.js";
@@ -242,6 +243,7 @@ const SINCE: Record<SiteChange["since"], StringKey> = {
 
 function PublishDetail({ version, onRestored }: { version: FileVersion; onRestored: (date: string) => void }) {
   const t = useStrings();
+  const publishMessage = usePublishErrorMessage();
   const { site, versions, readFile, listFiles, changedPaths, publish, siteUrl, mediaPreviews } = useAdmin();
   const { content: now, revision } = useSiteContent();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
@@ -369,10 +371,7 @@ function PublishDetail({ version, onRestored }: { version: FileVersion; onRestor
             </>
           )}
           {failure && failure.reason !== "checks" && (
-            <ErrorMessage
-              message={t(failure.reason === "conflict" ? "publish.conflict" : "publish.error")}
-              error={failure.error}
-            />
+            <ErrorMessage message={publishMessage(failure.reason, failure.error)} error={failure.error} />
           )}
           {pages.length > 0 && (
             <Field label={t("siteHistory.page")}>

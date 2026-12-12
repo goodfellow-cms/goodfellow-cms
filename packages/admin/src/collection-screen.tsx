@@ -411,10 +411,13 @@ function ViewEntry({ item }: { item: Entry }) {
 function EntriesTable({
   collection,
   actionsLabel,
+  empty,
   title,
   actions,
 }: {
   collection: Collection;
+  /** What shows when there are no items yet. */
+  empty: string;
   /** What the column of actions is called, for screen readers. */
   actionsLabel: string;
   title: (item: Entry) => ReactNode;
@@ -422,7 +425,7 @@ function EntriesTable({
 }) {
   const t = useStrings();
   const { settings } = collection;
-  if (collection.entries.length === 0) return <p>{t("entries.empty", { name: settings.name })}</p>;
+  if (collection.entries.length === 0) return <p>{empty}</p>;
   return (
     <table className="gfa-table">
       <thead>
@@ -479,6 +482,7 @@ function SourcedEntries({ collection, source }: { collection: Collection; source
           <EntriesTable
             collection={collection}
             actionsLabel={t("pages.view")}
+            empty={t("entries.empty", { name: settings.name })}
             title={(item) => (
               <>
                 {entryTitle(item)}
@@ -519,7 +523,8 @@ function FileEntries({ collection }: { collection: Collection }) {
 
         <EntriesTable
           collection={collection}
-          actionsLabel={t("pages.edit")}
+          actionsLabel={t("pages.actions")}
+          empty={t("entries.emptyAdd", { name: settings.name, entry })}
           title={(item) => (
             <>
               <a href={entryEditorHref(collection.id, item.slug)} className="gfa-link-strong">
