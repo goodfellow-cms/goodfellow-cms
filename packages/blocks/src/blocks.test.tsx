@@ -304,6 +304,12 @@ describe("built-in blocks", () => {
     }
   });
 
+  it("draws a code block's focus inside it, since the box around the code hides what's outside it", async () => {
+    const code = { id: "c", code: "let a = 1;", language: "javascript", title: "", copyLabel: "", className: "" };
+    const html = await render([{ type: "Code", props: { ...code, colors: "page" } }]);
+    expect(html).toMatch(/<div tabindex="0" class="[^"]*focus-visible:-outline-offset-2[^"]*"/);
+  });
+
   it("colors code like the page by default, with Shiki's dark colors on sites with dark mode", async () => {
     const code = { id: "c", code: "let a = 1;", language: "javascript", title: "", copyLabel: "", className: "" };
     const light = await render([{ type: "Code", props: { ...code, colors: "page" } }]);

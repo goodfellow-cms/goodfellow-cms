@@ -19,6 +19,10 @@
     margin-inline: auto;
   }
 
+  .gf-prose.text-right :where(p, ul, ol, blockquote, hr) {
+    margin-inline-start: auto;
+  }
+
   /* Puck wraps rich text in its own elements, so match the content tags rather than direct children. */
   .gf-prose :where(p, ul, ol, blockquote, pre, hr, h2, h3, h4, table):not(:first-child) {
     margin-top: 1em;

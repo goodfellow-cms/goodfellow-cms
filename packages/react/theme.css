@@ -42,7 +42,8 @@
   --color-popover: var(--popover, var(--background));
   --color-popover-foreground: var(--popover-foreground, var(--foreground));
   --color-destructive: var(--destructive, #dc2626);
-  --color-input: var(--input, color-mix(in oklab, var(--foreground) 38%, var(--background)));
+  /* Mixed from the text and background, not the border, so a field's edge has WCAG's 3:1 for controls either way. */
+  --color-input: var(--input, color-mix(in oklab, var(--foreground) 45%, var(--background)));
   --color-ring: var(--ring, var(--primary));
   --font-sans: var(--gf-font-body);
   --font-body: var(--gf-font-body);
@@ -60,9 +61,18 @@
     border-color: var(--color-border);
   }
 
+  /*
+   * The ring is the primary color unless custom CSS sets one, which a theme
+   * can make the same as the background, so a band of the background and a
+   * line of the text's color go around it: focus shows whatever the ring's
+   * color. A block's own shadow or ring classes replace the band and line.
+   */
   :where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
+    box-shadow:
+      0 0 0 4px var(--color-background),
+      0 0 0 6px var(--color-foreground);
   }
 
   /*
@@ -158,6 +168,7 @@
 
   .gf-consent button:hover {
     background-color: var(--color-accent);
+    color: var(--color-accent-foreground);
   }
 
   .gf-consent [data-gf-consent-accept],
@@ -170,6 +181,7 @@
   .gf-consent [data-gf-consent-accept]:hover,
   .gf-consent-placeholder button:hover {
     background-color: var(--color-primary);
+    color: var(--color-primary-foreground);
     opacity: 0.9;
   }
 
