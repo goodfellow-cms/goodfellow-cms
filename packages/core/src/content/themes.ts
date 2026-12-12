@@ -252,9 +252,12 @@ function cssUrls(text: string): string[] {
         continue;
       }
     }
-    const paren = text.indexOf(")", inner);
+    // An unquoted address, or a bad one, ends at the next ")" that isn't escaped (`url(a\)b)`), quotes and all, as
+    // browsers read it.
+    let paren = inner;
+    while (paren < text.length && text.charAt(paren) !== ")") paren += text.charAt(paren) === "\\" ? 2 : 1;
     // Without a ")" after it, no later address ends.
-    if (paren === -1) break;
+    if (paren >= text.length) break;
     values.push(text.slice(inner, paren));
     at = Math.max(paren + 1, after);
   }

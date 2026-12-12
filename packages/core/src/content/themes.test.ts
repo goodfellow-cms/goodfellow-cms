@@ -140,6 +140,10 @@ describe("the theme's CSS", () => {
     expect(loads(".a{content:'url(data:x'}.b{background:url( 'https://other.example/q.png' )}")).toEqual([
       "https://other.example/q.png",
     ]);
+    // An escaped ")" doesn't end an unquoted address, so a quote after it can't hide a later one.
+    expect(loads('a{b:url(x\\)" ) } c{background:url(https://tracker.example/y)}')).toContain(
+      "https://tracker.example/y",
+    );
     expect(loads("@import/**/'https://other.example/a.css';")).toEqual(["https://other.example/a.css"]);
     expect(loads('@\\69mport "https://other.example/a.css";')).toEqual(["https://other.example/a.css"]);
     expect(loads('@\\000069 mport "https://other.example/a.css";')).toEqual(["https://other.example/a.css"]);
