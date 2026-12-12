@@ -4,5 +4,10 @@
   "description": "The wrangler release docs.yml uploads the docs with, installed with npm ci from this lockfile.",
   "dependencies": {
     "wrangler": "4.156.1"
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "^8.23.0"
+    }
   }
 }
