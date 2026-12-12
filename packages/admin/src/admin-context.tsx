@@ -55,7 +55,7 @@ import type { MediaFieldKind } from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ChecksDialog } from "./checks-dialog.js";
-import { browserDraftKeeper, draftAndLive, rememberDraft, rememberedDraft } from "./drafts.js";
+import { browserDraftKeeper, draftAndLive, draftKey, rememberDraft, rememberedDraft } from "./drafts.js";
 import { useEditorText } from "./editor-text.js";
 import {
   type FrameClient,
@@ -386,8 +386,9 @@ export function AdminProvider({
   const t = useStrings();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [deploy, setDeploy] = useState<DeployProgress>();
-  // Drafts: the backend's own, on branches other editors see, or one kept in this browser.
-  const key = siteKey(siteUrl);
+  // Drafts: the backend's own, on branches other editors see, or one kept in this browser, for whoever signed in, so
+  // the next person to sign in on this computer never opens it, however the sign-in before theirs ended.
+  const key = draftKey(siteKey(siteUrl), account?.user.login);
   const backendDrafts = isGitBackend(store) ? store.drafts : undefined;
   const siteDrafts = useMemo<SiteDrafts>(
     () => backendDrafts ?? keptDrafts(store, browserDraftKeeper(key)),

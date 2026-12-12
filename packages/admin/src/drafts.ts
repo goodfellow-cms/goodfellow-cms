@@ -26,6 +26,27 @@ const SIGN_OUT_KEY = "goodfellow.drafts-sign-out";
  */
 const SIGNED_OUT = "\u0000signed-out";
 
+/**
+ * What the admin panel keeps a site's browser draft, and the draft it was working in, under: the site's address, and
+ * who signed in (`person`, their `login`) where anyone did, so someone else signing in on the same computer, after a
+ * sign-in ran out or a sign-out this browser never saw, never opens what another person kept. A space parts them,
+ * since addresses never have one. Backends with no sign-in, such as demos and the development servers, give no one.
+ */
+export function draftKey(site: string, person?: string): string {
+  return person === undefined ? site : `${site} ${person}`;
+}
+
+/** Who a key from `draftKey()` was kept for, or `undefined` for a site with no sign-in or a key from before keys had one. */
+function personOf(key: string): string | undefined {
+  const space = key.indexOf(" ");
+  return space === -1 ? undefined : key.slice(space + 1);
+}
+
+/** Whether what's kept under `key` is someone's other than `person`'s, which their keeper forgets as it's made. */
+function someoneElses(key: IDBValidKey, person: string): boolean {
+  return typeof key === "string" && key !== SIGNED_OUT && personOf(key) !== person;
+}
+
 type MarkStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /**
@@ -69,9 +90,14 @@ function request<T>(pending: IDBRequest<T>): Promise<T> {
  * Keeps the draft of a site whose backend has no drafts of its own (a
  * full-stack site's server, a demo, the development servers) in the browser's
  * IndexedDB, which can hold uploads too large for local storage, so it stays
- * when the tab closes. `key` tells apart sites served from the same address.
- * Where the browser keeps nothing, such as in some private windows, it's kept
- * only while the page is open.
+ * when the tab closes. `key` (`draftKey()`) tells apart sites served from the
+ * same address, and who signed in. Where it names someone, the keeper forgets
+ * every draft kept here for anyone else as it's made, so a draft doesn't wait
+ * in this browser for the next person to sign in after the sign-in it was kept
+ * under ran out, or after a sign-out this browser never saw (the site's own, or
+ * one whose site gives no address to sign out at). Where the browser keeps
+ * nothing, such as in some private windows, it's kept only while the page is
+ * open.
  */
 export function browserDraftKeeper(key: string): DraftKeeper {
   if (typeof indexedDB === "undefined") return closedOnSignOut(memoryKeeper());
@@ -92,11 +118,27 @@ export function browserDraftKeeper(key: string): DraftKeeper {
   // (only at an `http://` address other than this computer's), it's read straight away, and only local storage tells
   // a keeper made just before another tab's sign-out of it.
   const read = async () => request((await table("readonly")).get(SIGNED_OUT));
+  // Everyone else's drafts go in the same turn, before this keeper reads or writes anything. It's done as well as the
+  // browser lets it: where it can't, they stay in the table, but under keys no keeper of this person's ever reads. The
+  // trade-offs: two people signed in at this address in one browser at once lose each other's drafts, and a draft kept
+  // before drafts were kept for one person (under the site's address alone) is forgotten too, since nothing says whose
+  // it was. Where nobody signs in on this computer after a sign-in ran out, the draft stays for its own person to sign
+  // in again and find, as kept changes do (`kept-edits.ts`), rather than going when it's needed most.
+  const person = personOf(key);
+  const forgetOthers = async () => {
+    if (person === undefined) return;
+    try {
+      const store = await table("readwrite");
+      const keys = await request(store.getAllKeys());
+      await Promise.all(keys.filter((kept) => someoneElses(kept, person)).map((kept) => request(store.delete(kept))));
+    } catch {}
+  };
   const signedOutAs = new Promise<unknown>((resolve, reject) => {
     webLock(async () => {
+      await forgetOthers();
       await read().then(resolve, reject);
     }).then((tookTurn) => {
-      if (!tookTurn) read().then(resolve, reject);
+      if (!tookTurn) forgetOthers().then(read).then(resolve, reject);
     }, reject);
   });
   signedOutAs.catch(() => {});
@@ -336,19 +378,34 @@ function localStorageOrNone(): Storage | undefined {
   }
 }
 
-/** The draft this browser was working in on a site, so it opens again when the admin panel does. */
-export function rememberedDraft(site: string): string | undefined {
+/**
+ * The draft this browser was working in on a site, so it opens again when the admin panel does, under `key`
+ * (`draftKey()`): only for the person who was working in it. Where `key` names someone, which drafts anyone else was
+ * working in at this address is forgotten, as `browserDraftKeeper()` forgets their drafts.
+ */
+export function rememberedDraft(key: string): string | undefined {
   try {
-    return localStorage.getItem(`${CURRENT_KEY}:${site}`) ?? undefined;
+    const person = personOf(key);
+    if (person !== undefined) {
+      const others: string[] = [];
+      for (let index = 0; index < localStorage.length; index++) {
+        const stored = localStorage.key(index);
+        if (stored?.startsWith(`${CURRENT_KEY}:`) && someoneElses(stored.slice(CURRENT_KEY.length + 1), person)) {
+          others.push(stored);
+        }
+      }
+      for (const stored of others) localStorage.removeItem(stored);
+    }
+    return localStorage.getItem(`${CURRENT_KEY}:${key}`) ?? undefined;
   } catch {
     return undefined;
   }
 }
 
-export function rememberDraft(site: string, name: string | undefined): void {
+export function rememberDraft(key: string, name: string | undefined): void {
   try {
-    if (name) localStorage.setItem(`${CURRENT_KEY}:${site}`, name);
-    else localStorage.removeItem(`${CURRENT_KEY}:${site}`);
+    if (name) localStorage.setItem(`${CURRENT_KEY}:${key}`, name);
+    else localStorage.removeItem(`${CURRENT_KEY}:${key}`);
   } catch {
     // Without storage, the draft is still listed, and can be opened again.
   }
