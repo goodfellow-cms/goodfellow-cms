@@ -96,6 +96,14 @@ test("counts down, loads Giscus once, and runs custom HTML's scripts", async ({ 
   const clock = page.locator(".gf-countdown");
   const before = await clock.innerText();
   await expect.poll(() => clock.innerText(), { timeout: 3_000 }).not.toBe(before);
+  // Its own button stops it, named apart from the slideshow's.
+  const numbers = clock.locator(".gf-countdown-units");
+  await page.getByRole("button", { name: "Pause countdown" }).click();
+  const paused = await numbers.innerText();
+  await page.waitForTimeout(1_500);
+  expect(await numbers.innerText()).toBe(paused);
+  await page.getByRole("button", { name: "Resume countdown" }).click();
+  await expect.poll(() => numbers.innerText(), { timeout: 3_000 }).not.toBe(paused);
   await expect(page.locator(".giscus")).toHaveText("Giscus ran");
   await expect(page.locator('script[src^="https://giscus.app/"]')).toHaveCount(1);
   await expect(page.getByText("Script ran")).toBeVisible();

@@ -85,7 +85,7 @@ export function CountdownClock({
         ))}
       </div>
       <button type="button" className={classes.pause} onClick={() => setPaused(!paused)}>
-        {paused ? words.resume || "Resume" : words.pause || "Pause"}
+        {paused ? words.resume || "Resume countdown" : words.pause || "Pause countdown"}
       </button>
     </>
   );
