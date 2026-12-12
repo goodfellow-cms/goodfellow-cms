@@ -339,7 +339,7 @@ export function PagesScreen() {
               <th>{t("pages.column.title")}</th>
               <th>{t("pages.column.address")}</th>
               <th>
-                <span className="gfa-visually-hidden">{t("pages.edit")}</span>
+                <span className="gfa-visually-hidden">{t("pages.actions")}</span>
               </th>
             </tr>
           </thead>
@@ -355,6 +355,7 @@ export function PagesScreen() {
                     </a>
                     <ScheduleStatus schedule={page.content} content={content} />
                     <PageTranslations page={page} />
+                    {page.path === "/" && changeable && <p className="gfa-hint">{t("pages.homeFixed")}</p>}
                   </td>
                   <td>
                     <code>{page.path}</code>
@@ -400,7 +401,6 @@ export function PagesScreen() {
                           variant="ghost"
                           onClick={() => setDialog({ type: "delete", page })}
                           disabled={page.path === "/"}
-                          title={page.path === "/" ? t("pages.homeCantDelete") : undefined}
                         >
                           {t("pages.delete")}
                         </Button>

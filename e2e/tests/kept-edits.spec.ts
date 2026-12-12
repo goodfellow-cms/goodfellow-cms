@@ -61,7 +61,7 @@ test("puts back changes that weren't published after the tab closed, and forgets
 test("throws kept changes away when asked", async ({ page }) => {
   const next = await changeAndClose(page);
   await openPageEditor(next, "/about", "About us");
-  await next.getByRole("button", { name: "Throw them away" }).click();
+  await next.getByRole("button", { name: "Discard them" }).click();
   await expect(next.getByText("that weren't published")).toHaveCount(0);
   await expect.poll(() => keptCount(next)).toBe(0);
 

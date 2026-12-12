@@ -4,6 +4,8 @@ import type { Strings } from "../strings.js";
 export const strings: Strings = {
   "app.title": "Administración del sitio",
   "app.viewSite": "Ver el sitio",
+  "app.documentTitle": "{screen} · {site}",
+  "app.opensNewTab": "(se abre en una pestaña nueva)",
   "nav.pages": "Páginas",
   "nav.collections": "Colecciones",
   "nav.media": "Multimedia",
@@ -126,6 +128,14 @@ export const strings: Strings = {
   "editor.blockSearch": "Buscar bloques",
   "editor.blockSearchNone": "Ningún bloque coincide. Prueba con otra palabra, como «imagen» o «columnas».",
   "editor.blockSearchFound": "Bloques encontrados",
+  "editor.addBlock": "Añadir {block} a la página",
+  "editor.addBlockHint": "Pulsa Intro para añadir este bloque después del elegido, o arrástralo a la página.",
+  "editor.blockAdded": "{block} añadido a la página.",
+  "editor.blockMoved": "Movido a la posición {position} de {total}.",
+  "editor.moveGroup": "Mover este bloque",
+  "editor.moveUp": "Mover arriba",
+  "editor.moveDown": "Mover abajo",
+  "editor.canvasBlock": "Bloque {block}",
   "editor.standard": "Editor estándar",
   "editor.plugin.switchLoses":
     "Parte de lo que cambiaste en {editor} no se puede conservar en el otro editor, así que cambiar ahora deja atrás todo lo que cambiaste desde que abriste {editor}. ¿Cambiar de todos modos?\n\n{problems}",
@@ -142,7 +152,15 @@ export const strings: Strings = {
   "publish.done": "Publicado.",
   "publish.conflict":
     "Otra persona cambió el sitio desde que abriste esta página, así que tus cambios no se publicaron. Recarga para ver sus cambios y vuelve a hacer los tuyos.",
-  "publish.error": "No se pudieron publicar tus cambios. Comprueba tu conexión e inténtalo de nuevo.",
+  "publish.error":
+    "No se pudieron publicar tus cambios. Siguen aquí, así que inténtalo de nuevo. Si sigue pasando, los detalles de abajo pueden ayudar a un desarrollador.",
+  "publish.offline": "No se pudieron publicar tus cambios. Comprueba tu conexión e inténtalo de nuevo.",
+  "publish.forbidden":
+    "Tu cuenta ya no puede publicar en este sitio. Pide a uno de los propietarios del sitio que vuelva a darte acceso.",
+  "publish.rateLimited":
+    "{host} está recibiendo demasiadas solicitudes de esta cuenta. Espera un minuto y vuelve a publicar.",
+  "publish.rateLimitedNoHost":
+    "El servicio que aloja el sitio está recibiendo demasiadas solicitudes de esta cuenta. Espera un minuto y vuelve a publicar.",
   "publish.reloaded":
     "Esta es la página tal como la dejó la otra persona. Vuelve a hacer tus cambios o recupera los tuyos para publicarlos encima de los suyos.",
   "publish.putMineBack": "Recuperar mis cambios",
@@ -180,7 +198,7 @@ export const strings: Strings = {
   "draft.submit": "Enviar a revisión",
   "draft.submitted": "Enviado a revisión.",
   "draft.seeReview": "Verlo",
-  "draft.discard": "Descartar",
+  "draft.discard": "Descartar el borrador",
   "draft.discardTitle": "¿Descartar este borrador?",
   "draft.discardBody": "Se perderá todo lo que contiene. El sitio publicado se queda como está.",
   "draft.leave": "Volver al sitio publicado",
@@ -280,21 +298,27 @@ export const strings: Strings = {
   "checks.place.settings": "Ajustes del sitio",
   "checks.place.redirects": "Una redirección",
   "checks.place.file": "{file}",
-  "unsaved.confirm": "Tienes cambios que todavía no están publicados. ¿Salir de todos modos y perderlos?",
+  "unsaved.confirm":
+    "¿Salir sin publicar? Se perderán tus cambios en esta página. Elige Aceptar para salir o Cancelar para quedarte.",
+  "unsaved.title": "¿Salir sin publicar?",
+  "unsaved.body": "Se perderán tus cambios en esta página.",
+  "unsaved.leave": "Salir y perder los cambios",
+  "unsaved.stay": "Quedarme en esta página",
   "unsaved.label": "Cambios sin publicar",
   "pages.title": "Páginas",
   "pages.new": "Página nueva",
-  "pages.empty": "Este sitio todavía no tiene páginas.",
+  "pages.empty": "Este sitio todavía no tiene páginas. Elige Página nueva para añadir la primera.",
   "pages.column.title": "Título",
   "pages.column.address": "Dirección",
   "pages.look": "Ver",
   "pages.edit": "Editar",
+  "pages.actions": "Acciones",
   "pages.move": "Cambiar la dirección",
   "pages.duplicate": "Duplicar",
   "pages.delete": "Eliminar",
   "pages.view": "Ver",
   "pages.publishPage": "Publicar",
-  "pages.homeCantDelete": "La página de inicio no se puede eliminar.",
+  "pages.homeFixed": "La página de inicio siempre está en /, así que no se puede mover, programar ni eliminar.",
   "pages.schedule": "Programar",
   "pageSettings.search": "Más para los buscadores",
   "pageSettings.sharing": "Al compartir",
@@ -365,7 +389,7 @@ export const strings: Strings = {
   "movePage.message": "Mover la página «{title}» de {from} a {to}",
   "deletePage.title": "¿Eliminar {title}?",
   "deletePage.body":
-    "La página en {path} se quitará del sitio. Si algo del sitio enlaza a ella, primero hay que cambiar esos enlaces.",
+    "La página en {path} se quitará del sitio. Si algo del sitio enlaza a ella, primero hay que cambiar esos enlaces. Si vuelves a necesitarla, Ajustes del sitio → Historial del sitio puede restaurar el sitio como estaba antes.",
   "deletePage.submit": "Eliminar página",
   "deletePage.message": "Eliminar la página «{title}»",
   "address.invalid": "Usa letras minúsculas, números y guiones, con / entre las partes, como /quienes-somos.",
@@ -417,7 +441,8 @@ export const strings: Strings = {
   "collections.intro":
     "Las colecciones son grupos de elementos parecidos, como vídeos, eventos o personal. Cada colección tiene sus propios campos, y puede dar a cada elemento una página con un mismo diseño.",
   "collections.new": "Colección nueva",
-  "collections.empty": "Todavía no hay colecciones.",
+  "collections.empty":
+    "Todavía no hay colecciones. Una colección guarda cosas como eventos o noticias. Elige Colección nueva para crear una.",
   "collections.column.name": "Nombre",
   "collections.column.count": "Elementos",
   "collections.column.address": "Páginas",
@@ -448,6 +473,7 @@ export const strings: Strings = {
   "collection.back": "Volver a las colecciones",
   "entries.add": "Añadir {entry}",
   "entries.empty": "Todavía no hay nada en {name}.",
+  "entries.emptyAdd": "Todavía no hay nada en {name}. Elige Añadir {entry} para añadir lo primero.",
   "entries.sourced":
     "Los elementos de {name} vienen de otro sistema ({source}), donde se añaden y se cambian. Aquí se muestran como los muestra el sitio.",
   "entries.sourceUnread":
@@ -697,13 +723,17 @@ export const strings: Strings = {
   "media.upload": "Subir archivos",
   "media.uploading": "Subiendo…",
   "media.drop": "Suelta aquí los archivos para subirlos",
-  "media.empty": "Todavía no hay imágenes ni archivos.",
+  "media.empty": "Todavía no hay imágenes ni archivos. Elige Subir archivos o suelta archivos aquí.",
   "media.search": "Buscar un archivo",
   "media.noMatches": "Ningún archivo coincide.",
   "media.copy": "Copiar la dirección",
   "media.copied": "Copiada",
+  "media.copyFile": "Copiar la dirección de {name}",
+  "media.copiedAnnounced": "Se copió la dirección de {name}.",
   "media.replace": "Sustituir",
+  "media.replaceFile": "Sustituir {name}",
   "media.delete": "Eliminar",
+  "media.deleteFile": "Eliminar {name}",
   "media.uploaded": "Subido. Los visitantes ven los archivos nuevos cuando se actualiza el sitio publicado.",
   "media.uploadMessage": "Añadir {names}",
   "media.replaceMessage": "Sustituir {name}",
@@ -711,11 +741,12 @@ export const strings: Strings = {
     "{name} es un tipo de archivo distinto de {target}. Sustitúyelo por un archivo del mismo tipo o sube {name} como archivo nuevo.",
   "media.deleteMessage": "Eliminar {name}",
   "media.deleteTitle": "¿Eliminar {name}?",
-  "media.deleteBody": "{name} se quitará del sitio.",
+  "media.deleteBody":
+    "{name} se quitará del sitio. Si vuelves a necesitarlo, Ajustes del sitio → Historial del sitio puede restaurar el sitio como estaba antes.",
   "media.deleteUsed":
     "Se usa en: {places}. Elige otro archivo allí primero, porque el sitio no se puede publicar usando un archivo que ya no está.",
   "media.notUsed": "Nada del sitio lo usa.",
-  "media.select": "Seleccionar archivos",
+  "media.select": "Seleccionar",
   "media.selection": "Archivos seleccionados",
   "media.selected": "{count} seleccionados",
   "media.selectShown": "Seleccionar todos los mostrados",
@@ -736,6 +767,7 @@ export const strings: Strings = {
   "media.descriptionIn": "Descripción en {language}",
   "media.describeLanguages": "Los idiomas que dejes vacíos usan la descripción en el idioma principal del sitio.",
   "media.details": "Detalles",
+  "media.detailsFile": "Detalles de {name}",
   "media.detailsTitle": "Detalles de {name}",
   "media.detailsMessage": "Cambiar los detalles de {name}",
   "media.focus": "Punto de interés",
@@ -1128,7 +1160,8 @@ export const strings: Strings = {
   "domain.error.not-ready": "El certificado HTTPS todavía no está listo. Inténtalo de nuevo dentro de un rato.",
   "domain.error.changed":
     "El dominio del sitio en {host} cambió mientras tanto, así que no se cambió nada. Vuelve a cargar esta pantalla.",
-  "domain.error.other": "Algo salió mal.",
+  "domain.error.other":
+    "El cambio no se hizo y no se dio ningún motivo. Inténtalo de nuevo en un momento. Si sigue pasando, los detalles de abajo pueden ayudar a un desarrollador.",
   "owner.signIn.title": "Iniciar sesión como propietario",
   "owner.signIn.intro":
     "Invitar y quitar a quienes editan, y conectar un dominio, necesita acceso de propietario en {host}, que el inicio de sesión de cada día no tiene. Inicia sesión como propietario solo para esta pestaña.",
@@ -1197,7 +1230,8 @@ export const strings: Strings = {
   "security.add.error.not-allowed": "Ese token no puede crear proyectos ni escribir su configuración de generación.",
   "security.add.error.not-installed":
     "{host} necesita primero que se instale allí la app del servicio de inicio de sesión.",
-  "security.add.error.other": "No se pudo crear la página de inicio de sesión.",
+  "security.add.error.other":
+    "No se pudo crear la página de inicio de sesión. Inténtalo de nuevo. Si sigue pasando, los detalles de abajo pueden ayudar a un desarrollador.",
   "security.added.project": "El proyecto de la página de inicio de sesión está listo:",
   "security.added.github-pages":
     "GitHub Pages lo está poniendo en línea. Dirige el dominio a GitHub Pages como indica Settings → Pages del proyecto, y espera a su certificado.",
@@ -1861,7 +1895,8 @@ export const strings: Strings = {
     "{address} no parece un sitio de WordPress, o su API está desactivada. Importa un archivo de exportación.",
   "import.error.blocks":
     "Para importar hacen falta bloques que este sitio no tiene: {blocks}. Quien se ocupe del código puede añadir los bloques incluidos de Goodfellow a goodfellow.config.tsx.",
-  "import.error.other": "No se pudo importar el sitio de WordPress.",
+  "import.error.other":
+    "No se pudo importar el sitio de WordPress. Inténtalo de nuevo. Si sigue pasando, los detalles de abajo pueden ayudar a un desarrollador.",
   "markdownImport.title": "Importar archivos Markdown",
   "markdownImport.intro":
     "Trae una carpeta de archivos Markdown, como el contenido de otro sitio web o tus notas. Eliges qué carpetas pasan a ser páginas y cuáles colecciones, y ves lo que se trae antes de que cambie nada. También se traen los enlaces entre los archivos y las imágenes que están junto a ellos.",
@@ -1889,7 +1924,8 @@ export const strings: Strings = {
   "markdownImport.doneDraft": "Se importó {name} en un borrador. Publícalo desde la barra de arriba cuando esté listo.",
   "markdownImport.message": "Importar los archivos Markdown de {name}",
   "markdownImport.error.none": "Esa carpeta no tiene archivos Markdown. Elige la carpeta donde están los archivos .md.",
-  "markdownImport.error.other": "No se pudieron importar los archivos.",
+  "markdownImport.error.other":
+    "No se pudieron importar los archivos. Inténtalo de nuevo. Si sigue pasando, los detalles de abajo pueden ayudar a un desarrollador.",
   "markdownImport.names.item": "Elemento",
   "markdownImport.names.all": "Ver todo",
   "markdownImport.note.drafts": "Los borradores no se importan a menos que lo pidas: {items}.",
@@ -1922,7 +1958,8 @@ export const strings: Strings = {
     "Descarga este sitio como archivo de exportación de WordPress, para llevarlo a WordPress o guardar una copia. Las páginas mantienen sus direcciones y los bloques pasan a ser los de WordPress, los elementos de colecciones con páginas pasan a ser entradas, y los menús también se incluyen. En WordPress, ve a Herramientas → Importar → WordPress, elige el archivo y marca «Descargar e importar los archivos adjuntos», que copia el contenido multimedia desde este sitio.",
   "export.download": "Descargar el archivo de exportación",
   "export.done": "Se descargó el archivo de exportación.",
-  "export.error": "No se pudo crear el archivo de exportación.",
+  "export.error":
+    "No se pudo crear el archivo de exportación. Inténtalo de nuevo. Si sigue pasando, los detalles de abajo pueden ayudar a un desarrollador.",
   "export.summary.pages": "Páginas: {count}",
   "export.summary.posts": "Entradas: {count}",
   "export.summary.media": "Archivos multimedia, que WordPress copia desde este sitio: {count}",
@@ -1951,7 +1988,8 @@ export const strings: Strings = {
   "markdownExport.download": "Descargar los archivos Markdown",
   "markdownExport.working": "Añadiendo archivos a la descarga: {done} de {total}",
   "markdownExport.done": "Se descargaron los archivos Markdown.",
-  "markdownExport.error": "No se pudieron crear los archivos Markdown.",
+  "markdownExport.error":
+    "No se pudieron crear los archivos Markdown. Inténtalo de nuevo. Si sigue pasando, los detalles de abajo pueden ayudar a un desarrollador.",
   "markdownExport.summary.items": "Elementos de colecciones: {count}",
   "markdownExport.summary.media": "Archivos de medios: {count}",
   "markdownExport.note.leftOutBlock": "Markdown no puede contener el bloque {name}, así que se omitió: {items}.",
@@ -2438,6 +2476,8 @@ export const strings: Strings = {
   "theme.previewDark": "Oscuro",
   "theme.pickColor": "Elige un color para {name}",
   "preview.darkMode": "Vista previa en modo oscuro",
+  "preview.frameTitle": "Vista previa del sitio",
+  "preview.frameTitlePage": "Vista previa de {path}",
   "theme.code": "Colores del código",
   "theme.codeHint":
     "Los colores del código en los bloques Código y en Markdown. El código que se ve como la página usa los colores claros, y los oscuros en modo oscuro.",
@@ -2451,8 +2491,8 @@ export const strings: Strings = {
   "theme.codePreviewTitle": "Mi sitio",
   "menus.intro":
     "Los menús son listas de enlaces. Muestra uno en cualquier parte con el bloque Menú, usando su nombre.",
-  "menus.empty": "Todavía no hay menús.",
-  "menus.add": "Añadir menú",
+  "menus.empty": "Todavía no hay menús. Elige Menú nuevo para crear uno para el encabezado o el pie.",
+  "menus.add": "Menú nuevo",
   "menus.newName": "Nombre del menú nuevo",
   "menus.nameInvalid": "Usa letras minúsculas, números y guiones, y un nombre que no use ningún otro menú.",
   "menus.deleteMenu": "Eliminar menú",
@@ -2495,10 +2535,11 @@ export const strings: Strings = {
   "menus.newLink": "Enlace nuevo",
   "redirects.intro":
     "Envía a los visitantes de una dirección antigua a otra nueva, como cuando una página se ha movido o este sitio sustituye a uno anterior. Los buscadores pasan el puesto de la dirección antigua en sus resultados a la nueva.",
-  "redirects.empty": "Todavía no hay redirecciones.",
+  "redirects.empty":
+    "Todavía no hay redirecciones. Elige Redirección nueva cuando una página cambie de dirección, para que los enlaces antiguos sigan funcionando.",
   "redirects.from": "Dirección antigua",
   "redirects.to": "Enviar a los visitantes a",
-  "redirects.add": "Añadir redirección",
+  "redirects.add": "Redirección nueva",
   "redirects.remove": "Quitar",
   "redirects.message": "Mensaje mientras se envía a los visitantes",
   "redirects.messageHint":
@@ -2586,7 +2627,7 @@ export const strings: Strings = {
   "adminText.editor.message": "Cambiar las palabras del panel de administración en {language}",
   "adminText.problem.placeholders": "Necesita las mismas palabras entre llaves que el inglés, ni más ni menos.",
   "adminText.problem.too-long": "Es demasiado largo.",
-  "adminText.problem.empty": "Está vacío.",
+  "adminText.problem.empty": "Escribe una traducción, o deja el inglés quitando tu cambio.",
   "adminText.table.strings": "El panel de administración",
   "adminText.table.puck": "Los controles del editor",
   "adminText.table.labels": "Las etiquetas de los bloques",
@@ -2685,7 +2726,8 @@ export const strings: Strings = {
   "synced.screenTitle": "Bloques sincronizados",
   "synced.intro":
     "Un bloque sincronizado se guarda una vez y se muestra dondequiera que se coloque: cámbialo aquí, y todas las páginas que lo muestran cambian al publicar. Colócalo en una página con el bloque Bloque sincronizado, o elige un bloque en una página y usa Guardar como bloque sincronizado.",
-  "synced.empty": "Todavía no hay bloques sincronizados.",
+  "synced.empty":
+    "Todavía no hay bloques sincronizados. Crea uno para mostrar el mismo contenido, como el horario, en muchas páginas y cambiarlo en un solo lugar.",
   "synced.new": "Nuevo bloque sincronizado",
   "synced.newTitle": "Nuevo bloque sincronizado",
   "synced.create": "Crear",
@@ -2709,7 +2751,7 @@ export const strings: Strings = {
   "synced.message": "Actualizar el bloque sincronizado {title}",
   "synced.editorUsed": "Los cambios se ven en {places} al publicar.",
   "synced.editorUnused":
-    "Todavía nada muestra este bloque sincronizado. Colócalo en una página con el bloque Bloque sincronizado.",
+    "Todavía nada muestra este bloque sincronizado. Para usarlo, añade un Bloque sincronizado a una página y elígelo allí.",
   "synced.languageShared":
     "Las páginas en {language} muestran la versión del idioma principal de este bloque sincronizado. Dale a {language} una versión propia para traducir sus palabras.",
   "synced.languageCopy": "Crear una versión en {language}",
@@ -2724,7 +2766,7 @@ export const strings: Strings = {
   "synced.saveHint":
     "Guardar el bloque elegido una vez, para mostrarlo también en otras páginas y cambiarlo en todas a la vez",
   "synced.saveTitle": "Guardar como bloque sincronizado",
-  "synced.saveAction": "Guardar",
+  "synced.saveAction": "Guardar como bloque sincronizado",
   "synced.detach": "Separar",
   "synced.detachHint": "Poner aquí los bloques propios del bloque sincronizado, para cambiarlos solo en esta página",
 };

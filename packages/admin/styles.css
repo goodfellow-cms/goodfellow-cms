@@ -14,7 +14,8 @@
   --gfa-text: light-dark(#0f172a, #e2e8f0);
   --gfa-muted: light-dark(#64748b, #94a3b8);
   --gfa-border: light-dark(#e2e8f0, #1f2937);
-  --gfa-input-border: light-dark(#cbd5e1, #475569);
+  /* At least 3:1 against every surface it sits on, light and dark, so fields can be found (WCAG 1.4.11). */
+  --gfa-input-border: light-dark(#7b8799, #64748b);
   --gfa-accent: light-dark(#2563eb, #60a5fa);
   --gfa-accent-text: light-dark(#ffffff, #0b1120);
   --gfa-current-bg: light-dark(#eff6ff, #172554);
@@ -1700,10 +1701,10 @@ body,
 /* The box that chooses a file to delete with others, over its picture. */
 .gfa-media-check {
   position: absolute;
-  top: 14px;
-  left: 14px;
-  width: 20px;
-  height: 20px;
+  top: 12px;
+  left: 12px;
+  width: 24px;
+  height: 24px;
   accent-color: var(--gfa-accent);
 }
 
@@ -1801,8 +1802,8 @@ body,
 }
 
 .gfa-tag-remove {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   font: inherit;
   line-height: 1;
@@ -3013,6 +3014,73 @@ body,
 .gfa-drawer-item [class*="_DrawerItem-draggable_"] {
   justify-content: flex-start;
   padding-left: 34px;
+  padding-right: 38px;
+}
+
+/* Adds the block after the chosen one, for anyone who'd rather not drag it (Enter or Space on the item does too). */
+.gfa-add-block {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--gfa-muted);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--gfa-radius);
+  transform: translateY(-50%);
+}
+
+.gfa-add-block:hover {
+  color: var(--gfa-accent);
+  background: var(--gfa-current-bg);
+}
+
+/* Move up and Move down, at the top of a chosen block's settings. */
+.gfa-move-block {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 12px 16px 4px;
+  border: 0;
+}
+
+.gfa-move-block-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--gfa-text);
+  cursor: pointer;
+  background: var(--gfa-surface);
+  border: 1px solid var(--gfa-input-border);
+  border-radius: var(--gfa-radius);
+}
+
+.gfa-move-block-button:hover:not([aria-disabled="true"]) {
+  color: var(--gfa-accent);
+  border-color: var(--gfa-accent);
+}
+
+.gfa-move-block-button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.gfa-move-block-button:focus-visible,
+.gfa-add-block:focus-visible {
+  outline: 2px solid var(--gfa-accent);
+  outline-offset: 2px;
 }
 
 .gfa-drawer-item [class*="_DrawerItem-draggable_"] > :last-child:not([class*="_DrawerItem-name_"]) {
@@ -3078,8 +3146,14 @@ body,
   margin-inline-start: 6px;
 }
 
+/* 24 by 24 pixels to point at, around a 16-pixel icon. */
 .gfa-info-button {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  margin: -4px;
   color: var(--gfa-muted);
   border-radius: 999px;
 }
@@ -3112,10 +3186,27 @@ body,
     transform 140ms ease;
 }
 
+/* The words stay while the pointer moves onto them, and Escape hides them until the pointer or focus leaves. */
 .gfa-info:hover .gfa-info-text,
 .gfa-info:focus-within .gfa-info-text {
+  pointer-events: auto;
   opacity: 1;
   transform: translate(-50%, 0);
+}
+
+/* A bridge over the gap between the "i" and its words, so moving from one to the other doesn't hide them. */
+.gfa-info-text::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 8px;
+}
+
+.gfa-info[data-dismissed] .gfa-info-text {
+  pointer-events: none;
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

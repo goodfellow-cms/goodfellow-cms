@@ -2,11 +2,13 @@
  * Blocks' icons in the editor's block list (Puck's `drawerItem` override, and
  * the block search's results): the block's own from `withIcon()`, drawn from
  * its shapes, in place of Puck's drag handle, which every block shares.
- * Blocks without one get a plain box.
+ * Blocks without one get a plain box. Each also has an Add button
+ * (`AddBlockButton`), for adding a block without dragging it.
  */
 import type { BlockIcon } from "@goodfellow-cms/core";
 import { Box } from "lucide-react";
 import { createElement, type ReactNode } from "react";
+import { AddBlockButton, BLOCK_ATTRIBUTE } from "./keyboard.js";
 
 /** A block's icon, at the block list's size, in the text's color. */
 export function BlockIconSvg({ icon }: { icon?: BlockIcon | undefined }) {
@@ -33,13 +35,14 @@ export function BlockIconSvg({ icon }: { icon?: BlockIcon | undefined }) {
   );
 }
 
-/** Puck's block list item, with the block's icon before its name. */
+/** Puck's block list item, with the block's icon before its name and a button that adds it after. */
 export function drawerItemWithIcon(icons: ReadonlyMap<string, BlockIcon>) {
   return function DrawerItemWithIcon({ children, name }: { children: ReactNode; name: string }) {
     return (
-      <div className="gfa-drawer-item">
+      <div className="gfa-drawer-item" {...{ [BLOCK_ATTRIBUTE]: name }}>
         <BlockIconSvg icon={icons.get(name)} />
         {children}
+        <AddBlockButton name={name} />
       </div>
     );
   };

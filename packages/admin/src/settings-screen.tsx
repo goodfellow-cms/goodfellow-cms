@@ -52,6 +52,7 @@ import { MenusTab } from "./menus-editor.js";
 import { type AddedFontFiles, OwnFonts, useOwnFontsShown } from "./own-fonts.js";
 import { PartsEditor } from "./parts-editor.js";
 import { InlinePreviewFrame, PreviewFrame, type PreviewScheme, PreviewSchemeSwitch } from "./preview.js";
+import { usePublishErrorMessage } from "./publish-failure.js";
 import { filledRedirects, RedirectsEditor } from "./redirects-editor.js";
 import { type SettingsSection, sectionId, useUnsavedChanges } from "./router.js";
 import { useSignInExposed } from "./security-screen.js";
@@ -882,6 +883,7 @@ export function SettingsScreen({ tab, section }: { tab: SettingsTab; section?: S
     heading?.focus({ preventScroll: true });
   }, [tab, section]);
   const t = useStrings();
+  const publishMessage = usePublishErrorMessage();
   const { publish, reload, mediaPreviews } = useAdmin();
   const { content } = useSiteContent();
   // One history for every tab, so undo takes back the last change wherever it was made.
@@ -1047,7 +1049,7 @@ export function SettingsScreen({ tab, section }: { tab: SettingsTab; section?: S
         {status.type === "invalid" && <ErrorMessage message={t("publish.invalid")} />}
         {status.type === "failed" && (
           <ErrorMessage
-            message={t(status.reason === "conflict" ? "publish.conflict" : "publish.error")}
+            message={publishMessage(status.reason, status.error)}
             error={status.error}
             action={
               status.reason === "conflict" ? (
