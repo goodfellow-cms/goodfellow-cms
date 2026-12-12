@@ -121,7 +121,7 @@ Detailed reference for `@goodfellow-cms/admin` internals and demo mode. Read
   through the draft's `store` (`content`), and the string table's `publish.button`, `publish.publishing`, and
   `publish.done` become the `draft.*` ones. `DraftBanner` (`admin.tsx`) shows it on every screen, with **Publish all**
   (`drafts.publishAll()`: `checkPublish()` of all its `changes()` against the live site as it is now, then
-  `Draft.publish()`), **Submit for review**, **Throw away**, and **Back to the live site**, or offers to open the drafts
+  `Draft.publish()`), **Submit for review**, **Discard draft**, and **Back to the live site**, or offers to open the drafts
   `list()` gives, other editors' and Claude's included. The draft a browser works in is remembered in `localStorage`
   (`rememberDraft()` in `drafts.ts`) and opened again; opening or leaving one counts in `LoadState`'s `view`, which keys
   the screen so forms start again from what's loaded. Backends without `drafts` (full-stack sites' `appServer()`, demos,
