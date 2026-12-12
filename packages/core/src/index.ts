@@ -1049,7 +1049,9 @@ export {
   type SiteFilesRecord,
   UPDATE_CHECK,
   UPDATE_FILES,
+  UPDATE_LOCKFILE,
   UPDATE_REGISTRY,
+  updateLockfileScript,
 } from "./github-workflows.js";
 export {
   BUILD_DECISION,

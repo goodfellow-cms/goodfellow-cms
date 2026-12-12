@@ -32,8 +32,9 @@ Package guidance for `@goodfellow-cms/bitbucket`. See [AGENTS.md](../../AGENTS.m
   Scheduled publishing). Every step gets every repository variable, which the docs say, but the steps that run the
   site's code declare `BITBUCKET_READ_ONLY` (`auth.system.scopes` of `read:git:bitbucket` alone), so their token can't
   push: the lockfile and update steps leave their commits as `PUBLISH_PATCH`, which a step with `BITBUCKET_PUBLISHES`
-  that runs none of the site's code checks with `UPDATE_CHECK` and pushes (`publishStep()`, which also asks Vercel to
-  rebuild where the update step's `BUILD_DECISION` says so and nothing was published), and a plugin task's answer is
+  that runs none of the site's code checks with `UPDATE_CHECK`, writes the lockfile as `publish-update` does (the
+  lockfile step's with `writtenFirst`), and pushes (`publishStep()`, which also asks Vercel to rebuild where the update
+  step's `BUILD_DECISION` says so and nothing was published), and a plugin task's answer is
   pushed by a step of its own. `bitbucketUpdates().setup()` takes `update --commit` and, from older setups,
   `update --publish`.
 - **Editors:** Bitbucket gives permissions only to people already in the repository's workspace, so

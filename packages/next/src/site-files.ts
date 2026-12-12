@@ -86,16 +86,13 @@ export function nextSiteFiles(adminPage: string | undefined): readonly SiteFile[
 
 /**
  * What this release's package says its site files may hold (`SITE_FILES_RECORD`, which the build writes): by path,
- * the SHA-256 of the text it writes and of every text before it, a hash of nothing where a release before had no such
- * file. The jobs that publish nightly updates read it from npm, so an update can change those files only to
- * Goodfellow's own texts, whatever the job that made it ran.
+ * the SHA-256 of the text it writes. The jobs that publish nightly updates read it from npm, so an update can change
+ * those files only to the text of the release it installs, whatever the job that made it ran. The texts before it
+ * (`earlier`) are left out, since an update that wrote one, such as the admin page from before the editor's frames,
+ * which loads the site's blocks on the page that holds the editor's sign-in, would undo what this release fixed; going
+ * back to an earlier release installs that release, whose own record lists the text it writes.
  */
 export function siteFilesRecord(files: readonly SiteFile[] = NEXT_SITE_FILES): SiteFilesRecord {
   const hash = (text: string) => createHash("sha256").update(text).digest("hex");
-  return {
-    version: 1,
-    files: Object.fromEntries(
-      files.map((file) => [file.path, [...new Set([file.content, ...file.earlier].map(hash))]]),
-    ),
-  };
+  return { version: 1, files: Object.fromEntries(files.map((file) => [file.path, [hash(file.content)]])) };
 }

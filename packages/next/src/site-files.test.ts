@@ -19,12 +19,16 @@ describe("NEXT_SITE_FILES", () => {
     expect([...RELEASED_SITE_FILES].sort()).toEqual(NEXT_SITE_FILES.map((file) => file.path).sort());
   });
 
-  it("are listed in the package's record by the hash of every text a release has written", () => {
+  it("are listed in the package's record by the hash of the text this release writes, and no other", () => {
     const hash = (text: string) => createHash("sha256").update(text).digest("hex");
     const record = siteFilesRecord();
     for (const file of NEXT_SITE_FILES) {
-      expect(record.files[file.path]).toEqual([file.content, ...file.earlier].map(hash));
+      expect(record.files[file.path]).toEqual([hash(file.content)]);
+      // An earlier text, such as the admin page from before the editor's frames, which loads the site's blocks on
+      // the page that holds the editor's sign-in, is never one an update may write.
+      for (const earlier of file.earlier) expect(record.files[file.path]).not.toContain(hash(earlier));
     }
+    expect(NEXT_SITE_FILES.find((file) => file.path === "app/admin/page.tsx")?.earlier.length).toBeGreaterThan(0);
     // The build writes it into the package, where the publish jobs read it from npm.
     expect(JSON.parse(readFileSync(join(import.meta.dirname, "..", SITE_FILES_RECORD), "utf8"))).toEqual(record);
   });

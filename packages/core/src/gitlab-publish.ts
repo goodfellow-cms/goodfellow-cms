@@ -15,8 +15,10 @@
  * report's variables would reach the publish job and could change what it runs.
  */
 import { CACHE_DIR_VARIABLE, GITLAB_BUILD_CACHE } from "./build-cache.js";
-import { UPDATE_CHECK } from "./github-workflows.js";
-import { gitlabLockfileScript } from "./lockfile-setup.js";
+import { UPDATE_CHECK, updateLockfileScript } from "./github-workflows.js";
+import { gitlabLockfileScript, PUBLISH_PATCH } from "./lockfile-setup.js";
+
+export { PUBLISH_PATCH } from "./lockfile-setup.js";
 
 /** The environment whose jobs get the publishing key: only `PUBLISH_JOB` names it. */
 export const PUBLISH_ENVIRONMENT = "goodfellow-publish";
@@ -24,8 +26,6 @@ export const PUBLISH_ENVIRONMENT = "goodfellow-publish";
 export const DEPLOY_KEY_VARIABLE = "GOODFELLOW_DEPLOY_KEY";
 /** The deploy key's title in the project's settings, by which the Updates screen finds it again. */
 export const DEPLOY_KEY_TITLE = "Goodfellow publishing";
-/** The commits the prepare job made, as `git format-patch` writes them, for the publish job. */
-export const PUBLISH_PATCH = "goodfellow-publish.patch";
 /** Whether the prepare job found the site needs building, `true` or `false`, for the pages job. */
 export const BUILD_DECISION = "goodfellow-build.txt";
 /** The job that writes the lockfile and makes the update, committing them. */
@@ -91,6 +91,13 @@ export interface PublishJobOptions {
   rules: string;
   /** Shell lines, indented as the script's own are, for when the prepare job committed nothing. */
   unpublished?: string;
+  /**
+   * Whether the prepare job starts with `gitlabLockfileScript()`, which ends
+   * the job where it writes the lockfile, before any of the site's code runs,
+   * so a lockfile written for the packages `package.json` already named is
+   * published as it is (`updateLockfileScript({ writtenFirst })`).
+   */
+  lockfile?: boolean;
 }
 
 /**
@@ -108,7 +115,7 @@ export const KNOWN_HOSTS_VARIABLE = "GOODFELLOW_SSH_KNOWN_HOSTS";
  * started with can't change what they run. Where it can't publish, the jobs
  * after it build the site as it is.
  */
-export function gitlabPublishJob({ rules, unpublished }: PublishJobOptions): string {
+export function gitlabPublishJob({ rules, unpublished, lockfile = false }: PublishJobOptions): string {
   return `${PUBLISH_JOB}:
   image: node:22
   stage: test
@@ -128,6 +135,10 @@ export function gitlabPublishJob({ rules, unpublished }: PublishJobOptions): str
       if [ -f ${PUBLISH_PATCH} ] && [ ! -L ${PUBLISH_PATCH} ] && [ -s ${PUBLISH_PATCH} ]; then
         run git -c user.name="Goodfellow" -c user.email=publish@goodfellow.invalid am ${PUBLISH_PATCH}
         # The commits were made where the site's code ran, so only what an update or a lockfile changes is published.
+        run BASE="$CI_COMMIT_SHA" node -e '${UPDATE_CHECK}'
+        # An update's lockfile could name any package, so it's written again here, installing nothing and running
+        # none of the packages' code, and checked once more.
+        run BASE="$CI_COMMIT_SHA" node -e '${updateLockfileScript({ writtenFirst: lockfile })}'
         run BASE="$CI_COMMIT_SHA" node -e '${UPDATE_CHECK}'
         if [ -z "$${DEPLOY_KEY_VARIABLE}" ]; then
           echo "Nothing was published, since this job has no key to publish with: turn on updates on the admin panel's Updates screen, which adds one."
@@ -316,6 +327,6 @@ export function gitlabPagesPipelineJobs(options: PagesPipelineOptions): string {
     decision: true,
     rules,
   })}
-${gitlabPublishJob({ rules })}
+${gitlabPublishJob({ rules, lockfile: true })}
 ${gitlabPagesJob(options)}`;
 }
