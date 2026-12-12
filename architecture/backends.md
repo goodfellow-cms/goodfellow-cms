@@ -109,13 +109,15 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   had a day after the new Goodfellow release came out (`RELEASE_AGE_DAYS` ago where none changed, and publishing nothing
   where npm doesn't say when it came out), so no package the update job put in the lockfile reaches the main branch, and
   it refuses where the lockfile before didn't list every package `package.json` named, in its root's entry and as an
-  entry of its own, since npm would add those unchecked; and their `.gitlab-ci.yml` with `--commit` too, in a `prepare`
+  entry of its own (but optional peers, which npm gives none where it doesn't install them), since npm would add those
+  unchecked; and their `.gitlab-ci.yml` with `--commit` too, in a `prepare`
   job (`PREPARE_JOB`, core's `gitlab-publish.ts`: `gitlabPrepareJob()`, which also writes the lockfile,
   `gitlabLockfileScript()`, committing only, and stops once it has written one, running none of the site's code after,
   so the update waits for the next pipeline) on scheduled pipelines, with `GOODFELLOW_UPDATE`, and when `package.json`
   changes (`gitlabPublishRules()`), whose commits a `publish` job (`PUBLISH_JOB`, `gitlabPublishJob()`) that runs none
   of the site's code checks with `UPDATE_CHECK`, writes the lockfile as `publish-update` does (`updateLockfileScript({
-  writtenFirst: true })`, which keeps a lockfile the prepare job wrote for an unchanged `package.json`) and pushes over
+  writtenFirst: true })`, which keeps a lockfile the prepare job wrote for an unchanged `package.json`, and refuses one
+  whose root matched but which lacked an entry, since the prepare job didn't write that one) and pushes over
   SSH with a deploy key (`DEPLOY_KEY_TITLE`), checking GitLab's host key against `KNOWN_HOSTS_VARIABLE` where the
   project has it, whose private half is `DEPLOY_KEY_VARIABLE`, masked, protected and scoped to `PUBLISH_ENVIRONMENT`, so
   only that job has it, running git and Node.js under `env -i` so a pipeline's variables can't change them; the prepare

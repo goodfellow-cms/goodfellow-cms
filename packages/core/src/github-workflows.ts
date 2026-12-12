@@ -207,10 +207,14 @@ export function updateLockfileScript({ writtenFirst = false }: { writtenFirst?: 
     'if (!changed("package-lock.json")) process.exit(0);',
     'const site = read(show(base, "package.json")); const was = read(show(base, "package-lock.json")); const root = own(own(was, "packages"), "");',
     'const groups = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];',
-    'const current = Boolean(site) && root !== undefined && groups.every((key) => same(own(site, key), own(root, key))) && groups.every((key) => Object.keys(object(own(site, key))).every((name) => own(own(was, "packages"), "node_modules/" + name) !== undefined));',
+    "const named = Boolean(site) && root !== undefined && groups.every((key) => same(own(site, key), own(root, key)));",
+    // npm writes no entry for an optional peer it doesn't install, so those need none.
+    'const optional = (key, name) => key === "peerDependencies" && own(own(own(site, "peerDependenciesMeta"), name), "optional") === true;',
+    'const listed = named && groups.every((key) => Object.keys(object(own(site, key))).every((name) => optional(key, name) || own(own(was, "packages"), "node_modules/" + name) !== undefined));',
+    // Where the job wrote the lockfile first, it did so only where the root's lists differed (`LOCKFILE_CHECK`).
     writtenFirst
-      ? 'if (!current) { if (changed("package.json")) stop("it was written for packages package.json named before the update, which waits until it is published."); process.exit(0); }'
-      : 'if (!current) stop("package.json named packages it did not have before the update, so the update waits until it is written.");',
+      ? 'if (!named) { if (changed("package.json")) stop("it was written for packages package.json named before the update, which waits until it is published."); process.exit(0); } if (!listed) stop("the lockfile before named packages without an entry of their own, so it must be written again first.");'
+      : 'if (!listed) stop("package.json named packages it did not have before the update, so the update waits until it is written.");',
     'const kept = object(own(read(show("HEAD", "package-lock.json")), "packages"));',
     'const lock = { ...object(was), packages: Object.fromEntries(Object.entries(object(own(was, "packages"))).filter(([at]) => at === "" || Object.hasOwn(kept, at))) };',
     'const after = read(show("HEAD", "package.json")); const goodfellow = (name) => name.startsWith("@goodfellow-cms/") || name === "goodfellow" || name === "create-goodfellow";',

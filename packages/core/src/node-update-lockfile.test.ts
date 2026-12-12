@@ -267,6 +267,11 @@ globalThis.fetch = async (url) => url === ${JSON.stringify(`${NPM_REGISTRY}/${VE
     expect(unlisted.passed).toBe(false);
     expect(unlisted.output).toContain("the update waits until it is written");
     await expect(readFile(join(bin, "record.json"))).rejects.toThrow();
+    // Nor where the job wrote the lockfile first, which it does only where the root's lists differ.
+    const unlistedFirst = await run(updateLockfileScript({ writtenFirst: true }));
+    expect(unlistedFirst.passed).toBe(false);
+    expect(unlistedFirst.output).toContain("without an entry of their own");
+    await expect(readFile(join(bin, "record.json"))).rejects.toThrow();
     base = previous;
 
     // Where the job that made the commits wrote the lockfile before running any of the site's code, it's kept.
@@ -283,6 +288,45 @@ globalThis.fetch = async (url) => url === ${JSON.stringify(`${NPM_REGISTRY}/${VE
     const updated = await run(updateLockfileScript({ writtenFirst: true }));
     expect(updated.passed).toBe(false);
     expect(updated.output).toContain("package-lock.json was not published");
+  });
+
+  it("needs no entry for an optional peer npm doesn't install", async () => {
+    const peers = {
+      peerDependencies: { "goodfellow-peer": "*" },
+      peerDependenciesMeta: { "goodfellow-peer": { optional: true } },
+    };
+    git("reset", "--quiet", "--hard", base);
+    await writePackage({ ...SITE, ...peers });
+    await write(
+      "package-lock.json",
+      lockfile(
+        { dependencies: SITE.dependencies, ...peers },
+        {
+          "node_modules/@goodfellow-cms/core": fromNpm("@goodfellow-cms/core", "0.9.0"),
+          "node_modules/react": fromNpm("react", "19.3.0"),
+        },
+      ),
+    );
+    git("commit", "--quiet", "--all", "--message", "Name an optional peer");
+    base = git("rev-parse", "HEAD");
+    await writePackage({ ...UPDATED, ...peers });
+    await write("package-lock.json", lockfile({ dependencies: UPDATED.dependencies, ...peers }, {}));
+    for (const script of [UPDATE_LOCKFILE, updateLockfileScript({ writtenFirst: true })]) {
+      const result = await run(script);
+      expect(result.passed, result.output).toBe(true);
+      expect((await record()).args).toContain("--package-lock-only");
+    }
+
+    // A peer that isn't optional still needs one.
+    await writePackage({ ...UPDATED, peerDependencies: peers.peerDependencies });
+    git("add", "--all");
+    git("commit", "--quiet", "--message", "Make the peer required");
+    base = git("rev-parse", "HEAD");
+    await writePackage({ ...UPDATED, peerDependencies: peers.peerDependencies, version: "1.0.1" });
+    await write("package-lock.json", lockfile({ dependencies: UPDATED.dependencies, ...peers }, {}));
+    const required = await run();
+    expect(required.passed).toBe(false);
+    expect(required.output).toContain("the update waits until it is written");
   });
 
   it("writes an update's lockfile again in jobs whose lockfile is written first too", async () => {
