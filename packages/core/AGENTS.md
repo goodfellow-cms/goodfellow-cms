@@ -24,10 +24,11 @@ Package invariants for `@goodfellow-cms/core`. See [AGENTS.md](../../AGENTS.md) 
 - **Backends:** every backend capability goes through `GitBackend` in `src/git.ts` and must be implemented for
   `@goodfellow-cms/github`, `@goodfellow-cms/gitlab`, and `@goodfellow-cms/bitbucket` in the same change (or exposed as
   a capability flag when a host cannot support it).
-- **Spawning programs:** start external commands with `commandToRun()` (`src/node-command.ts`, quoting arguments for
-  `cmd.exe` on Windows and running everything else without a shell) or `npmCommand()` (`src/node-provenance.ts`) when
-  arguments come from a site's files. Never pass `shell: true` with an argument list. Use `slashes()` for Vite/watcher
-  globs.
+- **Spawning programs:** start external commands with `commandToRun()` (`src/node-command.ts`, which runs npm's and
+  npx's own scripts under Node on Windows, from `npm_execpath` or beside Node, falling back to cmd.exe with quoted
+  arguments, `cmdArgument()`, only where neither has them and refusing what cmd.exe reads in quotes, and runs everything
+  else without a shell) or `npmCommand()` (`src/node-provenance.ts`) when arguments come from a site's files. Never pass
+  `shell: true` with an argument list. Use `slashes()` for Vite/watcher globs.
 - **Patterns on long text:** avoid quadratic/polynomial regular expressions on untrusted or long text (such as `/\/+$/`,
   `/^-+|-+$/`, or `/<!--[\s\S]*?-->/`). Use `trimChars()`, `withoutTags()`, and forward scans (`withoutCssComments()`,
   `cssRegion()`, `prologEnd()`, `tagEnd()`, `replaceEnclosing()`, `tokens()`), and cover them in

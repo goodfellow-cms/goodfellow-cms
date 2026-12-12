@@ -19,11 +19,11 @@ Detailed reference for collections, sourced collections, synced blocks, calendar
   by where each sits in the owners' HTML (`fillHtml()`: escaped as text or as any attribute's value, an address at the
   start of one a browser follows or loads (`ADDRESS_ATTRIBUTES`) only where `isSafeUrl()` takes it, and left out in a
   tag outside a value, an address the owners made a script one themselves (`javascript:show('{title}')`, `data:…`), an
-  `on…` attribute, `srcdoc`, the address of code (`CODE_ADDRESSES`: a script's, `<base>`'s), `RAW_TEXT` elements such as
-  scripts and styles, and after `<svg>` or `<math>` (`FOREIGN`), read by other rules). Blocks that need the entry itself
-  read `useSite().entry` and `useSite().collection`, or Puck's `metadata` in `resolveFields` and `resolveData`. Wrap
-  blocks that only make sense in templates in `templateOnly()`, which leaves them out of the page, header, and footer
-  editors.
+  `on…` attribute, `style`, `srcdoc`, the address of code (`CODE_ADDRESSES`: a script's, `<base>`'s), `RAW_TEXT`
+  elements such as scripts and styles, and after `<svg>` or `<math>` (`FOREIGN`), read by other rules). Blocks that need
+  the entry itself read `useSite().entry` and `useSite().collection`, or Puck's `metadata` in `resolveFields` and
+  `resolveData`. Wrap blocks that only make sense in templates in `templateOnly()`, which leaves them out of the page,
+  header, and footer editors.
 - **Rich text from entries** is rendered through a hidden `richtext` field that `resolveData` fills in, so it's cleaned
   like any other rich text (see Puck's Rich text). Never render an entry's HTML directly.
 - **Markdown items:** a collection with `markdown: { body }` stores items as `<slug>.md`, the body field as the Markdown

@@ -15,11 +15,14 @@ and [architecture/nextjs.md](nextjs.md).
   on Postgres too where `DATABASE_URL` is set, so nothing outside `lib/env.ts` and `lib/db/` can come to depend on
   Cloudflare.
 - **Signing in:** sign-in tries are limited in the database (`SIGN_IN_LIMIT`, Better Auth's `rateLimit` table), by the
-  address `CLIENT_IP_HEADER` names (`cf-connecting-ip` on Workers), `proxy.ts` checks sessions in the database rather
-  than seeing a cookie or its cached copy, impersonated sessions can't edit, signing out takes the site's own pages
-  (`lib/sign-out.ts`), and `npm run new-admin` makes admins with Better Auth itself (`lib/db/new-admin.ts`, over
-  `createAdmin()` in `lib/admins.ts`), in D1 through wrangler or in Postgres; a site made on the setup page makes its
-  first admin at `/setup/` with its setup code instead (`lib/first-admin.ts`, see Starters and examples).
+  address `CLIENT_IP_HEADER` names (`cf-connecting-ip` on Workers), which signing up and making the first admin read
+  with `clientAddress()` (`lib/client-address.ts`: one address, never a list, IPv6 by its first 64 bits, kept only as an
+  HMAC keyed with `BETTER_AUTH_SECRET`, every request one visitor's without it, which the logs say once), `proxy.ts`
+  checks sessions in the database rather than seeing a cookie or its cached copy, impersonated sessions can't edit,
+  signing out takes the site's own pages (`lib/sign-out.ts`), and `npm run new-admin` makes admins with Better Auth
+  itself (`lib/db/new-admin.ts`, over `createAdmin()` in `lib/admins.ts`), in D1 through wrangler or in Postgres; a site
+  made on the setup page makes its first admin at `/setup/` with its setup code instead (`lib/first-admin.ts`, see
+  Starters and examples).
 - **Readers' sign-up:** readers sign up at `/sign-up/` (`lib/sign-up.ts`, its own route, since Better Auth's sign-up,
   which takes a password before the address is confirmed, is `disableSignUp`, and its confirmation routes are
   `disabledPaths`): as invitations are, an account with a password nobody knows (`MEMBER_ROLE`, in `lib/roles.ts` so the
@@ -27,7 +30,8 @@ and [architecture/nextjs.md](nextjs.md).
   to choose one, carrying the page to go on to (`sitePath()`, `lib/site-path.ts`, which the sign-in page's `nextPath()`
   uses too), so nobody signs in with an address until a password has been chosen from a link sent to it; signing up
   again before then sends a new link and takes the name just typed, so a stranger who asked first doesn't choose the
-  owner's (and reset emails greet nobody by name), an invitation takes such an account over, and an address with a
+  owner's (and reset emails greet nobody by name), an invitation takes such an account over (its name and role changed
+  under the account's link lock, in `passwordLink()`, so never while its own link is being used), and an address with a
   password, or an editor's, is sent nothing, with the same answer; `SIGN_UP_LIMIT` a network address
   (`SIGN_UP_FROM_IDENTIFIER` slots) and `VERIFY_ACCOUNT_LIMIT` an account (`VERIFY_SENT_IDENTIFIER` slots, given back
   where no link was made), names of `MAX_NAME_LENGTH` as sent, and the work after the answer (`inBackground()`).
@@ -49,9 +53,10 @@ and [architecture/nextjs.md](nextjs.md).
   own context, so `acceptInvitation()` is held too; a lock past `LINK_LOCK_SECONDS` can be taken by another request, so
   `unlockLinks()` lets go only of the holder's own; whoever finds it taken is asked to try again, `LINKS_BUSY`;
   `onPasswordReset` retires the account's other links and marks it joined); people are found by id, and listed a page at
-  a time; an admin can't change or remove themselves. Better Auth's admin routes are `disabledPaths`, and closed to the
-  browser however their path is spelled (`authRoute()`, `isAdminPluginPath()`), so only the server calls them and people
-  are managed only through `lib/editors.ts`.
+  a time; an admin can't change or remove themselves. Better Auth's admin routes are `disabledPaths`, as is
+  `/update-user`, since people change their name and picture nowhere on the site, and closed to the browser however
+  their path is spelled (`authRoute()`, `isAdminPluginPath()`), so only the server calls them and people are managed
+  only through `lib/editors.ts`.
 - **Owners:** admins are owners only with two-factor sign-in on (`isOwner()`, Better Auth's two-factor plugin, turned on
   at `/account/`, with backup codes stored encrypted, its tries limited as signing in is, `TWO_FACTOR_LIMIT`); with a
   password alone they're editors, and the editors API refuses them.
@@ -77,11 +82,15 @@ and [architecture/nextjs.md](nextjs.md).
   `BETTER_AUTH_SECRET` (`sealReader()`, `openReader()`: who it's for, until when, and a hash of the session token, so it
   stops counting at sign-out), read again from the database only once it runs out (`PAYWALL_SECONDS`, or the
   subscription's end), and loads sign-in at all only for requests with a session cookie (`readerFor()`); it answers
-  "Page not found" to the members' version's own address in any spelling (`routedPath()`, which every check in
-  `proxy.ts` uses). Subscriptions and purchases are Better Auth's `entitlement` model (`lib/entitlements.ts`, the only
-  file that reads it: `can()`, `subscribedUntil()`, `grant()`, `giveByHand()`, `currentSubscriptions()`), and the
-  Paywall block is `blocks/paywall.tsx`. The header's Sign-in and account links block (`blocks/account-links.tsx`) reads
-  who's signed in in the browser (`AccountLinksView`, a Client Component), since every page is the same for everyone.
+  "Page not found" to the members' version's own address in any spelling (`routedPaths()`: `.` and `..` segments
+  resolved, and, where that differs, not, since an escaped slash stays in one segment for the router: the members'
+  version's and signed-in pages' checks in `proxy.ts` cover both, and whether it's a page to choose a version of reads
+  the resolved one), and the cookie is `Secure` everywhere but this computer and its private network
+  (`onPrivateNetwork()`), since hosts that end HTTPS first hand the server `http:` addresses. Subscriptions and
+  purchases are Better Auth's `entitlement` model (`lib/entitlements.ts`, the only file that reads it: `can()`,
+  `subscribedUntil()`, `grant()`, `giveByHand()`, `currentSubscriptions()`), and the Paywall block is
+  `blocks/paywall.tsx`. The header's Sign-in and account links block (`blocks/account-links.tsx`) reads who's signed in
+  in the browser (`AccountLinksView`, a Client Component), since every page is the same for everyone.
 - **Payments:** readers pay through Stripe Checkout (`lib/stripe.ts`, the `stripe` SDK with its fetch client and Web
   Crypto, `stripeFor()`): the Buy button block (`blocks/buy-button.tsx`, `BUY_BUTTON_BLOCK`, whose editor note,
   `priceNote()`, says what's wrong with a price that isn't a price's id) is a form naming its page and its own id, never
@@ -123,10 +132,12 @@ and [architecture/nextjs.md](nextjs.md).
   coming back from Checkout while another request writes the same Session waits for it (`RETURN_WAITS_MS`) and writes
   once more, at once where it took this one's lock over (`StripeBusy`'s `takenOver`), going on after the waits; a
   customer Stripe no longer has is replaced (`accountCustomer()`'s `stale`) before Checkout; payments' routes answer
-  through `paymentsProblem()`, with a page linking back for a browser's form; each account pays as one Stripe customer,
-  made before its first Checkout (`accountCustomer()`, with an idempotency key for the account, so Checkouts started at
-  once share it, and kept in `user.stripeCustomerId` by the first to write it, which each reads back, `customerOf()`),
-  which `billingAddress()` opens Stripe's customer portal for, whether or not anything it paid for still holds.
+  through `paymentsProblem()`, with a page linking back for a browser's form (`problemPage()`: a policy that runs and
+  loads nothing, `nosniff`, and back only to one of the site's paths, `refererPath()` through `sitePath()`); each
+  account pays as one Stripe customer, made before its first Checkout (`accountCustomer()`, with an idempotency key for
+  the account, so Checkouts started at once share it, and kept in `user.stripeCustomerId` by the first to write it,
+  which each reads back, `customerOf()`), which `billingAddress()` opens Stripe's customer portal for, whether or not
+  anything it paid for still holds.
 - **Prices:** owners see every Buy button on the site as visitors see it (`buttonsOn()`, a language's header and footer
   once with the main language's, unless a synced block in them has a version of its own in that language) with what
   Stripe says of its price (`checkPrices()`, a `PriceCheck`, `PRICE_CHECKS_AT_ONCE` prices at a time, worded by

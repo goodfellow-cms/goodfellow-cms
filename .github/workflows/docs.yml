@@ -353,6 +353,8 @@ jobs:
       cancel-in-progress: false
     permissions:
       actions: read
+      # For the checkout of .github/wrangler/ below.
+      contents: read
     environment:
       name: cloudflare-pages
       url: ${{ env.DOCS_URL }}
@@ -361,18 +363,26 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-      # An exact release of wrangler, with nothing newer than three days old, installed without running any
-      # package's scripts. It installs in the background while the next steps download the site and check the live
-      # one, which saves their few seconds; the upload waits for it. It's started before any step has a secret, so
-      # it never has one.
+      # Only .github/wrangler/, this workflow's own copy's, never the release's code: the lockfile wrangler is
+      # installed from, which names every package it brings with its integrity hash.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/wrangler
+          sparse-checkout-cone-mode: false
+      # An exact release of wrangler, from the lockfile, so every package it brings is the one checked into this
+      # repository, installed without running any package's scripts. It installs in the background while the next
+      # steps download the site and check the live one, which saves their few seconds; the upload waits for it. It's
+      # started before any step has a secret, so it never has one.
       - name: Start installing wrangler
         run: |
+          mkdir -p "$RUNNER_TEMP/wrangler"
+          cp .github/wrangler/package.json .github/wrangler/package-lock.json "$RUNNER_TEMP/wrangler/"
           # The step's shell stops at the first failure (bash -e), so the install's status is caught, never left
           # unwritten for the upload to wait on.
           (
             status=0
-            npm install --prefix "$RUNNER_TEMP/wrangler" --no-save --no-package-lock --ignore-scripts --no-audit \
-              --no-fund --before="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)" wrangler@4.156.1 \
+            npm ci --prefix "$RUNNER_TEMP/wrangler" --ignore-scripts --no-audit --no-fund \
               > "$RUNNER_TEMP/wrangler.log" 2>&1 || status=$?
             echo "$status" > "$RUNNER_TEMP/wrangler.status"
           ) < /dev/null > /dev/null 2>&1 &

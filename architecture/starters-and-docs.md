@@ -14,23 +14,25 @@ Detailed reference for `docs/`, `templates/*`, `examples/*`, `create-goodfellow`
   release's commit, so it describes what's on npm, with the Site address `DOCS_URL` sets, whatever the release's
   `content/site.json` says; it has no admin panel online. Building runs the release's code, so a job of its own with no
   secrets builds it, and a job that runs none of it uploads the files with Cloudflare's token (`wrangler pages deploy`,
-  at an exact release). The site was at `goodfellow-cms.github.io/goodfellow-cms`, so the same workflow, run by hand
-  with `old_address`, publishes two pages to GitHub Pages there, the home page and the `404.html` GitHub Pages serves
-  for every other address there, whose script sends people to the same page at the new address. It also builds the demo
-  at `/demo/` (`docs/scripts/demo.mjs`: the parish example as the release's create-goodfellow makes it, with the
-  recommended blocks and the Gutenberg plugin, in demo mode, from npm, built without a plugin that can't be installed
-  yet, with a warning). Its schedule runs hourly, since GitHub starts scheduled runs hours late or not at all, and its
-  `check` job builds only when the live site's records are unreadable, name another commit, or have passed their
+  at an exact release installed with `npm ci` from `.github/wrangler/`'s lockfile, which a test checks names every
+  package with its integrity hash). The site was at `goodfellow-cms.github.io/goodfellow-cms`, so the same workflow, run
+  by hand with `old_address`, publishes two pages to GitHub Pages there, the home page and the `404.html` GitHub Pages
+  serves for every other address there, whose script sends people to the same page at the new address. It also builds
+  the demo at `/demo/` (`docs/scripts/demo.mjs`: the parish example as the release's create-goodfellow makes it, with
+  the recommended blocks and the Gutenberg plugin, in demo mode, from npm, built without a plugin that can't be
+  installed yet, with a warning). Its schedule runs hourly, since GitHub starts scheduled runs hours late or not at all,
+  and its `check` job builds only when the live site's records are unreadable, name another commit, or have passed their
   `currentUntil`, keeping a commit on `master` newer than the release (a fix published by hand); a scheduled build
   reuses the docs an earlier run on `master` built from the same commit and Sponsors list (the newest
   `docs-site-<commit>-<sponsors>` artifact, handed on by the check job so the build job holds no token, unless its own
   `currentUntil` has passed, when the docs are built again too, as they are, with a warning, where GitHub can't list the
   artifacts or read a run, rather than fail the check) and builds only the demo, with create-goodfellow from npm at that
-  commit's version, so the demo's dates stay current; then `docs/scripts/screenshots.mjs` takes the docs' screenshots
-  with the runner's Chrome (`playwright-core`) into `dist/screenshots/`, never the repository: the setup page, the
-  demo's admin panel, and the sign-in screen of the same site stored on GitHub (`GOODFELLOW_SIGN_IN_PREVIEW`, which
-  `demo.mjs` builds for it alone), which pages show as `/screenshots/<name>.png`; its home page and the README link to
-  it.
+  commit's version, so the demo's dates stay current; then `docs/scripts/screenshots.mjs` (serving the built files
+  through `servedPath()`, and `demo.mjs` running programs through `commandToRun()`, both in
+  `docs/scripts/script-helpers.mjs`, which imports nothing but Node's own) takes the docs' screenshots with the runner's
+  Chrome (`playwright-core`) into `dist/screenshots/`, never the repository: the setup page, the demo's admin panel, and
+  the sign-in screen of the same site stored on GitHub (`GOODFELLOW_SIGN_IN_PREVIEW`, which `demo.mjs` builds for it
+  alone), which pages show as `/screenshots/<name>.png`; its home page and the README link to it.
 - **Sites:** `templates/starter` is the default site, `templates/next` the same site as a Next.js app, and
   `examples/parish` a complete example. `create-goodfellow` copies any of them, leaving out build output and
   `turbo.json`. Both are workspace packages, so they run against the workspace's packages, and their `package.json`
@@ -159,8 +161,8 @@ Detailed reference for `docs/`, `templates/*`, `examples/*`, `create-goodfellow`
   can't, since a domain with DNS records would otherwise fail every deploy. The example's server publishes with
   `gitToken()` (`lib/git-token.ts`): `publishingAppToken()`, hour-long installation tokens narrowed to the content
   repository and Contents, each made only once `publishingToken()` finds the installation on that repository alone (not
-  `all`, no others, by `/installation/repositories` with a token that can only see them, revoked at once) with no other
-  permissions, or else `GOODFELLOW_GIT_TOKEN`.
+  `all`, no others, by `/installation/repositories` with a token that can only see them, revoked at once, and the app's
+  only installation, by `/app/installations`) with no other permissions, or else `GOODFELLOW_GIT_TOKEN`.
 - **Setup lines:** `create-goodfellow` turns on the commented-out `backend` lines in `goodfellow.config.tsx` and removes
   other hosts' setup files, so keep those lines and file names as they are in every site.
 - **Shared files:** the examples' deploy setups, `.gitignore`, `.npmrc`, `src/styles.css`, `components.json`,

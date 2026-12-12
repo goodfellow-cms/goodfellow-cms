@@ -27,34 +27,67 @@ function LockedField({ field, value }: { field: Field; value: unknown }) {
   );
 }
 
+/** A locked field carries the field it shows, so locking it again, as `resolveFields` given it may, keeps that. */
+type Locked = CustomField<unknown> & { lockedField: Field };
+
+function isLocked(field: Field): field is Field & Locked {
+  return field.type === "custom" && "lockedField" in field;
+}
+
+function lockedField(field: Field): Field {
+  if (isLocked(field)) return field;
+  if (isOwnersOnlyField(field)) {
+    const shown: Locked = {
+      type: "custom",
+      ...(field.label !== undefined && { label: field.label }),
+      ...(field.metadata !== undefined && { metadata: field.metadata }),
+      lockedField: field,
+      render: ({ value }) => <LockedField field={field} value={value} />,
+    };
+    return shown as Field;
+  }
+  // A list's or a group's own settings can be owners' too.
+  if (field.type === "array" && field.arrayFields && hasOwnersOnly(field.arrayFields)) {
+    return { ...field, arrayFields: locked(field.arrayFields) };
+  }
+  if (field.type === "object" && field.objectFields && hasOwnersOnly(field.objectFields)) {
+    return { ...field, objectFields: locked(field.objectFields) };
+  }
+  return field;
+}
+
+function hasOwnersOnly(fields: Fields): boolean {
+  return Object.values(fields).some(
+    (field) =>
+      isOwnersOnlyField(field) ||
+      (field.type === "array" && field.arrayFields !== undefined && hasOwnersOnly(field.arrayFields)) ||
+      (field.type === "object" && field.objectFields !== undefined && hasOwnersOnly(field.objectFields)),
+  );
+}
+
 function locked(fields: Fields): Fields {
-  return Object.fromEntries(
-    Object.entries(fields).map(([name, field]) => {
-      if (!isOwnersOnlyField(field)) return [name, field];
-      const shown: CustomField<unknown> = {
-        type: "custom",
-        ...(field.label !== undefined && { label: field.label }),
-        ...(field.metadata !== undefined && { metadata: field.metadata }),
-        render: ({ value }) => <LockedField field={field} value={value} />,
-      };
-      return [name, shown];
-    }),
-  ) as Fields;
+  return Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, lockedField(field)])) as Fields;
 }
 
 /** The config with owners-only settings shown but not changeable, for editors who aren't owners. */
 export function withOwnersOnlyLocked(config: Config): Config {
   const components = Object.fromEntries(
-    Object.entries(config.components).map(([name, component]) => {
-      const fields = component.fields ?? {};
-      if (!Object.values(fields).some(isOwnersOnlyField)) return [name, component];
-      return [name, { ...component, fields: locked(fields) }];
-    }),
+    Object.entries(config.components).map(([name, component]) => [name, withLocked(component)]),
   );
-  const rootFields = config.root?.fields;
-  const root =
-    rootFields && Object.values(rootFields).some(isOwnersOnlyField)
-      ? { ...config.root, fields: locked(rootFields as Fields) }
-      : config.root;
+  const root = config.root && withLocked(config.root);
   return { ...config, components, ...(root && { root }) } as Config;
+}
+
+/** A block's, or the page's, settings locked, those its `resolveFields` gives as well. */
+function withLocked<T extends { fields?: Fields; resolveFields?: unknown }>(component: T): T {
+  const fields = component.fields ?? {};
+  const resolve = component.resolveFields as ((...args: unknown[]) => Fields | Promise<Fields>) | undefined;
+  if (!hasOwnersOnly(fields) && !resolve) return component;
+  return {
+    ...component,
+    ...(hasOwnersOnly(fields) && { fields: locked(fields) }),
+    ...(resolve && {
+      resolveFields: async (...args: unknown[]) => locked(await resolve(...args)),
+    }),
+  };
 }

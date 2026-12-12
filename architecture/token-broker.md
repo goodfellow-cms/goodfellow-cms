@@ -62,24 +62,34 @@ for package invariants.
   after the window comes back (`holdAnswers()` in `hold.ts`), so a click the frame timed for it does nothing.
 - **The admin panel:** with the config's `broker` (`BrokerAddress`, written by Site Settings' Security tab,
   `security-screen.tsx`, with `withBrokerConfig()`), `Admin` uses `BrokerGate` (`broker-gate.tsx`) in place of signing
-  in: it waits for the broker, says where to sign in when it's opened anywhere else, and forgets any sign-in kept at its
-  own address. The admin address's guard (`adminGuard(admin, broker)`) and header rules (`adminPageHeaders()`) let the
-  broker frame it; the sign-in worker gives tokens only to the broker once `goodfellow-site.json` names one. Full-stack
-  sites don't use it: `server` wins.
+  in: it waits for the broker, says where to sign in when it's opened anywhere else, and forgets any sign-in and AI keys
+  kept at its own address (`forgetSignIn()`, signing out at the host where it answers within `FORGET_WAIT_MS`, then
+  `GitHost.forget()`, which needs no network and after which the host saves nothing, so a restore still renewing the
+  sign-in keeps nothing), and the Security tab's publish of the broker's address forgets them in the owner's browser at
+  once (`publishBrokerAddress()`, `Account.forgetKept`), since a broker on another site gets a frame whose storage the
+  browser keeps apart. The AI panel takes no keys there (`ai.keyInBroker`), nor asks a service of one's own
+  (`ai.customInBroker`, `aiReady()`), and the owner token is asked for in the broker's dialog (`trackedOwnerAccess()`
+  passes on `requestToken()`). The admin address's guard (`adminGuard(admin, broker)`) and header rules
+  (`adminPageHeaders()`) let the broker frame it, and its frames' (`editorFrameHeaders()`) let the broker be above them,
+  since `frame-ancestors` holds for every window above a frame; the sign-in worker gives tokens only to the broker once
+  `goodfellow-site.json` names one. Full-stack sites don't use it: `server` wins.
 - **Adding one:** `planBroker()` (core's `broker-setup.ts`) works out a broker's repository with no disk or network
   access: the released page in `site/` (`fetchBrokerRelease()` reads it from `brokerReleaseUrl()`, jsDelivr, by the
   `files.json` the broker's build writes, with each file's SHA-256; the admin panel's build keeps those from the broker
   built with it, `BROKER_DIGESTS` in `broker-digests.ts`, so the Security tab copies only the released files, and its
-  build fails without them; `goodfellow broker add` doesn't check them yet, since core is built before the broker),
-  `site/broker.json` naming the site (`newSiteSource()` for new sites), and the host's setup (`BrokerHost`: a GitHub
-  Pages workflow that runs no code, with a `CNAME`, or a GitLab Pages job publishing `site/`; Cloudflare Pages and
-  Vercel only get README steps). The Security tab's **Add a token broker** (`add-broker.tsx`) creates it with
-  `GitHost.setup()`, which both backends implement with a token only (the sign-in worker sends setup sign-ins back to
-  the setup page alone), and `NewSiteRepository.domain` gives its Pages a domain of its own; `goodfellow broker add`,
-  `use`, and `remove` (`addBroker()` and `setBrokerAddress()` in `@goodfellow-cms/core/node`, `node-broker.ts`;
-  `goodfellow-next broker use` and `remove` for Next.js sites) do the same from a computer; `create-goodfellow --broker`
-  (`scaffoldBroker()`, from its bundled `templates/broker/`) and the setup page (`/starters/broker.json`) make one
-  beside a new site. None of them publishes the broker's address in the config: that waits until it's online.
+  build fails without them; `goodfellow broker add` checks them too, from the broker built with the CLI,
+  `__GOODFELLOW_BROKER_DIGESTS__` in its `tsdown.config.ts`, and `addBroker()` refuses the default release where it
+  isn't given digests for it, while a release address its caller gives, as tests do, is read unchecked unless digests
+  come with it), `site/broker.json` naming the site (`newSiteSource()` for new sites), and the host's setup
+  (`BrokerHost`: a GitHub Pages workflow that runs no code, with a `CNAME`, or a GitLab Pages job publishing `site/`;
+  Cloudflare Pages and Vercel only get README steps). The Security tab's **Add a token broker** (`add-broker.tsx`)
+  creates it with `GitHost.setup()`, which both backends implement with a token only (the sign-in worker sends setup
+  sign-ins back to the setup page alone), and `NewSiteRepository.domain` gives its Pages a domain of its own;
+  `goodfellow broker add`, `use`, and `remove` (`addBroker()` and `setBrokerAddress()` in `@goodfellow-cms/core/node`,
+  `node-broker.ts`; `goodfellow-next broker use` and `remove` for Next.js sites) do the same from a computer;
+  `create-goodfellow --broker` (`scaffoldBroker()`, from its bundled `templates/broker/`) and the setup page
+  (`/starters/broker.json`) make one beside a new site. None of them publishes the broker's address in the config: that
+  waits until it's online.
 - **Tests:** `broker.spec.ts` serves the built broker at `127.0.0.1:4413` (`start-broker.mjs`, into `e2e/.broker`)
   beside a production build of the starter whose config names it (`e2e/.site-broker`, at `localhost:4412`), against the
   fake GitHub; core's `broker.test.ts` and the broker's `policy.test.ts` cover the protocol and the checks.

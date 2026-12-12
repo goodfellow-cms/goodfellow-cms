@@ -12,11 +12,13 @@ import {
   isPageRequest,
   MEMBERS_VERSION_PATH,
   membersVersionUrl,
+  onPrivateNetwork,
   openReader,
   PAYWALL_COOKIE,
   PAYWALL_SECONDS,
   readerFor,
   routedPath,
+  routedPaths,
   sealReader,
 } from "./paywall.ts";
 
@@ -188,10 +190,43 @@ describe("readerFor", () => {
     expect((await ask(cookie)).reader).toBe("everyone");
   });
 
-  it("marks the cookie Secure on the site's https address", async () => {
+  it("marks the cookie Secure everywhere but this computer", async () => {
     const { ask, signIn } = await site();
-    const { cookies } = await ask(await signIn("sam@example.org"), Date.now(), "https://www.example.org/handbook/");
+    const cookie = await signIn("sam@example.org");
+    const { cookies } = await ask(cookie, Date.now(), "https://www.example.org/handbook/");
     expect(cookies.at(-1)).toMatch(/; Secure$/);
+    // Behind a host that ends HTTPS before the server, which sees an http: address.
+    expect((await ask(cookie, Date.now(), "http://www.example.org/handbook/")).cookies.at(-1)).toMatch(/; Secure$/);
+    expect((await ask(cookie, Date.now(), `${SITE}/handbook/`)).cookies.at(-1)).not.toMatch(/Secure/);
+  });
+
+  it("takes this computer's private network, but no other address, for one the site may be served at over http:", () => {
+    for (const url of [
+      "http://localhost:3000/",
+      "http://127.0.0.2/",
+      "http://0.0.0.0:3000/",
+      "http://192.168.1.5:3000/",
+      "http://10.0.0.8/",
+      "http://172.20.1.1/",
+      "http://[::1]:3000/",
+      "http://[fd12::1]/",
+      "http://[fc00::1]/",
+      "http://[fe80::1]/",
+    ]) {
+      expect(onPrivateNetwork(url), url).toBe(true);
+    }
+    for (const url of [
+      "http://www.example.org/",
+      "http://172.32.0.1/",
+      "http://8.8.8.8/",
+      "http://192.168.example.org/",
+      // A first group shorter than four digits is outside `fc00::/7` and `fe80::/10`.
+      "http://[fc::1]/",
+      "http://[fd0::1]/",
+      "http://[fe8::1]/",
+    ]) {
+      expect(onPrivateNetwork(url), url).toBe(false);
+    }
   });
 });
 
@@ -240,14 +275,36 @@ describe("addresses", () => {
       "/members%2Fpages/handbook/",
       "//members//pages/handbook/",
       "/members\\pages/handbook/",
+      "/handbook/../members/pages/handbook/",
+      "/members/./pages/handbook/",
+      "/members/%2e/pages/handbook/",
+      "/x/%2E%2E/members/pages/",
+      "/members/pages/handbook/..",
     ]) {
       const routed = routedPath(path);
       expect(routed !== undefined && isMembersVersion(routed), path).toBe(true);
     }
-    for (const path of ["/members/", "/members/pageant/", "/handbook/", "/pages/members/"]) {
+    for (const path of ["/members/", "/members/pageant/", "/handbook/", "/pages/members/", "/members/pages/.."]) {
       expect(isMembersVersion(routedPath(path) ?? ""), path).toBe(false);
     }
     expect(routedPath("/members/%E0%A4%A/")).toBeUndefined();
+    expect(routedPath("/a/b/../c/./d/.")).toBe("/a/c/d/");
+    expect(routedPath("/../../a")).toBe("/a");
+    expect(routedPath("/a/...")).toBe("/a/...");
+  });
+
+  it("reads an escaped slash before a dot segment both ways, as the router and as a parser would", () => {
+    // Next.js routes it to the members' version, with "handbook/../.." as its slug.
+    for (const path of [
+      "/members/pages/handbook%2f..%2f..",
+      "/members/pages/x%2F..",
+      "/members/pages/handbook%252f..",
+    ]) {
+      expect(routedPaths(path)?.some(isMembersVersion), path).toBe(true);
+    }
+    expect(routedPaths("/admin/editors%2f..")).toEqual(["/admin/", "/admin/editors/.."]);
+    expect(routedPaths("/handbook/")).toEqual(["/handbook/"]);
+    expect(routedPaths("/members/%E0%A4%A/")).toBeUndefined();
   });
 
   it("tells pages from files and the site's own routes", () => {

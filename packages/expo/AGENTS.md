@@ -7,14 +7,16 @@ repo-wide rules. Biome enforces `noReactNativeRawText` in `packages/expo/src/**/
 ## Apps
 
 - **What it is:** `@goodfellow-cms/expo` (`packages/expo`) shows a site natively in an Expo app from its content API,
-  with no server. `syncSite()` (`sync.ts`, no React Native, so it's tested in Node) reads the manifest, downloads the
-  files whose hash changed into a `ContentStorage` (`fileStorage()` from `@goodfellow-cms/expo/file-system`,
-  expo-file-system's documents; `memoryStorage()`), removes what the site no longer has, and keeps the pictures kept
-  files show (`mediaAddresses()`, images only, since videos and sound would fill the phone), downloading one again when
-  the manifest's `media` hash for it changes (once the kept manifest has hashes too). It keeps its old copy offline,
-  where the site has no API (`no-api`), and where `readsContent()` says the site's content versions are newer than the
-  app's core reads (`newer-content`). Hermes has no Web Crypto, so sync trusts the manifest's hashes, comparing them
-  with the kept manifest's. `keep` chooses the pages kept ahead; `loadPage()` downloads the rest when they're opened.
+  with no server. `syncSite()` (`sync.ts`, no React Native, so it's tested in Node) reads the manifest, keeping the copy
+  it has where the manifest names a file `isKeptName()` refuses (anything but plain paths within the copy, which
+  `fileStorage()` refuses too), downloads the files whose hash changed into a `ContentStorage` (`fileStorage()` from
+  `@goodfellow-cms/expo/file-system`, expo-file-system's documents; `memoryStorage()`), removes what the site no longer
+  has, and keeps the pictures kept files show (`mediaAddresses()`, images only, since videos and sound would fill the
+  phone), downloading one again when the manifest's `media` hash for it changes (once the kept manifest has hashes too).
+  It keeps its old copy offline, where the site has no API (`no-api`), and where `readsContent()` says the site's
+  content versions are newer than the app's core reads (`newer-content`). Hermes has no Web Crypto, so sync trusts the
+  manifest's hashes, comparing them with the kept manifest's. `keep` chooses the pages kept ahead; `loadPage()`
+  downloads the rest when they're opened.
 - **Rendering:** `<GoodfellowSite>` (`site.tsx`) keeps the copy up to date on start and on `AppState` `active`;
   `<GoodfellowPage>` (`page.tsx`) draws a page with its header and footer and its photo credits; `<GoodfellowApp>`
   (`app.tsx`) is both with a history and Android's back button. Blocks read `useNativeSite()` (`NativeSite`: settings,
@@ -22,19 +24,21 @@ repo-wide rules. Biome enforces `noReactNativeRawText` in `packages/expo/src/**/
   `richText(block, prop)`, `open()`, `media()`, anchors, language, and color scheme). Site links (`isPageAddress()`)
   open in the app, others with `Linking` (only `https?:`, `mailto:`, `tel:` and `webcal:`; a redirect elsewhere only
   `https?:`), with the manifest's base taken only where it's a path (`basePath()`); old addresses follow the manifest's
-  redirects (`redirectFor()`, which `findPage()` uses too, so deep links to them open the page). The kit (`kit.tsx`,
-  `web.tsx`) is what native blocks are made of: `SiteText`, `NativeLink`, `NativeImage`, `RichText` (the content API's
-  `RichTextBlock`s, never HTML), `Blocks`/`useBlocks()` (a slot's blocks by the app's blocks, `MissingBlock` for others,
-  or the app's `fallback`), `Columns` (by `BREAKPOINTS`), `Disclosure`, `SiteButton`, `OnColor` (text colors on a
-  colored band, since React Native doesn't inherit them), blocks' Style (`classStyle()` in `classes.ts`: their
-  `className` read with twrnc while the app runs, since content brings classes no build has seen, with the site's theme,
-  breakpoints' (`max-` ones too, so blocks hidden on phones are hidden in apps on them) and `dark:` classes picked by
-  `appliedClasses()` (`applied-classes.ts`, with no React Native, so it's tested in Node), and twrnc's warnings about
-  the rest kept quiet; `useBlocks()` draws each block in a box with its `view` styles and gives `SiteText` in it the
-  `text` ones, which blocks in its slots inherit, unless the block is marked `stylesItself()` and applies
-  `useBlockStyle()` itself, as Button does), `MediaPlayer` (the phone's player in a WebView with scripts off, from the
-  site's address) and `WebFrame` (another site's page, links elsewhere opening in the browser). `nativeTheme()`
-  (`theme.ts`) gives the site's colors, light or dark as the site's dark mode allows.
+  redirects (`redirectFor()`, which takes `//other.example` for another site's, `isSitePath()`, which `findPage()` uses
+  too, so deep links to them open the page). The kit (`kit.tsx`, `web.tsx`) is what native blocks are made of:
+  `SiteText`, `NativeLink`, `NativeImage`, `RichText` (the content API's `RichTextBlock`s, never HTML),
+  `Blocks`/`useBlocks()` (a slot's blocks by the app's blocks, `MissingBlock` for others, or the app's `fallback`),
+  `Columns` (by `BREAKPOINTS`), `Disclosure`, `SiteButton`, `OnColor` (text colors on a colored band, since React Native
+  doesn't inherit them), blocks' Style (`classStyle()` in `classes.ts`: their `className` read with twrnc while the app
+  runs, since content brings classes no build has seen, with the site's theme, breakpoints' (`max-` ones too, so blocks
+  hidden on phones are hidden in apps on them) and `dark:` classes picked by `appliedClasses()` (`applied-classes.ts`,
+  with no React Native, so it's tested in Node), and twrnc's warnings about the rest kept quiet; `useBlocks()` draws
+  each block in a box with its `view` styles and gives `SiteText` in it the `text` ones, which blocks in its slots
+  inherit, unless the block is marked `stylesItself()` and applies `useBlockStyle()` itself, as Button does),
+  `MediaPlayer` (the phone's player in a WebView with scripts off, from the site's address) and `WebFrame` (another
+  site's `https:` page only, links elsewhere opening in the browser, and frames within it only over `https:` or as what
+  a page makes for itself (`about:blank`, `about:srcdoc`, `blob:`, and `data:`), never another app's address,
+  `frameRequest()`). `nativeTheme()` (`theme.ts`) gives the site's colors, light or dark as the site's dark mode allows.
 - **Native blocks:** every built-in block has a `.native.tsx` beside its web file in `@goodfellow-cms/blocks`, exported
   as `nativeBlocks` from `@goodfellow-cms/blocks/native` (`src/native.ts`, an entry of its own), with
   `@goodfellow-cms/expo` and React Native optional peers. They import the web files' prop types only, and share what

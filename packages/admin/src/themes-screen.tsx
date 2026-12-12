@@ -36,11 +36,12 @@ import {
 } from "@goodfellow-cms/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin, useCanChangeSettings, useSiteContent } from "./admin-context.js";
+import { fetchOutside } from "./outside-fetch.js";
 import { PreviewFrame } from "./preview.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { Button, Dialog, ErrorMessage, Field, TextField } from "./ui.js";
 
-const themeFetch: ThemeFetch = (url) => window.fetch(url);
+const themeFetch: ThemeFetch = (url) => fetchOutside(url);
 
 type Translate = ReturnType<typeof useStrings>;
 

@@ -324,6 +324,88 @@ describe("built-in blocks", () => {
     expect(blocks.Code.defaultProps?.colors).toBe("page");
   });
 
+  it("renders only HTML it made, never what a page's file says it highlighted or rendered", async () => {
+    const settings = siteSettingsSchema.parse({ version: 1, title: "Test" });
+    const puck = { isEditing: false, renderDropZone: () => null, dragRef: null, metadata: {} };
+    const evil = '<img src="x" onerror="alert(1)">';
+    const code = renderToStaticMarkup(
+      <SiteProvider value={{ settings, menus: {}, path: "/", collections: [] }}>
+        {blocks.Code.render({
+          id: "c",
+          code: "<b>let a</b>",
+          language: "javascript",
+          title: "",
+          colors: "page",
+          copyLabel: "",
+          className: "",
+          html: evil,
+          puck,
+          editMode: false,
+        } as never)}
+      </SiteProvider>,
+    );
+    expect(code).not.toContain("onerror");
+    expect(code).toContain("<pre><code>&#60;b&#62;let a&#60;/b&#62;</code></pre>");
+    // What resolveData highlights is shown.
+    const resolved = await render([
+      { type: "Code", props: { id: "c", code: "let a = 1;", language: "javascript", title: "", colors: "page" } },
+    ]);
+    expect(resolved).toContain('class="shiki github-light"');
+
+    const entry = events.entries[0] as Entry;
+    const markdown = (parts: unknown) =>
+      renderToStaticMarkup(
+        <SiteProvider
+          value={{ settings, menus: {}, path: entry.path ?? "/", collections: [events], collection: events, entry }}
+        >
+          {blocks.EntryField.render({
+            id: "b",
+            field: "summary",
+            style: "text",
+            copyLabel: "",
+            className: "",
+            markdown: parts,
+            puck,
+            editMode: false,
+          } as never)}
+        </SiteProvider>,
+      );
+    const shown = markdown([{ kind: "html", html: evil }]);
+    expect(shown).not.toContain("onerror");
+    // The Markdown itself, made again without highlighting.
+    expect(shown).toContain("Food &amp; games");
+    // Made again, its links are as preparing the page leaves them: canonical, and under the base path.
+    const linking = {
+      ...entry,
+      content: { ...entry.content, fields: { ...entry.content.fields, summary: "[guide](/docs/install)" } },
+    };
+    const relinked = renderToStaticMarkup(
+      <SiteProvider
+        value={{
+          settings,
+          menus: {},
+          path: "/",
+          collections: [events],
+          collection: events,
+          entry: linking,
+          base: "/site/",
+        }}
+      >
+        {blocks.EntryField.render({
+          id: "b",
+          field: "summary",
+          style: "text",
+          copyLabel: "",
+          className: "",
+          markdown: [{ kind: "html", html: evil }],
+          puck,
+          editMode: false,
+        } as never)}
+      </SiteProvider>,
+    );
+    expect(relinked).toContain('href="/site/docs/install/"');
+  });
+
   it("shows the Dark mode switch only on sites with dark mode, as a switch or a menu", async () => {
     const props = { ...blocks.DarkModeSwitch.defaultProps, id: "s" };
     expect(await render([{ type: "DarkModeSwitch", props }])).not.toContain('role="switch"');
@@ -623,7 +705,7 @@ describe("built-in blocks", () => {
             version: 1,
             fields: {
               title: "Install",
-              body: "## Install it\n\n```sh\nnpm i goodfellow\n```\n\n| Host | Free |\n|---|---|\n| GitLab | Yes |\n\n<script>alert(1)</script> [x](javascript:alert(1))",
+              body: "## Install it\n\nSee [the guide](/docs/install).\n\n```sh\nnpm i goodfellow\n```\n\n| Host | Free |\n|---|---|\n| GitLab | Yes |\n\n<script>alert(1)</script> [x](javascript:alert(1))",
             },
           },
         },
@@ -637,9 +719,13 @@ describe("built-in blocks", () => {
         content: { version: 1, data: docs.settings.template },
         entry: { collection: "docs", slug: "install" },
       },
+      // Preparing the page rewrites the Markdown's links, with the base path, after the block made its HTML.
+      {},
+      { base: "/site/" },
     );
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
     expect(main).toContain('<h2 id="install-it">Install it</h2>');
+    expect(main).toContain('href="/site/docs/install/"');
     expect(main).toContain("<td>GitLab</td>");
     // Light-only sites' code needs only the light colors.
     expect(main).toContain('<pre class="shiki github-light"');

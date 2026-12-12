@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer, request, type Server } from "node:http";
+import { createServer, type IncomingMessage, request, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,6 +24,14 @@ import { definePlugin } from "./plugins.js";
  * to start on Windows while many tests run at once, so a test can take a minute.
  */
 const NODE_TIMEOUT = 180_000;
+
+describe("handleDevApi", () => {
+  it("leaves an address it can't read to whatever answers next, rather than failing", async () => {
+    const store = localFileStore(await mkdtemp(join(tmpdir(), "goodfellow-dev-api-")));
+    const req = { method: "GET", url: "//[", headers: { host: "localhost" } } as unknown as IncomingMessage;
+    await expect(handleDevApi(store, req, {} as ServerResponse)).resolves.toBe(false);
+  });
+});
 
 describe("handleDevApi's feeds", { timeout: NODE_TIMEOUT }, () => {
   it("are made from the site as its loader gives it, so a collection's source's items are in them", async () => {

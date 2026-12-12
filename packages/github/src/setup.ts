@@ -6,6 +6,7 @@ import {
   GitApiError,
   type GitUser,
   hostAddress,
+  isPlainPath,
   type NewSiteRepository,
   type RepositoryLink,
   type SetupAccount,
@@ -216,6 +217,8 @@ function setupAccount(creator: Creator): SetupAccount {
         const readerApi = createdApis.get(readerRepo.toLowerCase());
         const readApi = createdApis.get(readRepo.toLowerCase());
         if (!readerApi || !readApi) throw new Error(`${readerRepo} and ${readRepo} have to be created first.`);
+        // The secret's name goes into GitHub's address for it.
+        if (!/^[A-Z][A-Z0-9_]*$/.test(secret)) throw new Error(`${secret} isn't a secret's name.`);
         const key = await newDeployKey(`goodfellow-${secret.toLowerCase()}`);
         await githubRequest(readApi, `/repos/${repoPath(readRepo)}/keys`, {
           method: "POST",
@@ -268,6 +271,9 @@ function setupAccount(creator: Creator): SetupAccount {
       }
     },
     async startWorkflow(repo, workflow) {
+      // A workflow's file name, encoded into GitHub's address: any name but none, `.` or `..`, which would reach
+      // another of its addresses, or one with a separator, which only a path outside `.github/workflows/` has.
+      if (!workflow || workflow === "." || workflow === ".." || /[/\\]/.test(workflow)) return false;
       try {
         const response = await githubRequest(
           createdApi(repo),
@@ -281,6 +287,8 @@ function setupAccount(creator: Creator): SetupAccount {
       }
     },
     async readFile(repo, path) {
+      // A path in the repository, never `..`, which would read another of GitHub's addresses with the token.
+      if (!isPlainPath(path)) throw new Error(`${path} isn't a file's path.`);
       const response = await githubRequest(
         createdApi(repo),
         `/repos/${repoPath(repo)}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${MAIN}`,

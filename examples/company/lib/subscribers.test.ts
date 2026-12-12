@@ -311,6 +311,72 @@ describe("signing up", () => {
     }
   });
 
+  it("sends a sign-up's link to an address an admin has invited since the sign-up read it, never", async () => {
+    const sent = fakeResend();
+    const { auth, context, olive, asking, close } = await site();
+    const { findUserByEmail } = context.internalAdapter;
+    const { deleteMany } = context.adapter;
+    try {
+      await signUp(auth, SITE_ENV, signingUp({ name: "Mallory", email: "ivy@example.org" }));
+      await vi.waitFor(() => expect(sent).toHaveLength(1), SENT);
+      const reader = await findUserByEmail.call(context.internalAdapter, "ivy@example.org");
+      await inviteEditor(auth, SITE_ENV, asking(olive), { email: "ivy@example.org", name: "Ivy", role: "editor" });
+      await vi.waitFor(() => expect(sent).toHaveLength(2), SENT);
+      // Signing up again reads the account as it was before the invitation, as where the two came at once.
+      context.internalAdapter.findUserByEmail = (async () => reader) as unknown as typeof findUserByEmail;
+      let letGo = false;
+      context.adapter.deleteMany = (async (query: Parameters<typeof deleteMany>[0]) => {
+        const where = query.where ?? [];
+        if (where.some((w) => String(w.value).startsWith("link-lock:")) && where.some((w) => w.field === "value")) {
+          letGo = true;
+        }
+        return deleteMany.call(context.adapter, query);
+      }) as typeof deleteMany;
+      await signUp(auth, SITE_ENV, signingUp({ name: "Mallory", email: "ivy@example.org" }, "192.0.2.2"));
+      await vi.waitFor(() => expect(letGo).toBe(true), SENT);
+      context.internalAdapter.findUserByEmail = findUserByEmail;
+      context.adapter.deleteMany = deleteMany;
+      expect(sent).toHaveLength(2);
+      expect((await findUserByEmail.call(context.internalAdapter, "ivy@example.org"))?.user).toMatchObject({
+        name: "Ivy",
+        role: "editor",
+      });
+      // The invitation's link still sets the password.
+      await choose(auth, linkIn(sent[1]?.text).searchParams.get("token") ?? "");
+    } finally {
+      context.internalAdapter.findUserByEmail = findUserByEmail;
+      context.adapter.deleteMany = deleteMany;
+      close();
+    }
+  });
+
+  it("makes a reader an editor only once the invitation's link is theirs, never while their own is being used", async () => {
+    const sent = fakeResend();
+    const { auth, context, olive, asking, close } = await site();
+    try {
+      await signUp(auth, SITE_ENV, signingUp({ name: "Mallory", email: "ivy@example.org" }));
+      await vi.waitFor(() => expect(sent).toHaveLength(1), SENT);
+      const ivy = (await context.internalAdapter.findUserByEmail("ivy@example.org"))?.user;
+      if (!ivy) throw new Error("No account was made.");
+      // As if Ivy were choosing her password with the sign-up's link at that moment.
+      const holder = await lockLinks(context.adapter, ivy.id);
+      const invitation = { email: "ivy@example.org", name: "Ivy", role: "editor" as const };
+      await expect(inviteEditor(auth, SITE_ENV, asking(olive), invitation)).rejects.toMatchObject({ status: 409 });
+      expect((await context.internalAdapter.findUserById(ivy.id)) as unknown).toMatchObject({
+        name: "Mallory",
+        role: MEMBER_ROLE,
+      });
+      await unlockLinks(context.adapter, ivy.id, holder ?? "");
+      await inviteEditor(auth, SITE_ENV, asking(olive), invitation);
+      expect((await context.internalAdapter.findUserById(ivy.id)) as unknown).toMatchObject({
+        name: "Ivy",
+        role: "editor",
+      });
+    } finally {
+      close();
+    }
+  });
+
   it("only ever sends someone on to a page of this site", () => {
     expect(sitePath("/handbook/?a=1#b")).toBe("/handbook/?a=1#b");
     for (const elsewhere of [

@@ -77,7 +77,8 @@ function hydrateWithin(scope: ParentNode): void {
     const module = island.getAttribute("data-gf-island") ?? "";
     const name = island.getAttribute("data-gf-export") ?? "";
     const id = island.getAttribute("data-gf-id") ?? "";
-    if (!modules[module]) {
+    // Only the modules the build listed, never what an object has by inheritance, such as `constructor`.
+    if (!Object.hasOwn(modules, module)) {
       console.error(`Goodfellow: no Client Component module named ${module}. Rebuild the site.`);
       continue;
     }
@@ -94,7 +95,9 @@ function hydrateWithin(scope: ParentNode): void {
   for (const { island, id, module, name, props } of pending) {
     modules[module]?.().then(
       (loaded) => {
-        const Component = loaded[name] as ComponentType<Record<string, unknown>> | undefined;
+        const Component = (Object.hasOwn(loaded, name) ? loaded[name] : undefined) as
+          | ComponentType<Record<string, unknown>>
+          | undefined;
         if (!Component) {
           console.error(`Goodfellow: ${module} has no export named ${name}. Rebuild the site.`);
           return;

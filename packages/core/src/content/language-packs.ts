@@ -23,7 +23,11 @@ import type { FileChange } from "./store.js";
 export const languagePackManifestSchema = z.object({
   version: z.literal(1),
   /** The language's code, such as `fr` or `pt-BR`, which names the site's file. */
-  code: z.string().refine(isLanguageCode, "must be a language's code, such as fr or pt-BR"),
+  code: z
+    .string()
+    .refine(isLanguageCode, "must be a language's code, such as fr or pt-BR")
+    // English is the admin panel's own, whose words only the site's owners change.
+    .refine((code) => code.toLowerCase() !== "en", "can't be English, which the admin panel is written in"),
   /** The language's name in itself, as the admin panel's language menu shows it: `Français`. */
   name: z.string().trim().min(1).max(60),
   description: z.string().max(500).optional(),

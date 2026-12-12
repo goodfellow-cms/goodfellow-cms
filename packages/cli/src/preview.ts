@@ -1,9 +1,10 @@
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
-import { extname, join, normalize, resolve, sep } from "node:path";
-import { normalizeBase } from "@goodfellow-cms/core";
+import { readFile, stat } from "node:fs/promises";
+import { createServer, type Server, type ServerResponse } from "node:http";
+import { extname, join, normalize, relative, resolve, sep } from "node:path";
+import { MEDIA_DIR, normalizeBase } from "@goodfellow-cms/core";
 import { isAllowedDevHost } from "@goodfellow-cms/core/node";
+import { addHeaders, headersFor, mediaFileHeaders, readHeaderRules, setHeaders, staysInside } from "./host-headers.js";
 
 export interface PreviewOptions {
   root?: string;
@@ -47,8 +48,42 @@ async function isFile(path: string): Promise<boolean> {
 }
 
 /**
+ * Sends `file` with `status`, with the headers a host would: the build's own
+ * `_headers` rules for the address (`readHeaderRules()`), browsers never
+ * guessing a file's type, whatever the build wrote, and the media library's
+ * SVGs sandboxed.
+ * Nothing but the headers for `HEAD`.
+ */
+async function send(
+  res: ServerResponse,
+  status: number,
+  file: string,
+  { pathname, outDir, head }: { pathname: string; outDir: string; head: boolean },
+): Promise<void> {
+  const rules = await readFile(join(outDir, "_headers"), "utf8").then(readHeaderRules, () => []);
+  const headers = headersFor(rules, pathname);
+  addHeaders(headers, { "X-Content-Type-Options": "nosniff" });
+  // The media library's SVGs sandboxed, as the rules would, by the folder as a disk that ignores case finds it too.
+  if (
+    relative(outDir, file)
+      .split(sep)
+      .join("/")
+      .toLowerCase()
+      .startsWith(`${MEDIA_DIR.slice("public/".length)}/`)
+  ) {
+    addHeaders(headers, mediaFileHeaders(file));
+  }
+  addHeaders(headers, { "Content-Type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream" });
+  res.statusCode = status;
+  setHeaders(res, headers);
+  if (head) res.end();
+  else createReadStream(file).pipe(res);
+}
+
+/**
  * Serves a built site the way static hosts do: `/about` serves `about/index.html`,
- * and anything missing gets `404.html`.
+ * and anything missing gets `404.html`. Only files in the build's folder, once
+ * links are followed, and only to this computer, unless `network` says otherwise.
  */
 export async function preview(options: PreviewOptions = {}): Promise<Server> {
   const root = resolve(options.root ?? ".");
@@ -65,6 +100,11 @@ export async function preview(options: PreviewOptions = {}): Promise<Server> {
       res.writeHead(403, { "Content-Type": "text/plain" }).end("This preview is only for this computer.");
       return;
     }
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      res.writeHead(405, { Allow: "GET, HEAD" }).end();
+      return;
+    }
+    const head = req.method === "HEAD";
     let pathname: string;
     try {
       pathname = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
@@ -84,24 +124,34 @@ export async function preview(options: PreviewOptions = {}): Promise<Server> {
       return;
     }
 
-    for (const candidate of [target, join(target, "index.html"), `${target}.html`]) {
-      if (await isFile(candidate)) {
-        res.writeHead(200, { "Content-Type": TYPES[extname(candidate)] ?? "application/octet-stream" });
-        createReadStream(candidate).pipe(res);
+    // `/about` is `about.html` too, but the folder itself has no file beside it to serve.
+    // A folder's page takes the rules of its address with the slash, as hosts send `/admin` to `/admin/` first.
+    const folder = pathname.endsWith("/") ? pathname : `${pathname}/`;
+    const candidates: [string, string][] = [
+      [target, pathname],
+      [join(target, "index.html"), folder],
+      ...(target === outDir ? [] : [[`${target}.html`, pathname] as [string, string]]),
+    ];
+    for (const [candidate, rulePath] of candidates) {
+      // A link in the build's folder never serves a file outside it.
+      if ((await isFile(candidate)) && (await staysInside(outDir, candidate))) {
+        await send(res, 200, candidate, { pathname: rulePath, outDir, head });
         return;
       }
     }
 
     const notFound = join(outDir, "404.html");
-    if (await isFile(notFound)) {
-      res.writeHead(404, { "Content-Type": TYPES[".html"] });
-      createReadStream(notFound).pipe(res);
+    if ((await isFile(notFound)) && (await staysInside(outDir, notFound))) {
+      await send(res, 404, notFound, { pathname, outDir, head });
     } else {
       res.writeHead(404, { "Content-Type": "text/plain" }).end("Not found");
     }
   });
 
-  await new Promise<void>((done) => server.listen(port, done));
+  // Only this computer can reach it unless it's shared with the network, which then checks each request's name.
+  await new Promise<void>((done) =>
+    options.network ? server.listen(port, done) : server.listen(port, "127.0.0.1", done),
+  );
   console.log(`  Preview: http://localhost:${port}${base}`);
   return server;
 }

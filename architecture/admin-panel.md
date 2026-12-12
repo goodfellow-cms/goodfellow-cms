@@ -50,14 +50,15 @@ Detailed reference for `@goodfellow-cms/admin` internals and demo mode. Read
   ones taken out), and a string `adminTextProblem()` refuses keeps Publish off. Goodfellow's own languages open the same
   way, their files (`en.json`, `es.json`) holding only what the owner changed over Goodfellow's words, which the editor
   shows as each box's placeholder (`shippedDefaults()`); they aren't listed among the site's languages, and
-  `composeAdminText()`'s `english` leaves the English off English's own changed words.
+  `composeAdminText()`'s `english` leaves the English off English's own changed words, but keeps Goodfellow's own
+  English for `showsEnglish()`'s strings, which nothing beside them would show had changed.
 - **Language packs:** the admin panel's text in one language as an npm package with no code,
   `goodfellow-language-<name>` (`isLanguagePackName()`, `LANGUAGE_PACK_KEYWORD`) holding `goodfellow-language.json`
   (`LANGUAGE_PACK_MANIFEST`, `languagePackManifestSchema` in core's `content/language-packs.ts`: a language's file with
-  its `code`), found and read like themes (`searchLanguagePacks()`, `languagePackReleases()`,
-  `chooseLanguagePackRelease()`, `fetchLanguagePack()` in `language-packs.ts`, over `npm-packages.ts`).
-  `planLanguagePack(code, file, pack, { replaceOwn })` writes the language's file with no network access: the file's
-  `pack` names the release, and each string it wrote carries `pack`, `englishHash()` of its text, so
+  its `code`, never `en`, the admin panel's own), found and read like themes (`searchLanguagePacks()`,
+  `languagePackReleases()`, `chooseLanguagePackRelease()`, `fetchLanguagePack()` in `language-packs.ts`, over
+  `npm-packages.ts`). `planLanguagePack(code, file, pack, { replaceOwn })` writes the language's file with no network
+  access: the file's `pack` names the release, and each string it wrote carries `pack`, `englishHash()` of its text, so
   `fromLanguagePack()` tells what nobody has changed since, which an update or removal (`pack` undefined) replaces or
   takes out, keeping the rest as `kept` (or listing it as `replaced` with `replaceOwn`), and deleting a file left empty.
   `withEdits()` and `withTranslations()` keep both marks. The Admin panel languages screen's `LanguagePacks`
@@ -125,8 +126,15 @@ Detailed reference for `@goodfellow-cms/admin` internals and demo mode. Read
   (`rememberDraft()` in `drafts.ts`) and opened again; opening or leaving one counts in `LoadState`'s `view`, which keys
   the screen so forms start again from what's loaded. Backends without `drafts` (full-stack sites' `appServer()`, demos,
   the local backend) keep one draft in the browser with `keptDrafts()` (core's `kept-drafts.ts`, over the live store,
-  kept by `browserDraftKeeper()` in IndexedDB), which can't be submitted for review, and catches someone else's change
-  to its files with `changedPaths()` from the revision it started at, or else by keeping each file as it was. Vercel's
+  kept by `browserDraftKeeper()` in IndexedDB, and forgotten on signing out with `forgetBrowserDrafts()`, which marks
+  the table until it's emptied, so a keeper made later shows and keeps nothing until it has emptied it, and changes
+  `SIGN_OUT_KEY`, and the table's own `SIGNED_OUT` record in the transaction that empties it, which keepers read in a
+  turn they ask for as they're made and check in the transaction they write in, so a keeper another tab made before
+  keeps nothing after, even where local storage is full, refusing such a save with a `DraftError` (`not-found`) rather
+  than reporting it saved, each reading and writing the table only in its turn (`inTurn()`), as kept changes are, and
+  says where it could neither empty the table nor mark it and tell other tabs, which the account menu's sign-out tells
+  the person (`account.draftsKept`)), which can't be submitted for review, and catches someone else's change to its
+  files with `changedPaths()` from the revision it started at, or else by keeping each file as it was. Vercel's
   `vercel.ts` turns off previews of `goodfellow-draft-*` and `goodfellow-task-*` branches (`git.deploymentEnabled`), as
   the Next.js starter's `vercel.json` does (`VERCEL_JSON` in `NEXT_SITE_FILES`, so updates add it to older Next.js
   sites), since a preview would build what's submitted for review with the project's secrets; Cloudflare Pages has it in

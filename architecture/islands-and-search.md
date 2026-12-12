@@ -17,9 +17,11 @@ of it.
   use `@goodfellow-cms/react`) are `ssr.noExternal`, so Vite loads them and their Client Components are found too.
 - **On the server**, `island()` renders the component as its own React root with an `identifierPrefix`, as
   `hydrateIslands()` in `hydrate.tsx` does in the browser, so `useId()` matches. Inside another island, a Client
-  Component renders as it is. Props go into the page as JSON, and anything else is refused with a plain error, as
-  Next.js does. Content props (`children` and other JSX) are rendered by the page in `<template>`s, which `fillSlots()`
-  moves into the island's `<gf-slot>`s; the browser keeps that HTML as it is and starts islands inside it on their own.
+  Component renders as it is. Islands and the page's site data (`gf-site`) get the site as `browserSite()` gives it, as
+  Next.js's Client Components do, so nothing for members only reaches a page's script. Props go into the page as JSON,
+  and anything else is refused with a plain error, as Next.js does. Content props (`children` and other JSX) are
+  rendered by the page in `<template>`s, which `fillSlots()` moves into the island's `<gf-slot>`s; the browser keeps
+  that HTML as it is and starts islands inside it on their own.
 - **Pages:** `createPageRenderer` adds the site's data (`useSite()`, with `base` for `goodfellow build`) and the script
   only to pages with an island; other pages need neither. It writes every page and island whole
   (`progressiveChunkSize`), since React otherwise moves a Suspense boundary's content past a long page's end for a
@@ -46,11 +48,16 @@ of it.
 
 - **Highlighting** happens in `resolveData` with Shiki (`loadHighlighter()` in `packages/blocks/src/highlight.ts`), so
   builds, and the editor's preview, do it, and visitors only get HTML. It loads a fixed list of languages with the
-  JavaScript regex engine; add a language there and to `CODE_LANGUAGES` together. Never highlight in `render`. Its
-  colors are the site's code themes (`theme.code` in `content/site.json`, read with `codeStyle()` from Puck's
-  `metadata.site`): `CODE_THEMES` in core lists the ones Site Settings offers, and `CODE_THEME_LOADERS` loads each when
-  it's used, so add a theme to both. With `background: "site"`, code colored like the page takes `--muted` in place of
-  its theme's background.
+  JavaScript regex engine; add a language there and to `CODE_LANGUAGES` together. Never highlight in `render`, which
+  shows only HTML `highlightCode()` made in this runtime (`madeHere()` and `wasMadeHere()` in core's
+  `content/made-html.ts`, since Puck saves what `resolveData` gives with the page, so a page's file can say anything
+  there; preparing a page rewrites its links and base path with `madeFrom()`, which keeps the mark; only the latest
+  `MAX_MADE_LENGTH` characters are kept, since a server prepares pages for as long as it runs; and the editor's frames
+  run `resolveData` on the saved header, footer, and synced blocks they draw, `useResolvedData()`), and otherwise the
+  code as text, as Entry field does with Markdown, making it again without highlighting. Its colors are the site's code
+  themes (`theme.code` in `content/site.json`, read with `codeStyle()` from Puck's `metadata.site`): `CODE_THEMES` in
+  core lists the ones Site Settings offers, and `CODE_THEME_LOADERS` loads each when it's used, so add a theme to both.
+  With `background: "site"`, code colored like the page takes `--muted` in place of its theme's background.
 - **Search:** blocks that search with Pagefind render `SEARCH_ATTRIBUTE` (`data-goodfellow-search`), and
   `writeSearchIndex()` (`@goodfellow-cms/core/search-index`) indexes a built site only when a page has it.
   `goodfellow build` calls it; Next.js sites run `goodfellow-next finish out` (full-stack ones

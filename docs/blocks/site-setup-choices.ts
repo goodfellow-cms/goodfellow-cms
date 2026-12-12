@@ -9,6 +9,7 @@ import {
   BLOCK_CHOICES,
   type BlockChoice,
   type BrokerHost,
+  brokerDomainProblem,
   brokerHostsFor,
   CONTENT_BUILDS,
   type ContentBuild,
@@ -156,9 +157,9 @@ export function validAdmin(address: string): boolean {
   return /^https:\/\/([a-z0-9-]+\.)+[a-z]{2,}$/i.test(address);
 }
 
-/** A domain of the owner's for the broker alone. */
+/** A domain of the owner's for the broker alone, as `planBroker()` checks it once the choices are read. */
 export function validBrokerDomain(domain: string): boolean {
-  return /^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(domain) && !/(^|\.)(github|gitlab)\.io$/i.test(domain);
+  return brokerDomainProblem(domain) === undefined;
 }
 
 /**
@@ -337,7 +338,8 @@ export function parseChoices(search: string): Choices | undefined {
     signIn: oneOf(params.get("signIn"), Object.keys(SIGN_IN_PLACES) as SignInPlace[]),
     admin: params.get("admin") ?? undefined,
     brokerHost: oneOf(params.get("brokerHost"), Object.keys(BROKER_HOSTS) as BrokerHost[]),
-    brokerDomain: params.get("brokerDomain") ?? undefined,
+    // As browsers write a domain, so an address someone typed in capitals is checked as it'll be used.
+    brokerDomain: params.get("brokerDomain")?.trim().toLowerCase() ?? undefined,
   });
 }
 

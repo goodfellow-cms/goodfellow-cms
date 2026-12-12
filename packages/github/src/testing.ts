@@ -836,14 +836,14 @@ export function fakeGitHub(options: FakeGitHubOptions) {
       }
       return new Response(null, { status: 201 });
     }
-    const dispatch = rest.match(/^\/actions\/workflows\/([\w.-]+)\/dispatches$/);
+    const dispatch = rest.match(/^\/actions\/workflows\/([^/]+)\/dispatches$/);
     if (dispatch && method === "POST") {
       // As the site's own dispatch handler: a token runs workflows with Actions write, which `administration` gives.
       const forbidden = principal.app
         ? principal.permissions?.actions !== "write"
         : !(principal.actionsWrite ?? principal.administration);
       if (forbidden) return json({ message: "Resource not accessible by integration" }, 403);
-      const workflow = `.github/workflows/${dispatch[1]}`;
+      const workflow = `.github/workflows/${decodeURIComponent(dispatch[1] ?? "")}`;
       const text = repo.files().get(workflow);
       if (text === undefined) return json({ message: "Not Found" }, 404);
       // GitHub runs by hand only a workflow that says it may be.
@@ -1249,6 +1249,18 @@ export function fakeGitHub(options: FakeGitHubOptions) {
     if (!/^Bearer ey/.test(authorization)) return undefined;
     const app = await appFromJwt(authorization.slice("Bearer ".length));
     if (!app) return json({ message: "A JSON web token could not be decoded" }, 401);
+
+    if (path === "/app/installations" && request.method === "GET") {
+      const perPage = Number(new URL(request.url).searchParams.get("per_page") ?? "30");
+      return json(
+        app.installations.slice(0, perPage).map((installation) => ({
+          id: installation.id,
+          account: { login: installation.account },
+          app_slug: app.slug,
+          repository_selection: installation.repositories === "all" ? "all" : "selected",
+        })),
+      );
+    }
 
     const installed = path.match(/^\/repos\/([^/]+\/[^/]+)\/installation$/);
     if (installed) {

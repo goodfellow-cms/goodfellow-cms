@@ -56,10 +56,15 @@ import { siteBackend } from "./broker.js";
 import { build, islandsSummary } from "./build.js";
 import { dev } from "./dev.js";
 import { preview } from "./preview.js";
-import { buildCause, reportBuildCause } from "./problems.js";
+import { buildCause, oneLine, reportBuildCause } from "./problems.js";
 import { SiteSetupError } from "./site.js";
 import { describeTask, runTask } from "./task.js";
 import { loadTaskConfig } from "./task-config.js";
+
+declare const __GOODFELLOW_BROKER_DIGESTS__: Record<string, string> | undefined;
+
+/** The token broker's files' digests from the broker built with this release, which tsdown writes in. */
+const BROKER_DIGESTS = typeof __GOODFELLOW_BROKER_DIGESTS__ === "object" ? __GOODFELLOW_BROKER_DIGESTS__ : undefined;
 
 const BROKER_HOSTS = ["github-pages", "gitlab-pages", "cloudflare-pages", "vercel"] as const;
 
@@ -265,8 +270,10 @@ async function main(): Promise<void> {
       if (result.adminText) for (const line of formatAdminText(result.adminText)) console.log(line);
       if (result.nextChange) {
         const { kind, title, path, time } = result.nextChange;
+        // The title and address are an editor's, on one line of their own, so no line of them is read as a command,
+        // such as GitHub Actions' `::add-mask::`, or redraws the terminal.
         console.log(
-          `Next scheduled change: ${kind} "${title}"${path ? ` (${path})` : ""} at ${time}, which needs the site built again`,
+          `Next scheduled change: ${kind} "${oneLine(title)}"${path ? ` (${oneLine(path)})` : ""} at ${time}, which needs the site built again`,
         );
       }
       if (result.currentUntil) {
@@ -377,6 +384,7 @@ async function main(): Promise<void> {
         const added = await addBroker(root, {
           source: await siteBackend(root),
           host,
+          ...(BROKER_DIGESTS && { digests: BROKER_DIGESTS }),
           ...(values.domain && { domain: values.domain }),
           ...(argument && { folder: argument }),
         });

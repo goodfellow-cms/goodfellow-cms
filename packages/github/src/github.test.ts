@@ -45,6 +45,23 @@ async function signedIn(options?: Partial<Parameters<typeof fakeGitHub>[0]>) {
 }
 
 describe("signing in", () => {
+  it("forgets a saved sign-in, and one on its way back, without asking GitHub", async () => {
+    const { host, local, session } = setup();
+    await host.signInWithToken("test-token", true);
+    session.setItem("goodfellow:github:pending:parish/site", "{}");
+    host.forget?.();
+    expect([...local.items.keys(), ...session.items.keys()].filter((key) => key.startsWith("goodfellow:"))).toEqual([]);
+    expect(await host.restore()).toBeNull();
+  });
+
+  it("keeps nothing a sign-in under way saves once the sign-in is forgotten", async () => {
+    const { host, local, session } = setup();
+    const signingIn = host.signInWithToken("test-token", true);
+    host.forget?.();
+    await signingIn;
+    expect([...local.items.keys(), ...session.items.keys()].filter((key) => key.startsWith("goodfellow:"))).toEqual([]);
+  });
+
   it("links to a token page with the right permissions filled in", () => {
     const { fineGrained, classic } = githubTokenLinks("parish/site");
     const url = new URL(fineGrained);
@@ -709,6 +726,10 @@ describe("drafts", () => {
     expect(await backend.changedPaths(revision, revision)).toEqual([]);
     // Nor a repository's name with `..` in it, which would reach another of GitHub's addresses.
     for (const repo of ["../user", "parish/..", "./site"]) expect(() => github({ repo }), repo).toThrow();
+    // Nor a branch that would.
+    for (const branch of ["..", "../../user", "main/../..", "/main"]) {
+      expect(() => github({ repo: "parish/site", branch }), branch).toThrow(/branch/);
+    }
     // Nor sends tokens to an address that isn't https://, or that carries anything besides the address.
     const repo = "parish/site";
     expect(() => github({ repo, apiUrl: "http://api.example.org" })).toThrow("apiUrl");

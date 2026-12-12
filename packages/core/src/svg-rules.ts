@@ -99,6 +99,29 @@ function loadsInCss(value: string): boolean {
 }
 
 /**
+ * Whether an address `url()` names is one of the file's own or the site's. The pattern reads CSS without its
+ * comments and strings, so a `url(` in either (`/* url(# *\/`, `content: "url(#"`) would run on to the next `)`,
+ * taking a real `url()` after it in as part of its address. An unquoted address with a parenthesis, a quote, a space,
+ * or a comment in it is never one CSS reads as a single address, so it's taken out with whatever it spans. A quoted
+ * one may have spaces and parentheses (`url("/media/palette (1).svg")`), but not a quote, a comment, another `url(`,
+ * or the end of a declaration or rule (`;`, `{`, `}`), which a match running from a string into the CSS after it
+ * would need to reach anything that loads, unless it's a picture in the file as a whole (`QUOTED_DATA_IMAGE`), whose
+ * `;` is its type's.
+ */
+function isKeptCssAddress(address: string, quoted: boolean): boolean {
+  if (quoted && QUOTED_DATA_IMAGE.test(address)) return true;
+  const spans = quoted ? /['"{};]|\/\*|url\s*\(/i : /[()'"\s]|\/\*/;
+  return !spans.test(address) && LOADED_SVG_ADDRESS.test(normalizedSvgValue(address));
+}
+
+/**
+ * A picture in the file, quoted, as a whole (`"data:image/png;base64,…"`): its `;` separates the type's parameters,
+ * never a declaration, since the address holds nothing but the type, its parameters, and URL-safe or base64
+ * characters, with no quote, space, parenthesis, comment, or brace, so a match can't run on into the CSS after it.
+ */
+const QUOTED_DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp)(;[a-z\d-]+(=[a-z\d-]+)?)*,[\w+/=%.~-]*$/i;
+
+/**
  * CSS with what would load from another site taken out: `@import`, and
  * `url()`s other than the file's own and the site's. Escapes could spell
  * either some other way, and `image-set()` loads from a plain string, so CSS
@@ -115,8 +138,8 @@ export function cssWithoutOutsideAddresses(css: string): string | undefined {
     previous = cleaned;
     cleaned = cleaned
       .replace(/@import[^;]*;?/gi, "")
-      .replace(kept, (whole, _quote: string, address: string) =>
-        LOADED_SVG_ADDRESS.test(normalizedSvgValue(address)) ? whole : "none",
+      .replace(kept, (whole, quote: string, address: string) =>
+        isKeptCssAddress(address, quote !== "") ? whole : "none",
       );
   }
   // What's left loads only the file's own and the site's, or the CSS is left out whole, as a `url(` with no end would be.

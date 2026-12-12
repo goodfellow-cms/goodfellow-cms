@@ -18,9 +18,10 @@ export interface SiteEnv {
   /** The site's address, such as https://www.example.com, which sign-in trusts requests from. */
   GOODFELLOW_SITE_URL?: string;
   /**
-   * The request header that holds a visitor's address, which sign-in's rate limit counts attempts by. Only a header
-   * the host sets itself will do, since visitors can send any other: `cf-connecting-ip` on Cloudflare, which this
-   * file fills in. Elsewhere Better Auth reads `x-forwarded-for`.
+   * The request header that holds a visitor's address, which sign-in's, sign-up's, and setup's limits count attempts
+   * by (lib/client-address.ts). Only a header the host sets itself to one address will do, since visitors can send
+   * any other, or write a list's first entries: `cf-connecting-ip` on Cloudflare, which this file fills in. Elsewhere
+   * Better Auth reads `x-forwarded-for`, and signing up and setting up count every visitor as one.
    */
   CLIENT_IP_HEADER?: string;
   /**

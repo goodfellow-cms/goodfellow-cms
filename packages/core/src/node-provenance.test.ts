@@ -55,6 +55,37 @@ describe("verifiedSource", () => {
     expect(await verifiedSource(NAME, "9.9.9", options)).toMatchObject({ ok: false, problem: "unavailable" });
   });
 
+  it("refuses a statement with no SHA-512 where npm's integrity isn't one either", async () => {
+    const options = npm([{ version: "1.0.0", provenance: true, repository: REPO }]);
+    const answer = (body: unknown) => ({
+      ok: true,
+      status: 200,
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+    });
+    const fetch = async (url: string) => {
+      const found = await options.fetch(url);
+      const body = (await found.json()) as {
+        versions?: Record<string, { dist: { integrity: string } }>;
+        attestations?: { bundle: { dsseEnvelope: { payload: string; signatures: { sig: string }[] } } }[];
+      };
+      const release = body.versions?.["1.0.0"];
+      if (release) release.dist.integrity = "sha1-YWJj";
+      for (const attestation of body.attestations ?? []) {
+        const envelope = attestation.bundle.dsseEnvelope;
+        const statement = JSON.parse(atob(envelope.payload));
+        for (const subject of statement.subject as { digest: unknown }[]) subject.digest = { sha256: "00" };
+        envelope.payload = btoa(JSON.stringify(statement));
+        envelope.signatures = [{ sig: envelope.payload }];
+      }
+      return answer(body);
+    };
+    expect(await verifiedSource(NAME, "1.0.0", { ...options, fetch })).toMatchObject({
+      ok: false,
+      problem: "unverified",
+    });
+  });
+
   it("names the workflow's certificate as GitHub and GitLab sign them", () => {
     const statement = { repository: REPO, repositoryUrl: REPO, workflow: WORKFLOW, ref: "refs/tags/v1", subjects: [] };
     expect(signerIdentity(statement)).toEqual({
@@ -248,6 +279,68 @@ describe("checkEarlyTheme", () => {
     git("rm", "--quiet", "-r", "--cached", ".");
     await commit(record("1.1.0", { early }));
     await expect(checkEarlyTheme(dir, options)).rejects.toThrow(/no release of it/);
+  });
+
+  it("stops where a shallow copy can't show the release before, until the theme is old enough", {
+    timeout: 60_000,
+  }, async () => {
+    dir = await mkdtemp(join(tmpdir(), "goodfellow-early-theme-"));
+    const full = join(dir, "full");
+    await mkdir(full);
+    const inFull = (...args: string[]) =>
+      execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org", ...args], { cwd: full });
+    inFull("init", "--quiet");
+    const early = { from: "1.0.0", repository: `https://github.com/example/${THEME}`, workflow: WORKFLOW };
+    const write = async (text: string) => {
+      await mkdir(join(full, "content/styles"), { recursive: true });
+      await writeFile(join(full, "content/styles/theme.json"), text);
+      inFull("add", "--all");
+      inFull("commit", "--quiet", "--message", "Theme");
+    };
+    await write(record("1.0.0"));
+    await write(record("1.1.0", { early }));
+    const shallow = join(dir, "shallow");
+    execFileSync("git", ["clone", "--quiet", "--depth", "1", `file://${full}`, shallow]);
+    const releases = (age: number) => [
+      { version: "1.0.0", provenance: true, repository: `https://github.com/example/${THEME}` },
+      { version: "1.1.0", provenance: true, repository: `https://github.com/example/${THEME}`, age },
+    ];
+    await expect(checkEarlyTheme(shallow, themeNpm(releases(1)))).rejects.toThrow(/shallow clone.*fetch-depth: 0/);
+    expect(await checkEarlyTheme(shallow, themeNpm(releases(30)))).toMatchObject({ release: "1.1.0" });
+    expect(await checkEarlyTheme(full, themeNpm(releases(1)))).toMatchObject({ release: "1.1.0" });
+
+    // Without a git repository, or with the record not committed yet, it says so, rather than ask for more history.
+    const copy = join(dir, "copy");
+    await mkdir(join(copy, "content/styles"), { recursive: true });
+    await writeFile(join(copy, "content/styles/theme.json"), record("1.1.0", { early }));
+    await expect(checkEarlyTheme(copy, themeNpm(releases(1)))).rejects.toThrow(/isn't a git repository/);
+    execFileSync("git", ["init", "--quiet"], { cwd: copy });
+    await expect(checkEarlyTheme(copy, themeNpm(releases(1)))).rejects.toThrow(
+      /isn't in git's history after one with the release before it/,
+    );
+    // Committing the record alone shows nothing before it, so it still waits while the release is young, and goes
+    // ahead once it's old enough.
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", "add", "--all"], { cwd: copy });
+    execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", "commit", "-qm", "Theme"], {
+      cwd: copy,
+    });
+    await expect(checkEarlyTheme(copy, themeNpm(releases(1)))).rejects.toThrow(/no release of it/);
+    expect(await checkEarlyTheme(copy, themeNpm(releases(30)))).toMatchObject({ release: "1.1.0" });
+  });
+
+  it("says where the record before it in git's history can't be read, rather than that git can't", {
+    timeout: 60_000,
+  }, async () => {
+    dir = await mkdtemp(join(tmpdir(), "goodfellow-early-theme-"));
+    git("init", "--quiet");
+    const early = { from: "1.0.0", repository: `https://github.com/example/${THEME}`, workflow: WORKFLOW };
+    await commit("{ not a record");
+    await commit(record("1.1.0", { early }));
+    const options = themeNpm([
+      { version: "1.0.0", provenance: true, repository: `https://github.com/example/${THEME}` },
+      { version: "1.1.0", provenance: true, repository: `https://github.com/example/${THEME}`, age: 1 },
+    ]);
+    await expect(checkEarlyTheme(dir, options)).rejects.toThrow(/isn't a theme record Goodfellow can read/);
   });
 });
 

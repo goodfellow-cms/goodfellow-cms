@@ -1,16 +1,22 @@
 import type { ApiManifest } from "@goodfellow-cms/core/content-api";
 import { describe, expect, it } from "vitest";
 import {
+  apiAddress,
   type ContentStorage,
   findPage,
+  isKeptName,
+  isSitePath,
+  keptMedia,
   loadPage,
   MANIFEST_FILE,
   mediaAddresses,
   memoryStorage,
+  readKeptMedia,
   readManifest,
   readSearchFile,
   readSiteFiles,
   readsContent,
+  redirectAddress,
   redirectFor,
   siteAddress,
   syncSite,
@@ -231,6 +237,105 @@ describe("syncSite", () => {
     const result = await syncSite({ site: SITE, storage: memoryStorage(), fetch: site.fetch });
     expect(result.problem).toBe("no-api");
   });
+
+  it("follows no manifest that names a file outside the app's copy, and keeps the copy it has", async () => {
+    const site = fakeSite();
+    const storage = storageWithMedia();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    const kept = new Map(storage.files);
+    for (const file of [
+      "../outside.json",
+      "./manifest.json",
+      "pages/..",
+      "pages\\..\\x.json",
+      "pages/%2e%2e/x.json",
+      "c:/x.json",
+    ]) {
+      site.put(file, { path: "/x", data: { content: [] } });
+      site.manifest({
+        pages: [{ file, hash: "x", path: "/x", language: "en" }],
+      });
+      const result = await syncSite({ site: SITE, storage, fetch: site.fetch });
+      expect(result.problem, file).toBe("no-api");
+      expect(storage.files, file).toEqual(kept);
+      // Nor is such a page asked for or kept when it's opened.
+      const manifest = JSON.parse(site.files.get("manifest.json") ?? "{}") as ApiManifest;
+      expect(await loadPage({ site: SITE, storage, fetch: site.fetch }, manifest, "/x"), file).toBeUndefined();
+      expect(storage.files, file).toEqual(kept);
+    }
+  });
+
+  it("keeps no picture whose address leads out of the media folder", async () => {
+    const site = fakeSite();
+    site.put("pages/index.json", {
+      path: "/",
+      data: { content: [{ type: "Image", props: { src: "/media/../manifest.png" } }] },
+    });
+    site.manifest();
+    const storage = storageWithMedia();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(storage.downloaded).toEqual([]);
+  });
+});
+
+describe("names an earlier release kept", () => {
+  it("are left alone, so a store that refuses them doesn't stop every sync", async () => {
+    const site = fakeSite();
+    const storage = storageWithMedia();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    // An earlier release kept a picture by its address as it was, escapes and all.
+    storage.files.set("media/caf%C3%A9.jpg", "kept");
+    const remove = storage.remove;
+    storage.remove = async (name) => {
+      if (!isKeptName(name)) throw new Error(`Not a file the app keeps: ${name}`);
+      await remove(name);
+    };
+    const result = await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(result.problem).toBeUndefined();
+    expect(storage.files.get("media/caf%C3%A9.jpg")).toBe("kept");
+  });
+});
+
+describe("kept names", () => {
+  it("are plain paths within the copy, never the manifest's own", () => {
+    expect(isKeptName("pages/about.json")).toBe(true);
+    expect(isKeptName("es/site.json")).toBe(true);
+    for (const name of [
+      "",
+      "/x.json",
+      "x/",
+      "..",
+      ".",
+      "a//b",
+      "a\\b",
+      "a%2fb",
+      "a:b",
+      "a\nb",
+      "pages/a#b.json",
+      "a?b",
+      MANIFEST_FILE,
+      5,
+    ]) {
+      expect(isKeptName(name), String(name)).toBe(false);
+    }
+  });
+
+  it("are asked for under the site's /api/ only", () => {
+    expect(apiAddress("https://parish.example/site/", "pages/about.json")).toBe(
+      "https://parish.example/site/api/pages/about.json",
+    );
+    expect(() => apiAddress(SITE, "../admin/index.html")).toThrow();
+    expect(() => apiAddress(SITE, "//other.example/x.json")).toThrow();
+  });
+
+  it("read a language's files only where the manifest lists that language", async () => {
+    const site = fakeSite();
+    const storage = memoryStorage();
+    const { manifest } = await syncSite({ site: SITE, storage, fetch: site.fetch });
+    if (!manifest) throw new Error("No manifest");
+    // `constructor` isn't a language the manifest lists, so the main language's files are read.
+    expect((await readSiteFiles(storage, manifest, "constructor"))?.site.settings.title).toBe("Parish");
+  });
 });
 
 describe("search indexes", () => {
@@ -327,6 +432,48 @@ describe("the app's copy", () => {
     expect(redirectFor(manifest, "/missing")).toBeUndefined();
     expect(findPage(manifest, "/round")?.file).toBe("pages/404.json");
     expect(findPage({ pages } as ApiManifest, "/who-we-are")?.file).toBe("pages/404.json");
+  });
+
+  it("takes an address starting with two slashes for another site's", () => {
+    expect(isSitePath("/about")).toBe(true);
+    expect(isSitePath("/")).toBe(true);
+    // Browsers read both as another site's address, though they start with a slash.
+    expect(isSitePath("//other.example/about")).toBe(false);
+    expect(isSitePath("/\\other.example/about")).toBe(false);
+    expect(isSitePath("https://other.example/about")).toBe(false);
+    const manifest = {
+      pages: [{ path: "/other.example/about", file: "pages/sneaky.json", hash: "a" }],
+      redirects: [{ from: "/elsewhere", to: "//other.example/about" }],
+    } as ApiManifest;
+    expect(redirectFor(manifest, "/elsewhere")).toBe("//other.example/about");
+    expect(findPage(manifest, "/elsewhere")).toBeUndefined();
+  });
+
+  it("opens a redirect to another site at its web address, read against the site's own", () => {
+    expect(redirectAddress(SITE, "//other.example/about")).toBe("https://other.example/about");
+    expect(redirectAddress(SITE, "/\\other.example/about")).toBe("https://other.example/about");
+    expect(redirectAddress(SITE, "https://other.example/about?x#y")).toBe("https://other.example/about?x#y");
+    expect(redirectAddress(SITE, "mailto:office@example.org")).toBeUndefined();
+    expect(redirectAddress(SITE, "javascript:alert(1)")).toBeUndefined();
+  });
+
+  it("reads only the media it may keep, passing over names an earlier release kept", () => {
+    expect(keptMedia(["media/a.jpg", "media/a:b.jpg", "media/x%2Fy.png", "site.json", "media/sub/c.png"])).toEqual([
+      "media/a.jpg",
+      "media/sub/c.png",
+    ]);
+  });
+
+  it("reads kept media past names an earlier release kept that the store now refuses", async () => {
+    const storage = memoryStorage();
+    await storage.write("media/a.jpg", "a");
+    await storage.write("media/a:b.jpg", "b");
+    await storage.write("site.json", "{}");
+    storage.fileUri = async (name) => {
+      if (name.includes(":")) throw new Error(`refused ${name}`);
+      return `file:///kept/${name}`;
+    };
+    expect([...(await readKeptMedia(storage))]).toEqual([["/media/a.jpg", "file:///kept/media/a.jpg"]]);
   });
 
   it("keeps the pictures a file shows, never other media", () => {

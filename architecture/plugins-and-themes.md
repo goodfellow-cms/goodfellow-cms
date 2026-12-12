@@ -57,17 +57,21 @@ for repo-wide rules.
   in this repository; `e2e/fixtures/plugins/greeter` is the tests' own. The docs' Plugins page documents the format.
 - **Permissions are enforced where they can be:** `connect` is the plugin's frame's Content Security Policy
   (`pluginPolicy()`, `pluginFramePage()`); `files` is checked by the admin panel's page on every read, list, and publish
-  (`pluginMayUse()`, `pluginMayList()`, `isPluginFile()`, never `content/code/`); `secrets`, `read`, and `write` hold
-  its build steps, each a Node process of its own with `--permission` (`runPluginBuildSteps()` in
-  `@goodfellow-cms/core/node`'s `node-plugins.ts`, which makes declared write folders first, since Node takes a missing
-  path for a file, and gives no reserved variables such as `GITHUB_TOKEN`, `GOODFELLOW_*`, or `NODE_OPTIONS`; `read`
-  takes no patterns, `.git`, or files of secrets, `.npmrc` and `.netrc` among them, in any letter case or Windows short
-  name, `isPluginReadPath()`, and no path part ending in a dot or a space or holding a `:`, which Windows reads
-  otherwise, and no path that is really such a file, outside the site, or a link to nowhere, and no folder holding
-  such a file or a link out of it or that can't be read through, `secretsUnder()`, since Node gives a folder's every
-  file and follows links; it checks only the declared paths, never the plugin's own package or `node_modules`, which
-  are given too). Server modules, steps' network requests, and blocks on the site's pages can't be held to anything,
-  and the docs say so.
+  (`pluginMayUse()`, `pluginMayList()`, `isPluginFile()`, never `content/code/`); `secrets`, `read`, and `write`
+  (`isPluginWritePath()`: plain relative paths outside `RESERVED_WRITES`, the admin panel's and the builds' own folders
+  and files, such as `admin/` and `_headers`) hold its build steps, each a Node process of its own with `--permission`
+  (`runPluginBuildSteps()` in `@goodfellow-cms/core/node`'s `node-plugins.ts`, which makes declared write folders first,
+  since Node takes a missing path for a file, refuses a write path with a link on the way to it or anywhere under it, or
+  a file under it with another name (`linkOnTheWay()`, `linkWithin()`), since Node grants a path as it's spelled, and
+  gives no reserved variables such as `GITHUB_TOKEN`, `GOODFELLOW_*`, or `NODE_OPTIONS`; `read` takes no patterns,
+  `.git`, or files of secrets, `.npmrc` and `.netrc` among them, in any letter case or Windows short name,
+  `isPluginReadPath()`, and no path part ending in a dot or a space or holding a `:`, which Windows reads otherwise, and
+  no path that is really such a file, outside the site, or a link to nowhere, and no folder holding such a file or a
+  link out of it or that can't be read through, `secretsUnder()`, since Node gives a folder's every file and follows
+  links; it checks the declared paths and, for a plugin of the site's own, the folder its step is in (`ownFolder()`), or
+  only the step's file for a step at the site's root, which is all it's given then, never a package in `node_modules`,
+  which is given too). Server modules, steps' network requests, and blocks on the site's pages can't be held to
+  anything, and the docs say so.
 - **Admin frames:** each plugin's admin module is bundled with `pluginFrameEntry()` and `mountPluginFrame()` from
   `@goodfellow-cms/admin/plugin` (`plugin.ts`, with `plugin.css`, the admin panel's `--gfa-*` colors), as one classic
   script starting with `EDITOR_PRELUDE`, at `admin/plugins/<id>/` (`PLUGINS_PATH`, `pluginId()`, beside the editor's
@@ -96,7 +100,8 @@ for repo-wide rules.
   reach them, and are told who's signed in (`PluginServerEditor`) only for requests from the site's own pages. The admin
   panel's page sends plugins' frames' `server()` requests there with `APP_API_HEADER` (`Account.plugins`), only to
   addresses under the plugin's own (`pluginServerAddress()`, which refuses `..` in any spelling, since browsers read
-  `%2e%2e` as `..`).
+  `%2e%2e` as `..`), never following a redirect (`askPluginServer()`), which would carry the person's cookies and that
+  header elsewhere.
 - **Early updates:** an owner may install an update of a plugin or theme the site has before it's `RELEASE_AGE_DAYS` old
   only where the release installed and the new one were built by the same repository and workflow file, by their
   provenance (`mayInstallEarly()` in core's `provenance.ts`, DOM-free, which reads attestations without checking them,
@@ -112,10 +117,11 @@ for repo-wide rules.
   finds an early record) writes the lockfile with the rest at three days old and each early plugin with `--before` its
   own publish time, failing loudly and changing nothing otherwise; the starters' build jobs don't run after the lockfile
   job failed. Themes have no lockfile, so `goodfellow build` and `goodfellow-next finish` run `checkEarlyTheme()`, which
-  reads the release before from git's history where the checkout has it. `appApi()` checks early installs in `write` and
-  `review` (`earlyInstallsIn()` in core's `early-installs.ts`, then `AppApiOptions.provenance`, an `EarlyInstallCheck`
-  such as `nodeProvenance()`, which `goodfellowApi({ provenance })` passes on), owners only, answering `early-refused`
-  with reasons, or `early-unavailable` without a check, since Sigstore needs Node; the session's `earlyInstalls`
+  reads the release before from git's history, and stops a build whose checkout is too shallow to have it while the
+  release is still young. `appApi()` checks early installs in `write` and `review` (`earlyInstallsIn()` in core's
+  `early-installs.ts`, then `AppApiOptions.provenance`, an `EarlyInstallCheck` such as `nodeProvenance()`, which
+  `goodfellowApi({ provenance })` passes on), owners only, answering `early-refused` with reasons, or
+  `early-unavailable` without a check, since Sigstore needs Node; the session's `earlyInstalls`
   (`Account.earlyInstalls`) says whether the server checks them, and the Plugins and Themes screens offer **Install
   now** on full-stack sites only where it does. The broker asks before them in its own words (`confirmEarly`,
   `theme-early`). The admin panel offers **Install now** only to owners, and on the Plugins screen only where the setup
@@ -144,23 +150,25 @@ for repo-wide rules.
   which never loads the config: it reads the secrets with `taskSecretsFrom()` (which also reads GitHub's
   `GOODFELLOW_SECRETS`), checks the description as the site's code wrote it (`describedTask()`: the request's plugin and
   task, the plugin's own module, `isPluginsOwnModule()`, from its package for a plugin `installed.json` names, never a
-  site file, `pluginProblems()`, and no more than `installed.json` approved), runs it with `runPluginTask()`, held as
-  build steps are, and seals the answer to the request's key (`sealTaskAnswer()`, ECDH and AES-GCM), which only the page
-  opens (`openTaskAnswer()`), so a task's output never needs to be secret from the repository. GitLab gives every job
-  every variable that isn't scoped to an environment, so its task job alone is in `TASK_ENVIRONMENT`, which owners scope
-  plugins' variables to; Bitbucket gives every step every repository variable, so there only the plugin's own code is
-  held to its secrets. None of it holds against whoever can publish the site's code, and the docs say so.
-  `goodfellow task` without `--describe` (`runTask()`, `writeTaskResult()`) is the one-job run of sites' setups from
-  before 0.9, which updates can't change. The dev API runs tasks on the computer (`DevApiOptions.tasks`,
-  `localStore().tasks`); full-stack sites pass them through the app API's `task` route; the broker offers `tasks.run`
-  unasked, since it runs only installed plugins' code. Problems are `PluginTaskError`s, which the admin panel words with
-  `plugins.task.*`. Backends say where tasks' secrets are kept (`PluginTasks.secretsPlace()`, a `TaskSecretsPlace`:
-  GitHub's form for a new Actions secret, GitLab's CI/CD variables, Bitbucket's repository variables, the dev servers'
-  `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each task runs, and the sites' `.gitignore` leaves out),
-  or a full-stack site's server with its CI), and `pluginSecretsHelp()` (`plugin-secrets.ts`) words the steps with the
-  plugin's declared secrets (`plugins.secrets.*`) for `api.secretsHelp()`; `api.openSecretsLink()` opens only the links
-  it gave, since frames can't open tabs. Task branches are left out of Vercel's previews (`git.deploymentEnabled`).
-  Content repositories can't run them yet.
+  site file, `pluginProblems()`, no more than `installed.json` approved, and no more than the plugin's
+  `goodfellow-plugin.json` says, which the runner reads itself, from the package or, for a plugin of the site's own, the
+  nearest one beside or above its task's module, `siteManifestPaths()`, refusing a plugin with none), runs it with
+  `runPluginTask()`, held as build steps are, and seals the answer to the request's key (`sealTaskAnswer()`, ECDH and
+  AES-GCM), which only the page opens (`openTaskAnswer()`), so a task's output never needs to be secret from the
+  repository. GitLab gives every job every variable that isn't scoped to an environment, so its task job alone is in
+  `TASK_ENVIRONMENT`, which owners scope plugins' variables to; Bitbucket gives every step every repository variable, so
+  there only the plugin's own code is held to its secrets. None of it holds against whoever can publish the site's code,
+  and the docs say so. `goodfellow task` without `--describe` (`runTask()`, `writeTaskResult()`) is the one-job run of
+  sites' setups from before 0.9, which updates can't change. The dev API runs tasks on the computer
+  (`DevApiOptions.tasks`, `localStore().tasks`); full-stack sites pass them through the app API's `task` route; the
+  broker offers `tasks.run` unasked, since it runs only installed plugins' code. Problems are `PluginTaskError`s, which
+  the admin panel words with `plugins.task.*`. Backends say where tasks' secrets are kept (`PluginTasks.secretsPlace()`,
+  a `TaskSecretsPlace`: GitHub's form for a new Actions secret, GitLab's CI/CD variables, Bitbucket's repository
+  variables, the dev servers' `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each task runs, and the
+  sites' `.gitignore` leaves out), or a full-stack site's server with its CI), and `pluginSecretsHelp()`
+  (`plugin-secrets.ts`) words the steps with the plugin's declared secrets (`plugins.secrets.*`) for
+  `api.secretsHelp()`; `api.openSecretsLink()` opens only the links it gave, since frames can't open tabs. Task branches
+  are left out of Vercel's previews (`git.deploymentEnabled`). Content repositories can't run them yet.
 - **Media storage:** a plugin with `mediaStorage` keeps the site's media outside the repository: its admin module's
   `media` (`PluginMediaStorage`: `ready`, `upload` of a batch, `remove`) answers the Media screen through
   `usePluginMedia()`, and `content/media-storage.json` (`MEDIA_STORAGE_FILE`, content kind `storage`, written with
@@ -185,27 +193,30 @@ for repo-wide rules.
   `SiteCodeService.drawBlock()` (`site-code.ts`, run in the frame with the site's code by `localSiteCode()`): one of the
   blocks the editor may use, drawn in the page edited with the config for what's edited, each of its slots holding only
   a block of drawing's own that leaves an empty `DRAWN_SLOT_ELEMENT` (`<gf-slot data-slot>`) where its blocks go,
-  without the element Puck puts a page's blocks in or the page's photo credits; `styles()` (`PluginEditorStyles`) is the
-  editor's `siteCss()` and `themeToCss()` as `stylesheets`, the previews' Tailwind source (`preview.themeCss` and the
-  custom CSS) as `tailwind`, for `@tailwindcss/browser`, and `googleFontsUrl()` as `fonts`, which only editor plugins'
-  frames may load (`pluginPolicy(permissions, { editor })`, `pluginFramePage()`'s `editor`). Their frames
-  (`gfa-plugin-editor`) get `plugin.css`'s colors and font, never the screens' spacing and plain element styles, which
-  would reach the site's blocks. They show the site's media as Puck's frame does (`showEditorMedia()` in `plugin.ts`:
-  `showMediaInPreview()` over the frame's page, with `keep` leaving text edited in place alone, since its HTML is read
-  back into content; uploads not yet published through the editor frame's `media.bytes` and `media.remember`, and the
-  storage through `media.storage`), which `PluginEditorSession.showsMedia` tells plugins, so they leave `/media/`
-  addresses as they are; a storage plugin's origin is in their `img-src` and `media-src` (`mediaStorageOrigins()` in
-  `@goodfellow-cms/core/node`, read where frame pages are written, `pluginFramePage()`'s `media`). Pasted HTML becomes
-  blocks with `htmlBlocks()` (`wordpress/paste.ts` in `@goodfellow-cms/core/wordpress`), which editor plugins import
-  themselves. `PuckEditor` keeps the header, shows `PluginEditorFrame`'s spinner until the frame says it's open, and
-  publishes only what passes `checkEditedData()` (core's `content/edited-data.ts`: the site's blocks, values fitting
-  their fields or as the editor opened them, any plain value for a choice of a block whose fields change with it,
-  `resolvesFields` in the description, ids of their own, and undeclared props only as the editor opened them, each
-  problem named by its block and setting), which also guards switching back to Puck: switching takes what's edited along
-  (Puck's current data, fetched with `editor.data`, or the plugin's checked data), and asks before leaving behind
-  changes that fail the check (`editor.plugin.switchLoses`). Its frame never loads the site's config or blocks' code.
-  Installing one shows that it offers an editor, and `unapproved()` counts an editor, and each kind it edits, as
-  something to approve. `e2e/fixtures/plugins/outline` is the tests' own (`editor-plugins.spec.ts`).
+  without the element Puck puts a page's blocks in or the page's photo credits, places for slots the block's own markup
+  made (drawing marks its own for each drawing, `DRAWN_MARK`), or what would style or run in the plugin's page
+  (`<style>`, `<link>`, `<script>`, `on…` attributes, `srcdoc`, in templates' content too), as Custom HTML used as
+  written could hold; `styles()` (`PluginEditorStyles`) is the editor's `siteCss()` and `themeToCss()` as `stylesheets`,
+  the previews' Tailwind source (`preview.themeCss` and the custom CSS) as `tailwind`, for `@tailwindcss/browser`, and
+  `googleFontsUrl()` as `fonts`, which only editor plugins' frames may load (`pluginPolicy(permissions, { editor })`,
+  `pluginFramePage()`'s `editor`). Their frames (`gfa-plugin-editor`) get `plugin.css`'s colors and font, never the
+  screens' spacing and plain element styles, which would reach the site's blocks. They show the site's media as Puck's
+  frame does (`showEditorMedia()` in `plugin.ts`: `showMediaInPreview()` over the frame's page, with `keep` leaving text
+  edited in place alone, since its HTML is read back into content; uploads not yet published through the editor frame's
+  `media.bytes` and `media.remember`, and the storage through `media.storage`), which `PluginEditorSession.showsMedia`
+  tells plugins, so they leave `/media/` addresses as they are; a storage plugin's origin is in their `img-src` and
+  `media-src` (`mediaStorageOrigins()` in `@goodfellow-cms/core/node`, read where frame pages are written,
+  `pluginFramePage()`'s `media`). Pasted HTML becomes blocks with `htmlBlocks()` (`wordpress/paste.ts` in
+  `@goodfellow-cms/core/wordpress`), which editor plugins import themselves. `PuckEditor` keeps the header, shows
+  `PluginEditorFrame`'s spinner until the frame says it's open, and publishes only what passes `checkEditedData()`
+  (core's `content/edited-data.ts`: the site's blocks, values fitting their fields or as the editor opened them, any
+  plain value for a choice of a block whose fields change with it, `resolvesFields` in the description, ids of their
+  own, and undeclared props only as the editor opened them, each problem named by its block and setting), which also
+  guards switching back to Puck: switching takes what's edited along (Puck's current data, fetched with `editor.data`,
+  or the plugin's checked data), and asks before leaving behind changes that fail the check
+  (`editor.plugin.switchLoses`). Its frame never loads the site's config or blocks' code. Installing one shows that it
+  offers an editor, and `unapproved()` counts an editor, and each kind it edits, as something to approve.
+  `e2e/fixtures/plugins/outline` is the tests' own (`editor-plugins.spec.ts`).
 - **Installing from the admin panel:** Site Settings' Plugins screen (`plugins-screen.tsx`) finds plugins on npm
   (`searchPlugins()`, `pluginReleases()` in core's `plugin-packages.ts`, over `npm-packages.ts`, which themes share:
   `packageReleases()`, `chooseRelease()`, `RELEASE_AGE_DAYS`, `GOODFELLOW_PEER`), reads what each says it does from its

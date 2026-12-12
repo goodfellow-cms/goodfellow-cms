@@ -375,7 +375,8 @@ checks, and media. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   (`pageAddress()`, from the Site address, without which Share buttons show nothing).
 - **Kept by a plugin:** where `content/media-storage.json` says a plugin keeps media (see Plugins' Media storage),
   uploads go to it through its frame, larger ones too, up to its `mediaStorage.maxBytes`, prepared with
-  `prepareStoredUpload()`, and never into `public/media/`.
+  `prepareStoredUpload()`, which refuses a file that starts as a page does, as `safeMediaChanges()` does the site's own,
+  and never into `public/media/`.
 - **Smaller copies:** builds write copies of the media library's JPEG, PNG, and WebP photos at each of `IMAGE_WIDTHS`
   narrower than them (by `imageSize()`, which swaps a JPEG's width and height where Exif says it's turned,
   `exifOrientation()`), into `media-sizes/<width>/`, as WebP named after the photo with `.webp` after it

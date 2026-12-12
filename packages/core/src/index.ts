@@ -15,6 +15,8 @@ export {
   cloudflareAdminHeaders,
   cloudflareSiteHeaders,
   configAdmin,
+  EDITOR_FRAME_HEADERS,
+  editorFrameHeaders,
   GUARD_ATTRIBUTE,
   HOST_VARIABLE,
   type HostHeaderRule,
@@ -146,6 +148,7 @@ export {
   type BrokerHost,
   type BrokerPlan,
   type BrokerRelease,
+  brokerDomainProblem,
   brokerHostsFor,
   brokerReleaseUrl,
   fetchBrokerRelease,
@@ -557,6 +560,7 @@ export {
   type SiteContent,
   type SyncedBlock,
 } from "./content/load.js";
+export { madeFrom, madeHere, wasMadeHere } from "./content/made-html.js";
 export {
   canFormatMarkdown,
   headingSlug,
@@ -1038,7 +1042,15 @@ export {
   type StorageLike,
   type TokenLink,
 } from "./git.js";
-export { UPDATE_CHECK, UPDATE_FILES, UPDATE_REGISTRY } from "./github-workflows.js";
+export {
+  RELEASED_SITE_FILES,
+  SITE_FILES_PACKAGE,
+  SITE_FILES_RECORD,
+  type SiteFilesRecord,
+  UPDATE_CHECK,
+  UPDATE_FILES,
+  UPDATE_REGISTRY,
+} from "./github-workflows.js";
 export {
   BUILD_DECISION,
   DEPLOY_KEY_TITLE,
@@ -1253,6 +1265,7 @@ export {
   isPluginFile,
   isPluginName,
   isPluginOrigin,
+  isPluginWritePath,
   MAX_PLUGIN_OPTIONS,
   PLUGIN_EDITOR_KINDS,
   PLUGIN_KEYWORD,
@@ -1490,6 +1503,8 @@ export {
 export {
   type InstallableBlock,
   isTransferPath,
+  MAX_TRANSFER_BYTES,
+  MAX_TRANSFER_FILES,
   NEVER_IMPORTED,
   parseTransferManifest,
   planSiteImport,
@@ -1505,11 +1520,13 @@ export {
   TRANSFER_RECORDS,
   type TransferFiles,
   type TransferManifest,
+  type TransferUnzip,
   transferManifest,
   transferManifestFile,
   transferName,
   transferPaths,
   transferRoot,
+  unzipTransfer,
 } from "./site-transfer.js";
 export { type DeployKey, newDeployKey } from "./ssh-keys.js";
 export {

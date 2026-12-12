@@ -64,6 +64,8 @@ export const strings: Strings = {
   "owners.onlyHint": "Pídeselo a alguno de ellos si hay que cambiar algo aquí.",
   "account.signedInAs": "Sesión iniciada como {name}",
   "account.signOut": "Cerrar sesión",
+  "account.draftsKept":
+    "Este navegador no pudo eliminar los borradores guardados en él. Antes de que otra persona use este equipo, borra los datos de este sitio en la configuración del navegador.",
   "deploy.building": "Actualizando el sitio publicado…",
   "deploy.live": "El sitio publicado está al día",
   "deploy.failed": "No se pudo actualizar el sitio publicado",
@@ -952,6 +954,10 @@ export const strings: Strings = {
   "ai.provider.custom": "Otro servicio (compatible con OpenAI)",
   "ai.noKey": "(gratis, sin clave)",
   "ai.siteKey": "(lo ofrece este sitio)",
+  "ai.keyInBroker":
+    "Añade tu clave de {service} en «AI keys», en la página donde iniciaste sesión, que la guarda donde las páginas del sitio no pueden llegar.",
+  "ai.customInBroker":
+    "Aquí no se puede usar tu propio servicio, porque la página donde iniciaste sesión solo guarda claves de los servicios de la lista. Elige uno de ellos.",
   "ai.siteKeyHint": "Este sitio ofrece {service}, así que no necesitas una clave propia.",
   "ai.baseUrl": "Dirección de la API del servicio",
   "ai.baseUrlHint": "Como https://example.org/v1.",
@@ -1667,6 +1673,8 @@ export const strings: Strings = {
   "plugins.code": "Qué hace su código",
   "plugins.code.intro":
     "El código del complemento, y el de los paquetes que necesita, leído como texto en busca de cosas que revisar. El código puede ocultar lo que hace, así que esto es un punto de partida, no una garantía.",
+  "plugins.code.failed":
+    "No se pudo leer su código, así que nada dice lo que podría hacer, y no se puede instalar desde aquí. Inténtalo de nuevo más tarde.",
   "plugins.code.reading": "Leyendo su código…",
   "plugins.code.via": "lo necesita {via}",
   "plugins.code.none": "No se encontró nada que revisar.",
@@ -2032,7 +2040,10 @@ export const strings: Strings = {
     "Los idiomas del otro sitio se añaden a los Ajustes del sitio, para que sus páginas en ellos funcionen: {codes}.",
   "siteTransfer.note.plugins":
     "El otro sitio usaba complementos que este sitio no tiene: {names}. Añádelos en Complementos si los necesitas.",
-  "siteTransfer.note.code": "Llega código personalizado. Se ejecuta en todas las páginas, así que revísalo antes.",
+  "siteTransfer.note.code":
+    "Llega código personalizado, o un servicio que las páginas cargan o al que envían las respuestas de los visitantes. Llega a todas las páginas, así que revísalo antes.",
+  "siteTransfer.note.adminText":
+    "Llegan las palabras del panel de administración en {codes}. Los editores las leen al iniciar sesión y al publicar, así que revísalas antes.",
   "siteTransfer.note.ownersBlocks":
     "Con {items} llegan bloques configurados como solo los propietarios lo harían, como HTML personalizado usado tal como está escrito, cuyos scripts se ejecutan en la página. Revísalos antes.",
   "siteTransfer.note.kept": "Se queda como lo tiene este sitio: {things}.",
@@ -2045,6 +2056,8 @@ export const strings: Strings = {
   "siteTransfer.error.newer":
     "Este archivo se creó con una versión más reciente de Goodfellow. Actualiza este sitio en la pantalla de Actualizaciones e inténtalo de nuevo.",
   "siteTransfer.error.invalid": "Parte del contenido del archivo no se puede leer, así que no se puede importar.",
+  "siteTransfer.error.tooLarge":
+    "Este archivo contiene más archivos, o más grandes, de los que podría tener la exportación de un sitio, así que no se lee.",
   "siteTransfer.error.other": "No se pudo leer el archivo.",
   "siteTransfer.error.blocks":
     "No se pudieron añadir los bloques desde el registro de bloques de Goodfellow. Revisa tu conexión e inténtalo de nuevo.",

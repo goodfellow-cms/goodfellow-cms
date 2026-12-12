@@ -70,12 +70,29 @@ describe("the publishing app's manifest", () => {
 
   it("is posted to the person's settings or an organization's, and installed from its page", () => {
     expect(appManifestFormAction("s1")).toBe("https://github.com/settings/apps/new?state=s1");
-    expect(appManifestFormAction("s1", "acme org")).toBe(
-      "https://github.com/organizations/acme%20org/settings/apps/new?state=s1",
+    expect(appManifestFormAction("s1", "acme-org")).toBe(
+      "https://github.com/organizations/acme-org/settings/apps/new?state=s1",
     );
     expect(appInstallUrl("acme-content-publishing")).toBe(
       "https://github.com/apps/acme-content-publishing/installations/new",
     );
+    // Never an account or app named so that it would reach another of GitHub's addresses.
+    for (const name of ["..", ".", "a/b"]) {
+      expect(() => appManifestFormAction("s1", name), name).toThrow();
+      expect(() => appInstallUrl(name), name).toThrow();
+    }
+  });
+
+  it("asks GitHub for no app with a code that would reach another of its addresses", async () => {
+    let asked = 0;
+    const fetcher = (async () => {
+      asked++;
+      return new Response("{}", { status: 404 });
+    }) as unknown as typeof fetch;
+    for (const code of ["..", ".", "a/b"]) {
+      await expect(convertAppManifest(code, { fetch: fetcher }), code).rejects.toMatchObject({ problem: "no-app" });
+    }
+    expect(asked).toBe(0);
   });
 });
 
@@ -135,6 +152,15 @@ describe("publishingToken", () => {
     const { github, app, options } = await setUp();
     app.installations.push({ id: 77, account: "someone", repositories: "all" });
     expect(await problemOf(publishingToken(options))).toBe("all-repositories");
+    expect(github.issued.filter((issued) => issued.app === app.slug)).toEqual([]);
+  });
+
+  it("refuses an app installed on another account too, whose repositories its key could change", async () => {
+    const { github, app, options } = await setUp();
+    github.install(app.slug, "someone", [CONTENT]);
+    app.installations.push({ id: 78, account: "elsewhere", repositories: ["elsewhere/private"] });
+    expect(await problemOf(publishingToken(options))).toBe("other-installations");
+    // Refused before any token is made.
     expect(github.issued.filter((issued) => issued.app === app.slug)).toEqual([]);
   });
 

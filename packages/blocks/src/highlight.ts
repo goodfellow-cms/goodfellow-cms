@@ -9,6 +9,7 @@ import {
   type LightCodeTheme,
 } from "@goodfellow-cms/core";
 import type { HighlighterCore, ShikiTransformer, ThemeRegistration } from "shiki/core";
+import { madeHere } from "./made-html.js";
 
 /** The languages code can be highlighted as, by Shiki's name, with what the editor calls them. */
 export const CODE_LANGUAGES = {
@@ -198,6 +199,16 @@ function contrastTransformer(background: string, darkBackground?: string): Shiki
  * HTML is safe to put in a page.
  */
 export function highlightCode(
+  shiki: HighlighterCore,
+  code: string,
+  language: string,
+  colors: CodeColors = "page",
+  style: CodeStyle = codeStyle(undefined),
+): string {
+  return madeHere(highlighted(shiki, code, language, colors, style));
+}
+
+function highlighted(
   shiki: HighlighterCore,
   code: string,
   language: string,

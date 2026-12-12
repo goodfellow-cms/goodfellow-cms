@@ -134,12 +134,14 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   `installable`, and counted present when `installing`. Media the export's storage keeps is linked at its address
   (`withStoredAddresses()`), or listed in the site's storage where it's the same. Blocks set as only owners would
   (`options.ownersOnly`, `ownersOnlyChanges()` against the site's files) are noted (`owners-blocks`), and a visit
-  counter's script with custom code (`code`). Notes are data the admin panel and `formatSiteImport()` put in words.
-- **Where:** the Import / Export tab's `SiteImportSection` reads the zip with fflate, compares media both have by their
-  bytes (`sameMedia`), leaves out what uploads refuse (`uncopied`), re-plans as choices change, and publishes
-  everything, with Goodfellow's registry blocks it chose added in the same publish through `planBlockChanges()` (only
-  `GOODFELLOW_REGISTRY`, and not where code can't be published from the admin panel: content repositories, demos,
-  full-stack sites' code review). `importSite()` in `@goodfellow-cms/core/node` does it on disk for
+  counter's or comments service's script, or another form service, with custom code (`code`), and the admin panel's
+  words (`admin-text`). Notes are data the admin panel and `formatSiteImport()` put in words.
+- **Where:** the Import / Export tab's `SiteImportSection` reads the zip with fflate, unpacking only the export's files
+  and none past `MAX_TRANSFER_FILES` or `MAX_TRANSFER_BYTES` (`unzipTransfer()`, which `importSite()` uses too),
+  compares media both have by their bytes (`sameMedia`), leaves out what uploads refuse (`uncopied`), re-plans as
+  choices change, and publishes everything, with Goodfellow's registry blocks it chose added in the same publish through
+  `planBlockChanges()` (only `GOODFELLOW_REGISTRY`, and not where code can't be published from the admin panel: content
+  repositories, demos, full-stack sites' code review). `importSite()` in `@goodfellow-cms/core/node` does it on disk for
   `goodfellow import site` and `goodfellow-next import site` (`--take site|export`, `--replace`, `--menus`,
   `--settings`, `--layout`, `--redirects`, `--without-missing-blocks`, `--dry-run`), with the site's blocks from its
   config (`loadTaskConfig()`), leaving out media `unsafeMediaChanges()` refuses.

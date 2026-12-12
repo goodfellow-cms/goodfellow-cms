@@ -56,8 +56,18 @@ export function publishingAppManifest(options: PublishingAppManifestOptions) {
   };
 }
 
+/**
+ * One part of an address on GitHub (an account's name, an app's, a code GitHub gave): letters, digits, `_`, `.`, and
+ * `-`, never `.` or `..` alone, which would reach another of GitHub's addresses, since `encodeURIComponent()` keeps them.
+ */
+function isSegment(value: string): boolean {
+  return /^[\w.-]+$/.test(value) && value !== "." && value !== "..";
+}
+
 /** Where a manifest is posted: the person's own settings, or an organization's. */
 export function appManifestFormAction(state: string, organization?: string, web = "https://github.com"): string {
+  if (organization !== undefined && !isSegment(organization))
+    throw new Error(`${organization} isn't an account's name.`);
   const base = organization
     ? `${web}/organizations/${encodeURIComponent(organization)}/settings/apps/new`
     : `${web}/settings/apps/new`;
@@ -66,6 +76,7 @@ export function appManifestFormAction(state: string, organization?: string, web 
 
 /** Where an app is installed. */
 export function appInstallUrl(slug: string, web = "https://github.com"): string {
+  if (!isSegment(slug)) throw new Error(`${slug} isn't an app's name.`);
   return `${web}/apps/${encodeURIComponent(slug)}/installations/new`;
 }
 
@@ -86,6 +97,8 @@ export type PublishingAppProblem =
   | "all-repositories"
   /** It's installed on repositories besides the content's. */
   | "other-repositories"
+  /** It's installed on another account too, whose repositories its key could change. */
+  | "other-installations"
   /** Its installation has permissions besides Contents. */
   | "permissions"
   /** The app's id or key aren't the app's, or GitHub couldn't be reached. */
@@ -112,6 +125,8 @@ const HEADERS = { accept: "application/vnd.github+json", "x-github-api-version":
 
 /** Turns the code GitHub came back with into the app's id, slug, and key. Each code works once, within an hour. */
 export async function convertAppManifest(code: string, options: AppApiOptions = {}): Promise<CreatedApp> {
+  if (!isSegment(code))
+    throw new PublishingAppError("no-app", "GitHub didn't give the app's details. Make the app again.");
   const fetcher = options.fetch ?? fetch;
   const response = await fetcher(
     `${options.api ?? "https://api.github.com"}/app-manifests/${encodeURIComponent(code)}/conversions`,
@@ -227,6 +242,21 @@ export async function publishingToken(options: PublishingAppOptions): Promise<Pu
     throw error instanceof PublishingAppError
       ? error
       : new PublishingAppError("unavailable", "GitHub couldn't say where the app is installed. Try again in a moment.");
+  }
+
+  // The app's only installation must be this one: an installation on another account would give the key that
+  // account's repositories too, which the checks below, of this installation alone, wouldn't see.
+  let installations: { id: number }[];
+  try {
+    installations = await call<{ id: number }[]>("/app/installations?per_page=2", jwt);
+  } catch {
+    throw new PublishingAppError("unavailable", "GitHub couldn't list the app's installations. Try again in a moment.");
+  }
+  if (!Array.isArray(installations) || installations.length !== 1 || installations[0]?.id !== installation.id) {
+    throw new PublishingAppError(
+      "other-installations",
+      `The site's publishing app is installed on another account besides the one ${options.repo} is in, so it could change repositories there too. Uninstall it there, in that account's settings on GitHub, then try again.`,
+    );
   }
 
   const settings = "Change it in the app's installation settings, on GitHub, then try again.";

@@ -130,10 +130,13 @@ export async function verifiedSource(
     const found = provenanceAttestation(answer);
     if (!found)
       return { ok: false, problem: "no-provenance", published, message: `${name} ${version} has no provenance.` };
+    // An `integrity` that isn't SHA-512 gives no digest, which a subject without one would otherwise match.
     const digest = hexOf(integrity);
-    const about = found.statement.subjects.some(
-      (subject) => packageUrls(name, version).includes(subject.name) && subject.sha512 === digest,
-    );
+    const about =
+      digest !== undefined &&
+      found.statement.subjects.some(
+        (subject) => packageUrls(name, version).includes(subject.name) && subject.sha512 === digest,
+      );
     const identity = signerIdentity(found.statement);
     if (!about || !identity) {
       return {
@@ -184,6 +187,12 @@ export async function checkEarlyInstall(
   options: ProvenanceOptions = {},
 ): Promise<EarlyCheck> {
   const { name, release, early } = install;
+  const now = options.now ?? new Date();
+  const next = await verifiedSource(name, release, options);
+  // Old enough, it's no longer early, whatever the site had before it.
+  if (next.published && oldEnough({ published: next.published }, now)) {
+    return { ok: true, published: next.published, young: false };
+  }
   if (installed !== undefined && installed !== early.from) {
     return {
       ok: false,
@@ -193,11 +202,6 @@ export async function checkEarlyInstall(
   }
   if (compareReleases(release, early.from) <= 0) {
     return { ok: false, problem: "not-newer", message: `${name} ${release} isn't newer than ${early.from}.` };
-  }
-  const now = options.now ?? new Date();
-  const next = await verifiedSource(name, release, options);
-  if (next.published && oldEnough({ published: next.published }, now)) {
-    return { ok: true, published: next.published, young: false };
   }
   if (!next.ok) return { ok: false, problem: next.problem, message: next.message };
   const before = await verifiedSource(name, early.from, options);
@@ -355,26 +359,55 @@ export async function writeEarlyLockfile(
 
 const run = promisify(execFile);
 
+/** Why git's history can't say which theme the site had: see `earlierThemeRecord()`. */
+type HistoryGap = "shallow" | "uncommitted" | "no-git" | "unreadable";
+
 /**
  * The theme record as the commit before the one that last changed it had it:
- * `null` where it had none, and `undefined` where git's history can't say,
- * as in a shallow checkout that starts at that commit.
+ * `null` where it had none, and why not where git's history can't say: a
+ * shallow checkout that starts at that commit, a record not committed yet,
+ * no git repository git can read, or a record before it that isn't one.
  */
-async function earlierThemeRecord(root: string): Promise<ThemeRecord | null | undefined> {
+async function earlierThemeRecord(root: string): Promise<ThemeRecord | null | { gap: HistoryGap }> {
   const git = async (...args: string[]) => (await run("git", args, { cwd: root })).stdout.trim();
+  const shallow = async () => (await git("rev-parse", "--is-shallow-repository")) === "true";
   try {
+    // A repository with no commits yet has nothing for `git log` to read.
+    if (!(await git("rev-parse", "--verify", "--quiet", "HEAD").catch(() => ""))) {
+      await git("rev-parse", "--git-dir");
+      return { gap: "uncommitted" };
+    }
     const commit = await git("log", "-n", "1", "--format=%H", "--", THEME_FILE);
-    if (!commit) return undefined;
+    if (!commit) return { gap: (await shallow()) ? "shallow" : "uncommitted" };
     const [, parent] = (await git("rev-list", "--parents", "-n", "1", commit)).split(" ");
-    if (!parent) return (await git("rev-parse", "--is-shallow-repository")) === "true" ? undefined : null;
+    if (!parent) return (await shallow()) ? { gap: "shallow" } : null;
     const text = await git("show", `${parent}:${THEME_FILE}`).catch(() => undefined);
     if (text === undefined) return null;
-    const parsed = themeRecordSchema.safeParse(JSON.parse(text));
-    return parsed.success ? parsed.data : null;
+    return earlierRecord(text);
   } catch {
-    return undefined;
+    return { gap: "no-git" };
   }
 }
+
+/** A theme record from git's history, or why it can't be read: git read it, so a problem is the record's own. */
+function earlierRecord(text: string): ThemeRecord | { gap: HistoryGap } {
+  try {
+    const parsed = themeRecordSchema.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : { gap: "unreadable" };
+  } catch {
+    return { gap: "unreadable" };
+  }
+}
+
+/** What to do where git's history can't show the release a theme was installed early over. */
+const HISTORY_GAPS: Record<HistoryGap, string> = {
+  shallow:
+    "this copy of the site is a shallow clone, without the history that shows it: build with the site's whole history (fetch-depth: 0 for actions/checkout, or the host's own setting for how much history it clones)",
+  uncommitted: `its record, ${THEME_FILE}, isn't in git's history after one with the release before it: commit the record with the release before it first, then the update, or build from a clone with that history`,
+  "no-git":
+    "this copy of the site isn't a git repository git can read: build from a clone of the site with its history",
+  unreadable: `${THEME_FILE} as the commit before it had it isn't a theme record Goodfellow can read`,
+};
 
 /**
  * Checks the site's theme, as it's built, where its record says it was
@@ -393,9 +426,25 @@ export async function checkEarlyTheme(
   if (!theme?.early) return undefined;
   const install: EarlyInstall = { kind: "theme", name: theme.name, release: theme.release, early: theme.early };
   const earlier = await earlierThemeRecord(root);
-  const installed = earlier === undefined ? undefined : earlier?.name === theme.name ? earlier.release : "";
+  const gap = earlier && "gap" in earlier ? earlier.gap : undefined;
+  const installed = gap
+    ? undefined
+    : earlier && "name" in earlier && earlier.name === theme.name
+      ? earlier.release
+      : "";
   const checked = await checkEarlyInstall(install, installed, options);
   if (!checked.ok) throw new EarlyInstallError([{ install, problem: checked.problem, message: checked.message }]);
+  // Where git's history can't say which release the site had, a release that's still young can't be checked, so the
+  // build stops until it's old enough or is given the site's history.
+  if (gap && checked.young) {
+    throw new EarlyInstallError([
+      {
+        install,
+        problem: "not-installed",
+        message: `${theme.name} ${theme.release} was installed early as an update of ${theme.early.from}, but git's history can't show the site had ${theme.early.from}, since ${HISTORY_GAPS[gap]}; or wait until ${theme.release} is ${RELEASE_AGE_DAYS} days old.`,
+      },
+    ]);
+  }
   return install;
 }
 
