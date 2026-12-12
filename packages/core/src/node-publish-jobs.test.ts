@@ -166,13 +166,21 @@ describe("the GitLab publish job's script", { timeout: PROCESS_TIMEOUT }, () => 
   });
 
   it("refuses an update's lockfile where the lockfile before didn't have every package package.json named", async () => {
-    // The lockfile the site had before has none of its packages, so the one the update brings isn't the update's.
+    // The site had a lockfile before, but its root leaves out the package package.json names, so npm would add it
+    // unchecked: the one the update brings isn't the update's.
+    const lockfile = (root: Record<string, unknown>) =>
+      `${JSON.stringify({ lockfileVersion: 3, packages: { "": { name: "site", ...root } } }, null, 2)}\n`;
+    await writeFile(join(dir, "package-lock.json"), lockfile({}));
+    git("add", "package-lock.json");
+    git("commit", "-q", "-m", "A lockfile without the site's packages");
+    base = git("rev-parse", "HEAD");
     const result = await publish({
       "package.json": UPDATED,
-      "package-lock.json": `${JSON.stringify({ lockfileVersion: 3, packages: { "": {} } })}\n`,
+      "package-lock.json": lockfile({ dependencies: { goodfellow: "0.10.0" } }),
     });
     expect(result.status).not.toBe(0);
     expect(result.stdout).toContain("package-lock.json was not published");
+    expect(result.stdout).toContain("written for packages package.json named before the update");
     expect(result.stdout).not.toContain("no key");
   });
 

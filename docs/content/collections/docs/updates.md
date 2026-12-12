@@ -59,6 +59,8 @@ These settings are kept in `content/updates.json`, so changing one is published 
 
 On GitHub, installing an update or going back from the screen runs the site's workflow, which needs an owner's sign-in or [owner token](/docs/sign-in#inviting-and-removing-editors), which the screen asks for. Either can run workflows.
 
+Right after a plugin is installed, the site's build first writes the list of the packages it installs (`package-lock.json`) and publishes it, before it installs any update. An update or a **Go back to …** asked for while that list is being written doesn't run, and the **Last update** stays as it was: ask for it again once the site has been rebuilt with the plugin.
+
 ## Turning it on
 
 - **GitHub Pages:** the starter's workflow, `.github/workflows/deploy.yml`, checks each night already.
