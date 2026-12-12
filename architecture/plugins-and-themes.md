@@ -161,14 +161,14 @@ for repo-wide rules.
   and the docs say so. `goodfellow task` without `--describe` (`runTask()`, `writeTaskResult()`) is the one-job run of
   sites' setups from before 0.9, which updates can't change. The dev API runs tasks on the computer
   (`DevApiOptions.tasks`, `localStore().tasks`); full-stack sites pass them through the app API's `task` route; the
-  broker offers `tasks.run` unasked, since it runs only installed plugins' code. Problems are `PluginTaskError`s, which
-  the admin panel words with `plugins.task.*`. Backends say where tasks' secrets are kept (`PluginTasks.secretsPlace()`,
-  a `TaskSecretsPlace`: GitHub's form for a new Actions secret, GitLab's CI/CD variables, Bitbucket's repository
-  variables, the dev servers' `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each task runs, and the
-  sites' `.gitignore` leaves out), or a full-stack site's server with its CI), and `pluginSecretsHelp()`
-  (`plugin-secrets.ts`) words the steps with the plugin's declared secrets (`plugins.secrets.*`) for
-  `api.secretsHelp()`; `api.openSecretsLink()` opens only the links it gave, since frames can't open tabs. Task branches
-  are left out of Vercel's previews (`git.deploymentEnabled`). Content repositories can't run them yet.
+  broker asks before a task's first run, then runs it again unasked while the page is open. Problems are
+  `PluginTaskError`s, which the admin panel words with `plugins.task.*`. Backends say where tasks' secrets are kept
+  (`PluginTasks.secretsPlace()`, a `TaskSecretsPlace`: GitHub's form for a new Actions secret, GitLab's CI/CD variables,
+  Bitbucket's repository variables, the dev servers' `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each
+  task runs, and the sites' `.gitignore` leaves out), or a full-stack site's server with its CI), and
+  `pluginSecretsHelp()` (`plugin-secrets.ts`) words the steps with the plugin's declared secrets (`plugins.secrets.*`)
+  for `api.secretsHelp()`; `api.openSecretsLink()` opens only the links it gave, since frames can't open tabs. Task
+  branches are left out of Vercel's previews (`git.deploymentEnabled`). Content repositories can't run them yet.
 - **Media storage:** a plugin with `mediaStorage` keeps the site's media outside the repository: its admin module's
   `media` (`PluginMediaStorage`: `ready`, `upload` of a batch, `remove`) answers the Media screen through
   `usePluginMedia()`, and `content/media-storage.json` (`MEDIA_STORAGE_FILE`, content kind `storage`, written with

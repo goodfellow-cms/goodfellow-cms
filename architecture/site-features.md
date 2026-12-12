@@ -163,8 +163,8 @@ checks, and media. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
 - **Its token:** the sign-in worker's tokens reach only the site's repository, so `comments.access` (`CommentsAccess`)
   takes a classic token with `public_repo` (`commentsTokenLink()`), in memory only and forgotten on sign-out, as
   `ownerAccess` is; through a token broker it's asked for in the broker's own dialog (`requestToken`,
-  `askCommentsToken()`). The broker asks before `comments.create` and `comments.remove` and makes the rest unasked,
-  since they can be undone.
+  `askCommentsToken()`). The broker asks before `comments.create`, `comments.remove`, and `comments.find` with
+  `turnOn`, and makes the rest unasked, since they can be undone.
 - **Disqus** works on every site and in the development servers, but not in demos: the Comments screen publishes its
   shortname and links to Disqus's own moderation (`disqusModerationUrl()`), since Disqus's API needs a secret key. The
   block shows `#disqus_thread` with `DisqusFrame` (`disqus-frame.tsx`, which loads `disqusEmbedUrl()` with the page's
@@ -332,18 +332,18 @@ checks, and media. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
 - **Media fields:** a prop that holds a media address uses `mediaField()` from `@goodfellow-cms/react`, which marks it
   with `metadata: { media: "image" | "video" | "audio" | "file" }`. The admin panel adds the media library's chooser to
   those fields in Puck; its own forms use `MediaField`.
-- **Uploads** go through `prepareUpload()`, which refuses file types that could run code, shrinks large photos, always
-  re-saves JPEGs to drop hidden details such as location (even when that's a little larger), takes Exif, text, and XMP
-  out of PNGs and WebPs without re-saving them (`withoutImageDetails()` in core's `image-size.ts`, which
-  `importWordPress()` uses too, so animations keep moving), and keeps only SVG's own drawing elements and safe
-  attributes in SVGs (`cleanSvg()`, an allowlist by namespace and name, since a denylist missed prefixed scripts,
-  entity-spelled `javascript:` and animated links), and what an SVG loads as it draws (images, `use`, CSS's `url()` and
-  `@import`) only from the file itself or the site, so opening one tells no other site. Keep the allowed types in core's
-  `content/media-files.ts` (`mediaKind()`, which the admin panel's `media.ts` re-exports) to ones that can't run code on
-  the site's address. `useAdmin().publish()` passes every change through `safeMediaChanges()` (`upload.ts`), which
-  refuses files in `public/media/` that aren't one of them by the name they're saved under and cleans every SVG again,
-  so a replaced file or a plugin's publish can't skip the checks; a replacement must be the same kind as the file it
-  replaces.
+- **Uploads** go through `prepareUpload()`, which refuses file types that could run code, shrinks large photos, re-saves
+  JPEGs to drop hidden details such as location (even when that's a little larger) wherever the browser can draw them
+  (`createImageBitmap()` and a canvas; a JPEG it can't draw goes up as it is), takes Exif, text, and XMP out of PNGs and
+  WebPs without re-saving them (`withoutImageDetails()` in core's `image-size.ts`, which `importWordPress()` uses too,
+  so animations keep moving), and keeps only SVG's own drawing elements and safe attributes in SVGs (`cleanSvg()`, an
+  allowlist by namespace and name, since a denylist missed prefixed scripts, entity-spelled `javascript:` and animated
+  links), and what an SVG loads as it draws (images, `use`, CSS's `url()` and `@import`) only from the file itself or
+  the site, so opening one tells no other site. Keep the allowed types in core's `content/media-files.ts`
+  (`mediaKind()`, which the admin panel's `media.ts` re-exports) to ones that can't run code on the site's address.
+  `useAdmin().publish()` passes every change through `safeMediaChanges()` (`upload.ts`), which refuses files in
+  `public/media/` that aren't one of them by the name they're saved under and cleans every SVG again, so a replaced file
+  or a plugin's publish can't skip the checks; a replacement must be the same kind as the file it replaces.
 - **Videos:** the Video block (`video.tsx` in `@goodfellow-cms/blocks`) plays uploads with `<video>` and players in
   `<iframe>`s, with no player library, so pages need no JavaScript and no player's script runs in the editor's own page.
   `youtubeVideo()` and `vimeoVideo()` in `@goodfellow-cms/core` (`video.ts`) read every address those sites give, embed

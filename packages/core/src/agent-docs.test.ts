@@ -53,18 +53,42 @@ function headingSlug(heading: string): string {
     .replaceAll(" ", "-");
 }
 
+/**
+ * Follows CommonMark's fenced code blocks line by line: a fence is three or more backticks or tildes after at most three
+ * spaces, and only a fence of the same character, at least as long, with nothing but spaces after it, closes it.
+ * Returns a function that says whether a line is a fence or inside a code block.
+ */
+function codeLines(): (line: string) => boolean {
+  let open: { char: string; length: number } | undefined;
+  return (line) => {
+    let indent = 0;
+    while (indent < line.length && line[indent] === " ") indent += 1;
+    const char = line[indent];
+    let length = 0;
+    if (indent <= 3 && (char === "`" || char === "~")) {
+      while (line[indent + length] === char) length += 1;
+    }
+    const rest = line.slice(indent + length);
+    if (open) {
+      if (char === open.char && length >= open.length && rest.trim() === "") open = undefined;
+      return true;
+    }
+    if (length >= 3 && char !== undefined && !(char === "`" && rest.includes("`"))) {
+      open = { char, length };
+      return true;
+    }
+    return false;
+  };
+}
+
 /** Collects GitHub-style anchor slugs for every heading in a markdown file (handling duplicates `-1`, `-2`, …). */
 function headingSlugs(markdown: string): Set<string> {
   const slugs = new Set<string>();
   const counts = new Map<string, number>();
-  let inCode = false;
+  const isCode = codeLines();
   for (const raw of markdown.split("\n")) {
     const line = raw.trimEnd();
-    if (line.startsWith("```")) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode) continue;
+    if (isCode(line)) continue;
     const match = /^#{1,6}\s+(.+)$/.exec(line);
     if (!match) continue;
     const base = headingSlug(match[1] ?? "");
@@ -100,14 +124,10 @@ function withoutInlineCode(line: string): string {
 /** Extracts relative markdown link targets (`[label](target)`), ignoring external URLs, code blocks, and inline code. */
 function relativeLinks(markdown: string): string[] {
   const targets: string[] = [];
-  let inCode = false;
+  const isCode = codeLines();
   for (const raw of markdown.split("\n")) {
     const line = raw.trimEnd();
-    if (line.startsWith("```")) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode) continue;
+    if (isCode(line)) continue;
     const plain = withoutInlineCode(line);
     let pos = 0;
     while (pos < plain.length) {
@@ -162,6 +182,38 @@ function ancestorChain(relPath: string, allAgents: Set<string>): string[] {
   return chain;
 }
 
+describe("the docs checks' Markdown reading", () => {
+  it("skips headings and links in tilde, indented, and longer fences", () => {
+    const markdown = [
+      "# Kept",
+      "~~~",
+      "# In tildes",
+      "[a](in-tildes.md)",
+      "~~~",
+      "   ```ts",
+      "# In an indented fence",
+      "[b](in-indented.md)",
+      "   ```",
+      "````",
+      "```",
+      "# Inside a longer fence",
+      "[c](in-longer.md)",
+      "````",
+      "[d](kept.md)",
+    ].join("\n");
+    expect([...headingSlugs(markdown)]).toEqual(["kept"]);
+    expect(relativeLinks(markdown)).toEqual(["kept.md"]);
+  });
+
+  it("doesn't take four spaces or a backtick fence's info string with a backtick for a fence", () => {
+    const isCode = codeLines();
+    expect(isCode("    ```")).toBe(false);
+    expect(isCode("``` `x`")).toBe(false);
+    expect(isCode("~~~ `x`")).toBe(true);
+    expect(isCode("```")).toBe(true);
+  });
+});
+
 describe("AGENTS.md and architecture/ docs", () => {
   it("keep every AGENTS.md and every root-to-nested chain within size limits", async () => {
     const agentsFiles = await walk(ROOT, (_rel, name) => name === "AGENTS.md");
@@ -213,7 +265,7 @@ describe("AGENTS.md and architecture/ docs", () => {
     const violations: string[] = [];
     for (const rel of docs) {
       const content = await readFile(join(ROOT, rel), "utf8");
-      let inCode = false;
+      const isCode = codeLines();
       let inTurbo = false;
       const lines = content.split("\n");
       for (let i = 0; i < lines.length; i += 1) {
@@ -223,11 +275,7 @@ describe("AGENTS.md and architecture/ docs", () => {
           if (line.startsWith("<!-- END:turborepo-agent-rules")) inTurbo = false;
           continue;
         }
-        if (line.startsWith("```")) {
-          inCode = !inCode;
-          continue;
-        }
-        if (inCode || line.startsWith("|")) continue;
+        if (isCode(line) || line.startsWith("|")) continue;
         const chars = [...line].length;
         if (chars > MAX_PROSE_LINE_CHARS) {
           violations.push(`${rel}:${i + 1} (${chars} chars)`);
