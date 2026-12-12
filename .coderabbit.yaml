@@ -3,7 +3,7 @@
 # CodeRabbit's settings for this repository. It reads AGENTS.md (and CLAUDE.md, which points to it)
 # as its guidelines by itself, so the rules live there; this file only keeps its reviews short and
 # away from files no one writes by hand. `@coderabbitai configuration` on a pull request shows what
-# it's using. See AGENTS.md's Tooling section.
+# it's using. See architecture/tooling-and-ci.md.
 language: en-US
 tone_instructions: >-
   Be brief. Put correctness, security, and AGENTS.md rules first; mark style-only points as nitpicks.
