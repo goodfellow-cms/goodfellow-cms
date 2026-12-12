@@ -1,4 +1,11 @@
-import { type DraftKeeper, type FileChange, type KeptDraft, memoryKeeper, SignInError } from "@goodfellow-cms/core";
+import {
+  type DraftKeeper,
+  DraftError,
+  type FileChange,
+  type KeptDraft,
+  memoryKeeper,
+  SignInError,
+} from "@goodfellow-cms/core";
 import type { LoadState } from "./admin-context.js";
 
 const DATABASE = "goodfellow-drafts";
@@ -104,11 +111,22 @@ export function browserDraftKeeper(key: string): DraftKeeper {
     save: async (draft) => {
       await signedOutAs;
       const store = await table("readwrite");
-      if (!(await unchanged(store))) return;
+      if (!(await unchanged(store))) {
+        if (draft) throw forgottenDraft();
+        return;
+      }
       if (draft) await request(store.put(draft, key));
       else await request(store.delete(key));
     },
   });
+}
+
+/**
+ * What a keeper made before a sign-out gives where it's asked to keep a draft after it: an error, so the editor isn't
+ * told it was saved. Throwing a draft away (`save(undefined)`) isn't refused, since nothing is kept either way.
+ */
+function forgottenDraft(): DraftError {
+  return new DraftError("not-found", "The drafts kept in this browser were forgotten when someone signed out.");
 }
 
 /** Counts sign-outs, so a keeper made before one keeps nothing after it. */
@@ -139,10 +157,13 @@ export function closedOnSignOut(keeper: DraftKeeper, options: ClearOptions = {})
       return ran ? found : undefined;
     },
     save: async (draft) => {
-      if (!current()) return;
+      if (!current()) {
+        if (draft) throw forgottenDraft();
+        return;
+      }
       // Under way from the start, so a sign-out meanwhile waits for it before emptying the table.
       const saved = (async () => {
-        await turn(() => keeper.save(draft));
+        if (!(await turn(() => keeper.save(draft))) && draft) throw forgottenDraft();
       })();
       saving.add(saved);
       try {

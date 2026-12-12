@@ -177,6 +177,13 @@ export interface Account {
   ai?: { server: string; services: string[]; fetch?: typeof fetch };
   /** Whether this session signed in at the site's token broker, which keeps AI keys on its own page. */
   broker?: boolean;
+  /**
+   * Forgets the sign-in and AI keys kept at this address, leaving this session
+   * signed in until it ends, for when the site gets a token broker: once the
+   * admin panel is shown in the broker's frame, which another site's storage
+   * keeps apart, it can no longer reach them here.
+   */
+  forgetKept?(): void;
   /** Creates another repository on the site's host, such as its token broker's, with a token the owner pastes. */
   setup?: () => SetupHost;
   /** On a full-stack site, where its server answers for plugins, such as `https://example.org/api/goodfellow/plugins`. */

@@ -880,6 +880,10 @@ export function Admin({ site, frames, store, host, server, preview, siteUrl = "/
             hostName: host.name,
             redirectAddressesListed: host.canRedirect && host.redirectAddressesListed === true,
             ...(host.setup && { setup: host.setup }),
+            forgetKept: () => {
+              forgetAiKeys();
+              host.forget?.();
+            },
             signOut: () => {
               // Signing out also forgets AI keys, so the next person on this computer can't use them.
               forgetAiKeys();

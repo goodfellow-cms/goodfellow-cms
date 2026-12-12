@@ -1927,14 +1927,15 @@ Content files are the product's data format; treat changes to them like API chan
   the table until it's emptied, so a keeper made later shows and keeps nothing until it has emptied it, and changes
   `SIGN_OUT_KEY`, and the table's own `SIGNED_OUT` record in the transaction that empties it, which keepers read in a
   turn they ask for as they're made and check in the transaction they write in, so a keeper another tab made before
-  keeps nothing after, even where local storage is full, each reading and writing the table only in its turn
-  (`inTurn()`), as kept changes are, and says where it could neither empty the table nor mark it and tell other tabs,
-  which the account menu's sign-out tells the person (`account.draftsKept`)), which can't be submitted for review, and
-  catches someone else's change to its files with `changedPaths()` from the revision it started at, or else by keeping
-  each file as it was. Vercel's `vercel.ts` turns off previews of `goodfellow-draft-*` and `goodfellow-task-*` branches
-  (`git.deploymentEnabled`), as the Next.js starter's `vercel.json` does (`VERCEL_JSON` in `NEXT_SITE_FILES`, so updates
-  add it to older Next.js sites), since a preview would build what's submitted for review with the project's secrets;
-  Cloudflare Pages has it in its setup steps.
+  keeps nothing after, even where local storage is full, refusing such a save with a `DraftError` (`not-found`) rather
+  than reporting it saved, each reading and writing the table only in its turn (`inTurn()`), as kept changes are, and
+  says where it could neither empty the table nor mark it and tell other tabs, which the account menu's sign-out tells
+  the person (`account.draftsKept`)), which can't be submitted for review, and catches someone else's change to its
+  files with `changedPaths()` from the revision it started at, or else by keeping each file as it was. Vercel's
+  `vercel.ts` turns off previews of `goodfellow-draft-*` and `goodfellow-task-*` branches (`git.deploymentEnabled`), as
+  the Next.js starter's `vercel.json` does (`VERCEL_JSON` in `NEXT_SITE_FILES`, so updates add it to older Next.js
+  sites), since a preview would build what's submitted for review with the project's secrets; Cloudflare Pages has it in
+  its setup steps.
 - **Published:** "Published." shows just under the Publish button with `PublishedNotice` (in `ui.tsx`, inside the
   button's `gfa-header-actions`), placed on the screen since editors' headers clip what hangs below them, and goes after
   a few seconds or as soon as the screen has unpublished changes again.
@@ -2262,7 +2263,9 @@ Content files are the product's data format; treat changes to them like API chan
   in: it waits for the broker, says where to sign in when it's opened anywhere else, and forgets any sign-in and AI keys
   kept at its own address (`forgetSignIn()`, signing out at the host where it answers within `FORGET_WAIT_MS`, then
   `GitHost.forget()`, which needs no network and after which the host saves nothing, so a restore still renewing the
-  sign-in keeps nothing). The AI panel takes no keys there (`ai.keyInBroker`), nor asks a service of one's own
+  sign-in keeps nothing), and the Security tab's publish of the broker's address forgets them in the owner's browser at
+  once (`publishBrokerAddress()`, `Account.forgetKept`), since a broker on another site gets a frame whose storage the
+  browser keeps apart. The AI panel takes no keys there (`ai.keyInBroker`), nor asks a service of one's own
   (`ai.customInBroker`, `aiReady()`), and the owner token is asked for in the broker's dialog (`trackedOwnerAccess()`
   passes on `requestToken()`). The admin address's guard (`adminGuard(admin, broker)`) and header rules
   (`adminPageHeaders()`) let the broker frame it, and its frames' (`editorFrameHeaders()`) let the broker be above them,

@@ -1,4 +1,4 @@
-import { type KeptDraft, memoryKeeper, SignInError, type SiteContent } from "@goodfellow-cms/core";
+import { DraftError, type KeptDraft, memoryKeeper, SignInError, type SiteContent } from "@goodfellow-cms/core";
 import { describe, expect, it, vi } from "vitest";
 import type { LoadState } from "./admin-context.js";
 import { browserDraftKeeper, type ClearLock, closedOnSignOut, draftAndLive, forgetBrowserDrafts } from "./drafts.js";
@@ -114,7 +114,7 @@ describe("forgetBrowserDrafts", () => {
     // and keeps nothing over it.
     const next = closedOnSignOut(inner, { storage, clearTable, lock });
     expect(await next.load()).toBeUndefined();
-    await next.save({ ...draft, name: "20261210-new" });
+    await expect(next.save({ ...draft, name: "20261210-new" })).rejects.toBeInstanceOf(DraftError);
     expect(await inner.load()).toEqual(draft);
     // Once the table can be emptied, it is, the mark goes, and drafts are kept again.
     clearing = () => inner.save(undefined);
@@ -155,8 +155,9 @@ describe("forgetBrowserDrafts", () => {
     await Promise.all([saving, forgetting]);
     expect(cleared).toBe(true);
     expect(await inner.load()).toBeUndefined();
-    // A save that comes after signing out, such as one that was waiting for the live site's files, keeps nothing.
-    await slow.save(draft);
+    // A save that comes after signing out, such as one that was waiting for the live site's files, keeps nothing, and
+    // says so, so the editor isn't told it was saved.
+    await expect(slow.save(draft)).rejects.toBeInstanceOf(DraftError);
     expect(await inner.load()).toBeUndefined();
     expect(await slow.load()).toBeUndefined();
     // A keeper made after signing in again keeps drafts as before.
@@ -172,7 +173,7 @@ describe("forgetBrowserDrafts", () => {
     const draft: KeptDraft = { name: "20261209-abc", version: 1, base: "abc", changes: [], originals: {} };
     const saving = keeper.save(draft);
     await forgetBrowserDrafts(undefined, async () => {});
-    await saving;
+    await expect(saving).rejects.toBeInstanceOf(DraftError);
     expect(save).not.toHaveBeenCalled();
     expect(await inner.load()).toBeUndefined();
   });
@@ -223,7 +224,7 @@ describe("forgetBrowserDrafts", () => {
     const clearTable = vi.fn(() => inner.save(undefined));
     const keeper = closedOnSignOut(inner, { storage, clearTable, lock: noTurns });
     expect(await keeper.load()).toBeUndefined();
-    await keeper.save({ ...old, name: "20261210-new" });
+    await expect(keeper.save({ ...old, name: "20261210-new" })).rejects.toBeInstanceOf(DraftError);
     expect(clearTable).not.toHaveBeenCalled();
     expect(await inner.load()).toEqual(old);
     // Signing out empties it all the same.
@@ -255,11 +256,12 @@ describe("forgetBrowserDrafts", () => {
     const saving = keeper.save(draft);
     for (let tick = 0; tick < 10; tick++) await Promise.resolve();
     release();
-    await Promise.all([otherTab, saving]);
+    await otherTab;
+    await expect(saving).rejects.toBeInstanceOf(DraftError);
     expect(await inner.load()).toBeUndefined();
     expect(await keeper.load()).toBeUndefined();
     // A save asked for afterwards keeps nothing either, while a keeper made since keeps drafts as before.
-    await keeper.save(draft);
+    await expect(keeper.save(draft)).rejects.toBeInstanceOf(DraftError);
     expect(await inner.load()).toBeUndefined();
     const fresh = closedOnSignOut(inner, { storage, clearTable: () => inner.save(undefined), lock });
     await fresh.save(draft);
@@ -317,9 +319,17 @@ describe("forgetBrowserDrafts", () => {
       setItem: (key: string, value: string) => void items.set(key, value),
       removeItem: (key: string) => void items.delete(key),
     };
-    vi.stubGlobal("indexedDB", abortingIndexedDB());
+    const aborting = abortingIndexedDB();
+    vi.stubGlobal("indexedDB", aborting.indexedDB);
     try {
-      await forgetBrowserDrafts(storage, undefined, turns());
+      let done = false;
+      const forgetting = forgetBrowserDrafts(storage, undefined, turns()).then(() => (done = true));
+      await vi.waitFor(() => expect(aborting.cleared).toBe(true));
+      // The clearing request has succeeded, but signing out waits for its transaction, which is then aborted.
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(done).toBe(false);
+      aborting.abort();
+      await forgetting;
     } finally {
       vi.unstubAllGlobals();
     }
@@ -352,7 +362,7 @@ describe("browserDraftKeeper", () => {
       // Another tab signs out as `forgetBrowserDrafts()` does there: it empties the table and records the sign-out.
       database.rows.clear();
       database.rows.set("\u0000signed-out", "another tab");
-      await keeper.save(draft);
+      await expect(keeper.save(draft)).rejects.toBeInstanceOf(DraftError);
       expect(database.rows.has(site)).toBe(false);
       expect(await keeper.load()).toBeUndefined();
       const fresh = browserDraftKeeper(site);
@@ -381,7 +391,7 @@ describe("browserDraftKeeper", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       opened();
       await otherTab;
-      await keeper.save(draft);
+      await expect(keeper.save(draft)).rejects.toBeInstanceOf(DraftError);
       expect(database.rows.has(site)).toBe(false);
     } finally {
       vi.unstubAllGlobals();
@@ -391,13 +401,17 @@ describe("browserDraftKeeper", () => {
   it("records each sign-out in the table it empties, and keeps the record where it's emptied for an earlier one", async () => {
     const database = fakeIndexedDB();
     vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
     try {
       database.rows.set(site, draft);
       expect(await forgetBrowserDrafts(full, undefined, turns())).toBe(true);
       expect(database.rows.has(site)).toBe(false);
       const recorded = database.rows.get("\u0000signed-out");
       expect(recorded).toEqual(expect.any(String));
-      // A keeper made since empties it again for a sign-out that couldn't: its record stays, so it keeps drafts.
+      // A draft left from a sign-out that couldn't empty the table, which a keeper made since empties again before it
+      // keeps anything: the record stays as it was, so that keeper goes on keeping drafts.
+      const old: KeptDraft = { ...draft, name: "20261208-old" };
+      database.rows.set("https://other.example/", old);
       const marked = {
         getItem: (key: string) => (key === "goodfellow.drafts-uncleared" ? "1" : null),
         setItem() {},
@@ -406,6 +420,8 @@ describe("browserDraftKeeper", () => {
       vi.stubGlobal("localStorage", marked);
       const keeper = browserDraftKeeper(site);
       await keeper.save(draft);
+      expect(database.rows.has("https://other.example/")).toBe(false);
+      expect(database.rows.get(site)).toEqual(draft);
       expect(database.rows.get("\u0000signed-out")).toBe(recorded);
     } finally {
       vi.unstubAllGlobals();
@@ -487,33 +503,47 @@ function turns(): ClearLock {
   };
 }
 
-/** IndexedDB whose clearing request succeeds, and whose transaction is then aborted, so nothing is cleared. */
+/**
+ * IndexedDB whose clearing and writing requests succeed, and whose transaction is then aborted when the test says
+ * (`abort()`), so nothing is cleared.
+ */
 function abortingIndexedDB() {
+  type Asked = { onsuccess?: () => void; onerror?: () => void };
+  const state = { cleared: false };
+  const answer = (then?: () => void) => {
+    const asked: Asked = {};
+    setTimeout(() => {
+      asked.onsuccess?.();
+      then?.();
+    });
+    return asked;
+  };
   const transaction: {
     error: Error;
     oncomplete?: () => void;
     onabort?: () => void;
     onerror?: () => void;
-    objectStore: () => { clear: () => { onsuccess?: () => void; onerror?: () => void } };
+    objectStore: () => { clear: () => Asked; put: () => Asked; get: () => Asked & { result?: unknown } };
   } = {
     error: new Error("aborted"),
     objectStore: () => ({
-      clear: () => {
-        const clearing: { onsuccess?: () => void; onerror?: () => void } = {};
-        setTimeout(() => {
-          clearing.onsuccess?.();
-          setTimeout(() => transaction.onabort?.());
-        });
-        return clearing;
-      },
+      clear: () => answer(() => (state.cleared = true)),
+      put: () => answer(),
+      get: () => answer(),
     }),
   };
   const database = { transaction: () => transaction, close: () => {} };
   return {
-    open: () => {
-      const opening: { result: typeof database; onsuccess?: () => void } = { result: database };
-      setTimeout(() => opening.onsuccess?.());
-      return opening;
+    get cleared() {
+      return state.cleared;
+    },
+    abort: () => transaction.onabort?.(),
+    indexedDB: {
+      open: () => {
+        const opening: { result: typeof database; onsuccess?: () => void } = { result: database };
+        setTimeout(() => opening.onsuccess?.());
+        return opening;
+      },
     },
   };
 }
