@@ -4,6 +4,7 @@ import {
   apiAddress,
   type ContentStorage,
   findPage,
+  isContentName,
   isKeptName,
   isSitePath,
   keptMedia,
@@ -250,6 +251,12 @@ describe("syncSite", () => {
       "pages\\..\\x.json",
       "pages/%2e%2e/x.json",
       "c:/x.json",
+      // The manifest's own name in another case, which a case-insensitive file system reads as the same file.
+      "Manifest.json",
+      "MANIFEST.JSON",
+      // A text file where the app keeps pictures, which could take one's place or be removed as one no page shows.
+      "media/church.jpg",
+      "Media/x.json",
     ]) {
       site.put(file, { path: "/x", data: { content: [] } });
       site.manifest({
@@ -314,9 +321,28 @@ describe("kept names", () => {
       "pages/a#b.json",
       "a?b",
       MANIFEST_FILE,
+      "Manifest.json",
+      "MANIFEST.JSON",
+      "manifeſt.json",
+      "ｍanifest.json",
       5,
     ]) {
       expect(isKeptName(name), String(name)).toBe(false);
+    }
+  });
+
+  it("of content files are never in the media folder, in any case", () => {
+    expect(isContentName("pages/media/about.json")).toBe(true);
+    expect(isKeptName("media/church.jpg")).toBe(true);
+    for (const name of [
+      "media/church.jpg",
+      "Media/x.json",
+      "MEDIA/x.json",
+      "ｍedia/x.json",
+      "Manifest.json",
+      "../x.json",
+    ]) {
+      expect(isContentName(name), name).toBe(false);
     }
   });
 

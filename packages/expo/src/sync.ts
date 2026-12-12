@@ -85,17 +85,36 @@ export const MEDIA_FOLDER = "media/";
  * control characters, which a store reading it as an address or a path on the
  * phone could take for a way out of its folder, or an address for another file
  * than the one it's kept as (`apiAddress()` would ask for `a` for `a#b.json`),
- * and never the manifest's own name.
+ * and never the manifest's own name, in any case or spelling (`folded()`),
+ * since a phone's files can be case-insensitive, where `Manifest.json` is the
+ * same file.
  */
 export function isKeptName(name: unknown): name is string {
   return (
     typeof name === "string" &&
-    name !== MANIFEST_FILE &&
     name.length <= 1024 &&
+    folded(name) !== MANIFEST_FILE &&
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses.
     !/[\\%:?#\u0000-\u001f\u007f]/.test(name) &&
     name.split("/").every((part) => part !== "" && part !== "." && part !== "..")
   );
+}
+
+/**
+ * A name as a case-insensitive file system may compare it, or more strictly: its compatibility form (so `ſ` is `s`,
+ * as case folding has it), in lower case.
+ */
+function folded(name: string): string {
+  return name.normalize("NFKC").toLowerCase();
+}
+
+/**
+ * Whether `name` is a content API file the app may keep (`isKeptName()`), and not in the media folder, in any case,
+ * where it could take the place of a downloaded picture, or be removed as a picture no page shows. The content API
+ * never puts its files there.
+ */
+export function isContentName(name: unknown): name is string {
+  return isKeptName(name) && !folded(name).startsWith(MEDIA_FOLDER);
 }
 
 /** The content API's address on the site: `/api/` under its address. */
@@ -114,9 +133,12 @@ function languageOf(manifest: ApiManifest, language: string): ApiManifest["langu
   return Object.hasOwn(manifest.languages, language) ? manifest.languages[language] : undefined;
 }
 
-/** Whether every file a manifest names is one the app may keep (`isKeptName()`), so none can reach outside its copy. */
+/**
+ * Whether every file a manifest names is one the app may keep (`isContentName()`), so none can reach outside its copy
+ * or take the place of its manifest or pictures.
+ */
 function namesKeptFiles(manifest: ApiManifest): boolean {
-  return [...hashes(manifest).keys()].every(isKeptName);
+  return [...hashes(manifest).keys()].every(isContentName);
 }
 
 /**
@@ -380,7 +402,7 @@ export interface SiteFiles {
 
 /** A kept file, or `undefined` where it's missing or can't be read, as a corrupt one would be, so it's downloaded again. */
 async function readJson<T>(storage: ContentStorage, name: string): Promise<T | undefined> {
-  if (name !== MANIFEST_FILE && !isKeptName(name)) return undefined;
+  if (name !== MANIFEST_FILE && !isContentName(name)) return undefined;
   try {
     const text = await storage.read(name);
     return text ? (JSON.parse(text) as T) : undefined;
@@ -479,7 +501,7 @@ export async function loadPage(
   path: string,
 ): Promise<ApiPageFile | undefined> {
   const page = findPage(manifest, path);
-  if (!page || !isKeptName(page.file)) return undefined;
+  if (!page || !isContentName(page.file)) return undefined;
   const kept = await readJson<ApiPageFile>(options.storage, page.file);
   if (kept) return kept;
   try {

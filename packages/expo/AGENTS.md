@@ -8,8 +8,9 @@ repo-wide rules. Biome enforces `noReactNativeRawText` in `packages/expo/src/**/
 
 - **What it is:** `@goodfellow-cms/expo` (`packages/expo`) shows a site natively in an Expo app from its content API,
   with no server. `syncSite()` (`sync.ts`, no React Native, so it's tested in Node) reads the manifest, keeping the copy
-  it has where the manifest names a file `isKeptName()` refuses (anything but plain paths within the copy, which
-  `fileStorage()` refuses too), downloads the files whose hash changed into a `ContentStorage` (`fileStorage()` from
+  it has where the manifest names a file `isContentName()` refuses (anything but plain paths within the copy, never
+  `manifest.json` or `media/` in any case; `fileStorage()` refuses what `isKeptName()` does and checks each file's
+  address stays in its folder), downloads the files whose hash changed into a `ContentStorage` (`fileStorage()` from
   `@goodfellow-cms/expo/file-system`, expo-file-system's documents; `memoryStorage()`), removes what the site no longer
   has, and keeps the pictures kept files show (`mediaAddresses()`, images only, since videos and sound would fill the
   phone), downloading one again when the manifest's `media` hash for it changes (once the kept manifest has hashes too).
