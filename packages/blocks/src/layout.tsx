@@ -123,7 +123,7 @@ function SectionView({
           className={part("gf-section-overlay", ["absolute inset-0 -z-10", overlayClasses[overlay][overlayStrength]])}
         />
       )}
-      <Content className={part("gf-section-content", "mx-auto px-4", widthClasses[width])} />
+      <Content className={part("gf-section-content", "mx-auto w-full px-4", widthClasses[width])} />
     </section>
   );
 }
