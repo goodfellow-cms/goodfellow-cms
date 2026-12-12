@@ -1,5 +1,38 @@
 # @goodfellow-cms/admin
 
+## 0.17.0
+
+### Minor Changes
+
+- c088d09: Highlighted code blocks now adjust low-contrast syntax tokens in Oklab so every token meets WCAG's 4.5:1 minimum against its background (whether the code theme's own background or the site's `--muted` panel color), powered by `ensureContrast()` in `@goodfellow-cms/core`. In the admin panel, **Site Settings → Colors & fonts** adds a collapsible **Preview code colors** example block, and dark-mode sites get a dedicated Light/Dark preview switch on previews and in the editor's toolbar so previews can be toggled independently of the admin panel's own dark mode.
+
+### Patch Changes
+
+- b1b6f43: Fix findings from a security review of the admin panel. With a token broker, the owner token is asked for in the broker's dialog, the AI panel takes no keys where the editor signed in at the broker, and says a service of one's own can't be used there, and a sign-in or AI keys kept at the admin panel's address from before are forgotten even where the host can't be reached, through a new `GitHost.forget()`, and in the owner's browser as soon as they publish the broker's address. Signing out forgets drafts kept in the browser, after any save under way, and keeps nothing saved later, in any tab, saying so rather than reporting a save, even where the browser's local storage is full, and says so where the browser can neither remove them nor mark them for removal and tell its other tabs. A sign-in kept from before the broker is forgotten after ten seconds where the host doesn't answer, and the host keeps nothing a restore already under way saves after that. Plugins' server requests don't follow redirects, and frames connect only while they show the admin panel's own page, which sends back a key its address carries, plugins' only once. The registry's and broker's files are refused where the admin panel was built without their digests. Imports and media moved back from storage are downloaded without the site's cookies, and imports refuse the site's own address. SVGs shown from memory are cleaned first. English's words about signing in, tokens, and the like stay Goodfellow's, language packs can't be for English, and more of the admin panel's security prompts show their English beside a translation. Site imports say when the admin panel's words, a comments service, or a form service come in, and refuse archives larger than an export could be, counting what a stored file says it holds and what it really copies. A plugin's code review that fails, or couldn't fetch a package's code, says so and doesn't allow installing, uploads to media storage refuse files that start as a page does, and owners-only settings are locked in lists, groups, and settings a block resolves. A block drawn for an editor plugin (`session.draw()`) has only the places for slots drawing made, not ones its own markup made, and none of what would style or run in the plugin's page, which a Custom HTML block used as written could hold.
+- e3427ab: Hardening from a security review of Goodfellow's rendering, blocks, and registry:
+  
+  - The Code block and Entry field show only HTML they made as the page was prepared, never highlighted code or Markdown a page's file says they made: until then, and wherever it isn't prepared, Code shows its code as text and Entry field its Markdown without highlighting, with its links canonical and under the base path as preparing the page leaves them. The editor runs `resolveData` on the header, footer, and synced blocks it draws, so they stay highlighted there, showing what's chosen now while it's resolving, never what was chosen before.
+  - Islands, and the site data pages with islands carry for the browser, get the site without members-only collections, as Next.js's Client Components do.
+  - On sites that ask visitors first, Custom HTML used as written waits for their agreement when it has anything that loads or runs, such as images, media, CSS addresses, or event handlers, not only scripts and frames (styles without addresses, drawings, and forms show at once; CSS is read with its character references and escapes spelled out, a CR LF ending an escape as one character, tags read by HTML's own spaces, so a no-break space starts or stays in a value, only in tags, values included, while text that names `url()` and references in text stay text, and an `=` or a quote in an unquoted attribute value starts nothing), and its scripts run after Next.js's navigations however their tag is written. HTML that would end the held template early is made safe, and what still loads after that waits too.
+  - An item's values never go into a `style` attribute of HTML a template shows as written, and go into a table's formatted cells escaped, as into rich text.
+  - The Document viewer frames a PDF only where its address, read as a browser reads it, is in the media library or its storage's own folder.
+  - Islands' HTML keeps every template in its place whatever characters the page's text holds.
+  - Numeric character references to no character read as the replacement character in feeds and highlighted code, rather than throwing; islands and images read only the build's own modules and the media library's own details; and photo credits never link to an address that would run code.
+- Updated dependencies [c088d09]
+- Updated dependencies [c2e4390]
+- Updated dependencies [b1b6f43]
+- Updated dependencies [6ae3cee]
+- Updated dependencies [65a63ac]
+- Updated dependencies [ed34449]
+- Updated dependencies [7667ff8]
+- Updated dependencies [e3427ab]
+- Updated dependencies [fdecf67]
+- Updated dependencies [2b2c52c]
+  - @goodfellow-cms/core@0.17.0
+  - @goodfellow-cms/ai@0.17.0
+  - @goodfellow-cms/react@0.17.0
+  - @goodfellow-cms/registry@0.17.0
+
 ## 0.16.0
 
 ### Minor Changes
