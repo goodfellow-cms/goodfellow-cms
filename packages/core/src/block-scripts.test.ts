@@ -152,6 +152,13 @@ describe("the built-in blocks' scripts", () => {
     document.body.dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true }));
     expect(results.hidden).toBe(true);
 
+    // A new search clears the last count, so the same count is said again once it's found.
+    const status = find("[data-gf-search-status]");
+    status.textContent = "Pages found: 3";
+    input.value = "pagefinder";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(status.textContent).toBe("");
+
     input.value = "  ";
     input.dispatchEvent(new window.Event("input", { bubbles: true }));
     expect(results.hidden).toBe(true);

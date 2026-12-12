@@ -47,9 +47,11 @@ const Tabs: ComponentConfig<TabsProps> = withParts(
               tab: part("gf-shadcn-tabs-tab"),
               content: part(
                 "gf-shadcn-tabs-content",
-                "pt-4",
+                [
+                  "pt-4",
+                  "rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
+                ],
                 "data-[state=inactive]:hidden",
-                "rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
               ),
             }}
           />

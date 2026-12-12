@@ -83,8 +83,8 @@ test("moves the slideshow on by itself, and stops it with its button", async ({ 
   await page.goto(PAGE, { waitUntil: "networkidle" });
   const dot = (n: number) => page.getByRole("button", { name: new RegExp(`^Show picture ${n}`) });
   await expect(dot(2)).toHaveAttribute("aria-current", "true", { timeout: 5_000 });
-  await page.getByRole("button", { name: "Pause" }).click();
-  await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
   await dot(3).click();
   await expect(dot(3)).toHaveAttribute("aria-current", "true");
   await page.waitForTimeout(2_500);

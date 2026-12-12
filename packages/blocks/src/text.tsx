@@ -265,7 +265,11 @@ export const Table: ComponentConfig<TableProps> = withParts(
           role="group"
           aria-label={caption || label || "Table"}
         >
-          <table className={part("gf-table-grid", "w-full border-collapse text-left text-sm")}>
+          <table
+            className={part("gf-table-grid", "w-full border-collapse text-left text-sm")}
+            // A caption names the table itself; without one, it takes the same name as its group.
+            aria-label={caption ? undefined : label || "Table"}
+          >
             {caption && (
               <caption className={part("gf-table-caption", "mt-2 caption-bottom text-sm text-muted-foreground")}>
                 {caption}

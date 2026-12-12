@@ -99,6 +99,7 @@ describe("WordPress's text blocks", () => {
       },
     ]);
     expect(html).toContain('<caption class="gf-table-caption');
+    expect(html).toMatch(/<table class="gf-table-grid[^"]*">/);
     expect(html).toMatch(
       /<thead><tr class="gf-table-row"><th scope="col" class="gf-table-header-cell[^"]*">Day<\/th><th scope="col"[^>]*>Time<\/th><\/tr><\/thead>/,
     );
@@ -128,6 +129,8 @@ describe("WordPress's text blocks", () => {
     expect(html).not.toContain("<tfoot>");
     expect(html).not.toContain("<caption");
     expect(html.match(/<tr /g)).toHaveLength(2);
+    // With no caption to name it, the table takes its group's name.
+    expect(html).toMatch(/<table class="gf-table-grid[^"]*" aria-label="Table">/);
   });
 });
 

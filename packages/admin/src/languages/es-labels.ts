@@ -26,6 +26,7 @@ export const labels: Record<string, string> = {
     "Nota que explica qué significa *, cuando hay que responder una pregunta",
   "The code's name for screen readers, when it has no title":
     "Nombre del código para lectores de pantalla, si no tiene título",
+  "The name for screen readers of code in Markdown": "Nombre para lectores de pantalla del código en Markdown",
   "The table's name for screen readers, when it has no caption":
     "Nombre de la tabla para lectores de pantalla, si no tiene leyenda",
   "What screen readers hear after each link, which opens a new tab":
@@ -33,6 +34,8 @@ export const labels: Record<string, string> = {
   "What screen readers hear after the button, which opens a new tab":
     "Lo que oyen los lectores de pantalla tras el botón, que se abre en una pestaña nueva",
   "What screen readers hear once it's copied": "Lo que oyen los lectores de pantalla al copiarlo",
+  "What screen readers hear once code in Markdown is copied":
+    "Lo que oyen los lectores de pantalla al copiar el código en Markdown",
   "What screen readers hear when results show ({count} is how many)":
     "Lo que oyen los lectores de pantalla cuando aparecen resultados ({count} es cuántos)",
   "A picture's link's name when it has no description ({n} and {total} are its place)":

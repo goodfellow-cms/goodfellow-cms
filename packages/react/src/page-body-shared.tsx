@@ -52,6 +52,14 @@ export function skipLinkWords(language: string | undefined): string {
 }
 
 /**
+ * The language of a page's skip link: its address's, or for a layout shared
+ * by every page, which has no address, the language it's shown in.
+ */
+export function skipLinkLanguage(site: Pick<SiteContextValue, "settings" | "path">): string {
+  return site.path ? pathLanguage(site.settings, site.path) : site.settings.language;
+}
+
+/**
  * The first link on a page with a site header, hidden until it has the
  * keyboard's focus, which takes keyboard and screen reader users past the
  * header's menu to the page's content.
@@ -59,7 +67,7 @@ export function skipLinkWords(language: string | undefined): string {
 function SkipLink({ site }: { site: SiteContextValue }) {
   return (
     <a href={`#${MAIN_ID}`} className="gf-skip-link">
-      {skipLinkWords(pathLanguage(site.settings, site.path ?? "/"))}
+      {skipLinkWords(skipLinkLanguage(site))}
     </a>
   );
 }

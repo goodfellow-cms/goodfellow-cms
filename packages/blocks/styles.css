@@ -32,12 +32,22 @@
     text-underline-offset: 2px;
   }
 
+  /* The theme's muted text color, before a Section set to the main color changes it. */
+  :root {
+    --gf-theme-muted-foreground: var(--muted-foreground);
+  }
+
   /*
    * Inside a Section set to the main color, the main color would hide links, and muted text would fade into it,
    * so links take the Section's text color (keeping their underline) and muted text is a mix of it.
    */
   .gf-on-primary {
     --muted-foreground: color-mix(in oklab, var(--primary-foreground) 80%, var(--primary));
+  }
+
+  /* Fields, cards, and panels inside it, such as Search's, have their own background, so keep the theme's muted text. */
+  .gf-on-primary :is(.bg-background, .bg-card, .bg-popover, .bg-muted) {
+    --muted-foreground: var(--gf-theme-muted-foreground);
   }
 
   .gf-on-primary .gf-prose a {

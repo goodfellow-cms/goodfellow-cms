@@ -426,6 +426,7 @@ function GalleryView({
   isEditing,
 }: GalleryProps & { isEditing: boolean }) {
   const part = useParts();
+  const { descriptions } = useSite();
   const shown = (images ?? []).filter((image) => image.src);
   if (shown.length === 0) {
     return isEditing ? <EditorPlaceholder text="Add pictures to the gallery" className={className} /> : null;
@@ -457,9 +458,10 @@ function GalleryView({
                   <SiteLink
                     href={image.src}
                     className="block"
-                    // A picture with no description leaves its link with no name, so it says which one it opens.
+                    // A picture with no description, its own or the media library's, leaves its link with no name,
+                    // so it says which one it opens.
                     aria-label={
-                      image.alt
+                      image.alt || (descriptions && Object.hasOwn(descriptions, image.src) && descriptions[image.src])
                         ? undefined
                         : openLabel.replace("{n}", String(index + 1)).replace("{total}", String(shown.length))
                     }
