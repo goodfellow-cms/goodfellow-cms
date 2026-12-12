@@ -106,10 +106,11 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   test checks for `NEXT_SITE_FILES`), and then writes `package-lock.json` itself and checks again (`UPDATE_LOCKFILE`,
   `updateLockfileScript()`): npm starts from the lockfile before, less the entries the update's left out, and the
   checked `package.json`, with `--package-lock-only`, `--ignore-scripts` and a cache of its own, taking only what npm
-  had a day after the new Goodfellow release came out (`RELEASE_AGE_DAYS` ago where none changed), so no package the
-  update job put in the lockfile reaches the main branch, and it refuses where the lockfile before didn't have every
-  package `package.json` named, since npm would add those unchecked; and their `.gitlab-ci.yml` with `--commit` too, in
-  a `prepare` job (`PREPARE_JOB`, core's `gitlab-publish.ts`: `gitlabPrepareJob()`, which also writes the lockfile,
+  had a day after the new Goodfellow release came out (`RELEASE_AGE_DAYS` ago where none changed, and publishing nothing
+  where npm doesn't say when it came out), so no package the update job put in the lockfile reaches the main branch, and
+  it refuses where the lockfile before didn't list every package `package.json` named, in its root's entry and as an
+  entry of its own, since npm would add those unchecked; and their `.gitlab-ci.yml` with `--commit` too, in a `prepare`
+  job (`PREPARE_JOB`, core's `gitlab-publish.ts`: `gitlabPrepareJob()`, which also writes the lockfile,
   `gitlabLockfileScript()`, committing only, and stops once it has written one, running none of the site's code after,
   so the update waits for the next pipeline) on scheduled pipelines, with `GOODFELLOW_UPDATE`, and when `package.json`
   changes (`gitlabPublishRules()`), whose commits a `publish` job (`PUBLISH_JOB`, `gitlabPublishJob()`) that runs none

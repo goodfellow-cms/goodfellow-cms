@@ -185,7 +185,7 @@ globalThis.fetch = async (url) => url === ${JSON.stringify(`${NPM_REGISTRY}/${VE
     expect(Object.keys(lock.packages)).toEqual(["", "node_modules/@goodfellow-cms/core", "node_modules/react"]);
   });
 
-  it("takes nothing newer than now, and has no limit where npm doesn't say when the release came out", async () => {
+  it("takes nothing newer than now, and publishes nothing where npm doesn't say when the release came out", async () => {
     await writePackage(UPDATED);
     await write("package-lock.json", lockfile(UPDATED, {}));
     packument = { status: 200, body: { time: { "0.10.0": new Date(Date.now() + 86_400_000).toISOString() } } };
@@ -197,8 +197,10 @@ globalThis.fetch = async (url) => url === ${JSON.stringify(`${NPM_REGISTRY}/${VE
     await writePackage(UPDATED);
     await write("package-lock.json", lockfile(UPDATED, {}));
     packument = { status: 200, body: { time: {} } };
-    expect((await run()).passed).toBe(true);
-    expect((await record()).args.some((arg) => arg.startsWith("--before"))).toBe(false);
+    const unsaid = await run();
+    expect(unsaid.passed).toBe(false);
+    expect(unsaid.output).toContain("npm did not say when Goodfellow 0.10.0 came out");
+    await expect(readFile(join(bin, "record.json"))).rejects.toThrow();
   });
 
   it("takes releases a few days old where no Goodfellow release changed", async () => {
@@ -244,6 +246,28 @@ globalThis.fetch = async (url) => url === ${JSON.stringify(`${NPM_REGISTRY}/${VE
     expect(result.passed).toBe(false);
     expect(result.output).toContain("the update waits until it is written");
     await expect(readFile(join(bin, "record.json"))).rejects.toThrow();
+
+    // Nor where its root named the package but it had no entry of its own, which npm would add unchecked.
+    git("reset", "--quiet", "--hard", base);
+    await write("package-lock.json", lockfile({ dependencies: plugin.dependencies }, {}));
+    git("commit", "--quiet", "--all", "--message", "Name the plugin in the lockfile's root alone");
+    const named = git("rev-parse", "HEAD");
+    const previous = base;
+    base = named;
+    await write(
+      "package-lock.json",
+      lockfile(
+        { dependencies: plugin.dependencies },
+        {
+          "node_modules/goodfellow-plugin-x": { ...fromNpm("goodfellow-plugin-x", "1.0.0"), hasInstallScript: true },
+        },
+      ),
+    );
+    const unlisted = await run();
+    expect(unlisted.passed).toBe(false);
+    expect(unlisted.output).toContain("the update waits until it is written");
+    await expect(readFile(join(bin, "record.json"))).rejects.toThrow();
+    base = previous;
 
     // Where the job that made the commits wrote the lockfile before running any of the site's code, it's kept.
     git("reset", "--quiet", "--hard", base);

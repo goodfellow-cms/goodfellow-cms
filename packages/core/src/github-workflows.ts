@@ -177,10 +177,14 @@ export const UPDATE_CHECK = [
  * with a cache of its own, so nothing another job saved is read. As
  * `update()` does, it takes only what npm had a day after the Goodfellow
  * release `package.json` now names came out (`--before`, or now where that's
- * sooner, and nothing where npm doesn't say when it came out), or what's
- * `RELEASE_AGE_DAYS` old where no Goodfellow release changed.
+ * sooner, which takes the same packages, since npm has none newer than now),
+ * or what's `RELEASE_AGE_DAYS` old where no Goodfellow release changed. Where
+ * npm doesn't say when the release came out, it isn't published, unlike
+ * `update()`, which then installs with no limit: the lockfile published is
+ * the one that holds, so it never goes without one.
  *
- * Where `BASE`'s lockfile didn't have every package its `package.json` named,
+ * Where `BASE`'s lockfile didn't list every package its `package.json` named,
+ * both in its root's entry and as an entry of its own under `node_modules/`,
  * the lockfile isn't the update's, and npm would add those packages with no
  * check of their own, so the lockfile isn't published: the update waits for
  * the lockfile to be written first. With `writtenFirst`, the commits come from
@@ -202,7 +206,8 @@ export function updateLockfileScript({ writtenFirst = false }: { writtenFirst?: 
     'const base = process.env.BASE; const changed = (file) => git("diff", "--name-only", base, "HEAD", "--", file).trim() !== "";',
     'if (!changed("package-lock.json")) process.exit(0);',
     'const site = read(show(base, "package.json")); const was = read(show(base, "package-lock.json")); const root = own(own(was, "packages"), "");',
-    'const current = Boolean(site) && root !== undefined && ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].every((key) => same(own(site, key), own(root, key)));',
+    'const groups = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];',
+    'const current = Boolean(site) && root !== undefined && groups.every((key) => same(own(site, key), own(root, key))) && groups.every((key) => Object.keys(object(own(site, key))).every((name) => own(own(was, "packages"), "node_modules/" + name) !== undefined));',
     writtenFirst
       ? 'if (!current) { if (changed("package.json")) stop("it was written for packages package.json named before the update, which waits until it is published."); process.exit(0); }'
       : 'if (!current) stop("package.json named packages it did not have before the update, so the update waits until it is written.");',
@@ -212,7 +217,8 @@ export function updateLockfileScript({ writtenFirst = false }: { writtenFirst?: 
     'const release = ["dependencies", "devDependencies"].flatMap((group) => Object.entries(object(own(after, group))).filter(([name, range]) => goodfellow(name) && typeof range === "string" && range !== own(own(site, group), name)).map(([, range]) => range.replace(/^[~^]/, ""))).find((version) => /^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/.test(version));',
     "const main = async () => { let before;",
     `if (release) { const answer = await fetch(${JSON.stringify(`${NPM_REGISTRY}/${VERSION_PACKAGE}`)}); if (!answer.ok) stop("npm could not say when Goodfellow " + release + " came out.");`,
-    'const published = Date.parse(own(own(await answer.json(), "time"), release)); if (!Number.isNaN(published)) before = new Date(Math.min(published + 86400000, Date.now())).toISOString(); }',
+    'const published = Date.parse(own(own(await answer.json(), "time"), release)); if (Number.isNaN(published)) stop("npm did not say when Goodfellow " + release + " came out.");',
+    "before = new Date(Math.min(published + 86400000, Date.now())).toISOString(); }",
     `else before = new Date(Date.now() - ${RELEASE_AGE_DAYS} * 86400000).toISOString();`,
     'const packageText = fs.readFileSync("package.json", "utf8"); fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\\n");',
     'const cache = fs.mkdtempSync(path.join(os.tmpdir(), "goodfellow-npm-")); let written = true;',
