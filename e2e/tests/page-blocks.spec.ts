@@ -81,6 +81,14 @@ test("opens a Gallery's pictures larger, and keeps an Announcement bar a visitor
 });
 
 test("keeps the theme's muted text in a Search box inside a Section set to the main color", async ({ page }) => {
+  // Dark mode on, with its own muted text color, so both color schemes are checked.
+  const settings = JSON.parse(readSiteFile("content/site.json"));
+  settings.theme = {
+    ...settings.theme,
+    darkMode: true,
+    darkColors: { background: "#0f172a", foreground: "#f8fafc", mutedForeground: "#94a3b8" },
+  };
+  writeSiteFile("content/site.json", `${JSON.stringify(settings, null, 2)}\n`);
   writeSiteFile(
     "content/pages/find.json",
     file({
@@ -112,8 +120,12 @@ test("keeps the theme's muted text in a Search box inside a Section set to the m
       .evaluate((element) => getComputedStyle(element).getPropertyValue("--muted-foreground"));
   const theme = () =>
     page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--muted-foreground"));
-  for (const scheme of ["light", "dark"]) {
+  for (const [scheme, color] of [
+    ["light", "#5e6e84"],
+    ["dark", "#94a3b8"],
+  ] as const) {
     await page.evaluate((value) => document.documentElement.setAttribute("data-gf-color-scheme", value), scheme);
+    expect((await theme()).trim().toLowerCase()).toBe(color);
     // On the main color, muted text is a mix of the Section's text color; on the box's own background, the theme's.
     expect(await muted(".gf-section")).not.toBe(await theme());
     expect(await muted(".gf-search-input")).toBe(await theme());
