@@ -393,7 +393,8 @@ function isBlockData(value: unknown): value is BlockData {
     value !== null &&
     typeof value === "object" &&
     typeof (value as BlockData).type === "string" &&
-    typeof (value as BlockData).props === "object"
+    typeof (value as BlockData).props === "object" &&
+    (value as BlockData).props !== null
   );
 }
 
@@ -402,7 +403,8 @@ export function useBlocks(items: unknown): ReactNode[] {
   const { blocks } = useSiteRoot();
   const list = Array.isArray(items) ? items.filter(isBlockData) : [];
   return list.map((block, index) => {
-    const Block = blocks[block.type];
+    // Only the app's own blocks, never a name such as `constructor` that every object answers to.
+    const Block = Object.hasOwn(blocks, block.type) ? blocks[block.type] : undefined;
     const key = block.props.id ?? `${block.type}-${index}`;
     return Block ? (
       <Styled key={key} className={block.props.className} itself={isStyledItself(Block)}>

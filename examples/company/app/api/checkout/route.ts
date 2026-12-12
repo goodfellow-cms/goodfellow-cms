@@ -5,8 +5,10 @@ import { accountCustomer, checkoutAddress, paymentsProblem, stripeFor } from "@/
 
 // Where a Buy button's form goes (blocks/buy-button.tsx): on to Stripe Checkout, or to sign in first (lib/stripe.ts).
 export async function POST(request: Request): Promise<Response> {
+  let siteUrl: string | undefined;
   try {
     const siteEnv = await env();
+    siteUrl = siteEnv.GOODFELLOW_SITE_URL;
     const siteAuth = await auth();
     const { adapter } = await siteAuth.$context;
     const stripe = stripeFor(siteEnv);
@@ -20,6 +22,6 @@ export async function POST(request: Request): Promise<Response> {
     });
     return new Response(null, { status: 303, headers: { location: address, "cache-control": "no-store" } });
   } catch (error) {
-    return paymentsProblem(error, "Checkout", request);
+    return paymentsProblem(error, "Checkout", request, siteUrl);
   }
 }

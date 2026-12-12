@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type AdminTextFile, englishHash } from "./admin-text.js";
-import { fromLanguagePack, type LanguagePack, planLanguagePack } from "./language-packs.js";
+import { fromLanguagePack, type LanguagePack, languagePackManifestSchema, planLanguagePack } from "./language-packs.js";
 
 /** A plan's file, which these tests always expect. */
 function fileOf(plan: { file: AdminTextFile | undefined }): AdminTextFile {
@@ -23,6 +23,16 @@ function pack(release: string, strings: Record<string, string>, code = "fr"): La
     },
   };
 }
+
+describe("a language pack's manifest", () => {
+  it("can't be English, whose words only the site's owners change", () => {
+    for (const code of ["en", "EN"]) {
+      expect(languagePackManifestSchema.safeParse({ ...pack("1.0.0", {}, code).manifest }).success).toBe(false);
+    }
+    expect(languagePackManifestSchema.safeParse(pack("1.0.0", {}, "en-GB").manifest).success).toBe(true);
+    expect(languagePackManifestSchema.safeParse(pack("1.0.0", {}).manifest).success).toBe(true);
+  });
+});
 
 describe("installing a language pack", () => {
   it("writes its strings, each marked as the pack's, with a record of the release", () => {

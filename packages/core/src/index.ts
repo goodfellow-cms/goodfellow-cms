@@ -560,6 +560,7 @@ export {
   type SiteContent,
   type SyncedBlock,
 } from "./content/load.js";
+export { madeFrom, madeHere, wasMadeHere } from "./content/made-html.js";
 export {
   canFormatMarkdown,
   headingSlug,
@@ -1266,6 +1267,7 @@ export {
   isPluginFile,
   isPluginName,
   isPluginOrigin,
+  isPluginWritePath,
   MAX_PLUGIN_OPTIONS,
   PLUGIN_EDITOR_KINDS,
   PLUGIN_KEYWORD,
@@ -1503,6 +1505,8 @@ export {
 export {
   type InstallableBlock,
   isTransferPath,
+  MAX_TRANSFER_BYTES,
+  MAX_TRANSFER_FILES,
   NEVER_IMPORTED,
   parseTransferManifest,
   planSiteImport,
@@ -1518,11 +1522,13 @@ export {
   TRANSFER_RECORDS,
   type TransferFiles,
   type TransferManifest,
+  type TransferUnzip,
   transferManifest,
   transferManifestFile,
   transferName,
   transferPaths,
   transferRoot,
+  unzipTransfer,
 } from "./site-transfer.js";
 export { type DeployKey, newDeployKey } from "./ssh-keys.js";
 export {

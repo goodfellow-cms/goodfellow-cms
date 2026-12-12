@@ -130,6 +130,20 @@ describe("the theme's CSS", () => {
   it("lists what it loads however its CSS spells it", () => {
     const loads = (css: string) => themeCssLoads(css);
     expect(loads('@import"https://other.example/a.css";')).toEqual(["https://other.example/a.css"]);
+    expect(loads('.a{content:"/*"}body{background:url(https://other.example/p.gif)}.b{content:"*/"}')).toEqual([
+      "https://other.example/p.gif",
+    ]);
+    // A `url(` in an ordinary string is text, so it can't swallow the real address after it.
+    expect(loads('.a{content:"/*url(data:*/"}body{background:url(https://tracker.example/x)}')).toEqual([
+      "https://tracker.example/x",
+    ]);
+    expect(loads(".a{content:'url(data:x'}.b{background:url( 'https://other.example/q.png' )}")).toEqual([
+      "https://other.example/q.png",
+    ]);
+    // An escaped ")" doesn't end an unquoted address, so a quote after it can't hide a later one.
+    expect(loads('a{b:url(x\\)" ) } c{background:url(https://tracker.example/y)}')).toContain(
+      "https://tracker.example/y",
+    );
     expect(loads("@import/**/'https://other.example/a.css';")).toEqual(["https://other.example/a.css"]);
     expect(loads('@\\69mport "https://other.example/a.css";')).toEqual(["https://other.example/a.css"]);
     expect(loads('@\\000069 mport "https://other.example/a.css";')).toEqual(["https://other.example/a.css"]);

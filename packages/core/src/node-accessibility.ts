@@ -177,12 +177,15 @@ type Axe = { run: (context: unknown, options: unknown) => Promise<AxeResults> };
 
 /** axe-core's findings in a page's document as it is now, by rule and file, by `rules` where given. */
 async function axeRun(axe: Axe, page: BuiltPage, document: Window["document"], rules?: string[]) {
-  const results = await axe.run(document, {
+  const options = {
     resultTypes: ["violations"],
     ...(rules
       ? { runOnly: { type: "rule", values: rules } }
       : { rules: Object.fromEntries(LEFT_OUT.map((rule) => [rule, { enabled: false }])) }),
-  });
+  };
+  // Made in the page's own realm, so nothing in it holds an object, or a constructor, of the build's.
+  const inPage = (document.defaultView as unknown as { JSON: JSON }).JSON.parse(JSON.stringify(options));
+  const results = await axe.run(document, inPage);
   const found = new Map<string, AxeProblem>();
   for (const violation of results.violations) {
     for (const node of violation.nodes) {
@@ -215,9 +218,21 @@ async function axeRun(axe: Axe, page: BuiltPage, document: Window["document"], r
  * computers, can look like one.
  */
 async function axeProblems(page: BuiltPage): Promise<SiteProblem[]> {
+  // The page's own scripts never run, inline ones and event handlers included, since they're the site's content,
+  // which mustn't reach the build: only axe-core runs, through `eval()`, which happy-dom allows regardless.
   const window = new Window({
     url: "https://localhost/",
-    settings: { disableJavaScriptFileLoading: true, disableCSSFileLoading: true, disableIframePageLoading: true },
+    settings: {
+      enableJavaScriptEvaluation: false,
+      disableJavaScriptFileLoading: true,
+      disableCSSFileLoading: true,
+      disableIframePageLoading: true,
+      navigation: {
+        disableMainFrameNavigation: true,
+        disableChildFrameNavigation: true,
+        disableChildPageNavigation: true,
+      },
+    },
   });
   try {
     const { document } = window;

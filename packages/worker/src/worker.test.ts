@@ -82,6 +82,22 @@ describe("signing in", () => {
       expect(isPrivateAddress(inside), inside).toBe(true);
     }
     expect(isPrivateAddress("https://[::ffff:10.0.0.1]")).toBe(true);
+    // Spellings of this computer and of private networks that a check of its own missed.
+    for (const local of ["https://localhost./", "https://sub.localhost./", "https://127.0.0.1./"]) {
+      expect(isLocalAddress(local), local).toBe(true);
+      expect(isPrivateAddress(local), local).toBe(true);
+    }
+    for (const inside of [
+      "https://[::127.0.0.1]",
+      "https://[64:ff9b::169.254.169.254]",
+      "https://[2002:7f00:1::]",
+      "https://[fec0::1]",
+      "https://[ff02::1]",
+      "https://198.18.0.1",
+      "https://224.0.0.1",
+    ]) {
+      expect(isPrivateAddress(inside), inside).toBe(true);
+    }
     expect(isPrivateAddress("https://parish.example")).toBe(false);
   });
 

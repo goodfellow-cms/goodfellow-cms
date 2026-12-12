@@ -16,6 +16,7 @@ import {
   VERIFY_HOURS,
   VERIFY_SENT_IDENTIFIER,
 } from "./auth.ts";
+import { clientAddress } from "./client-address.ts";
 import { passwordLink } from "./editors.ts";
 import { canSendEmail, EmailNotSetUp, EmailRefused, sendEmail, signUpEmail } from "./email.ts";
 import { inBackground, type SiteEnv } from "./env.ts";
@@ -99,9 +100,11 @@ async function sendLink(siteAuth: SiteAuth, siteEnv: SiteEnv, signUp: SignUp): P
       hours: VERIFY_HOURS,
       next: signUp.next,
       name: signUp.name,
+      readerOnly: true,
     });
   } catch {
-    // No link was made, such as while another of the account's is being sent or used: nothing counts against its share.
+    // No link was made, such as while another of the account's is being sent or used, or where an admin has invited
+    // the account since it was read: nothing counts against its share.
     await releaseEmailSlot(adapter, slot);
     return;
   }
@@ -129,7 +132,7 @@ export async function signUp(siteAuth: SiteAuth, siteEnv: SiteEnv, request: Requ
     throw new SignUpError(503, "This site can't send email yet, so nobody can sign up.");
   }
   const asked = signUpFrom(await request.json().catch(() => undefined));
-  const from = (siteEnv.CLIENT_IP_HEADER && request.headers.get(siteEnv.CLIENT_IP_HEADER)) || "unknown";
+  const from = await clientAddress(siteEnv, request);
   const { adapter } = await siteAuth.$context;
   if (!(await takeEmailSlot(adapter, SIGN_UP_FROM_IDENTIFIER, from, SIGN_UP_LIMIT))) {
     throw new SignUpError(429, "Too many sign-ups from here. Try again in an hour.");

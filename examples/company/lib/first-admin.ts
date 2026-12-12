@@ -13,6 +13,7 @@ import {
   setupUsedBy,
 } from "./admins.ts";
 import { claimRow, type SiteAuth, takeEmailSlot } from "./auth.ts";
+import { clientAddress } from "./client-address.ts";
 import type { SiteEnv } from "./env.ts";
 import { fromThisSite } from "./sign-out.ts";
 
@@ -86,7 +87,7 @@ export async function setUpFirstAdmin(siteAuth: SiteAuth, siteEnv: SiteEnv, requ
   const asked = setupFrom(await request.json().catch(() => undefined));
   const context = await siteAuth.$context;
   const { adapter } = context;
-  const from = (siteEnv.CLIENT_IP_HEADER && request.headers.get(siteEnv.CLIENT_IP_HEADER)) || "unknown";
+  const from = await clientAddress(siteEnv, request);
   if (!(await takeEmailSlot(adapter, SETUP_FROM_IDENTIFIER, from, SETUP_LIMIT))) {
     throw new SetupError(429, "Too many tries from here. Try again in an hour.");
   }

@@ -71,7 +71,7 @@ function continuesReference(before: string, next: string): boolean {
 type ValuePart = { text: string; value: boolean };
 
 /**
- * An attribute of a `tag` with the item's values in its value: none in an `on…` handler, `srcdoc`, or the address of
+ * An attribute of a `tag` with the item's values in its value: none in an `on…` handler, `style`, `srcdoc`, or the address of
  * code the page runs, such as a script's, and, in another address that's followed or loaded, none where they help
  * spell its scheme and the address they make, whole, could run script.
  */
@@ -79,7 +79,8 @@ function attributeValue(tag: string, attribute: string, parts: ValuePart[]): str
   const name = attribute.toLowerCase();
   const owners = () => parts.map((part) => (part.value ? "" : part.text)).join("");
   if (!parts.some((part) => part.value)) return owners();
-  if (name.startsWith("on") || name === "srcdoc") return owners();
+  // CSS in a `style` attribute can cover the page or load another site's files, so no value goes there either.
+  if (name.startsWith("on") || name === "srcdoc" || name === "style") return owners();
   if (CODE_ADDRESSES.has(`${tag.toLowerCase()} ${name}`)) return owners();
   // A script's type or language decides whether and how it runs, so no value does: a type a value goes in is
   // `text/plain`, which isn't script, and such a language `none`, which makes a script without a type `text/none`,
@@ -411,6 +412,11 @@ function fillValue(value: unknown, values: Values): unknown {
   return value;
 }
 
+/** Whether a field holds a table's cells, as `tableField()` marks them (`isTableField()`, which needs React). */
+function isTableCells(field: unknown): boolean {
+  return (field as { metadata?: { table?: unknown } } | undefined)?.metadata?.table === true;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -433,6 +439,18 @@ function fillProps(
       // markup or script, and rich text gets them as text, before it's sanitized.
       if (isHtmlField(fields?.[key]) && typeof value === "string") return [key, fillHtml(value, values)];
       if (type === "richtext" && typeof value === "string") return [key, fillText(value, values, true)];
+      // A table's cells are formatted text where its `format` says so, as every table's since cells could be
+      // formatted is, so values go into them as text, escaped, as into rich text.
+      if (isTableCells(fields?.[key]) && props.format === "html" && Array.isArray(value)) {
+        return [
+          key,
+          value.map((row) =>
+            Array.isArray(row)
+              ? row.map((cell) => (typeof cell === "string" ? fillText(cell, values, true) : fillValue(cell, values)))
+              : fillValue(row, values),
+          ),
+        ];
+      }
       // A list's rows and an object's settings follow their own fields, so rich text inside them is escaped too.
       const field = fields?.[key] as { arrayFields?: Fields; objectFields?: Fields } | undefined;
       if (type === "array" && Array.isArray(value) && field?.arrayFields) {

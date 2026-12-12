@@ -87,11 +87,16 @@ function withoutCdata(text: string): string {
   return result + text.slice(from);
 }
 
+/** The character a numeric reference names, or, as browsers read one that names none, the replacement character. */
+function character(code: number): string {
+  return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd";
+}
+
 /** A tag's text, without CDATA markers, tags, or entities. */
 function decode(text: string): string {
   return withoutTags(withoutCdata(text))
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => character(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, code) => character(Number(code)))
     .replace(/&([a-z]+);/gi, (match, name) => entities[name.toLowerCase()] ?? match)
     .trim();
 }

@@ -2,6 +2,7 @@ import { type Page, type SiteContent, siteSettingsSchema } from "@goodfellow-cms
 import { createPageRenderer } from "@goodfellow-cms/react/server";
 import { describe, expect, it } from "vitest";
 import { blocks, categories } from "./index.js";
+import { documentAddress, isFramedDocument } from "./media-data.js";
 
 const renderPage = createPageRenderer({ blocks, categories });
 
@@ -138,5 +139,40 @@ describe("WordPress's media blocks", () => {
       '<img src="/media/a.jpg" alt="Altar" loading="lazy" class="gf-gallery-picture w-full aspect-square object-cover rounded-none"/><figcaption class="gf-gallery-item-caption mt-1 text-sm text-muted-foreground">The altar</figcaption>',
     );
     expect(html).toMatch(/<figcaption class="gf-gallery-caption[^"]*">Easter<\/figcaption><\/figure>/);
+  });
+});
+
+describe("the Document viewer's addresses", () => {
+  const storage = "https://storage.example/site-a";
+
+  it("frames the media library's PDFs, on the site or in its storage's own folder", () => {
+    expect(documentAddress("/media/bulletin.pdf")).toBe("/media/bulletin.pdf");
+    expect(isFramedDocument("/media/bulletin.pdf", undefined)).toBe(true);
+    expect(isFramedDocument("https://storage.example/site-a/bulletin.pdf", storage)).toBe(true);
+    expect(isFramedDocument("https://storage.example/site-a/bulletin.pdf", `${storage}/`)).toBe(true);
+  });
+
+  it("frames nothing outside them, however its path is spelled", () => {
+    for (const address of [
+      "https://storage.example/site-a/..\\other\\evil.pdf",
+      "https://storage.example/site-a/%2e%2e/other/evil.pdf",
+      "https://storage.example/site-a/%2E%2E%2Fother/evil.pdf",
+      "https://storage.example/site-a/../other/evil.pdf",
+      "https://storage.example/site-ab/evil.pdf",
+      "https://elsewhere.example/site-a/evil.pdf",
+      "http://storage.example/site-a/evil.pdf",
+      "/media/%2e%2e/other.pdf",
+      "/media/..\\other.pdf",
+      "/media/../other.pdf",
+      // A browser takes out tabs and line breaks, which would otherwise split an encoding this reads.
+      "https://storage.example/site-a/%2\ne%2\ne%2\nfother/evil.pdf",
+      "https://storage.example/site-a/%2\te%2\te/other/evil.pdf",
+      "/media/%2\re%2\re/other.pdf",
+    ]) {
+      expect(isFramedDocument(address, storage), address).toBe(false);
+    }
+    expect(documentAddress("/media/%2e%2e/other.pdf")).toBeUndefined();
+    expect(documentAddress("/media/..\\other.pdf")).toBeUndefined();
+    expect(documentAddress("/elsewhere/a.pdf")).toBeUndefined();
   });
 });

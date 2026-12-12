@@ -13,6 +13,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { configAdmin } from "./admin-domain.js";
 import { brokerAddressProblem, brokerOrigin, withBrokerConfig } from "./broker.js";
 import {
+  type BrokerDigests,
   type BrokerFetch,
   type BrokerHost,
   brokerDomainProblem,
@@ -51,6 +52,12 @@ export interface AddBrokerOptions {
   folder?: string;
   /** Where the released page is. Defaults to the site's Goodfellow version on jsDelivr. */
   release?: string;
+  /**
+   * The SHA-256 of each file of the released page, from the token broker built with this release (its
+   * `site/files.json`), which what's downloaded must match. The default release is copied only with them, since the
+   * page keeps every editor's sign-in; a `release` given without them is copied as it is.
+   */
+  digests?: BrokerDigests;
   fetch?: BrokerFetch;
 }
 
@@ -84,7 +91,14 @@ export async function addBroker(root: string, options: AddBrokerOptions): Promis
     throw new BrokerSetupError(`${folder} already has files in it. Choose an empty folder.`);
   }
   const fetcher = options.fetch ?? ((url: string) => fetch(url));
-  const release = await fetchBrokerRelease(options.release ?? brokerReleaseUrl(GOODFELLOW_VERSION), fetcher);
+  if (!options.release && !options.digests) {
+    throw new BrokerSetupError(
+      "The token broker's files can't be checked, since this copy of Goodfellow was built without their digests. Install Goodfellow from npm, whose releases have them, or update it.",
+    );
+  }
+  const release = await fetchBrokerRelease(options.release ?? brokerReleaseUrl(GOODFELLOW_VERSION), fetcher, {
+    ...(options.digests && { digests: options.digests }),
+  });
   const { title } = await siteSettings(site);
   const files = planBroker({
     release,

@@ -193,6 +193,40 @@ describe("editors' permissions", () => {
     expect(outsideLimits(content, maria, [translated])).toHaveLength(1);
   });
 
+  it("count an item that can't be read, or is in no collection, as outside", async () => {
+    const content = await site();
+    const maria = limitsFor(content.permissions, "maria");
+    const changes = [
+      { path: "content/collections/events/broken.json", content: "{ not json" },
+      // A Markdown item in a collection of JSON items, which loading the site would refuse.
+      { path: "content/collections/events/talk.md", content: "---\ntitle: Talk\n---\n" },
+      { path: "content/collections/events/photo.json", bytes: new Uint8Array([1]) },
+    ];
+    expect(outsideLimits(content, maria, changes).map((problem) => problem.path)).toEqual(
+      changes.map((change) => change.path),
+    );
+    expect(outsideLimits(await limitsContent(memorySource(FILES), changes), maria, changes)).toHaveLength(3);
+    // Deleting one of hers is hers.
+    expect(outsideLimits(content, maria, [{ path: "content/collections/events/picnic.json", delete: true }])).toEqual(
+      [],
+    );
+  });
+
+  it("check a page's other file at the same address as the page that has it", async () => {
+    const files = { ...FILES, "content/pages/es/about.json": page("Acerca", { translationOf: "/about" }) };
+    const content = await loadSiteContent(memorySource(files));
+    const limits = { pages: ["/news"], languages: ["en", "es"] } as EditorLimits;
+    // `es/about/index.json` serves /es/about, as `es/about.json` does, which translates a page that isn't hers: naming
+    // one of hers as what it translates doesn't make the page there hers.
+    const changes = [write("content/pages/es/about/index.json", page("Acerca", { translationOf: "/news/2026" }))];
+    expect(outsideLimits(content, limits, changes).map((problem) => problem.path)).toEqual([
+      "content/pages/es/about/index.json",
+    ]);
+    expect(
+      outsideLimits(await limitsContent(memorySource(files), changes), limits, changes).map((problem) => problem.path),
+    ).toEqual(["content/pages/es/about/index.json"]);
+  });
+
   it("check menus by the languages a change touches", async () => {
     const content = await site();
     const maria = limitsFor(content.permissions, "maria");

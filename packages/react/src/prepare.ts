@@ -11,6 +11,7 @@ import {
   headingAnchors,
   languageHome,
   languageLinks,
+  madeFrom,
   mainLanguage,
   markdownHeadings,
   normalizeBase,
@@ -185,16 +186,6 @@ export function applyPageEntry(configs: PuckConfigs, content: SiteContent, page:
   return { ...page, content: { ...page.content, data: data as Page["content"]["data"] } };
 }
 
-/** Adds the base path to addresses in rich text, which renders as HTML rather than through `<SiteLink>`. */
-function withBaseInHtml(value: unknown, base: string): unknown {
-  if (typeof value === "string") return value.includes('="/') ? applyBasePath(value, base) : value;
-  if (Array.isArray(value)) return value.map((item) => withBaseInHtml(item, base));
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withBaseInHtml(item, base)]));
-  }
-  return value;
-}
-
 /** Everything `<PageHeader>` and `<PageFooter>` need to render the site's header and footer. */
 export interface PreparedLayout {
   /** The site, without a current page: a layout is shared by every page. */
@@ -204,38 +195,33 @@ export interface PreparedLayout {
   footer: Data;
 }
 
-/** Says where rich text's links open, as `<SiteLink>` does for blocks' own links: see `setLinkTargets()`. */
-function linkTargetsInHtml(value: unknown, settings: SiteSettings): unknown {
-  if (typeof value === "string") {
-    return value.includes("<a ")
-      ? setLinkTargets(value, { newTab: settings.externalLinksInNewTab === true, siteUrl: settings.url })
-      : value;
-  }
-  if (Array.isArray(value)) return value.map((item) => linkTargetsInHtml(item, settings));
+/** Every string in `value`, given to `rewrite`. */
+function eachString(value: unknown, rewrite: (text: string) => string): unknown {
+  if (typeof value === "string") return rewrite(value);
+  if (Array.isArray(value)) return value.map((item) => eachString(item, rewrite));
   if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, linkTargetsInHtml(item, settings)]));
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, eachString(item, rewrite)]));
   }
   return value;
 }
 
-/** Points rich text's links to the site's pages at their canonical addresses, as `<SiteLink>` does (`pageLinksInHtml()`). */
-function pageLinksIn(value: unknown, trailingSlash: boolean): unknown {
-  if (typeof value === "string") return value.includes("<a") ? pageLinksInHtml(value, trailingSlash) : value;
-  if (Array.isArray(value)) return value.map((item) => pageLinksIn(item, trailingSlash));
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, pageLinksIn(item, trailingSlash)]));
-  }
-  return value;
-}
-
-/** What rich text needs once resolved: links to pages' canonical addresses, the base path, and where links open. */
+/**
+ * What rich text needs once resolved: links to the site's pages at their canonical addresses, as `<SiteLink>` writes
+ * them (`pageLinksInHtml()`), the base path, which rich text renders as HTML rather than through `<SiteLink>`, and
+ * where links open (`setLinkTargets()`). HTML a block made as it prepared the page stays marked as its own
+ * (`madeFrom()`).
+ */
 function rebaser(options: RenderOptions, settings: SiteSettings) {
   const base = normalizeBase(options.base);
-  return <T>(value: T): T => {
-    const linked = pageLinksIn(value, settings.trailingSlash !== false) as T;
-    const rebased = base === "/" ? linked : (withBaseInHtml(linked, base) as T);
-    return linkTargetsInHtml(rebased, settings) as T;
+  const trailingSlash = settings.trailingSlash !== false;
+  const targets = { newTab: settings.externalLinksInNewTab === true, siteUrl: settings.url };
+  const rewrite = (text: string): string => {
+    let html = text.includes("<a") ? pageLinksInHtml(text, trailingSlash) : text;
+    if (base !== "/" && html.includes('="/')) html = applyBasePath(html, base);
+    if (html.includes("<a ")) html = setLinkTargets(html, targets);
+    return madeFrom(text, html);
   };
+  return <T>(value: T): T => eachString(value, rewrite) as T;
 }
 
 /**

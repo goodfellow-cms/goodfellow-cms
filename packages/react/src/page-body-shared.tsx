@@ -1,4 +1,11 @@
-import { isAddedPage, isMembersCollection, neverIndexed, type PageCredit, VISIBILITY_PROP } from "@goodfellow-cms/core";
+import {
+  isAddedPage,
+  isMembersCollection,
+  isScriptUrl,
+  neverIndexed,
+  type PageCredit,
+  VISIBILITY_PROP,
+} from "@goodfellow-cms/core";
 import type { Config, Data, Metadata } from "@puckeditor/core";
 import type { ComponentType, ReactNode } from "react";
 import { ConsentNotice } from "./consent-shared.js";
@@ -43,7 +50,8 @@ function CreditLink({
   rel?: string;
   children: string;
 }) {
-  if (!href) return <>{children}</>;
+  // Whatever the credits file says, an address that would run code is never a link.
+  if (!href || isScriptUrl(href)) return <>{children}</>;
   return (
     <a
       href={href}

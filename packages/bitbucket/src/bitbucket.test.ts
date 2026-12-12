@@ -76,6 +76,25 @@ async function signedIn(options: Partial<Parameters<typeof fakeBitbucket>[0]> = 
   return { ...context, backend: await context.host.signInWithToken(TOKEN, false) };
 }
 
+describe("forgetting a sign-in", () => {
+  it("forgets a saved sign-in, and one on its way back, without asking Bitbucket", async () => {
+    const { host, local, session } = setup();
+    await host.signInWithToken(TOKEN, true);
+    session.setItem("goodfellow:bitbucket:pending:parish/site", "{}");
+    host.forget?.();
+    expect([...local.items.keys(), ...session.items.keys()].filter((key) => key.startsWith("goodfellow:"))).toEqual([]);
+    expect(await host.restore()).toBeNull();
+  });
+
+  it("keeps nothing a sign-in under way saves once the sign-in is forgotten", async () => {
+    const { host, local, session } = setup();
+    const signingIn = host.signInWithToken(TOKEN, true);
+    host.forget?.();
+    await signingIn;
+    expect([...local.items.keys(), ...session.items.keys()].filter((key) => key.startsWith("goodfellow:"))).toEqual([]);
+  });
+});
+
 describe("signing in with a token", () => {
   it("signs in with an API token and its email address, loads the site, and saves it where asked", async () => {
     const { host, local, session } = setup();
@@ -220,6 +239,9 @@ describe("the API", () => {
 
   it("refuses a repository that isn't a workspace and a name", () => {
     expect(() => bitbucket({ repo: "parish/site/.." })).toThrow(/workspace\/repository/);
+    for (const branch of ["..", "../../user", "main/../.."]) {
+      expect(() => bitbucket({ repo: "parish/site", branch }), branch).toThrow(/branch/);
+    }
     expect(() => bitbucket({ repo: "parish/site", contentOnly: true, code: "code" })).toThrow(/workspace\/repository/);
   });
 });
@@ -994,6 +1016,21 @@ describe("creating a repository", () => {
     for (const name of ["..", "x/../../../user", "x?y"]) {
       await expect(account.isAvailable(owner, name)).rejects.toMatchObject({ problem: "name-invalid" });
     }
+    // Nor a workspace that would, which creates nothing.
+    const asked = fake.created.size;
+    for (const path of ["..", "../user", "editor/x"]) {
+      await expect(
+        account.createSite({
+          owner: { ...owner, path },
+          name: "broker",
+          private: false,
+          pages: false,
+          files: [],
+          message: "x",
+        }),
+      ).rejects.toMatchObject({ problem: "name-invalid" });
+    }
+    expect(fake.created.size).toBe(asked);
     const created = await account.createSite({
       owner,
       name: "broker",

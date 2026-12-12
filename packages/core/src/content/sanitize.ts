@@ -49,10 +49,14 @@ function createFilter() {
     },
     safeAttrValue(tag, name, value, cssFilter) {
       if (name === "href" || name === "src") return safeAddress(value);
-      const safe = xss.safeAttrValue(tag, name, value, cssFilter);
-      if (name === "srcset" && safe.split(",").some((candidate) => !isSafeUrl(candidate.trim().split(/\s+/)[0] ?? "")))
-        return "";
-      return safe;
+      if (name === "srcset") {
+        // Each address as browsers read it, with character references (`data&#58;`) spelled out, as `safeAddress()`
+        // does, and written as it came, so browsers spell them out once, as they were checked, never twice.
+        const read = xss.friendlyAttrValue(value);
+        const unsafe = read.split(",").some((candidate) => !isSafeUrl(candidate.trim().split(/\s+/)[0] ?? ""));
+        return unsafe ? "" : xss.escapeAttrValue(value);
+      }
+      return xss.safeAttrValue(tag, name, value, cssFilter);
     },
   });
 }

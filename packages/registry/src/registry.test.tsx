@@ -16,10 +16,23 @@ import {
 import { blockParts } from "@goodfellow-cms/react";
 import { createPageRenderer } from "@goodfellow-cms/react/server";
 import type { ComponentConfig } from "@puckeditor/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import registry from "../registry.json" with { type: "json" };
 
 const built = fileURLToPath(new URL("../r/", import.meta.url));
+
+/** The HTML Custom HTML hands the Client Component that runs its scripts. */
+const scriptsRun = vi.hoisted((): string[] => []);
+vi.mock("../site/blocks/installed/custom-html/html-scripts", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../site/blocks/installed/custom-html/html-scripts")>();
+  return {
+    ...original,
+    HtmlWithScripts: (props: { html: string; className: string }) => {
+      scriptsRun.push(props.html);
+      return original.HtmlWithScripts(props);
+    },
+  };
+});
 const REGISTRY = "https://registry.example/r/{name}.json";
 const registries = { "@goodfellow": REGISTRY };
 const fetchJson = async (url: string) => {
@@ -168,6 +181,10 @@ describe("blocks", () => {
     expect(safe).not.toContain("window.ran");
     const asWritten = await render({ html, sanitize: false });
     expect(asWritten).toContain(`<div class="gf-custom-html">${html}</div>`);
+    // Scripts run after Next.js's navigations too, however their tag is written.
+    scriptsRun.length = 0;
+    await render({ html: '<script/src="https://widgets.example/a.js"></script>', sanitize: false });
+    expect(scriptsRun).toEqual(['<script/src="https://widgets.example/a.js"></script>']);
     // Saved without the setting, or with anything but false in it, it's made safe: pages give a setting left out its
     // starting value, sanitize: true, and null or "false" isn't false.
     for (const props of [{ html }, { html, sanitize: null }, { html, sanitize: "false" }]) {
@@ -204,8 +221,69 @@ describe("blocks", () => {
     expect(held).toContain("This comes from google.com, which can set cookies.");
     // Nothing outside the template loads.
     expect(held.replace(/<template[\s\S]*?<\/template>/g, "")).not.toMatch(/<iframe|window\.ran/);
-    // HTML that loads nothing shows at once.
-    expect(await render({ html: "<p>Plain</p>" })).toContain('<div class="gf-custom-html"><p>Plain</p></div>');
+    // HTML that loads nothing shows at once: styles without addresses, drawings, forms, and text that looks like an
+    // attribute, outside a tag or in a value.
+    for (const html of [
+      "<p>Plain</p>",
+      '<div style="color:red">Hello</div>',
+      '<svg viewBox="0 0 2 2"><path d="M0 0h2v2z"/></svg>',
+      '<form><input name="q"><button>Search</button></form>',
+      "<p>Set option = true, and the data = 5.</p>",
+      '<p title="onclick=x src=y">Hi</p>',
+      // An unquoted value's `=` and quotes start nothing, and plain character references read as text.
+      "<p title=a=b class=x>Hi</p>",
+      "<p>Tom &amp; Jerry&nbsp;&mdash; 5 &lt; 6</p>",
+      // Other references in text, which CSS never reads, are only text.
+      "<p>caf&eacute; &bsol;75 rl(x)</p>",
+      // CSS named in text loads nothing, however it's spelled.
+      "<p>Use url() for CSS images, or image-set() and @import.</p>",
+      "<p>Or write &#117;rl() and \\75 rl().</p>",
+    ]) {
+      expect(await render({ html }), html).toContain(`<div class="gf-custom-html">${html}</div>`);
+    }
+    // Anything that loads from another site, or runs, waits too: images, media, styles, and event handlers.
+    for (const html of [
+      '<img src="https://tracker.example/pixel.gif" alt="">',
+      '<picture><source srcset="https://tracker.example/a.png"></picture>',
+      '<p onclick="track()">Hi</p>',
+      '<details open ontoggle="track()"><summary>x</summary></details>',
+      "<style>@import 'https://tracker.example/a.css';</style>",
+      '<div style="background:url(https://tracker.example/a.png)">x</div>',
+      '<video><source src="https://tracker.example/a.mp4"></video>',
+      '<noscript><img src="https://tracker.example/p.gif"></noscript>',
+      '<meta http-equiv="refresh" content="0;url=https://elsewhere.example">',
+      '<svg><image href="https://tracker.example/a.png"/></svg>',
+      '<svg><use href="https://tracker.example/s.svg#i"/></svg>',
+      "<div style=\"background:image-set('https://tracker.example/a.png' 1x)\">x</div>",
+      // A `>` in a value doesn't end the tag.
+      '<table title=">" background="https://tracker.example/a.png"><tr><td>x</td></tr></table>',
+      // An `=` in an unquoted value starts no quoted one, so the handler after it counts.
+      `<button title=x=" onclick="fetch('https://tracker.example/p')">Go</button>`,
+      // CSS spelled with character references or CSS's escapes, as browsers read it.
+      '<div style="background:&#117;rl(https://tracker.example/p)">x</div>',
+      '<div style="background:&#x75;rl(https://tracker.example/p)">x</div>',
+      '<div style="background:u\\72 l(https://tracker.example/p)">x</div>',
+      '<div style="background:url&lpar;https://tracker.example/p)">x</div>',
+      // Any other reference in a tag may spell CSS, and a CR LF after a hex escape ends it as one character.
+      '<div style="background:&bsol;75 rl(https://tracker.example/p)">x</div>',
+      '<div style="background:u\\72&#13;&#10;l(https://tracker.example/p)">x</div>',
+      '<div style="background:u\\72\r\nl(https://tracker.example/p)">x</div>',
+      // CSS in any attribute a drawing reads, as in a tag left open to the end.
+      '<svg><rect width="2" height="2" fill="url(https://tracker.example/p#g)"/></svg>',
+      '<p title="x">Hi</p><b class="a" style="background:url(https://tracker.example/p)',
+      // A no-break space isn't one of HTML's spaces, so after `=` it starts an unquoted value, quote and all.
+      `<div title=\u00a0" style="--x:'>';background:url(https://tracker.example/p)">x</div>`,
+    ]) {
+      expect(await render({ html }), html).toContain(`<template data-gf-consent-code="body">${html}</template>`);
+    }
+    // HTML that would end the template early is made safe, and what still loads waits all the same.
+    const breakout = await render({ html: '<img src="https://tracker.example/pixel.gif" alt=""></template><p>Hi</p>' });
+    expect(breakout).toContain('<template data-gf-consent-code="body">');
+    expect(breakout.replace(/<template[\s\S]*?<\/template>/g, "")).not.toContain("https://tracker.example");
+    // Made safe, what loads nothing shows at once.
+    expect(await render({ html: "<script>track()</script></template><p>Hi</p>" })).toContain(
+      '<div class="gf-custom-html"><p>Hi</p></div>',
+    );
   });
 });
 
@@ -269,6 +347,13 @@ describe("the parish site's blocks", () => {
     expect(readFeedItems(atom)).toEqual([
       { title: "Episode 2", link: "https://podcast.example/2", date: "2026-10-02T00:00:00Z" },
     ]);
+  });
+
+  it("reads references to no character in a feed's titles as browsers do, never throwing", async () => {
+    const { readFeedItems } = await import("../site/blocks/installed/feed-list/block.js");
+    const rss =
+      "<rss><channel><item><title>A &#x110000; B &#9999999999;</title><link>https://news.example/1</link></item></channel></rss>";
+    expect(readFeedItems(rss)).toEqual([{ title: "A \ufffd B \ufffd", link: "https://news.example/1", date: "" }]);
   });
 
   it("reads feeds whose tags never end quickly", async () => {

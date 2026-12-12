@@ -113,13 +113,24 @@ describe("the admin panel in a site's own language", () => {
     expect(text.strings["deletePage.body"]).toBe(
       `La page {path} sera supprimée. (${defaultStrings["deletePage.body"]})`,
     );
-    // Not for the site's own English, which only changes Goodfellow's English words.
+    // The site's own English can't change those at all, since nothing beside them would show it had.
     const english = composeAdminText(undefined, french, { english: true });
-    expect(english.strings["deletePage.body"]).toBe("La page {path} sera supprimée.");
+    expect(english.strings["deletePage.body"]).toBe(defaultStrings["deletePage.body"]);
+    expect(english.strings["publish.button"]).toBe("Publier");
     expect(showsEnglish("signIn.token.step1")).toBe(true);
     expect(showsEnglish("owner.token.paste")).toBe(true);
     expect(showsEnglish("draft.discardBody")).toBe(true);
     expect(showsEnglish("unsaved.confirm")).toBe(true);
+    for (const key of [
+      "themes.early",
+      "blocks.pendingAdd",
+      "blocks.publish",
+      "domain.admin.use",
+      "updates.back.confirm",
+      "siteTransfer.import.replaceWarning",
+    ]) {
+      expect(showsEnglish(key)).toBe(true);
+    }
     expect(showsEnglish("publish.button")).toBe(false);
     expect(showsEnglish("nav.pages")).toBe(false);
   });

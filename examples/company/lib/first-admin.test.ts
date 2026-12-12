@@ -416,6 +416,27 @@ describe("setUpFirstAdmin", () => {
     // Another address still can.
     await site.setUp(OLIVE, { ip: "198.51.100.7" });
     expect(site.admins()).toEqual(["olive@example.org"]);
+    // The database keeps no address, only what it counts tries by.
+    const ids = site.db
+      .prepare(`select id from verification`)
+      .all()
+      .map((row) => String(row.id));
+    expect(ids.some((id) => id.startsWith("setup-from:"))).toBe(true);
+    expect(ids.filter((id) => id.includes("192.0.2.1") || id.includes("198.51.100.7"))).toEqual([]);
+  });
+
+  it("counts a header that doesn't hold one address as one address, however it's written", async () => {
+    const site = await freshSite();
+    // A list, as `x-forwarded-for` has, whose first entries a visitor writes, can't give a new count with every try.
+    for (let tries = 0; tries < SETUP_LIMIT.max; tries++) {
+      const ip = `203.0.113.${tries}, 192.0.2.1`;
+      expect(await statusOf(site.setUp({ ...OLIVE, code: "WRONG" }, { ip }))).toBe(403);
+    }
+    expect(await statusOf(site.setUp(OLIVE, { ip: "203.0.113.200, 192.0.2.1" }))).toBe(429);
+    expect(await statusOf(site.setUp(OLIVE, { ip: "not an address" }))).toBe(429);
+    // A single address still has its own.
+    await site.setUp(OLIVE, { ip: "192.0.2.1" });
+    expect(site.admins()).toEqual(["olive@example.org"]);
   });
 
   it("answers problems in words, and nothing about anything else", async () => {

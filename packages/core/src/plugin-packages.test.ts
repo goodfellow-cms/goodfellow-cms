@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chooseRelease, type PackageRelease } from "./npm-packages.js";
+import { chooseRelease, JSDELIVR_DATA, type PackageRelease, packageFileUrl } from "./npm-packages.js";
 import { reviewPluginPackages } from "./package-review.js";
 import {
   configUsesInstalledPlugins,
@@ -158,6 +158,28 @@ describe("reviewing a plugin's packages", () => {
     expect(store?.notes.map((note) => note.line)).toEqual([1, 2]);
     expect(net?.via).toEqual(["goodfellow-plugin-guestbook", "tiny-store"]);
     expect(net?.counts).toEqual({ "install-script": 1, native: 1, network: 1 });
+  });
+
+  it("says a file couldn't be read, even where a later one is past the size limit", async () => {
+    const plugin = "goodfellow-plugin-guestbook";
+    const [release] = await pluginReleases(plugin, { fetch: fake.fetch });
+    const version = (release as PackageRelease).version;
+    // The plugin's first file can't be fetched, and a file listed after it is too large to read.
+    const fetcher: typeof fake.fetch = async (input) => {
+      const address = String(input);
+      if (address === packageFileUrl(plugin, version, "admin.js")) return new Response("", { status: 503 });
+      const answer = await fake.fetch(input);
+      if (!address.startsWith(`${JSDELIVR_DATA}/${plugin}@${version}`)) return answer;
+      const listing = (await answer.json()) as { files: { name: string; size: number }[] };
+      listing.files.push({ name: "/zz-large.js", size: 2_000_000 });
+      return Response.json(listing);
+    };
+    const [reviewed] = await reviewPluginPackages(plugin, release as PackageRelease, {
+      fetch: fetcher,
+      now: NOW,
+      known: ["react"],
+    });
+    expect(reviewed?.unread).toBe("unavailable");
   });
 });
 
