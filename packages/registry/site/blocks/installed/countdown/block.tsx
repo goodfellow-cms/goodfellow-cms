@@ -117,7 +117,7 @@ const Countdown: ComponentConfig<CountdownProps> = withParts(
       className: classNameField,
     },
     defaultProps: {
-      heading: "Christmas is coming",
+      heading: "Opening day",
       date: "",
       time: "",
       finished: "It's here!",

@@ -1,4 +1,4 @@
-import { classNameField, mediaField, SiteImage, useParts, withParts } from "@goodfellow-cms/react";
+import { classNameField, mediaField, SiteImage, useParts, withKeywords, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 
@@ -45,14 +45,17 @@ const Testimonials: ComponentConfig<TestimonialsProps> = withParts(
     },
     render: ({ title, testimonials, className }) => {
       const part = useParts();
+      const gridCols = testimonials.length === 2 ? "md:grid-cols-2" : "md:grid-cols-2 lg:grid-cols-3";
       return (
         <section className={part("gf-shadcn-testimonials", "mx-auto w-full max-w-6xl px-4 py-12", className)}>
           {title && (
-            <h2 className={part("gf-shadcn-testimonials-heading", "mb-8 text-3xl font-bold tracking-tight")}>
+            <h2
+              className={part("gf-shadcn-testimonials-heading", "mb-8 text-3xl font-bold tracking-tight text-balance")}
+            >
               {title}
             </h2>
           )}
-          <div className={part("gf-shadcn-testimonials-grid", "grid gap-6 md:grid-cols-2 lg:grid-cols-3")}>
+          <div className={part("gf-shadcn-testimonials-grid", ["grid gap-6", gridCols])}>
             {testimonials.map((item, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: quotes have no ids of their own
               <Card key={index} className={part("gf-shadcn-testimonials-card")}>
@@ -97,4 +100,4 @@ const Testimonials: ComponentConfig<TestimonialsProps> = withParts(
   },
 );
 
-export default Testimonials;
+export default withKeywords(Testimonials, ["testimonials", "quotes", "reviews", "endorsements"]);

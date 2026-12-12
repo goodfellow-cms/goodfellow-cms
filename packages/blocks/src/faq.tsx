@@ -41,7 +41,7 @@ export const Faq: ComponentConfig<FaqProps> = withStructuredData(
       },
       defaultProps: {
         heading: "Questions and answers",
-        items: [{ question: "What time is Mass on Sunday?", answer: "<p>At 9:00 and 11:00.</p>" }],
+        items: [{ question: "How can I get in touch?", answer: "<p>Send us an email or use the contact page.</p>" }],
         className: "",
       },
       render: (props) => <FaqView {...props} isEditing={props.puck?.isEditing === true} />,

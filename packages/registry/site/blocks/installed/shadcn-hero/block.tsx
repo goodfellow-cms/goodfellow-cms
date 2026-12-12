@@ -1,4 +1,12 @@
-import { classNameField, mediaField, SiteImage, SiteLink, useParts, withParts } from "@goodfellow-cms/react";
+import {
+  classNameField,
+  mediaField,
+  SiteImage,
+  SiteLink,
+  useParts,
+  withKeywords,
+  withParts,
+} from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -91,7 +99,7 @@ const Hero: ComponentConfig<HeroProps> = withParts(
                 <p className={part("gf-shadcn-hero-intro", "text-lg text-muted-foreground md:text-xl")}>{text}</p>
               )}
               {(primaryLabel || secondaryLabel) && (
-                <div className={part("gf-shadcn-hero-buttons", "flex flex-wrap gap-3")}>
+                <div className={part("gf-shadcn-hero-buttons", ["flex flex-wrap gap-3", !beside && "justify-center"])}>
                   {primaryLabel && (
                     <SiteLink
                       href={primaryLink || "/"}
@@ -139,4 +147,4 @@ const Hero: ComponentConfig<HeroProps> = withParts(
   },
 );
 
-export default Hero;
+export default withKeywords(Hero, ["hero", "banner", "header", "intro", "landing"]);

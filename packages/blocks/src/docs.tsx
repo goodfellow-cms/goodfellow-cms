@@ -126,7 +126,7 @@ function EntryPagerView({ groupBy, previousLabel, nextLabel, className }: EntryP
   if (!previous && !next) return null;
   const card = part(
     "gf-entry-pager-link",
-    "flex flex-col gap-1 rounded-lg border border-border p-4 hover:border-primary",
+    "flex flex-col gap-1 rounded-lg border border-border p-4 transition-colors hover:border-primary",
   );
   const label = part("gf-entry-pager-label", "text-sm text-muted-foreground");
   const title = part("gf-entry-pager-title", "font-medium");
@@ -149,7 +149,7 @@ function EntryPagerView({ groupBy, previousLabel, nextLabel, className }: EntryP
           rel="next"
           className={part(
             "gf-entry-pager-link",
-            "flex flex-col gap-1 rounded-lg border border-border p-4 hover:border-primary",
+            "flex flex-col gap-1 rounded-lg border border-border p-4 transition-colors hover:border-primary",
             "sm:text-right",
           )}
         >

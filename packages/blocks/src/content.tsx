@@ -28,10 +28,10 @@ export interface HeadingProps {
 }
 
 const levelClasses: Record<Level, string> = {
-  h1: "text-4xl md:text-5xl font-bold tracking-tight",
-  h2: "text-3xl md:text-4xl font-bold tracking-tight",
-  h3: "text-2xl font-semibold",
-  h4: "text-xl font-semibold",
+  h1: "text-4xl leading-[1.1] md:text-5xl font-bold tracking-tight",
+  h2: "text-3xl leading-tight md:text-4xl font-bold tracking-tight",
+  h3: "text-2xl leading-snug font-semibold",
+  h4: "text-xl leading-snug font-semibold",
 };
 
 export const Heading: ComponentConfig<HeadingProps> = withHeading(
@@ -59,7 +59,12 @@ export const Heading: ComponentConfig<HeadingProps> = withHeading(
         const anchor = useSite().headings?.find((heading) => heading.block === id)?.anchor;
         return (
           <Tag
-            className={part("gf-heading", ["text-balance", levelClasses[Tag]], alignClasses[align], className)}
+            className={part(
+              "gf-heading",
+              ["text-balance", levelClasses[Tag], align === "left" && alignClasses.left],
+              align !== "left" && alignClasses[align],
+              className,
+            )}
             id={anchor}
           >
             {text}
@@ -100,7 +105,18 @@ export const Text: ComponentConfig<TextProps> = withParts(
     defaultProps: { content: "<p>Write something here.</p>", align: "left", className: "" },
     render: ({ content, align, className }) => {
       const part = useParts();
-      return <div className={part("gf-text", "gf-prose", alignClasses[align], className)}>{content}</div>;
+      return (
+        <div
+          className={part(
+            "gf-text",
+            ["gf-prose", align === "left" && alignClasses.left],
+            align !== "left" && alignClasses[align],
+            className,
+          )}
+        >
+          {content}
+        </div>
+      );
     },
   },
   TEXT_PARTS,
@@ -146,7 +162,7 @@ export const Button: ComponentConfig<ButtonProps> = withParts(
       newTab: { type: "radio", label: "Open in a new tab", options: yesNo },
       className: classNameField,
     },
-    defaultProps: { label: "Learn more", href: "/", variant: "primary", size: "md", newTab: false, className: "" },
+    defaultProps: { label: "Read more", href: "/", variant: "primary", size: "md", newTab: false, className: "" },
     render: ({ label, href, variant, size, newTab, className }) => {
       const part = useParts();
       return (
@@ -211,10 +227,13 @@ export const Image: ComponentConfig<ImageProps> = withParts(
       className: classNameField,
     },
     defaultProps: { src: "", alt: "", decorative: false, caption: "", aspect: "auto", rounded: true, className: "" },
-    render: ({ src, alt, decorative, caption, aspect, rounded, className }) => {
+    render: ({ src, alt, decorative, caption, aspect, rounded, className, puck }) => {
       const part = useParts();
-      // Square corners are a choice, so they win over a theme's rounded ones.
-      const corners = rounded ? "rounded-lg" : "rounded-none";
+      const isEditing = puck?.isEditing === true;
+      if (!src && !isEditing) return <></>;
+      // Default rounded corners belong in `own` so themes can override them; square corners are a choice so they win.
+      const defaultCorners = rounded ? "rounded-lg" : "";
+      const chosenCorners = rounded ? "" : "rounded-none";
       return (
         <figure className={part("gf-image", undefined, className)}>
           {PLACEHOLDER.test(src) ? (
@@ -222,9 +241,9 @@ export const Image: ComponentConfig<ImageProps> = withParts(
             <div
               className={part(
                 "gf-image-picture",
-                "flex w-full items-center justify-center bg-muted text-sm text-muted-foreground",
+                ["flex w-full items-center justify-center bg-muted text-sm text-muted-foreground", defaultCorners],
                 aspectClasses[aspect] || "aspect-video",
-                corners,
+                chosenCorners,
               )}
             >
               {src}
@@ -235,10 +254,12 @@ export const Image: ComponentConfig<ImageProps> = withParts(
               alt={decorative ? "" : alt}
               aria-hidden={decorative || undefined}
               loading="lazy"
-              className={part("gf-image-picture", "w-full", aspectClasses[aspect], corners)}
+              className={part("gf-image-picture", ["w-full", defaultCorners], aspectClasses[aspect], chosenCorners)}
             />
           ) : (
-            <div className={part("gf-image-picture", "w-full bg-muted aspect-video", corners)} />
+            <div
+              className={part("gf-image-picture", ["w-full bg-muted aspect-video", defaultCorners], chosenCorners)}
+            />
           )}
           {caption && (
             <figcaption className={part("gf-image-caption", "mt-2 text-sm text-muted-foreground")}>

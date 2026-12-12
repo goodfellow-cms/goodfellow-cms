@@ -7,6 +7,18 @@
 @source "./dist";
 
 @layer components {
+  .gf-prose {
+    line-height: 1.65;
+  }
+
+  .gf-prose :where(p, ul, ol, blockquote, hr) {
+    max-width: var(--gf-prose-width, 68ch);
+  }
+
+  .gf-prose.text-center :where(p, ul, ol, blockquote, hr) {
+    margin-inline: auto;
+  }
+
   /* Puck wraps rich text in its own elements, so match the content tags rather than direct children. */
   .gf-prose :where(p, ul, ol, blockquote, pre, hr, h2, h3, h4, table):not(:first-child) {
     margin-top: 1em;
@@ -16,6 +28,9 @@
     font-size: 1.5rem;
     line-height: 1.3;
     font-weight: 700;
+  }
+
+  .gf-prose h2:not(:first-child) {
     margin-top: 1.5em;
   }
 
@@ -23,6 +38,9 @@
     font-size: 1.25rem;
     line-height: 1.4;
     font-weight: 600;
+  }
+
+  .gf-prose h3:not(:first-child) {
     margin-top: 1.25em;
   }
 
@@ -42,9 +60,15 @@
     padding-left: 1.5em;
   }
 
+  .gf-prose li + li {
+    margin-top: 0.35em;
+  }
+
   .gf-prose blockquote {
-    border-left: 3px solid var(--color-border);
-    padding-left: 1em;
+    border-left: 3px solid color-mix(in oklab, var(--color-primary) 45%, var(--color-border));
+    border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    background: color-mix(in oklab, var(--color-muted) 65%, transparent);
+    padding: 0.75rem 1rem;
     color: var(--color-muted-foreground);
   }
 
@@ -54,6 +78,9 @@
 
   .gf-prose h4 {
     font-weight: 600;
+  }
+
+  .gf-prose h4:not(:first-child) {
     margin-top: 1.25em;
   }
 
@@ -85,8 +112,10 @@
 
   /* Tables from Markdown scroll sideways on narrow screens rather than widening the page. */
   .gf-prose table {
-    display: block;
+    width: max-content;
+    min-width: 100%;
     max-width: 100%;
+    display: block;
     overflow-x: auto;
     border-collapse: collapse;
     font-size: 0.95em;

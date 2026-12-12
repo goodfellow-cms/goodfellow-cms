@@ -71,7 +71,10 @@ const SocialLinks: ComponentConfig<SocialLinksProps> = withParts(
               <li key={index}>
                 <SiteLink
                   href={link.href}
-                  className={part("gf-social-links-link", "block opacity-90 transition-opacity hover:opacity-100")}
+                  className={part(
+                    "gf-social-links-link",
+                    "-m-1.5 inline-flex rounded-md p-1.5 opacity-90 transition-opacity hover:opacity-100",
+                  )}
                 >
                   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={sizeClasses[size]}>
                     <path d={paths[link.network]} />

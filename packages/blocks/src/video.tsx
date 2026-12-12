@@ -38,8 +38,9 @@ function VideoView({ isEditing, ...props }: VideoProps & { isEditing: boolean })
   const { settings, base } = useSite();
   const { source, shape, caption, rounded, className } = props;
   const part = useParts();
-  // Square corners are a choice, so they win over a theme's rounded ones.
-  const corners = rounded ? "rounded-lg" : "rounded-none";
+  // Default rounded corners belong in `own` so themes can override them; square corners are a choice so they win.
+  const defaultCorners = rounded ? "rounded-lg" : "";
+  const chosenCorners = rounded ? "" : "rounded-none";
 
   let player: ReactNode;
   if (source === "upload") {
@@ -97,9 +98,9 @@ function VideoView({ isEditing, ...props }: VideoProps & { isEditing: boolean })
       <div
         className={part(
           "gf-video-player",
-          "relative w-full overflow-hidden bg-muted",
+          ["relative w-full overflow-hidden bg-muted", defaultCorners],
           (source !== "upload" || shape !== "auto") && shapeClasses[shape],
-          corners,
+          chosenCorners,
         )}
       >
         {player}

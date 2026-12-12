@@ -117,7 +117,8 @@ export function PageLinks({ listing, props: stored }: { listing: Listing; props:
     >
       {listing.page > 1 && (
         <SiteLink href={href(listing.page - 1)} rel="prev" className={part("gf-page-link", linkClass)}>
-          ← {props.previousLabel}
+          <span aria-hidden="true">← </span>
+          {props.previousLabel}
         </SiteLink>
       )}
       <ol className={part("gf-page-numbers", "flex flex-wrap gap-1")}>
@@ -140,7 +141,8 @@ export function PageLinks({ listing, props: stored }: { listing: Listing; props:
       </ol>
       {listing.page < listing.pages && (
         <SiteLink href={href(listing.page + 1)} rel="next" className={part("gf-page-link", linkClass)}>
-          {props.nextLabel} →
+          {props.nextLabel}
+          <span aria-hidden="true"> →</span>
         </SiteLink>
       )}
     </nav>

@@ -26,7 +26,7 @@ export {
 } from "./newsletter-data.js";
 
 const INPUT_CLASSES =
-  "block w-full min-w-0 rounded-md border border-border bg-background px-3 py-2 text-foreground focus:outline-2 focus:outline-offset-1 focus:outline-primary";
+  "block w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
 
 function Notice({ text, link }: { text: string; link?: AdminLinkProps }) {
   return (

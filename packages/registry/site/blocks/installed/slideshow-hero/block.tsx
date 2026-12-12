@@ -101,13 +101,16 @@ const SlideshowHero: ComponentConfig<SlideshowHeroProps> = withParts(
               classes={{
                 picture: part(
                   "gf-slideshow-hero-picture",
-                  "absolute inset-0 h-full w-full object-cover transition-opacity duration-1000",
+                  "absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 motion-reduce:transition-none",
                 ),
-                controls: part("gf-slideshow-hero-dots", "absolute bottom-4 left-4 z-10 flex items-center gap-2"),
-                dot: part("gf-slideshow-hero-dot", "size-3.5 rounded-full border border-white/80"),
+                controls: part("gf-slideshow-hero-dots", "absolute bottom-4 left-4 z-10 flex items-center gap-1"),
+                dot: part(
+                  "gf-slideshow-hero-dot",
+                  "inline-flex size-7 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black/60",
+                ),
                 pause: part(
                   "gf-slideshow-hero-pause",
-                  "mr-1 rounded-full bg-black/60 px-3 py-1 text-sm text-white hover:bg-black/80",
+                  "mr-1 rounded-full bg-black/60 px-3 py-1 text-sm text-white transition-colors hover:bg-black/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black/60",
                 ),
               }}
             />
@@ -123,7 +126,7 @@ const SlideshowHero: ComponentConfig<SlideshowHeroProps> = withParts(
                 className={part("gf-slideshow-hero-links", "relative z-10 flex w-full max-w-xs flex-col gap-2 md:mr-4")}
               >
                 {badge && (
-                  <div className={part("gf-slideshow-hero-badge", "bg-primary/90 px-6 py-4")}>
+                  <div className={part("gf-slideshow-hero-badge", "rounded-md bg-primary/90 px-6 py-4")}>
                     <SiteImage
                       src={badge}
                       alt={badgeAlt}
@@ -139,7 +142,7 @@ const SlideshowHero: ComponentConfig<SlideshowHeroProps> = withParts(
                     href={link.href}
                     className={part(
                       "gf-slideshow-hero-link",
-                      "bg-primary/90 px-4 py-2.5 text-center text-lg text-primary-foreground shadow transition-colors hover:bg-secondary hover:text-secondary-foreground",
+                      "rounded-md bg-primary/90 px-4 py-2.5 text-center text-lg text-primary-foreground shadow transition-colors hover:bg-secondary hover:text-secondary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black/60",
                     )}
                   >
                     {link.label}
