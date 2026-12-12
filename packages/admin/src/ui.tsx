@@ -1,6 +1,119 @@
-import { Info } from "lucide-react";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Info, MoreHorizontal } from "lucide-react";
+import { Fragment, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useStrings } from "./strings.js";
+
+export interface ActionMenuItem {
+  label: string;
+  onSelect: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+  title?: string;
+  dividerBefore?: boolean;
+}
+
+/**
+ * An accessible overflow menu for secondary and destructive row actions.
+ * Supports Escape, click-outside, and ArrowUp/ArrowDown/Home/End keyboard navigation, while focus is in the menu
+ * or on its button, and closes once focus leaves both.
+ */
+export function ActionMenu({ label, items }: { label: string; items: ActionMenuItem[] }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!list.current?.contains(target) && !trigger.current?.contains(target)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      // Keys typed anywhere else on the page are someone else's.
+      if (!root.current?.contains(document.activeElement)) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        trigger.current?.focus();
+        return;
+      }
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      const buttons = [
+        ...(list.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? []),
+      ];
+      if (buttons.length === 0) return;
+      event.preventDefault();
+      const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? buttons.length - 1
+            : event.key === "ArrowDown"
+              ? (current + 1) % buttons.length
+              : current === -1
+                ? buttons.length - 1
+                : (current - 1 + buttons.length) % buttons.length;
+      buttons[next]?.focus();
+    };
+    // Tabbing or clicking away closes it, so it never stays open behind what has focus.
+    const onFocusOut = (event: FocusEvent) => {
+      if (!root.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
+    };
+    const container = root.current;
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    container?.addEventListener("focusout", onFocusOut);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+      container?.removeEventListener("focusout", onFocusOut);
+    };
+  }, [open]);
+
+  if (items.length === 0) return null;
+
+  return (
+    <div ref={root} className="gfa-action-menu">
+      <button
+        ref={trigger}
+        type="button"
+        className="gfa-button gfa-button-ghost gfa-action-menu-trigger"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={label}
+        title={label}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <MoreHorizontal size={16} aria-hidden="true" />
+      </button>
+      {open && (
+        <div ref={list} id={menuId} role="menu" tabIndex={-1} className="gfa-action-menu-list">
+          {items.map((item) => (
+            <Fragment key={item.label}>
+              {item.dividerBefore && <hr className="gfa-action-menu-sep" />}
+              <button
+                type="button"
+                role="menuitem"
+                className={`gfa-action-menu-item${item.danger ? " gfa-action-menu-item-danger" : ""}`}
+                disabled={item.disabled}
+                title={item.title}
+                onClick={() => {
+                  setOpen(false);
+                  item.onSelect();
+                }}
+              >
+                {item.label}
+              </button>
+            </Fragment>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Button({
   variant = "secondary",

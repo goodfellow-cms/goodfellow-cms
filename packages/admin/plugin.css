@@ -11,40 +11,51 @@
 }
 
 :root {
-  --gfa-bg: light-dark(#f8fafc, #0b1120);
-  --gfa-surface: light-dark(#ffffff, #111827);
-  --gfa-text: light-dark(#0f172a, #e2e8f0);
-  --gfa-muted: light-dark(#64748b, #94a3b8);
-  --gfa-border: light-dark(#e2e8f0, #1f2937);
-  --gfa-input-border: light-dark(#cbd5e1, #475569);
-  --gfa-accent: light-dark(#2563eb, #60a5fa);
-  --gfa-accent-text: light-dark(#ffffff, #0b1120);
-  --gfa-current-bg: light-dark(#eff6ff, #172554);
-  --gfa-danger: light-dark(#dc2626, #f87171);
-  --gfa-danger-border: light-dark(#fecaca, #7f1d1d);
-  --gfa-success-bg: light-dark(#ecfdf5, #052e1c);
+  --gfa-bg: light-dark(#f7f6f2, #111110);
+  --gfa-surface: light-dark(#ffffff, #191917);
+  --gfa-surface-raised: light-dark(#ffffff, #222220);
+  --gfa-surface-inset: light-dark(#f1efe9, #141412);
+  --gfa-text: light-dark(#1c1917, #f5f3ef);
+  --gfa-text-secondary: light-dark(#44403c, #d6d3cd);
+  --gfa-muted: light-dark(#6b655e, #a09a90);
+  --gfa-text-faint: light-dark(#9a938a, #6e6961);
+  --gfa-border: light-dark(rgb(28 25 23 / 0.1), rgb(250 248 245 / 0.09));
+  --gfa-border-subtle: light-dark(rgb(28 25 23 / 0.06), rgb(250 248 245 / 0.05));
+  --gfa-input-border: light-dark(rgb(28 25 23 / 0.18), rgb(250 248 245 / 0.18));
+  --gfa-input-border-hover: light-dark(rgb(28 25 23 / 0.3), rgb(250 248 245 / 0.3));
+  --gfa-accent: light-dark(#1d4ed8, #60a5fa);
+  --gfa-accent-hover: light-dark(#1e40af, #93c5fd);
+  --gfa-accent-text: light-dark(#ffffff, #0c1220);
+  --gfa-current-bg: light-dark(rgb(29 78 216 / 0.08), rgb(96 165 250 / 0.14));
+  --gfa-danger: light-dark(#c81e1e, #f87171);
+  --gfa-danger-border: light-dark(rgb(200 30 30 / 0.3), rgb(248 113 113 / 0.3));
+  --gfa-danger-hover-bg: light-dark(#fef2f2, rgb(248 113 113 / 0.12));
+  --gfa-success-bg: light-dark(#ecfdf5, #08271b);
   --gfa-success-text: light-dark(#065f46, #6ee7b7);
-  --gfa-success-border: light-dark(#a7f3d0, #065f46);
+  --gfa-success-border: light-dark(rgb(6 95 70 / 0.22), rgb(110 231 183 / 0.22));
   --gfa-published-bg: light-dark(#047857, #34d399);
   --gfa-published-text: light-dark(#ffffff, #022c22);
-  --gfa-error-bg: light-dark(#fef2f2, #3b0d0d);
+  --gfa-error-bg: light-dark(#fef2f2, #2d1212);
   --gfa-error-text: light-dark(#991b1b, #fca5a5);
-  --gfa-warning-bg: light-dark(#fef3c7, #451a03);
+  --gfa-warning-bg: light-dark(#fef3c7, #381e06);
   --gfa-warning-text: light-dark(#92400e, #fde68a);
-  --gfa-demo-bg: light-dark(#fef9c3, #422006);
-  --gfa-demo-border: light-dark(#fde68a, #854d0e);
+  --gfa-demo-bg: light-dark(#fef9c3, #351e06);
+  --gfa-demo-border: light-dark(rgb(161 98 7 / 0.24), rgb(253 230 138 / 0.22));
   --gfa-demo-text: light-dark(#713f12, #fde68a);
-  --gfa-draft-bg: light-dark(#eff6ff, #172554);
-  --gfa-draft-border: light-dark(#bfdbfe, #1e40af);
+  --gfa-draft-bg: light-dark(#eff6ff, #13203d);
+  --gfa-draft-border: light-dark(rgb(29 78 216 / 0.22), rgb(96 165 250 / 0.25));
   --gfa-draft-text: light-dark(#1e3a8a, #dbeafe);
-  --gfa-checker: light-dark(#f1f5f9, #1e293b);
-  --gfa-checker-alt: light-dark(#ffffff, #0f172a);
-  --gfa-tooltip-bg: light-dark(#0f172a, #e2e8f0);
-  --gfa-tooltip-text: light-dark(#f8fafc, #0b1120);
+  --gfa-checker: light-dark(#eeece6, #1f1f1d);
+  --gfa-checker-alt: light-dark(#ffffff, #141412);
+  --gfa-tooltip-bg: light-dark(#1c1917, #f5f3ef);
+  --gfa-tooltip-text: light-dark(#f7f6f2, #111110);
+  --gfa-radius-sm: 4px;
   --gfa-radius: 6px;
+  --gfa-radius-lg: 10px;
   --gfa-topbar-height: 52px;
-  --gfa-code-active-line: light-dark(rgb(37 99 235 / 0.06), rgb(96 165 250 / 0.08));
-  --gfa-code-selection: light-dark(rgb(37 99 235 / 0.2), rgb(96 165 250 / 0.3));
+  --gfa-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --gfa-code-active-line: light-dark(rgb(29 78 216 / 0.06), rgb(96 165 250 / 0.08));
+  --gfa-code-selection: light-dark(rgb(29 78 216 / 0.2), rgb(96 165 250 / 0.3));
 }
 
 :root[data-gfa-theme="light"] {
@@ -61,11 +72,13 @@ body {
   background: var(--gfa-bg);
   color: var(--gfa-text);
   font:
-    15px / 1.5 ui-sans-serif,
+    14px / 1.5 ui-sans-serif,
     system-ui,
     -apple-system,
     "Segoe UI",
     sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 *,

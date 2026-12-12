@@ -29,7 +29,8 @@ test("an editor with limits changes only what's theirs, and submits the rest for
   // Pages outside her limits can be looked at, not changed.
   const home = page.getByRole("row", { name: /Welcome/ });
   await expect(home.getByRole("link", { name: "Look" })).toBeVisible();
-  await expect(home.getByRole("button", { name: "Change address" })).toHaveCount(0);
+  await home.getByRole("button", { name: "More actions" }).click();
+  await expect(home.getByRole("menuitem", { name: "Change address" })).toHaveCount(0);
   await home.getByRole("link", { name: "Look" }).click();
   await expect(page.getByText("You can look at this, but an owner has limited what you can change")).toBeVisible();
   await expect(canvas(page).getByRole("heading", { name: "Welcome to my site" })).toBeVisible();
@@ -47,10 +48,9 @@ test("an editor with limits changes only what's theirs, and submits the rest for
   // Moving it changes the menus and the home page's link to it, which aren't hers: those go to review.
   await page.goto(`${GITHUB_SITE}/admin/`);
   const head = fake.repo.head();
-  await page
-    .getByRole("row", { name: /About us/ })
-    .getByRole("button", { name: "Change address" })
-    .click();
+  const aboutRow = page.getByRole("row", { name: /About us/ });
+  await aboutRow.getByRole("button", { name: "More actions" }).click();
+  await aboutRow.getByRole("menuitem", { name: "Change address" }).click();
   await page.getByLabel("New address").fill("/about/us");
   await page.getByRole("button", { name: "Change address" }).last().click();
   const dialog = page.getByRole("dialog", { name: "Some of this is outside what you can change" });

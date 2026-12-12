@@ -103,10 +103,9 @@ test("creates a page", async ({ page }) => {
 test("duplicates a page, so a similar one doesn't start from scratch", async ({ page }) => {
   const about = readJson("content/pages/about.json") as { data: { root: { props: object } } };
   await page.goto("/admin");
-  await page
-    .getByRole("row", { name: /About us/ })
-    .getByRole("button", { name: "Duplicate" })
-    .click();
+  const aboutRow = page.getByRole("row", { name: /About us/ });
+  await aboutRow.getByRole("button", { name: "More actions" }).click();
+  await aboutRow.getByRole("menuitem", { name: "Duplicate" }).click();
   await expect(page.getByRole("dialog", { name: 'Duplicate "About us"' })).toBeVisible();
   await expect(page.getByLabel("Page title")).toHaveValue("About us (copy)");
   await expect(page.getByLabel("Address")).toHaveValue("/about-us-copy");
@@ -147,10 +146,9 @@ test("refuses addresses that can't be used", async ({ page }) => {
 
 test("changes a page's address, updates links to it, and sends visitors on from the old one", async ({ page }) => {
   await page.goto("/admin");
-  await page
-    .getByRole("row", { name: /About us/ })
-    .getByRole("button", { name: "Change address" })
-    .click();
+  const aboutRow = page.getByRole("row", { name: /About us/ });
+  await aboutRow.getByRole("button", { name: "More actions" }).click();
+  await aboutRow.getByRole("menuitem", { name: "Change address" }).click();
   await page.getByLabel("New address").fill("/about-us");
   await page.getByRole("button", { name: "Change address" }).last().click();
 
@@ -171,15 +169,38 @@ test("changes a page's address, updates links to it, and sends visitors on from 
 
 test("deletes a page", async ({ page }) => {
   await page.goto("/admin");
-  await expect(page.getByRole("row", { name: /Welcome/ }).getByRole("button", { name: "Delete" })).toBeDisabled();
-  await page
-    .getByRole("row", { name: /Page not found/ })
-    .getByRole("button", { name: "Delete" })
-    .click();
+  const homeRow = page.getByRole("row", { name: /Welcome/ });
+  await homeRow.getByRole("button", { name: "More actions" }).click();
+  await expect(homeRow.getByRole("menuitem", { name: "Delete" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(homeRow.getByRole("menu")).toBeHidden();
+  await expect(homeRow.getByRole("button", { name: "More actions" })).toBeFocused();
+  const notFoundRow = page.getByRole("row", { name: /Page not found/ });
+  await notFoundRow.getByRole("button", { name: "More actions" }).click();
+  await notFoundRow.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete page" }).click();
 
   await expect(page.getByRole("link", { name: "Page not found" })).toHaveCount(0);
   expect(() => readSiteFile("content/pages/404.json")).toThrow();
+});
+
+test("opens a page's other actions from the keyboard", async ({ page }) => {
+  await page.goto("/admin");
+  const row = page.getByRole("row", { name: /About us/ });
+  await row.getByRole("button", { name: "More actions" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(row.getByRole("menu")).toBeVisible();
+
+  // Up from the button goes to the last action, as menus do.
+  await page.keyboard.press("ArrowUp");
+  await expect(row.getByRole("menuitem", { name: "Delete" })).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(row.getByRole("menuitem", { name: "Change address" })).toBeFocused();
+
+  // Tabbing past the last action closes the menu, so it never stays open behind what has focus.
+  await page.keyboard.press("End");
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("menu")).toBeHidden();
 });
 
 test("doesn't overwrite changes someone else made in the meantime", async ({ page }) => {
