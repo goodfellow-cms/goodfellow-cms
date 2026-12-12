@@ -1,5 +1,6 @@
 "use client";
 
+import { fieldClass, labelClass } from "@/app/account-form-styles";
 import { MIN_PASSWORD_LENGTH } from "@/lib/account-limits";
 
 export { MIN_PASSWORD_LENGTH };
@@ -15,7 +16,7 @@ export function passwordProblem(password: string, again: string): string | undef
 export function NewPasswordFields() {
   return (
     <>
-      <label className="grid gap-1">
+      <label className={labelClass}>
         New password
         <input
           name="password"
@@ -23,10 +24,10 @@ export function NewPasswordFields() {
           autoComplete="new-password"
           minLength={MIN_PASSWORD_LENGTH}
           required
-          className="rounded border px-3 py-2"
+          className={fieldClass}
         />
       </label>
-      <label className="grid gap-1">
+      <label className={labelClass}>
         The same password again
         <input
           name="again"
@@ -34,7 +35,7 @@ export function NewPasswordFields() {
           autoComplete="new-password"
           minLength={MIN_PASSWORD_LENGTH}
           required
-          className="rounded border px-3 py-2"
+          className={fieldClass}
         />
       </label>
     </>

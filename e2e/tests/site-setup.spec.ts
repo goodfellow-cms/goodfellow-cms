@@ -566,7 +566,7 @@ test("creates a full-stack site at the Worker's own address, and carries on with
   // No address: the Worker's own, on workers.dev, which Set up Cloudflare writes in.
   await expect(page.getByText(/https:\/\/acme\.<your-subdomain>\.workers\.dev/)).toBeVisible();
   await create.click();
-  await expect(page.getByRole("alert").filter({ hasText: "Something went wrong" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Your site couldn't be created" })).toBeVisible();
   expect(github.created.has("someone/acme")).toBe(true);
   // Made already: trying again makes only its content, with what the code's has, so its settings aren't asked again.
   await expect(page.getByText(/someone\/acme is created already/)).toBeVisible();
@@ -577,7 +577,7 @@ test("creates a full-stack site at the Worker's own address, and carries on with
   await page.getByLabel("The site's address").fill("https://www.other.example");
   await expect(create).toBeEnabled();
   await create.click();
-  await expect(page.getByRole("alert").filter({ hasText: "Something went wrong" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Your site couldn't be created" })).toBeVisible();
   await name.fill("acme");
   await create.click();
 
@@ -640,7 +640,7 @@ test("says what to do about a code repository it made before a reload, which it 
   await page.getByLabel("Name", { exact: true }).fill("acme");
   await expect(page.getByText("That name is free.")).toBeVisible();
   await page.getByRole("button", { name: "Create the site" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Something went wrong" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Your site couldn't be created" })).toBeVisible();
   // The tab keeps which repositories were made, never the setup code, which only the page's memory has.
   const kept = await page.evaluate(() => JSON.stringify(Object.entries(sessionStorage)));
   expect(kept).toContain("someone/acme");
@@ -717,7 +717,7 @@ test("says what it may have made where the name check hadn't answered and GitHub
   await page.waitForTimeout(1000);
   answering = true;
   await page.getByRole("button", { name: "Create the site" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Something went wrong" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Your site couldn't be created" })).toBeVisible();
   expect(github.created.has("someone/acme")).toBe(true);
   // The name check afterwards finds it there, but it never said the name was free, so it may be anyone's.
   const unfinished = page.getByRole("alert").filter({ hasText: "may have created" });
@@ -899,7 +899,7 @@ test("never carries on with another sign-in, and says what GitHub made where a r
   await name.fill("acme");
   await expect(page.getByText("That name is free.")).toBeVisible();
   await create.click();
-  await expect(page.getByRole("alert").filter({ hasText: "Something went wrong" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Your site couldn't be created" })).toBeVisible();
   await expect(page.getByText(/someone\/acme is created already/)).toBeVisible();
   // Another sign-in can't connect the repository this one made, so the page says what's left rather than carry on.
   await page.getByRole("button", { name: "Use another account" }).click();
@@ -912,7 +912,7 @@ test("never carries on with another sign-in, and says what GitHub made where a r
   await page.getByLabel("The site's address").fill("https://www.other.example");
   await expect(page.getByText("That name is free.")).toBeVisible();
   await create.click();
-  await expect(page.getByRole("alert").filter({ hasText: "Something went wrong" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Your site couldn't be created" })).toBeVisible();
   expect(github.created.has("someone/other")).toBe(true);
   await expect(unfinished).toContainText("This page created someone/acme and someone/other");
   await page.reload({ waitUntil: "networkidle" });

@@ -180,7 +180,7 @@ export function signInMessage(error: unknown): string {
     }
     return "That token didn't work. Check it was copied completely and hasn't expired.";
   }
-  return `Couldn't sign in: ${error instanceof Error ? error.message : String(error)}`;
+  return "Signing in didn't work. Try again, and if it keeps happening, the details below can help a developer.";
 }
 
 export function createMessage(error: unknown): string {
@@ -194,7 +194,42 @@ export function createMessage(error: unknown): string {
     }
     return "This sign-in isn't allowed to do that. Check the token's permissions (on GitHub, including Workflows and Administration), or choose your own account.";
   }
-  return `Something went wrong: ${error instanceof Error ? error.message : String(error)}`;
+  return "Your site couldn't be created. Check the name and try again. If it keeps happening, the details below can help a developer.";
+}
+
+/** A problem the page shows: what to do, and for an error it doesn't expect, the error's own words, for a developer. */
+export interface Problem {
+  message: string;
+  details?: string;
+}
+
+/** An unexpected error's own words, which the page keeps behind a Details toggle; nothing for the ones it explains. */
+function unexpectedDetails(error: unknown): string | undefined {
+  if (error instanceof SignInError || error instanceof SetupError) return undefined;
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function signInFailure(error: unknown): Problem {
+  return { message: signInMessage(error), details: unexpectedDetails(error) };
+}
+
+export function createFailure(error: unknown): Problem {
+  return { message: createMessage(error), details: unexpectedDetails(error) };
+}
+
+/** A problem as Note's warning, with an unexpected error's own words behind a Details toggle. */
+export function ProblemNote({ problem }: { problem: Problem }) {
+  if (!problem.details) return <Note tone="warning">{problem.message}</Note>;
+  return (
+    // A paragraph can't hold the toggle, so this is Note's warning as a box of its own.
+    <div role="alert" className="grid gap-2 rounded-lg border-2 border-primary bg-muted p-3 text-sm font-medium">
+      <p>{problem.message}</p>
+      <details className="font-normal">
+        <summary className="cursor-pointer">Details</summary>
+        <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs">{problem.details}</pre>
+      </details>
+    </div>
+  );
 }
 
 export interface SiteCreateFormProps {
@@ -365,8 +400,8 @@ function CreateSite({
   const [createdCode, setCreatedCode] = useState<CreatedSiteRepository>();
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | undefined>(
-    restoreError === undefined ? undefined : signInMessage(restoreError),
+  const [error, setError] = useState<Problem | undefined>(
+    restoreError === undefined ? undefined : signInFailure(restoreError),
   );
   const [step, setStep] = useState<SetupStep>();
   const [created, setCreated] = useState<CreatedSiteRepository>();
@@ -382,7 +417,7 @@ function CreateSite({
     !host.canRedirect || (restoreError instanceof SignInError && TOKEN_PROBLEMS.has(restoreError.problem)),
   );
   const failedSignIn = (caught: unknown) => {
-    setError(signInMessage(caught));
+    setError(signInFailure(caught));
     if (caught instanceof SignInError && TOKEN_PROBLEMS.has(caught.problem)) setShowToken(true);
   };
 
@@ -394,7 +429,7 @@ function CreateSite({
         setOwners(found);
         setOwner(found[0]?.path ?? "");
       })
-      .catch((caught: unknown) => setError(createMessage(caught)));
+      .catch((caught: unknown) => setError(createFailure(caught)));
   }, [account]);
 
   const chosenOwner = owners.find((candidate) => candidate.path === owner);
@@ -522,7 +557,7 @@ function CreateSite({
       await addBroker({ repo: content, code: code.repo });
       setCreated(result);
     } catch (caught) {
-      setError(createMessage(caught));
+      setError(createFailure(caught));
     } finally {
       setBusy(false);
       setStep(undefined);
@@ -662,7 +697,7 @@ function CreateSite({
       {choices.git === "github" && signInAddressProblem(githubSignIn) && (
         <Note tone="warning">{signInAddressProblem(githubSignIn)}</Note>
       )}
-      {error && <Note tone="warning">{error}</Note>}
+      {error && <ProblemNote problem={error} />}
 
       {account && (
         <div className="grid gap-3">

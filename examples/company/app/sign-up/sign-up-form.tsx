@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
+import { alertClass, fieldClass, labelClass, linkClass, submitClass } from "@/app/account-form-styles";
 import { nextPath } from "@/app/sign-in/next-path";
 
 /**
@@ -42,8 +43,15 @@ export function SignUpForm() {
       <div className="grid gap-4" role="status">
         <p>
           We've sent a link to {sentTo}. Follow it within 24 hours to choose your password. If you already have an
-          account here, no email comes: <a href={signIn}>sign in</a> instead, or{" "}
-          <a href="/reset-password/">choose a new password</a>.
+          account here, no email comes:{" "}
+          <a href={signIn} className={linkClass}>
+            sign in
+          </a>{" "}
+          instead, or{" "}
+          <a href="/reset-password/" className={linkClass}>
+            choose a new password
+          </a>
+          .
         </p>
       </div>
     );
@@ -51,20 +59,27 @@ export function SignUpForm() {
 
   return (
     <form onSubmit={signUp} className="grid gap-4">
-      <label className="grid gap-1">
+      <label className={labelClass}>
         Your name
-        <input name="name" autoComplete="name" required maxLength={100} className="rounded border px-3 py-2" />
+        <input name="name" autoComplete="name" required maxLength={100} className={fieldClass} />
       </label>
-      <label className="grid gap-1">
+      <label className={labelClass}>
         Email address
-        <input name="email" type="email" autoComplete="email" required className="rounded border px-3 py-2" />
+        <input name="email" type="email" autoComplete="email" required className={fieldClass} />
       </label>
-      {problem && <p role="alert">{problem}</p>}
-      <button type="submit" disabled={busy} className="rounded bg-primary px-4 py-2 text-primary-foreground">
+      {problem && (
+        <p role="alert" className={alertClass}>
+          {problem}
+        </p>
+      )}
+      <button type="submit" disabled={busy} className={submitClass}>
         {busy ? "Signing up…" : "Sign up"}
       </button>
       <p>
-        Already have an account? <a href={signIn}>Sign in</a>
+        Already have an account?{" "}
+        <a href={signIn} className={linkClass}>
+          Sign in
+        </a>
       </p>
     </form>
   );
