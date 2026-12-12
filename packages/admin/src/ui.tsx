@@ -85,7 +85,11 @@ export function ActionMenu({ label, items }: { label: string; items: ActionMenuI
         aria-controls={open ? menuId : undefined}
         aria-label={label}
         title={label}
-        onClick={() => setOpen((was) => !was)}
+        onClick={() => {
+          // Safari doesn't focus a button that's clicked, and Escape only closes a menu that has the focus.
+          if (!open) trigger.current?.focus();
+          setOpen((was) => !was);
+        }}
       >
         <MoreHorizontal size={16} aria-hidden="true" />
       </button>
