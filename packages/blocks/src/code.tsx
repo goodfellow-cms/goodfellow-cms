@@ -39,8 +39,10 @@ export function CodeView({
       <div
         // biome-ignore lint/a11y/noNoninteractiveTabindex: allows keyboard users to scroll wide code blocks
         tabIndex={0}
-        // The figure clips what's outside it, so focus is drawn inside the box.
-        className="overflow-x-auto text-sm focus-visible:-outline-offset-2 [&_pre]:m-0 [&_pre]:p-4"
+        // The figure clips what's outside it, so focus is drawn inside the box, as a line of the text's color
+        // and a band of the background's, since the ring's color can be the code's own. The outline is there
+        // only for forced colors, which draw a transparent outline and no shadows.
+        className="overflow-x-auto text-sm focus-visible:-outline-offset-2 focus-visible:outline-transparent focus-visible:shadow-[inset_0_0_0_2px_var(--color-foreground),inset_0_0_0_4px_var(--color-background)] [&_pre]:m-0 [&_pre]:p-4"
         // biome-ignore lint/security/noDangerouslySetInnerHtml: highlighted by Shiki, which escapes the code
         dangerouslySetInnerHTML={{ __html: html }}
       />
