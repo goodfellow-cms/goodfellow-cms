@@ -10,6 +10,7 @@ import {
   forgetBrowserDrafts,
   rememberDraft,
   rememberedDraft,
+  restoreDraft,
 } from "./drafts.js";
 
 const ready: LoadState = { status: "ready", content: {} as SiteContent, revision: "abc", media: [] };
@@ -530,6 +531,43 @@ describe("drafts kept for one person", () => {
       expect(storage.keys().sort()).toEqual([`goodfellow.draft:${draftKey(other, "editor")}`, "goodfellow.ai"].sort());
       expect(rememberedDraft(draftKey(other, "editor"))).toBe("20261209-editor");
       expect(rememberedDraft(draftKey(site, "owner"))).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("forgets nobody's draft where the person whose list was slow signed out before it came back", async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    try {
+      rememberDraft(draftKey(site, "editor"), "20261209-editor");
+      let listed: (names: string[]) => void = () => {};
+      const open = vi.fn();
+      const drafts = { list: () => new Promise<string[]>((resolve) => (listed = resolve)), open };
+      let cancelled = false;
+      const restoring = restoreDraft(drafts, draftKey(site, "owner"), () => cancelled);
+      cancelled = true;
+      listed(["20261209-editor"]);
+      expect(await restoring).toBeUndefined();
+      expect(open).not.toHaveBeenCalled();
+      expect(rememberedDraft(draftKey(site, "editor"))).toBe("20261209-editor");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("opens again the draft this person was working in, and forgets one that's gone", async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    try {
+      const key = draftKey(site, "owner");
+      const opened = { name: "20261209-owner" };
+      const drafts = { list: async () => ["20261209-owner"], open: vi.fn(async () => opened as never) };
+      rememberDraft(key, "20261209-owner");
+      expect(await restoreDraft(drafts, key, () => false)).toEqual({ names: ["20261209-owner"], opened });
+      rememberDraft(key, "20261208-gone");
+      expect(await restoreDraft(drafts, key, () => false)).toEqual({ names: ["20261209-owner"], opened: undefined });
+      expect(rememberedDraft(key)).toBeUndefined();
     } finally {
       vi.unstubAllGlobals();
     }

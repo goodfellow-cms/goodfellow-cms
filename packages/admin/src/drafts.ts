@@ -1,10 +1,12 @@
 import {
+  type Draft,
   DraftError,
   type DraftKeeper,
   type FileChange,
   type KeptDraft,
   memoryKeeper,
   SignInError,
+  type SiteDrafts,
 } from "@goodfellow-cms/core";
 import type { LoadState } from "./admin-context.js";
 
@@ -400,6 +402,28 @@ export function rememberedDraft(key: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Opens again the draft this browser was working in on a site under `key` (`rememberedDraft()`), where it's still
+ * there, with the names of the site's drafts, or `undefined` where `cancelled` says the admin panel has moved on, such
+ * as to someone else's sign-in. `cancelled` is asked as soon as the list comes back, before `rememberedDraft()` forgets
+ * which drafts anyone else was working in, so a person who signed out while their list was slow never forgets the
+ * draft of whoever signed in after them, and again once the draft has opened.
+ */
+export async function restoreDraft(
+  drafts: Pick<SiteDrafts, "list" | "open">,
+  key: string,
+  cancelled: () => boolean,
+): Promise<{ names: string[]; opened: Draft | undefined } | undefined> {
+  const names = await drafts.list().catch((): string[] => []);
+  if (cancelled()) return undefined;
+  const remembered = rememberedDraft(key);
+  const opened =
+    remembered && names.includes(remembered) ? await drafts.open(remembered).catch(() => undefined) : undefined;
+  if (cancelled()) return undefined;
+  if (!opened) rememberDraft(key, undefined);
+  return { names, opened };
 }
 
 export function rememberDraft(key: string, name: string | undefined): void {
