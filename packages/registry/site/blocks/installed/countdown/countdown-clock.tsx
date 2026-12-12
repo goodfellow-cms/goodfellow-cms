@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /** Runs with Preact as well as React, so sites whose Client Components all do load Preact instead (see Islands). */
 export const worksWithPreact = true;
@@ -59,10 +59,15 @@ export function CountdownClock({
 }) {
   const [now, setNow] = useState<number | undefined>(undefined);
   const [paused, setPaused] = useState(false);
+  // Set as the button is pressed, since effects (and so clearing the timer) can run a moment after the click.
+  const stopped = useRef(false);
   useEffect(() => {
-    setNow(Date.now());
+    // Paused, the numbers stay as they were when the button was pressed.
     if (paused) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    setNow(Date.now());
+    const timer = setInterval(() => {
+      if (!stopped.current) setNow(Date.now());
+    }, 1000);
     return () => clearInterval(timer);
   }, [paused]);
   const time = (
@@ -84,7 +89,14 @@ export function CountdownClock({
           </div>
         ))}
       </div>
-      <button type="button" className={classes.pause} onClick={() => setPaused(!paused)}>
+      <button
+        type="button"
+        className={classes.pause}
+        onClick={() => {
+          stopped.current = !paused;
+          setPaused(!paused);
+        }}
+      >
         {paused ? words.resume || "Resume countdown" : words.pause || "Pause countdown"}
       </button>
     </>

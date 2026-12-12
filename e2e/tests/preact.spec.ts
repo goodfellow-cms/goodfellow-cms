@@ -99,6 +99,7 @@ test("counts down, loads Giscus once, and runs custom HTML's scripts", async ({ 
   // Its own button stops it, named apart from the slideshow's.
   const numbers = clock.locator(".gf-countdown-units");
   await page.getByRole("button", { name: "Pause countdown" }).click();
+  await expect(page.getByRole("button", { name: "Resume countdown" })).toBeVisible();
   const paused = await numbers.innerText();
   await page.waitForTimeout(1_500);
   expect(await numbers.innerText()).toBe(paused);

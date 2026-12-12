@@ -113,21 +113,25 @@ test("keeps the theme's muted text in a Search box inside a Section set to the m
     }),
   );
   await page.goto("/find");
-  const muted = (selector: string) =>
-    page
-      .locator(selector)
-      .first()
-      .evaluate((element) => getComputedStyle(element).getPropertyValue("--muted-foreground"));
+  // The page's own Section, not the starter header's.
+  const band = page.locator(".gf-section", { has: page.locator(".gf-search-input") });
+  await expect(band).toHaveClass(/\bgf-on-primary\b/);
+  const muted = (selector?: string) =>
+    (selector ? band.locator(selector).first() : band).evaluate((element) =>
+      getComputedStyle(element).getPropertyValue("--muted-foreground").trim().toLowerCase(),
+    );
   const theme = () =>
-    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--muted-foreground"));
+    page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--muted-foreground").trim().toLowerCase(),
+    );
   for (const [scheme, color] of [
     ["light", "#5e6e84"],
     ["dark", "#94a3b8"],
   ] as const) {
     await page.evaluate((value) => document.documentElement.setAttribute("data-gf-color-scheme", value), scheme);
-    expect((await theme()).trim().toLowerCase()).toBe(color);
+    expect(await theme()).toBe(color);
     // On the main color, muted text is a mix of the Section's text color; on the box's own background, the theme's.
-    expect(await muted(".gf-section")).not.toBe(await theme());
+    expect(await muted()).not.toBe(await theme());
     expect(await muted(".gf-search-input")).toBe(await theme());
     expect(await muted(".gf-search-results")).toBe(await theme());
   }
