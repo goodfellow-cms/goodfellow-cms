@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Choose a new password", robots: { in
 export default function ResetPasswordPage() {
   return (
     <main className="mx-auto max-w-sm px-6 py-16">
-      <h1 className="mb-6 text-2xl font-semibold">Choose a new password</h1>
+      <h1 className="mb-6 font-heading text-2xl font-semibold">Choose a new password</h1>
       <ResetPasswordForm />
     </main>
   );

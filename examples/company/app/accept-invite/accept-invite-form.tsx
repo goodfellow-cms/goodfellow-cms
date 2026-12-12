@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { alertClass, linkClass, submitClass } from "@/app/account-form-styles";
 import { NewPasswordFields, passwordProblem } from "@/app/reset-password/new-password-fields";
 import { nextPath } from "@/app/sign-in/next-path";
 
@@ -40,16 +41,24 @@ export function AcceptInviteForm() {
 
   if (signIn) {
     return (
-      <p>
-        Your password is set. <a href={signIn}>Sign in</a> with it.
+      <p role="status">
+        Your password is set.{" "}
+        <a href={signIn} className={linkClass}>
+          Sign in
+        </a>{" "}
+        with it.
       </p>
     );
   }
   return (
     <form onSubmit={accept} className="grid gap-4">
       <NewPasswordFields />
-      {problem && <p role="alert">{problem}</p>}
-      <button type="submit" disabled={busy} className="rounded bg-primary px-4 py-2 text-primary-foreground">
+      {problem && (
+        <p role="alert" className={alertClass}>
+          {problem}
+        </p>
+      )}
+      <button type="submit" disabled={busy} className={submitClass}>
         {busy ? "Setting your password…" : "Set my password"}
       </button>
     </form>

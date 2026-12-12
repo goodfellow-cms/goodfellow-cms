@@ -18,15 +18,17 @@ import { SiteLink, useSite } from "@goodfellow-cms/react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { PutOnline } from "./server-site-online";
 import {
-  createMessage,
+  createFailure,
   decodeBase64,
   fileChanges,
   githubSetupFor,
   namedLockfile,
+  type Problem,
+  ProblemNote,
   RepoLink,
   STEP_LABELS,
   signInAddressProblem,
-  signInMessage,
+  signInFailure,
   TOKEN_PROBLEMS,
   TokenForm,
   tokenFormShown,
@@ -192,7 +194,7 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
   const [token, setToken] = useState("");
   const [showToken, setShowToken] = useState(!host.canRedirect);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<Problem>();
   const [step, setStep] = useState<SetupStep>();
   const [creating, setCreating] = useState<"code" | "content">();
   /**
@@ -207,7 +209,7 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
 
   // Only state setters, which never change, so the effect below can name it.
   const failedSignIn = useCallback((caught: unknown) => {
-    setError(signInMessage(caught));
+    setError(signInFailure(caught));
     if (caught instanceof SignInError && TOKEN_PROBLEMS.has(caught.problem)) setShowToken(true);
   }, []);
 
@@ -258,7 +260,7 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
         const keptOwner = found.find((candidate) => kept?.repos[0]?.startsWith(`${candidate.path}/`));
         setOwner(keptOwner?.path ?? found[0]?.path ?? "");
       })
-      .catch((caught: unknown) => setError(createMessage(caught)));
+      .catch((caught: unknown) => setError(createFailure(caught)));
   }, [account]);
 
   const chosenOwner = owners.find((candidate) => candidate.path === owner);
@@ -334,7 +336,7 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
     // Where GitHub can't say, the page waits for it, rather than carry on beside a repository that may be gone.
     const gone = resumed ? await account.isAvailable(chosenOwner, name).catch(() => undefined) : false;
     if (gone === undefined && resumed) {
-      setError(`GitHub couldn't say whether ${resumed.repo.repo} is still there. Try again in a moment.`);
+      setError({ message: `GitHub couldn't say whether ${resumed.repo.repo} is still there. Try again in a moment.` });
       setBusy(false);
       return;
     }
@@ -342,9 +344,9 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
       setBegun(undefined);
       setAvailable(true);
       keepUnfinished(resumed.answers.name, [resumed.repo.repo], false);
-      setError(
-        `${resumed.repo.repo} isn't on GitHub any more, so the site will be made afresh. Check its settings, then create it again.`,
-      );
+      setError({
+        message: `${resumed.repo.repo} isn't on GitHub any more, so the site will be made afresh. Check its settings, then create it again.`,
+      });
       setBusy(false);
       return;
     }
@@ -422,7 +424,7 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
         worker: workerName(answers.name),
       });
     } catch (caught) {
-      setError(createMessage(caught));
+      setError(createFailure(caught));
       // GitHub may have made the repository without the page hearing so, where its answer never came back.
       if (trying && !made.includes(trying.repo)) {
         const short = trying.repo.slice(chosenOwner.path.length + 1);
@@ -655,7 +657,7 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
         </div>
       )}
       {signInAddressProblem(githubSignIn) && <Note tone="warning">{signInAddressProblem(githubSignIn)}</Note>}
-      {error && <Note tone="warning">{error}</Note>}
+      {error && <ProblemNote problem={error} />}
 
       {account && (
         <div className="grid gap-3">
