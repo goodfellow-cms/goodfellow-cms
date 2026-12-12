@@ -63,7 +63,7 @@ function AnnouncementBarView({
         <script dangerouslySetInnerHTML={{ __html: announcementHideScript() }} />
       )}
       <section
-        aria-label="Announcement"
+        aria-label={text}
         className={part(
           "gf-announcement",
           "flex w-full items-center justify-center gap-3 px-4 py-2 text-center text-sm",
