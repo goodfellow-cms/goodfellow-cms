@@ -173,6 +173,39 @@ describe("sites' overrides", () => {
     expect(SITE_OVERRIDES["@puckeditor/core"]?.["@puckeditor/cli"]).toBe(PUCK_CLI);
     expect(PUCK_CLI).toMatch(/^\d+\.\d+\.\d+(-[\w.]+)?$/);
   });
+
+  // The repository's own npm installs, which pnpm's overrides don't reach: the wrangler the docs are uploaded with,
+  // and the sign-in service's Deploy to Cloudflare copy, which create-goodfellow carries.
+  for (const folder of [".github/wrangler", "packages/worker/deploy"]) {
+    it(`are taken by ${folder}'s npm install too, for the packages it installs`, async () => {
+      const read = async (file: string) =>
+        JSON.parse(await readFile(join(import.meta.dirname, "../../..", folder, file), "utf8"));
+      const pkg = (await read("package.json")) as { overrides?: Record<string, Record<string, string>> };
+      const lock = (await read("package-lock.json")) as { packages: Record<string, { version?: string }> };
+      const paths = Object.keys(lock.packages);
+      const parts = (version: string): [number, number, number] => {
+        const [major = 0, minor = 0, patch = 0] = version.split(/[.-]/, 3).map(Number);
+        return [major, minor, patch];
+      };
+      let checked = 0;
+      for (const [name, children] of Object.entries(SITE_OVERRIDES)) {
+        if (!paths.some((path) => path.endsWith(`node_modules/${name}`))) continue;
+        for (const [child, value] of Object.entries(children)) {
+          expect(pkg.overrides?.[name]?.[child], `${name} > ${child}`).toBe(value);
+          // Every copy the lockfile has, hoisted or nested, is at least the override's lowest release, in its major.
+          const [major, minor, patch] = parts(value.replace(/^\^/, ""));
+          for (const path of paths.filter((each) => each.endsWith(`node_modules/${child}`))) {
+            const [hasMajor, hasMinor, hasPatch] = parts(lock.packages[path]?.version ?? "0.0.0");
+            expect(hasMajor, path).toBe(major);
+            expect(hasMinor * 1e6 + hasPatch, path).toBeGreaterThanOrEqual(minor * 1e6 + patch);
+            checked++;
+          }
+        }
+      }
+      // Wrangler brings miniflare, whose ws needs GHSA-37g9-w4hg-h9qr's fix.
+      expect(checked).toBeGreaterThan(0);
+    });
+  }
 });
 
 describe("update settings", () => {
