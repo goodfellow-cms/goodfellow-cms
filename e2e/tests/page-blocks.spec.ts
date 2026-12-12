@@ -79,3 +79,44 @@ test("opens a Gallery's pictures larger, and keeps an Announcement bar a visitor
   await expect(page.getByRole("region", { name: "Christmas Mass times are here" })).toBeHidden();
   await expect(page.getByText("Christmas Mass times are here")).toBeHidden();
 });
+
+test("keeps the theme's muted text in a Search box inside a Section set to the main color", async ({ page }) => {
+  writeSiteFile(
+    "content/pages/find.json",
+    file({
+      root: { props: { title: "Find" } },
+      content: [
+        block("Section", "band", {
+          width: "normal",
+          padding: "md",
+          background: "primary",
+          backgroundImage: "",
+          content: [
+            block("Search", "search", {
+              placeholder: "Search",
+              label: "Search this site",
+              noResults: "No pages match “{query}”.",
+              unavailable: "Search works on the published site.",
+              found: "Pages found: {count}",
+            }),
+          ],
+        }),
+      ],
+    }),
+  );
+  await page.goto("/find");
+  const muted = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((element) => getComputedStyle(element).getPropertyValue("--muted-foreground"));
+  const theme = () =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--muted-foreground"));
+  for (const scheme of ["light", "dark"]) {
+    await page.evaluate((value) => document.documentElement.setAttribute("data-gf-color-scheme", value), scheme);
+    // On the main color, muted text is a mix of the Section's text color; on the box's own background, the theme's.
+    expect(await muted(".gf-section")).not.toBe(await theme());
+    expect(await muted(".gf-search-input")).toBe(await theme());
+    expect(await muted(".gf-search-results")).toBe(await theme());
+  }
+});
