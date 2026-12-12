@@ -195,39 +195,68 @@ function allowedLoad(address: string): boolean {
 
 /**
  * What each `url(…)` in CSS holds: a quoted address, or what's before the
- * next `)`. It searches on from each `url(` and never looks again at what one
- * read, so CSS with many that never close takes time in proportion to its
- * length, where a pattern would read to the end from each.
+ * next `)`. A `url(` inside an ordinary string (`content: "url(…"`) is
+ * text, not an address, so strings are passed over whole, as browsers read
+ * them, ending at their quote or at a line break; a quoted address is read
+ * as one too. It reads forwards only, never looking again at what it read,
+ * so the time it takes grows with the CSS's length alone, where a pattern
+ * would read to the end from each `url(`.
  */
 function cssUrls(text: string): string[] {
   const values: string[] = [];
-  const unclosed = new Set<string>();
-  const start = /url\(/gi;
-  for (let match = start.exec(text); match; match = start.exec(text)) {
-    let at = start.lastIndex;
-    while (/\s/.test(text.charAt(at))) at += 1;
+  const url = /url\(/iy;
+  /**
+   * Where the string starting at `at` ends, after its closing quote (`closed`), or at a line break that isn't
+   * escaped or the end of the CSS.
+   */
+  const stringEnd = (at: number) => {
     const quote = text.charAt(at);
-    if ((quote === '"' || quote === "'") && !unclosed.has(quote)) {
-      const close = text.indexOf(quote, at + 1);
-      if (close === -1) {
-        // No later address has this quote's end either.
-        unclosed.add(quote);
-      } else {
-        let after = close + 1;
-        while (/\s/.test(text.charAt(after))) after += 1;
-        if (text.charAt(after) === ")") {
-          values.push(text.slice(at + 1, close));
-          start.lastIndex = after + 1;
-          continue;
-        }
+    let end = at + 1;
+    while (end < text.length) {
+      const char = text.charAt(end);
+      if (char === quote) return { end: end + 1, closed: true };
+      if (char === "\n" || char === "\r" || char === "\f") break;
+      end += char === "\\" ? (text.startsWith("\r\n", end + 1) ? 3 : 2) : 1;
+    }
+    return { end, closed: false };
+  };
+  let at = 0;
+  while (at < text.length) {
+    const char = text.charAt(at);
+    if (char === '"' || char === "'") {
+      at = stringEnd(at).end;
+      continue;
+    }
+    if (char === "\\") {
+      at += 2;
+      continue;
+    }
+    url.lastIndex = at;
+    if (!url.test(text)) {
+      at += 1;
+      continue;
+    }
+    let inner = url.lastIndex;
+    while (/\s/.test(text.charAt(inner))) inner += 1;
+    const quote = text.charAt(inner);
+    // Reading goes on after a quoted address's string, whether or not it closed, since what's in it isn't CSS.
+    let after = inner;
+    if (quote === '"' || quote === "'") {
+      const string = stringEnd(inner);
+      after = string.end;
+      let close = after;
+      while (/\s/.test(text.charAt(close))) close += 1;
+      if (string.closed && text.charAt(close) === ")") {
+        values.push(text.slice(inner + 1, after - 1));
+        at = close + 1;
+        continue;
       }
     }
-    const paren = text.indexOf(")", at);
+    const paren = text.indexOf(")", inner);
     // Without a ")" after it, no later address ends.
     if (paren === -1) break;
-    values.push(text.slice(at, paren));
-    // A quote that doesn't end the address may be a later one's, so reading goes on after the ")".
-    start.lastIndex = paren + 1;
+    values.push(text.slice(inner, paren));
+    at = Math.max(paren + 1, after);
   }
   return values;
 }

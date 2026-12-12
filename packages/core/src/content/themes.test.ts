@@ -133,6 +133,13 @@ describe("the theme's CSS", () => {
     expect(loads('.a{content:"/*"}body{background:url(https://other.example/p.gif)}.b{content:"*/"}')).toEqual([
       "https://other.example/p.gif",
     ]);
+    // A `url(` in an ordinary string is text, so it can't swallow the real address after it.
+    expect(loads('.a{content:"/*url(data:*/"}body{background:url(https://tracker.example/x)}')).toEqual([
+      "https://tracker.example/x",
+    ]);
+    expect(loads(".a{content:'url(data:x'}.b{background:url( 'https://other.example/q.png' )}")).toEqual([
+      "https://other.example/q.png",
+    ]);
     expect(loads("@import/**/'https://other.example/a.css';")).toEqual(["https://other.example/a.css"]);
     expect(loads('@\\69mport "https://other.example/a.css";')).toEqual(["https://other.example/a.css"]);
     expect(loads('@\\000069 mport "https://other.example/a.css";')).toEqual(["https://other.example/a.css"]);
