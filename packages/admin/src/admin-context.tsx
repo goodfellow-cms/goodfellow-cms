@@ -55,7 +55,7 @@ import type { MediaFieldKind } from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ChecksDialog } from "./checks-dialog.js";
-import { browserDraftKeeper, draftAndLive, rememberDraft, rememberedDraft } from "./drafts.js";
+import { browserDraftKeeper, draftAndLive, draftKey, rememberDraft, restoreDraft } from "./drafts.js";
 import { useEditorText } from "./editor-text.js";
 import {
   type FrameClient,
@@ -386,8 +386,9 @@ export function AdminProvider({
   const t = useStrings();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [deploy, setDeploy] = useState<DeployProgress>();
-  // Drafts: the backend's own, on branches other editors see, or one kept in this browser.
-  const key = siteKey(siteUrl);
+  // Drafts: the backend's own, on branches other editors see, or one kept in this browser, for whoever signed in, so
+  // the next person to sign in on this computer never opens it, however the sign-in before theirs ended.
+  const key = draftKey(siteKey(siteUrl), account?.user.login);
   const backendDrafts = isGitBackend(store) ? store.drafts : undefined;
   const siteDrafts = useMemo<SiteDrafts>(
     () => backendDrafts ?? keptDrafts(store, browserDraftKeeper(key)),
@@ -552,14 +553,10 @@ export function AdminProvider({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const names = await siteDrafts.list().catch((): string[] => []);
-      const remembered = rememberedDraft(key);
-      const opened =
-        remembered && names.includes(remembered) ? await siteDrafts.open(remembered).catch(() => undefined) : undefined;
-      if (!opened) rememberDraft(key, undefined);
-      if (cancelled) return;
-      setDraftNames(names);
-      setDraft(opened);
+      const restored = await restoreDraft(siteDrafts, key, () => cancelled);
+      if (!restored) return;
+      setDraftNames(restored.names);
+      setDraft(restored.opened);
       setDraftFound(true);
     })();
     return () => {
