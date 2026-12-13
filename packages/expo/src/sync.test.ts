@@ -104,6 +104,31 @@ function storageWithMedia(): ContentStorage & { files: Map<string, string>; down
   };
 }
 
+/**
+ * Storage on a case-insensitive file system, as a phone's can be: `About.json` and `about.json` are one file, listed
+ * by the name it was first written with.
+ */
+function caseInsensitiveStorage(): ContentStorage & { has(name: string): boolean } {
+  const files = new Map<string, { name: string; text: string }>();
+  const key = (name: string) => name.toLowerCase();
+  return {
+    has: (name) => files.has(key(name)),
+    read: async (name) => files.get(key(name))?.text,
+    write: async (name, text) => {
+      files.set(key(name), { name: files.get(key(name))?.name ?? name, text });
+    },
+    remove: async (name) => {
+      files.delete(key(name));
+    },
+    list: async () => [...files.values()].map((file) => file.name),
+    download: async (url, name) => {
+      files.set(key(name), { name: files.get(key(name))?.name ?? name, text: url });
+      return `file:///${name}`;
+    },
+    fileUri: async (name) => (files.has(key(name)) ? `file:///${name}` : undefined),
+  };
+}
+
 describe("syncSite", () => {
   it("keeps every file the manifest lists, and the pictures they show, but not videos", async () => {
     const site = fakeSite();
@@ -257,6 +282,11 @@ describe("syncSite", () => {
       // A text file where the app keeps pictures, which could take one's place or be removed as one no page shows.
       "media/church.jpg",
       "Media/x.json",
+      // A folder in the manifest's or the pictures' place, which would leave no room for them.
+      "manifest.json/a.json",
+      "Manifest.json/a.json",
+      "media",
+      "Media",
     ]) {
       site.put(file, { path: "/x", data: { content: [] } });
       site.manifest({
@@ -270,6 +300,54 @@ describe("syncSite", () => {
       expect(await loadPage({ site: SITE, storage, fetch: site.fetch }, manifest, "/x"), file).toBeUndefined();
       expect(storage.files, file).toEqual(kept);
     }
+  });
+
+  it("follows no manifest naming files a phone can't keep side by side, and keeps the copy it has", async () => {
+    const site = fakeSite();
+    const storage = storageWithMedia();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    const kept = new Map(storage.files);
+    for (const files of [
+      // The same file on a case-insensitive file system.
+      ["pages/news.json", "pages/News.json"],
+      // A file where another needs a folder.
+      ["pages/news.json", "pages/news.json/a.json"],
+      ["pages/news", "pages/news/a.json"],
+      ["pages/News", "pages/news/a.json"],
+    ]) {
+      site.manifest({
+        pages: files.map((file, index) => ({ file, hash: file, path: `/x${index}`, language: "en" })),
+      });
+      for (const file of files) site.put(file, { path: "/x", data: { content: [] } });
+      const result = await syncSite({ site: SITE, storage, fetch: site.fetch });
+      expect(result.problem, files.join()).toBe("no-api");
+      expect(storage.files, files.join()).toEqual(kept);
+      for (const file of files) site.files.delete(file);
+    }
+  });
+
+  it("keeps a page and a picture renamed by case alone on a case-insensitive file system", async () => {
+    const site = fakeSite();
+    site.files.delete("pages/about.json");
+    site.put("pages/About.json", {
+      path: "/About",
+      data: { content: [{ type: "Image", props: { src: "/media/Church.jpg" } }] },
+    });
+    site.manifest();
+    const storage = caseInsensitiveStorage();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(storage.has("pages/About.json")).toBe(true);
+    expect(storage.has("media/Church.jpg")).toBe(true);
+    site.files.delete("pages/About.json");
+    site.put("pages/about.json", {
+      path: "/about",
+      data: { content: [{ type: "Image", props: { src: "/media/church.jpg" } }] },
+    });
+    site.manifest();
+    const result = await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(result.problem).toBeUndefined();
+    expect(await storage.read("pages/about.json")).toContain('"/about"');
+    expect(await storage.fileUri?.("media/church.jpg")).toBe("file:///media/church.jpg");
   });
 
   it("keeps no picture whose address leads out of the media folder", async () => {
@@ -325,6 +403,8 @@ describe("kept names", () => {
       "MANIFEST.JSON",
       "manifeſt.json",
       "ｍanifest.json",
+      "manifest.json/a.json",
+      "Manifest.json/a.json",
       5,
     ]) {
       expect(isKeptName(name), String(name)).toBe(false);
@@ -333,8 +413,11 @@ describe("kept names", () => {
 
   it("of content files are never in the media folder, in any case", () => {
     expect(isContentName("pages/media/about.json")).toBe(true);
+    expect(isContentName("media.json")).toBe(true);
     expect(isKeptName("media/church.jpg")).toBe(true);
     for (const name of [
+      "media",
+      "Media",
       "media/church.jpg",
       "Media/x.json",
       "MEDIA/x.json",

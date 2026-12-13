@@ -85,15 +85,16 @@ export const MEDIA_FOLDER = "media/";
  * control characters, which a store reading it as an address or a path on the
  * phone could take for a way out of its folder, or an address for another file
  * than the one it's kept as (`apiAddress()` would ask for `a` for `a#b.json`),
- * and never the manifest's own name, in any case or spelling (`folded()`),
- * since a phone's files can be case-insensitive, where `Manifest.json` is the
- * same file.
+ * and never the manifest's own name, nor in a folder of that name, in any case
+ * or spelling (`folded()`), since a phone's files can be case-insensitive,
+ * where `Manifest.json` is the same file, and a folder there would leave no
+ * room for the manifest.
  */
 export function isKeptName(name: unknown): name is string {
   return (
     typeof name === "string" &&
     name.length <= 1024 &&
-    folded(name) !== MANIFEST_FILE &&
+    folded(name).split("/")[0] !== MANIFEST_FILE &&
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses.
     !/[\\%:?#\u0000-\u001f\u007f]/.test(name) &&
     name.split("/").every((part) => part !== "" && part !== "." && part !== "..")
@@ -108,13 +109,16 @@ function folded(name: string): string {
   return name.normalize("NFKC").toLowerCase();
 }
 
+/** The media folder's own name, without its slash. */
+const MEDIA_NAME = MEDIA_FOLDER.slice(0, -1);
+
 /**
- * Whether `name` is a content API file the app may keep (`isKeptName()`), and not in the media folder, in any case,
- * where it could take the place of a downloaded picture, or be removed as a picture no page shows. The content API
- * never puts its files there.
+ * Whether `name` is a content API file the app may keep (`isKeptName()`), and neither the media folder nor in it, in
+ * any case, where it could take the place of a downloaded picture or of the folder they're kept in, or be removed as a
+ * picture no page shows. The content API never puts its files there.
  */
 export function isContentName(name: unknown): name is string {
-  return isKeptName(name) && !folded(name).startsWith(MEDIA_FOLDER);
+  return isKeptName(name) && folded(name).split("/")[0] !== MEDIA_NAME;
 }
 
 /** The content API's address on the site: `/api/` under its address. */
@@ -135,10 +139,23 @@ function languageOf(manifest: ApiManifest, language: string): ApiManifest["langu
 
 /**
  * Whether every file a manifest names is one the app may keep (`isContentName()`), so none can reach outside its copy
- * or take the place of its manifest or pictures.
+ * or take the place of its manifest or pictures, and whether a phone can keep them all: no two the same but for case
+ * or spelling (`folded()`), which a case-insensitive file system keeps as one file, and none named as a folder another
+ * is in (`a` and `a/b.json`), where a file and a folder can't both be.
  */
 function namesKeptFiles(manifest: ApiManifest): boolean {
-  return [...hashes(manifest).keys()].every(isContentName);
+  const names = [...hashes(manifest).keys()];
+  if (!names.every(isContentName)) return false;
+  const files = new Set<string>();
+  const folders = new Set<string>();
+  for (const name of names) {
+    const parts = folded(name).split("/");
+    const file = parts.join("/");
+    if (files.has(file) || folders.has(file)) return false;
+    files.add(file);
+    for (let at = 1; at < parts.length; at++) folders.add(parts.slice(0, at).join("/"));
+  }
+  return [...files].every((file) => !folders.has(file));
 }
 
 /**
@@ -327,12 +344,9 @@ export async function syncSite(options: SyncOptions): Promise<SyncResult> {
   } catch {
     return { ...(kept && { manifest: kept }), changed: [], removed: [], problem: "offline" };
   }
-  for (const [name, text] of texts) {
-    await storage.write(name, text);
-    stored.add(name);
-    changed.push(name);
-  }
-  // Then files the site no longer has, or whose content changed and that weren't downloaded again.
+  // First the files the site no longer has, or whose content changed and that weren't downloaded again, then the new
+  // ones: on a case-insensitive file system, `pages/About.json` renamed `pages/about.json` is the same file, which
+  // removing after writing would remove the new text from.
   for (const name of [...stored]) {
     if (name === MANIFEST_FILE || name.startsWith(MEDIA_FOLDER) || texts.has(name)) continue;
     if (after.get(name) !== before.get(name)) {
@@ -340,6 +354,11 @@ export async function syncSite(options: SyncOptions): Promise<SyncResult> {
       removed.push(name);
       stored.delete(name);
     }
+  }
+  for (const [name, text] of texts) {
+    await storage.write(name, text);
+    stored.add(name);
+    changed.push(name);
   }
 
   /** Replaced media whose new file couldn't be downloaded, which keep their old hash so the next sync tries again. */
@@ -361,6 +380,14 @@ export async function syncSite(options: SyncOptions): Promise<SyncResult> {
       const now = manifest.media?.[address];
       return kept?.media !== undefined && now !== undefined && was !== now;
     };
+    // Pictures no longer shown go first, as text files do, so one renamed by case alone isn't removed once downloaded.
+    for (const file of [...stored]) {
+      if (file.startsWith(MEDIA_FOLDER) && !shown.has(file)) {
+        await storage.remove(file);
+        removed.push(file);
+        stored.delete(file);
+      }
+    }
     await inTurn(
       [...shown].filter((file) => !stored.has(file) || replaced(file)),
       async (file) => {
@@ -375,12 +402,6 @@ export async function syncSite(options: SyncOptions): Promise<SyncResult> {
         }
       },
     );
-    for (const file of stored) {
-      if (file.startsWith(MEDIA_FOLDER) && !shown.has(file)) {
-        await storage.remove(file);
-        removed.push(file);
-      }
-    }
   }
 
   // Last, so the manifest never names a copy the app doesn't have yet.

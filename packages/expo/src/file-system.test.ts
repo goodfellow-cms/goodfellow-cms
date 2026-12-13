@@ -141,9 +141,13 @@ describe("fileStorage", () => {
     await expect(storage.download?.("https://parish.example/media/a.jpg", "media/a.jpg")).rejects.toThrow();
   });
 
-  it("takes only a plain folder within the app's documents", () => {
-    expect(() => fileStorage("parish/app")).not.toThrow();
-    for (const folder of ["", ".", "..", "../outside", "a/../..", "/", "a\\..\\.."]) {
+  it("takes any folder within the app's documents, never the documents folder or one outside it", async () => {
+    for (const folder of ["parish/app", "goodfellow/", "/goodfellow", "a:b", "100%", "manifest.json", "a//b"]) {
+      expect(() => fileStorage(folder), folder).not.toThrow();
+    }
+    await fileStorage("goodfellow/").write("site.json", "{}");
+    expect(fake.files.get(`${DOCUMENTS}goodfellow/site.json`)).toBe("{}");
+    for (const folder of ["", ".", "..", "../outside", "a/../..", "/", "//"]) {
       expect(() => fileStorage(folder), folder).toThrow();
     }
   });

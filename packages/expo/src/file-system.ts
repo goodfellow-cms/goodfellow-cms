@@ -36,12 +36,15 @@ function isInside(uri: string, within: string): boolean {
 }
 
 /**
- * Keeps the site's copy in a folder of the app's documents, `goodfellow` unless given: a plain path within them
- * (`isKeptName()`), never the documents folder itself or one outside it.
+ * Keeps the site's copy in a folder of the app's documents, `goodfellow` unless given, such as `parish` or
+ * `sites/parish/` (slashes at either end are ignored), never the documents folder itself or one outside it.
  */
 export function fileStorage(folder = "goodfellow"): ContentStorage {
-  if (!isKeptName(folder)) throw new Error(`Not a folder of the app's documents: ${JSON.stringify(folder)}`);
-  const root = new Directory(Paths.document, ...folder.split("/"));
+  const folders = folder.split("/").filter((part) => part !== "");
+  if (folders.length === 0 || folders.some((part) => part === "." || part === "..")) {
+    throw new Error(`Not a folder of the app's documents: ${JSON.stringify(folder)}`);
+  }
+  const root = new Directory(Paths.document, ...folders);
   const rootAddress = folderAddress(root);
   if (!isInside(rootAddress, folderAddress(Paths.document))) {
     throw new Error(`Not a folder of the app's documents: ${JSON.stringify(folder)}`);
