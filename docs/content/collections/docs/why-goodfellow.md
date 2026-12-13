@@ -42,6 +42,16 @@ Larger teams can publish several pages at once and submit them for review in a [
 
 These comparisons are as of October 2026. The other products change too, so check their own pages before deciding.
 
+| Aspect | Goodfellow CMS | WordPress | TinaCMS | Decap / Sveltia CMS | Wix / Squarespace |
+|---|---|---|---|---|---|
+| **Visual editing** | Drag-and-drop on the page (Puck) | Block editor (Gutenberg) | Sidebar forms beside live preview | Form fields only | Drag-and-drop on the page |
+| **Server or database** | None (static files; optional Next.js server) | PHP + MySQL/MariaDB server | Tina Cloud or self-hosted backend | None (static files) | Vendor-hosted platform |
+| **Content ownership** | Plain JSON & Markdown in your git repo | Database on your server | Markdown/MDX/JSON in your git repo | Markdown/data in your git repo | Hosted on vendor's platform |
+| **Free hosting** | Yes (GitHub Pages, Cloudflare Pages, Netlify, Vercel) | Free tier on WordPress.com has ads and no plugins | Free tier (2 users on Tina Cloud) | Yes (any static host) | Paid monthly plan for custom domain |
+| **Edit collections & fields without code** | Yes, in the admin panel | Yes, via plugins | No (defined in `tina/config`) | No (defined in config file) | Built-in |
+| **Built-in AI assistant** | Yes (bring your own key or free service) | Via third-party plugins | No | No | Built-in (paid plans) |
+| **Best for** | Non-technical editors + zero server maintenance; marketing + dev teams | Shops, memberships, or specific WordPress plugins | Developer-maintained Markdown/MDX sites | Simple developer-designed static sites | All-in-one hosted builder with monthly fee |
+
 ### WordPress
 
 [WordPress](https://wordpress.org) runs a large share of the web, and for good reason: it has thousands of themes and plugins, a mature block editor, and features such as shops, member logins, and comments that a static site can't offer by itself.

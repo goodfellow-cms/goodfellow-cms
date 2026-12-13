@@ -78,6 +78,17 @@
           "className": "",
           "content": [
             {
+              "type": "Breadcrumbs",
+              "props": {
+                "id": "Breadcrumbs-1",
+                "className": "mb-4",
+                "current": true,
+                "homeLabel": "Home",
+                "label": "Breadcrumbs",
+                "separator": "chevron"
+              }
+            },
+            {
               "type": "EntryField",
               "props": {
                 "id": "EntryField-45",
@@ -115,6 +126,12 @@
                 "groupBy": "section",
                 "nextLabel": "Next",
                 "previousLabel": "Previous"
+              }
+            },
+            {
+              "type": "DocsArticle",
+              "props": {
+                "id": "DocsArticle-1"
               }
             }
           ],

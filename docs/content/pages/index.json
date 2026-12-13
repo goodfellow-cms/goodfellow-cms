@@ -389,6 +389,49 @@
         }
       },
       {
+        "type": "Section",
+        "props": {
+          "id": "Section-faq",
+          "background": "none",
+          "backgroundImage": "",
+          "className": "",
+          "content": [
+            {
+              "type": "Faq",
+              "props": {
+                "id": "Faq-1",
+                "className": "mx-auto max-w-3xl",
+                "heading": "Questions and answers",
+                "items": [
+                  {
+                    "answer": "<p>Yes. Goodfellow CMS is free, open-source software under the MIT license. Because a Goodfellow site builds to static files, you can host it for free on GitHub Pages, Cloudflare Pages, Netlify, or Vercel, with no server or database to pay for.</p>",
+                    "question": "Is Goodfellow CMS free?"
+                  },
+                  {
+                    "answer": "<p>No. Editors sign in at /admin, drag and drop blocks onto the page, and click Publish. Goodfellow saves each change to your GitHub, GitLab, or Bitbucket repository behind the scenes, with plain-language messages and version history.</p>",
+                    "question": "Do editors need to know git?"
+                  },
+                  {
+                    "answer": "<p>No. Every page is stored as a JSON or Markdown file in your repository and built to static HTML. If a site later needs server-side features such as member logins or single sign-on, you can also run Goodfellow inside a full-stack Next.js app.</p>",
+                    "question": "Does Goodfellow need a server or database?"
+                  },
+                  {
+                    "answer": "<p>Yes. Goodfellow includes a built-in importer and exporter for WordPress (bringing across pages, posts, categories, tags, menus, and media), as well as Markdown import and export for moving content from or to other static site tools.</p>",
+                    "question": "Can I move an existing WordPress site to Goodfellow?"
+                  },
+                  {
+                    "answer": "<p>All of your pages, collections, menus, settings, and media live as readable files in your own GitHub, GitLab, or Bitbucket repository. Nothing is locked in a proprietary database, and you can move to another host or tool at any time.</p>",
+                    "question": "Where does my content live?"
+                  }
+                ]
+              }
+            }
+          ],
+          "padding": "lg",
+          "width": "normal"
+        }
+      },
+      {
         "type": "Sponsors",
         "props": {
           "id": "Sponsors-1",
