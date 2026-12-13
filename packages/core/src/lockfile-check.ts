@@ -71,24 +71,31 @@ export function hasLegacyPeerDeps(npmrc: string, options: LegacyPeerDepsOptions 
     return out;
   };
   const asBool = (value: string) => value !== "false" && value !== "null" && value !== "undefined";
+  const rawEnv = options.env ?? {};
+  const interp = (value: string) =>
+    value.replace(/\$\{([^}$?]+)(\?)?\}/g, (match, name: string, opt: string | undefined) => {
+      const found = rawEnv[name];
+      return found !== undefined ? found : opt ? "" : match;
+    });
   const env: Record<string, string> = Object.create(null);
-  for (const [rawKey, rawVal] of Object.entries(options.env ?? {})) {
+  for (const [rawKey, rawVal] of Object.entries(rawEnv)) {
     if (!/^npm_config_/i.test(rawKey) || !rawVal) continue;
     const key = rawKey.slice(11);
     env[key.startsWith("//") ? key : key.replace(/(?!^)_/g, "-").toLowerCase()] = rawVal.trim();
   }
-  if (env["legacy-peer-deps"] !== undefined) return asBool(env["legacy-peer-deps"]);
+  if (env["legacy-peer-deps"] !== undefined) return asBool(interp(env["legacy-peer-deps"]).trim());
 
   const project = parse(npmrc);
-  if (project["legacy-peer-deps"] !== undefined) return asBool(project["legacy-peer-deps"]);
+  if (project["legacy-peer-deps"] !== undefined) return asBool(interp(project["legacy-peer-deps"]).trim());
 
-  const home = options.home ?? options.env?.HOME ?? options.env?.USERPROFILE ?? "";
+  const home = options.home ?? rawEnv.HOME ?? rawEnv.USERPROFILE ?? "";
   const trimEndSlashes = (value: string) => {
     let end = value.length;
     while (end > 0 && (value[end - 1] === "/" || value[end - 1] === "\\")) end--;
     return value.slice(0, end);
   };
-  const expand = (p: string) => {
+  const expand = (raw: string) => {
+    const p = interp(raw);
     if (!p || !home) return p;
     if (p.startsWith("~/") || p.startsWith("~\\")) return `${trimEndSlashes(home)}/${p.slice(2)}`;
     return p;
@@ -96,9 +103,9 @@ export function hasLegacyPeerDeps(npmrc: string, options: LegacyPeerDepsOptions 
   const userPath = expand(env.userconfig || project.userconfig || (home ? `${trimEndSlashes(home)}/.npmrc` : ""));
   const userText = options.user ?? (userPath && options.readFile ? (options.readFile(userPath) ?? "") : "");
   const user = parse(userText);
-  if (user["legacy-peer-deps"] !== undefined) return asBool(user["legacy-peer-deps"]);
+  if (user["legacy-peer-deps"] !== undefined) return asBool(interp(user["legacy-peer-deps"]).trim());
 
-  const prefix = env.prefix || user.prefix || options.globalPrefix || "";
+  const prefix = interp(env.prefix || user.prefix || options.globalPrefix || "");
   const globalPath = expand(
     env.globalconfig ||
       project.globalconfig ||
@@ -107,7 +114,9 @@ export function hasLegacyPeerDeps(npmrc: string, options: LegacyPeerDepsOptions 
   );
   const globalText = options.global ?? (globalPath && options.readFile ? (options.readFile(globalPath) ?? "") : "");
   const globalConfig = parse(globalText);
-  return globalConfig["legacy-peer-deps"] !== undefined ? asBool(globalConfig["legacy-peer-deps"]) : false;
+  return globalConfig["legacy-peer-deps"] !== undefined
+    ? asBool(interp(globalConfig["legacy-peer-deps"]).trim())
+    : false;
 }
 
 /**
@@ -116,7 +125,7 @@ export function hasLegacyPeerDeps(npmrc: string, options: LegacyPeerDepsOptions 
  * config with no single quotes or `$` (for YAML and GitLab).
  */
 export const LEGACY_PEER_DEPS_FN =
-  'const legacyPeerDeps = (projectText) => { const _fs = require("fs"), _os = require("os"), _path = require("path"); const unq = (s) => { const t = s.trim(); if (t.length >= 2 && ((t[0] === "\\"" && t.endsWith("\\"")) || (t[0] === "\\x27" && t.endsWith("\\x27")))) { if (t[0] === "\\"") { try { return String(JSON.parse(t)); } catch {} } return t.slice(1, -1); } let esc = false, out = ""; for (const c of t) { if (esc) { out += "\\\\;#".includes(c) ? c : "\\\\" + c; esc = false; } else if (c === "#" || c === ";") break; else if (c === "\\\\") esc = true; else out += c; } return (esc ? out + "\\\\" : out).trim(); }; const parse = (text) => { const res = Object.create(null); for (const raw of (text || "").split(/\\r?\\n/)) { const line = raw.trim(); if (!line || line[0] === "#" || line[0] === ";") continue; if (line[0] === "[" && line.indexOf("]") === line.length - 1) break; const eq = line.indexOf("="); res[unq(eq < 0 ? line : line.slice(0, eq))] = eq < 0 ? "true" : unq(line.slice(eq + 1)).trim(); } return res; }; const bool = (v) => v !== "false" && v !== "null" && v !== "undefined"; const readF = (p) => { try { return p ? _fs.readFileSync(p, "utf8") : ""; } catch { return ""; } }; const home = process.env.HOME || process.env.USERPROFILE || _os.homedir(); const expand = (p) => (p && home && (p.startsWith("~/") || p.startsWith("~\\\\")) ? _path.resolve(home, p.slice(2)) : p); const env = Object.create(null); for (const [k, v] of Object.entries(process.env)) { if (!/^npm_config_/i.test(k) || !v) continue; const nk = k.slice(11); env[nk.startsWith("//") ? nk : nk.replace(/(?!^)_/g, "-").toLowerCase()] = v.trim(); } if (env["legacy-peer-deps"] !== undefined) return bool(env["legacy-peer-deps"]); const proj = parse(projectText); if (proj["legacy-peer-deps"] !== undefined) return bool(proj["legacy-peer-deps"]); const user = parse(readF(expand(env.userconfig || proj.userconfig || (home ? _path.join(home, ".npmrc") : "")))); if (user["legacy-peer-deps"] !== undefined) return bool(user["legacy-peer-deps"]); const gEtc = env.prefix || user.prefix ? _path.join(env.prefix || user.prefix, "etc") : process.platform === "win32" ? (process.env.APPDATA ? _path.join(process.env.APPDATA, "npm/etc") : _path.join(_path.dirname(process.execPath), "etc")) : _path.join(process.env.PREFIX || _path.dirname(_path.dirname(process.execPath)), "etc"); const glob = parse(readF(expand(env.globalconfig || proj.globalconfig || user.globalconfig || (gEtc ? _path.join(gEtc, "npmrc") : "")))); return glob["legacy-peer-deps"] !== undefined ? bool(glob["legacy-peer-deps"]) : false; };';
+  'const legacyPeerDeps = (projectText) => { const _fs = require("fs"), _os = require("os"), _path = require("path"); const unq = (s) => { const t = s.trim(); if (t.length >= 2 && ((t[0] === "\\"" && t.endsWith("\\"")) || (t[0] === "\\x27" && t.endsWith("\\x27")))) { if (t[0] === "\\"") { try { return String(JSON.parse(t)); } catch {} } return t.slice(1, -1); } let esc = false, out = ""; for (const c of t) { if (esc) { out += "\\\\;#".includes(c) ? c : "\\\\" + c; esc = false; } else if (c === "#" || c === ";") break; else if (c === "\\\\") esc = true; else out += c; } return (esc ? out + "\\\\" : out).trim(); }; const parse = (text) => { const res = Object.create(null); for (const raw of (text || "").split(/\\r?\\n/)) { const line = raw.trim(); if (!line || line[0] === "#" || line[0] === ";") continue; if (line[0] === "[" && line.indexOf("]") === line.length - 1) break; const eq = line.indexOf("="); res[unq(eq < 0 ? line : line.slice(0, eq))] = eq < 0 ? "true" : unq(line.slice(eq + 1)).trim(); } return res; }; const bool = (v) => v !== "false" && v !== "null" && v !== "undefined"; const interp = (s) => s.replace(/\\x24\\{([^}\\x24?]+)(\\?)?\\}/g, (m, k, q) => (process.env[k] !== undefined ? process.env[k] : q ? "" : m)); const readF = (p) => { try { return p ? _fs.readFileSync(p, "utf8") : ""; } catch { return ""; } }; const home = process.env.HOME || process.env.USERPROFILE || _os.homedir(); const expand = (raw) => { const p = interp(raw); return p && home && (p.startsWith("~/") || p.startsWith("~\\\\")) ? _path.resolve(home, p.slice(2)) : p; }; const env = Object.create(null); for (const [k, v] of Object.entries(process.env)) { if (!/^npm_config_/i.test(k) || !v) continue; const nk = k.slice(11); env[nk.startsWith("//") ? nk : nk.replace(/(?!^)_/g, "-").toLowerCase()] = v.trim(); } if (env["legacy-peer-deps"] !== undefined) return bool(interp(env["legacy-peer-deps"]).trim()); const proj = parse(projectText); if (proj["legacy-peer-deps"] !== undefined) return bool(interp(proj["legacy-peer-deps"]).trim()); const user = parse(readF(expand(env.userconfig || proj.userconfig || (home ? _path.join(home, ".npmrc") : "")))); if (user["legacy-peer-deps"] !== undefined) return bool(interp(user["legacy-peer-deps"]).trim()); const gPrefix = interp(env.prefix || user.prefix || ""); const gEtc = gPrefix ? _path.join(gPrefix, "etc") : process.platform === "win32" ? (process.env.APPDATA ? _path.join(process.env.APPDATA, "npm/etc") : _path.join(_path.dirname(process.execPath), "etc")) : _path.join(process.env.PREFIX || _path.dirname(_path.dirname(process.execPath)), "etc"); const glob = parse(readF(expand(env.globalconfig || proj.globalconfig || user.globalconfig || (gEtc ? _path.join(gEtc, "npmrc") : "")))); return glob["legacy-peer-deps"] !== undefined ? bool(interp(glob["legacy-peer-deps"]).trim()) : false; };';
 
 /**
  * A Node.js script that exits with 1 when `package.json` names packages, or

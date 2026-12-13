@@ -33,6 +33,9 @@ describe("the GitLab publish job", () => {
     const lockfile = updateLockfileScript({ writtenFirst: true });
     expect(lockfile).toContain('execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts",');
     expect(lockfile.match(/"npm"/g)).toHaveLength(1);
+    expect(publish?.script.join("\n")).toContain(
+      `npm_config_legacy_peer_deps="\${npm_config_legacy_peer_deps:-$NPM_CONFIG_LEGACY_PEER_DEPS}"`,
+    );
     expect(publish?.script.join("\n").replaceAll(lockfile, "")).not.toMatch(/\bnpm\b|\bnpx\b/);
     expect(jobs.prepare?.environment).toBeUndefined();
     expect(jobs.pages?.environment).toBeUndefined();

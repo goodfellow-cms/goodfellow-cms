@@ -76,10 +76,13 @@ describe.skipIf(process.platform === "win32")("the publish jobs' lockfile", { ti
 globalThis.fetch = async (url) => url === ${JSON.stringify(`${NPM_REGISTRY}/${VERSION_PACKAGE}`)} ? new Response(JSON.stringify(answer.body), { status: answer.status }) : new Response("", { status: 404 });`,
     );
     try {
+      const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^npm_config_/i.test(k)));
       const output = execFileSync(process.execPath, ["--import", `file://${fake}`, "-e", script], {
         cwd: dir,
         env: {
-          ...process.env,
+          ...cleanEnv,
+          npm_config_userconfig: join(dir, ".no-user-npmrc"),
+          npm_config_globalconfig: join(dir, ".no-global-npmrc"),
           BASE: base,
           PATH: `${bin}${delimiter}${process.env.PATH}`,
           NPM_RECORD: join(bin, "record.json"),

@@ -34,10 +34,16 @@ describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
       await writeFile(join(dir, "package.json"), JSON.stringify(site));
       if (npmrc !== undefined) await writeFile(join(dir, ".npmrc"), npmrc);
       if (lock !== undefined) await writeFile(join(dir, "package-lock.json"), JSON.stringify(lock));
+      const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^npm_config_/i.test(k)));
       execFileSync(process.execPath, ["-e", LOCKFILE_CHECK], {
         cwd: dir,
         stdio: "ignore",
-        env: env ? { ...process.env, ...env } : process.env,
+        env: {
+          ...cleanEnv,
+          npm_config_userconfig: join(dir, ".no-user-npmrc"),
+          npm_config_globalconfig: join(dir, ".no-global-npmrc"),
+          ...env,
+        },
       });
       return true;
     } catch {
@@ -126,6 +132,12 @@ describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
       expect(await check(peers, lock, "", { npm_config_userconfig: userRc, npm_config_globalconfig: globalRc })).toBe(
         false,
       );
+      // Interpolates ${NAME} in userconfig paths before ~/ expansion, leaving undefined vars unchanged.
+      await writeFile(userRc, "legacy-peer-deps=true\n");
+      expect(
+        await check(peers, lock, "", { npm_config_userconfig: `\${NPM_CFG_DIR}/user.npmrc`, NPM_CFG_DIR: cfgDir }),
+      ).toBe(true);
+      expect(await check(peers, lock, "", { npm_config_userconfig: `\${UNSET_NPM_CFG_DIR}/user.npmrc` })).toBe(false);
     } finally {
       await rm(cfgDir, { recursive: true, force: true });
     }

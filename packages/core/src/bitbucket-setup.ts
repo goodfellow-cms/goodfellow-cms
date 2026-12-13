@@ -141,7 +141,7 @@ ${condition}          script:
                 run BASE="$BITBUCKET_COMMIT" node -e '${UPDATE_CHECK}'
                 # An update's lockfile could name any package, so it's written again here, installing nothing and
                 # running none of the packages' code, and checked once more.
-                run BASE="$BITBUCKET_COMMIT" node -e '${updateLockfileScript({ writtenFirst })}'
+                run BASE="$BITBUCKET_COMMIT" npm_config_legacy_peer_deps="\${npm_config_legacy_peer_deps:-$NPM_CONFIG_LEGACY_PEER_DEPS}" node -e '${updateLockfileScript({ writtenFirst })}'
                 run BASE="$BITBUCKET_COMMIT" node -e '${UPDATE_CHECK}'
                 git push origin "HEAD:refs/heads/$BITBUCKET_BRANCH"
 ${unpublished ? `              else\n${unpublished}` : ""}              fi`;

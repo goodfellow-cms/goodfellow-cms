@@ -138,7 +138,7 @@ export function gitlabPublishJob({ rules, unpublished, lockfile = false }: Publi
         run BASE="$CI_COMMIT_SHA" node -e '${UPDATE_CHECK}'
         # An update's lockfile could name any package, so it's written again here, installing nothing and running
         # none of the packages' code, and checked once more.
-        run BASE="$CI_COMMIT_SHA" node -e '${updateLockfileScript({ writtenFirst: lockfile })}'
+        run BASE="$CI_COMMIT_SHA" npm_config_legacy_peer_deps="\${npm_config_legacy_peer_deps:-$NPM_CONFIG_LEGACY_PEER_DEPS}" node -e '${updateLockfileScript({ writtenFirst: lockfile })}'
         run BASE="$CI_COMMIT_SHA" node -e '${UPDATE_CHECK}'
         if [ -z "$${DEPLOY_KEY_VARIABLE}" ]; then
           echo "Nothing was published, since this job has no key to publish with: turn on updates on the admin panel's Updates screen, which adds one."

@@ -150,63 +150,91 @@ describe("checkEarlyInstall", () => {
 
 describe("lockfileMatches", () => {
   it("asks what the lockfile check asks: the root's lists, and an entry of each package's own", () => {
+    const isolated = { env: {}, user: "", global: "" };
     const site = { dependencies: { react: "19.3.0" }, peerDependencies: { clsx: "2.1.1" } };
     const root = { "": { ...site } };
     const react = { "node_modules/react": { version: "19.3.0" } };
     const clsx = { "node_modules/clsx": { version: "2.1.1" } };
-    expect(lockfileMatches(site, { packages: { ...root, ...react, ...clsx } })).toBe(true);
-    expect(lockfileMatches(site, { packages: { ...root, ...clsx } })).toBe(false);
+    expect(lockfileMatches(site, { packages: { ...root, ...react, ...clsx } }, "", isolated)).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...clsx } }, "", isolated)).toBe(false);
     // A peer npm doesn't install needs no entry: one marked optional, or any with legacy-peer-deps.
-    expect(lockfileMatches(site, { packages: { ...root, ...react } })).toBe(false);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "", isolated)).toBe(false);
     expect(
       lockfileMatches(
         { ...site, peerDependenciesMeta: { clsx: { optional: true } } },
         { packages: { ...root, ...react } },
+        "",
+        isolated,
       ),
     ).toBe(true);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true\n")).toBe(true);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, 'legacy-peer-deps="true"\n')).toBe(true);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps='true'\n")).toBe(true);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true # comment\n")).toBe(true);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true ; comment\n")).toBe(true);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, 'legacy-peer-deps="true" # comment\r\n')).toBe(
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true\n", isolated)).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, 'legacy-peer-deps="true"\n', isolated)).toBe(
       true,
     );
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps\n")).toBe(true);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=\n")).toBe(true);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=false\n")).toBe(false);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, 'legacy-peer-deps="false"\n')).toBe(false);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps='false'\n")).toBe(false);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=false # comment\n")).toBe(
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps='true'\n", isolated)).toBe(
+      true,
+    );
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true # comment\n", isolated),
+    ).toBe(true);
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true ; comment\n", isolated),
+    ).toBe(true);
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, 'legacy-peer-deps="true" # comment\r\n', isolated),
+    ).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps\n", isolated)).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=\n", isolated)).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=false\n", isolated)).toBe(
+      false,
+    );
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, 'legacy-peer-deps="false"\n', isolated)).toBe(
+      false,
+    );
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps='false'\n", isolated)).toBe(
       false,
     );
     expect(
-      lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true\nlegacy-peer-deps=false\n"),
+      lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=false # comment\n", isolated),
     ).toBe(false);
-    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "[section]\nlegacy-peer-deps=true\n")).toBe(
-      false,
-    );
+    expect(
+      lockfileMatches(
+        site,
+        { packages: { ...root, ...react } },
+        "legacy-peer-deps=true\nlegacy-peer-deps=false\n",
+        isolated,
+      ),
+    ).toBe(false);
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, "[section]\nlegacy-peer-deps=true\n", isolated),
+    ).toBe(false);
     // npm precedence: env > project > user > global.
     expect(
       lockfileMatches(site, { packages: { ...root, ...react } }, "", {
         env: { npm_config_legacy_peer_deps: "true" },
+        user: "",
+        global: "",
       }),
     ).toBe(true);
     expect(
       lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true\n", {
         env: { NPM_CONFIG_LEGACY_PEER_DEPS: "false" },
+        user: "",
+        global: "",
       }),
     ).toBe(false);
     expect(
       lockfileMatches(site, { packages: { ...root, ...react } }, "", {
         env: {},
         user: "legacy-peer-deps=true\n",
+        global: "",
       }),
     ).toBe(true);
     expect(
       lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=false\n", {
         env: {},
         user: "legacy-peer-deps=true\n",
+        global: "",
       }),
     ).toBe(false);
     expect(
@@ -223,6 +251,21 @@ describe("lockfileMatches", () => {
         global: "legacy-peer-deps=true\n",
       }),
     ).toBe(false);
+    // Interpolates ${NAME} in userconfig paths before ~/ expansion, leaving undefined vars unchanged.
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, `userconfig=\${NPM_DIR}/user.npmrc\n`, {
+        env: { NPM_DIR: "/cfg" },
+        global: "",
+        readFile: (p) => (p === "/cfg/user.npmrc" ? "legacy-peer-deps=true\n" : undefined),
+      }),
+    ).toBe(true);
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, `userconfig=\${UNSET_DIR}/user.npmrc\n`, {
+        env: {},
+        global: "",
+        readFile: (p) => (p === `\${UNSET_DIR}/user.npmrc` ? "legacy-peer-deps=true\n" : undefined),
+      }),
+    ).toBe(true);
   });
 });
 
