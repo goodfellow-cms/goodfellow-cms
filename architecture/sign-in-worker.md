@@ -16,9 +16,10 @@ for package invariants.
 - **Setting it up from a browser:** owners deploy it with Cloudflare's Deploy to Cloudflare button from
   `goodfellow-cms/goodfellow-sign-in`, a public repository holding `packages/worker/deploy/` (`wrangler.json` with no
   `vars`, since the setup page writes its settings as secrets, which a var of the same name would clash with, and
-  `keep_vars`; `deploy.mjs`, which deploys with `--var WORKER_NAME:<its name>`; an exact Wrangler with its lockfile;
-  `update.mjs` and `update.yml`) and the worker bundled into one file (`tsdown.bundle.config.ts`,
-  `dist/bundle/worker.js`), which create-goodfellow's build carries as `templates/sign-in/`. The deployed worker's
+  `keep_vars`; `deploy.mjs`, which deploys with `--var WORKER_NAME:<its name>`; an exact Wrangler with its lockfile
+  and the `SITE_OVERRIDES` for what it installs; `update.mjs` and `update.yml`) and the worker bundled into one file
+  (`tsdown.bundle.config.ts`, `dist/bundle/worker.js`), which create-goodfellow's build carries as
+  `templates/sign-in/`. The deployed worker's
   `/setup` (`self-setup.ts`, only where `WORKER_NAME` is set, and its own address leads there until it's set up,
   `isConfigured()`) takes a Cloudflare API token made from a link that fills in its permissions (`TOKEN_TEMPLATE_URL`),
   finds itself in that token's accounts, and writes its secrets through Cloudflare's API, taking forms only from its own
