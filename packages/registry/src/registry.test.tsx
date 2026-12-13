@@ -238,6 +238,11 @@ describe("blocks", () => {
       // CSS named in text loads nothing, however it's spelled.
       "<p>Use url() for CSS images, or image-set() and @import.</p>",
       "<p>Or write &#117;rl() and \\75 rl().</p>",
+      // Comments, quotes in them included, a drawing's title, and a text area's text show at once too.
+      '<!-- Widget by "Acme" --><p>Hi</p><!-- end -->',
+      '<!DOCTYPE html><p>5 < 6</p><?note "x"?>',
+      '<svg viewBox="0 0 2 2"><title>A "square"</title><path d="M0 0h2v2z"/></svg>',
+      '<form><textarea name="m">Say "hi"</textarea><button>Send</button></form>',
     ]) {
       expect(await render({ html }), html).toContain(`<div class="gf-custom-html">${html}</div>`);
     }
@@ -273,6 +278,30 @@ describe("blocks", () => {
       '<p title="x">Hi</p><b class="a" style="background:url(https://tracker.example/p)',
       // A no-break space isn't one of HTML's spaces, so after `=` it starts an unquoted value, quote and all.
       `<div title=\u00a0" style="--x:'>';background:url(https://tracker.example/p)">x</div>`,
+      // A quote in a comment, or in a bogus one (`<!x>`, `<?x>`, `</ x>`), starts no value: browsers end those at their
+      // own ends, so a handler or an address after them counts.
+      `<!-- <x a=" --> <details open ontoggle="fetch('https://tracker.example/p')"><summary>x</summary></details>`,
+      '<!-- <x a=" --> <input type=image src="https://tracker.example/p.png">',
+      '<!-- <x a=" --> <table background="https://tracker.example/a.png"><tr><td>x</td></tr></table>',
+      '<!-- <x a=" --!> <details open ontoggle="track()"><summary>x</summary></details>',
+      '<!x <y a="> <details open ontoggle="track()"><summary>x</summary></details>',
+      '<?x <y a="> <details open ontoggle="track()"><summary>x</summary></details>',
+      '</ <y a="> <details open ontoggle="track()"><summary>x</summary></details>',
+      // An `=` where a name starts is the name's, quote and all, after a value or a `/` too.
+      '<details open ="x" =" ontoggle="track()"><summary>x</summary></details>',
+      '<details open/=" ontoggle="track()"><summary>x</summary></details>',
+      // A text area's or a title's text is text, but a drawing's title holds markup, and `<![CDATA[` is text in a
+      // drawing and a comment elsewhere: where they hold what could be markup, the HTML reads two ways, so it waits.
+      '<textarea><x a="</textarea><details open ontoggle="track()"><summary>x</summary></details>',
+      '<title><x a="</title><details open ontoggle="track()"><summary>x</summary></details>',
+      '<svg><![CDATA[<x a="]]><animate onbegin="track()" attributeName="x" dur="1s"/></svg>',
+      // HTML that leaves a comment, a tag, or a text element open changes how what follows it on the page reads.
+      "<p>Hi</p><!-- left open",
+      "<p>Hi</p><!x left open",
+      "<form><textarea>left open",
+      "<p>Hi</p><plaintext>",
+      // A name that's no reference, such as one of every object's own, may spell CSS in a tag like any other.
+      '<div style="background:&toString;https://tracker.example/p)">x</div>',
     ]) {
       expect(await render({ html }), html).toContain(`<template data-gf-consent-code="body">${html}</template>`);
     }

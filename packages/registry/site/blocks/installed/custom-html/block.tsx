@@ -27,60 +27,197 @@ const LOADING_ELEMENTS =
   /<(?:script|iframe|frame|frameset|object|embed|applet|portal|link|img|image|use|feimage|picture|source|video|audio|track|style|noscript|base|meta)[\s>/]/i;
 
 /** Attributes that load or run something: event handlers, and addresses an element loads by itself. */
-const LOADING_ATTRIBUTES = /[\s/"'](?:on[a-z-]+|src|srcset|lowsrc|dynsrc|poster|background|data|ping)\s*=/i;
+const LOADING_ATTRIBUTES = /^(?:on.+|src|srcset|lowsrc|dynsrc|poster|background|data|ping)$/i;
 
 /** CSS that loads something, in a style element or attribute. */
 const CSS_LOADS = /url\s*\(|image-set\s*\(|@import/i;
 
+/** HTML's own spaces: a no-break space, which JavaScript's `\s` counts, ends no name and no unquoted value. */
+const isHtmlSpace = (c: string | undefined) => c === " " || c === "\t" || c === "\n" || c === "\f" || c === "\r";
+
 /**
- * The tags in `html`, each without its attributes' values, quoted or not, so only attributes count, never text or what
- * a value says. A value is quoted only where its first character after `=` is a quote, as browsers read it, and a quote
- * left open runs to the end; an unquoted value runs to one of HTML's spaces (never a no-break space) or `>`, and an `=`
- * or a quote inside it starts nothing. One pass, so any length of HTML takes as long as reading it. Each comes with
- * where it starts and ends in `html`, its `>` or the end.
+ * Elements whose content is text until their own end tag, in HTML. In a drawing (`<svg>`, `<math>`) a `<title>` or
+ * `<textarea>` holds markup instead, so content with anything a browser could read as markup reads two ways.
  */
-function scanTags(html: string): { tag: string; start: number; end: number }[] {
-  const tags: { tag: string; start: number; end: number }[] = [];
-  let at = html.indexOf("<");
-  while (at !== -1) {
-    if (!/[a-z]/i.test(html[at + 1] ?? "")) {
-      at = html.indexOf("<", at + 1);
+const TEXT_ELEMENTS = new Set([
+  "script",
+  "style",
+  "textarea",
+  "title",
+  "xmp",
+  "iframe",
+  "noembed",
+  "noframes",
+  "noscript",
+  "plaintext",
+]);
+
+/** `<` followed by what starts a tag, an end tag, or a comment. */
+const MARKUP = /<[a-z!?/]/i;
+
+/** Where a comment whose `<!--` starts at `start` ends, past its `-->` or `--!>`, or -1 where it never does. */
+function commentEnd(html: string, start: number): number {
+  // `<!-->` and `<!--->` end at once; past them, only dashes after the `<!--` end it, so `<!--!>` and `<!---!>` go on.
+  if (html[start + 4] === ">") return start + 5;
+  if (html[start + 4] === "-" && html[start + 5] === ">") return start + 6;
+  for (let at = html.indexOf("--", start + 4); at !== -1; at = html.indexOf("--", at + 1)) {
+    if (html[at + 2] === ">") return at + 3;
+    if (html[at + 2] === "!" && html[at + 3] === ">") return at + 4;
+  }
+  return -1;
+}
+
+/**
+ * A tag's attributes from `from`, just after its name, as the HTML standard's attribute states read them: the `>`
+ * that ends it, or -1 where it never does, and the names of the attributes given a value. A value is quoted only where
+ * its first character after `=` is a quote; an `=` where a name starts is the name's, as is a quote inside a name; and
+ * an unquoted value runs to a space or `>`, so an `=` or a quote inside it starts nothing.
+ */
+function readAttributes(html: string, from: number): { end: number; names: string[] } {
+  const names: string[] = [];
+  let state: "before" | "name" | "after" | "slash" | "beforeValue" | "unquoted" | "afterQuoted" = "before";
+  let name = "";
+  for (let j = from; j < html.length; j++) {
+    const c = html[j] as string;
+    if (state === "beforeValue") {
+      if (isHtmlSpace(c)) continue;
+      if (c === '"' || c === "'") {
+        const close = html.indexOf(c, j + 1);
+        if (close === -1) return { end: -1, names };
+        j = close;
+        state = "afterQuoted";
+        continue;
+      }
+      if (c === ">") return { end: j, names };
+      state = "unquoted";
       continue;
     }
-    let tag = "";
-    let quote = "";
-    let afterEquals = false;
-    let unquoted = false;
-    let end = at + 1;
-    for (; end < html.length; end++) {
-      const c = html[end] as string;
-      if (quote) {
-        if (c === quote) {
-          quote = "";
-          tag += c;
-        }
-        continue;
-      }
-      if (c === ">") break;
-      // HTML's own spaces only: a no-break space, which JavaScript's `\s` counts, starts or stays in a value.
-      const space = /[\t\n\f\r ]/.test(c);
-      if (unquoted) {
-        if (!space) continue;
-        unquoted = false;
-      } else if (afterEquals && !space) {
-        afterEquals = false;
-        tag += c;
-        if (c === '"' || c === "'") quote = c;
-        else unquoted = true;
-        continue;
-      }
-      tag += c;
-      if (c === "=") afterEquals = true;
+    if (state === "unquoted") {
+      if (c === ">") return { end: j, names };
+      if (isHtmlSpace(c)) state = "before";
+      continue;
     }
-    tags.push({ tag: `<${tag}>`, start: at, end });
+    if (c === ">") return { end: j, names };
+    switch (state) {
+      case "slash":
+      case "afterQuoted":
+        // Anything else after a `/` or a quoted value starts the next attribute's name, as if a space came first.
+        if (isHtmlSpace(c)) state = "before";
+        else if (c === "/") state = "slash";
+        else {
+          name = c;
+          state = "name";
+        }
+        break;
+      case "before":
+        if (c === "/") state = "slash";
+        else if (!isHtmlSpace(c)) {
+          // An `=` here starts a name, never a value.
+          name = c;
+          state = "name";
+        }
+        break;
+      case "name":
+        if (c === "=") {
+          names.push(name);
+          state = "beforeValue";
+        } else if (c === "/") state = "slash";
+        else if (isHtmlSpace(c)) state = "after";
+        else name += c;
+        break;
+      case "after":
+        if (c === "=") {
+          names.push(name);
+          state = "beforeValue";
+        } else if (c === "/") state = "slash";
+        else if (!isHtmlSpace(c)) {
+          name = c;
+          state = "name";
+        }
+        break;
+    }
+  }
+  return { end: -1, names };
+}
+
+interface ScannedTag {
+  /** Where its `<` is. */
+  start: number;
+  /** Where its `>` is, or the end of the HTML for a tag that never ends. */
+  end: number;
+  /** The names of its attributes that are given a value. */
+  names: string[];
+}
+
+/**
+ * The tags in `html`, start and end tags, read as the HTML standard's tokenizer reads them: comments (`<!-- -->`,
+ * `<!-->`), bogus comments (`<!x>`, `<?x>`, `</ x>`) and the text of elements whose content is text are passed over,
+ * and attributes' values, quoted or not, never start or end anything. One pass, so any length of HTML takes as long as
+ * reading it.
+ *
+ * `unclear` is true where the browser could read it another way, depending on where in a page it is, or where it
+ * leaves something open that changes how what follows it on the page reads: an element whose content is text holding
+ * what could be markup (a drawing's `<title>` holds markup), `<![CDATA[` holding it (text to `]]>` in a drawing, a
+ * comment to `>` elsewhere), a script (its end depends on comments in it), `<plaintext>`, or a comment, tag, or
+ * element left open to the end.
+ */
+function scanHtml(html: string): { tags: ScannedTag[]; unclear: boolean } {
+  const tags: ScannedTag[] = [];
+  const unclear = { tags, unclear: true };
+  let at = html.indexOf("<");
+  while (at !== -1) {
+    if (html.startsWith("<!--", at)) {
+      const end = commentEnd(html, at);
+      if (end === -1) return unclear;
+      at = html.indexOf("<", end);
+      continue;
+    }
+    if (html.startsWith("<![CDATA[", at)) {
+      const comment = html.indexOf(">", at + 2);
+      const cdata = html.indexOf("]]>", at + 9);
+      if (comment === -1 || cdata === -1) return unclear;
+      const end = Math.max(comment + 1, cdata + 3);
+      if (MARKUP.test(html.slice(at + 1, end))) return unclear;
+      at = html.indexOf("<", end);
+      continue;
+    }
+    const closing = html[at + 1] === "/";
+    const nameStart = closing ? at + 2 : at + 1;
+    if (!/[a-z]/i.test(html[nameStart] ?? "")) {
+      // `<!x>`, `<?x>` and `</ x>` are comments to the first `>`; `</>` is nothing; any other `<` is text.
+      if (
+        html[at + 1] === "!" ||
+        html[at + 1] === "?" ||
+        (closing && nameStart < html.length && html[nameStart] !== ">")
+      ) {
+        const end = html.indexOf(">", at + 2);
+        if (end === -1) return unclear;
+        at = html.indexOf("<", end + 1);
+      } else at = html.indexOf("<", at + 1);
+      continue;
+    }
+    let nameEnd = nameStart;
+    while (nameEnd < html.length && !isHtmlSpace(html[nameEnd]) && html[nameEnd] !== "/" && html[nameEnd] !== ">") {
+      nameEnd++;
+    }
+    const name = html.slice(nameStart, nameEnd).replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+    const { end, names } = readAttributes(html, nameEnd);
+    tags.push({ start: at, end: end === -1 ? html.length : end, names });
+    if (end === -1) return unclear;
+    if (!closing && TEXT_ELEMENTS.has(name)) {
+      if (name === "script" || name === "plaintext") return unclear;
+      // Its text runs to its own end tag, which a space, `/` or `>` ends.
+      const close = new RegExp(`</${name}[\\t\\n\\f\\r />]`, "gi");
+      close.lastIndex = end + 1;
+      const found = close.exec(html);
+      if (!found) return unclear;
+      if (MARKUP.test(html.slice(end + 1, found.index))) return unclear;
+      at = found.index;
+      continue;
+    }
     at = html.indexOf("<", end + 1);
   }
-  return tags;
+  return { tags, unclear: false };
 }
 
 /**
@@ -119,7 +256,7 @@ const PLAIN_REFERENCES: Record<string, string> = {
  * only text. A CR LF after a hex escape ends it as one character, as CSS reads it.
  */
 function asCssReads(html: string): string {
-  const tags = scanTags(html);
+  const { tags } = scanHtml(html);
   let next = 0;
   const inTag = (at: number) => {
     while (next < tags.length && (tags[next] as { end: number }).end < at) next++;
@@ -127,7 +264,11 @@ function asCssReads(html: string): string {
     return tag !== undefined && tag.start < at;
   };
   const spelled = html.replace(/&(#x[\da-f]+|#\d+|[a-z][a-z\d]*);?/gi, (_, name: string, at: number) => {
-    if (name[0] !== "#") return PLAIN_REFERENCES[name] ?? (inTag(at) ? "url(" : "\ufffd");
+    if (name[0] !== "#") {
+      // Only the table's own names: `&constructor;` is no reference, and reads as one that may spell CSS.
+      if (Object.hasOwn(PLAIN_REFERENCES, name)) return PLAIN_REFERENCES[name] as string;
+      return inTag(at) ? "url(" : "\ufffd";
+    }
     const code = name[1] === "x" || name[1] === "X" ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
     return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd";
   });
@@ -145,8 +286,11 @@ function asCssReads(html: string): string {
  */
 function loads(html: string): boolean {
   if (LOADING_ELEMENTS.test(html)) return true;
-  return scanTags(html).some(({ tag, start, end }) => {
-    if (LOADING_ATTRIBUTES.test(tag)) return true;
+  // HTML a browser could read another way, or that changes how what follows it reads, waits: it may hide a handler.
+  const { tags, unclear } = scanHtml(html);
+  if (unclear) return true;
+  return tags.some(({ start, end, names }) => {
+    if (names.some((name) => LOADING_ATTRIBUTES.test(name))) return true;
     const written = html.slice(start, end + 1);
     return CSS_LOADS.test(written) || CSS_LOADS.test(asCssReads(written));
   });

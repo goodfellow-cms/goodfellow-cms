@@ -115,8 +115,10 @@ checks, and media. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   block's outermost element); `ConsentScript` does the same for a script (Web3Forms' hCaptcha). The Video block's
   players, the Social post block's posts (`Embed`), Google forms and the registry's `map` use them, the registry's
   `comments` holds Giscus's script the same way, and the registry's `custom-html` used as written holds what loads
-  anything in a template of its own (its whole HTML one element's, so React never looks inside it); blocks that show
-  another site's frame should too. `HeadCode` and `BodyCode` with `held` put the code in `<template>`s
+  anything in a template of its own (its whole HTML one element's, so React never looks inside it; its tags read as the
+  standard's tokenizer reads them, past comments, bogus comments, and text elements' text, and HTML a browser could read
+  two ways, or that leaves a comment, tag, or text element open for what follows, waits too); blocks that show another
+  site's frame should too. `HeadCode` and `BodyCode` with `held` put the code in `<template>`s
   (`CONSENT_CODE_ATTRIBUTE`), keeping the head's `meta`, `style`, and links to the site's own files
   (`isHeldHeadElement()` with the Site address, `headElementHtml()`), and leave out code that would end its template
   early (`endsHeldTemplate()`, which the custom-html block makes safe instead and Site Settings refuses to publish while
