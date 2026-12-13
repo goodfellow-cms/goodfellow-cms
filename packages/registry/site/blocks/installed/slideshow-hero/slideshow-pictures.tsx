@@ -53,7 +53,9 @@ export function SlideshowPictures({
       className="absolute inset-0"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)}
+      // Chrome and Firefox also focus a button the pointer clicks, which shouldn't stop the pictures after the
+      // pointer leaves, so only the keyboard's focus, which shows, counts.
+      onFocus={(event) => setFocused(focusShows(event.target))}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
       }}
@@ -84,11 +86,12 @@ export function SlideshowPictures({
               aria-label={`${words.picture} ${index + 1}${slide.alt ? `: ${slide.alt}` : ""}`}
               aria-current={index === shown}
               onClick={() => setShown(index)}
-              className={classes.dot}
+              // The dot lights up wherever the pointer is on its button, not only over the dot.
+              className={`group ${classes.dot}`}
             >
               <span
                 aria-hidden="true"
-                className={`size-3 rounded-full border border-white/80 ${index === shown ? "bg-white" : "bg-black/50 hover:bg-white/70"}`}
+                className={`size-3 rounded-full border border-white/80 ${index === shown ? "bg-white" : "bg-black/50 group-hover:bg-white/70"}`}
               />
             </button>
           ))}
@@ -96,4 +99,16 @@ export function SlideshowPictures({
       )}
     </div>
   );
+}
+
+/**
+ * Whether the element's focus shows, as it does when the keyboard put it there.
+ * In a browser that doesn't know `:focus-visible`, any focus counts.
+ */
+function focusShows(element: Element): boolean {
+  try {
+    return element.matches(":focus-visible");
+  } catch {
+    return true;
+  }
 }

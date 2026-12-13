@@ -419,6 +419,8 @@ describe("the parish site's blocks", () => {
       ],
     });
     expect(html).toContain(">Pause</button>");
+    // A dot's button is bigger than the dot, which lights up wherever the pointer is on the button.
+    expect(html).toMatch(/<button [^>]*class="group [^"]*"[^>]*><span [^>]*class="[^"]*group-hover:bg-white\/70/);
     expect(html).toContain('alt="The church at dawn"');
     expect(html).toMatch(
       /<img[^>]*aria-hidden="true"[^>]*src="\/media\/b.jpg"|<img[^>]*src="\/media\/b.jpg"[^>]*aria-hidden="true"/,
