@@ -85,6 +85,29 @@ describe("form fields' edge", () => {
   it("is left to the stylesheet where the theme's colors can't be read", () => {
     expect(themeToCss(theme({ colors: { border: "silver" } }))).not.toContain("--gf-field");
   });
+
+  it("takes back the light colors' edge in dark mode where the dark colors can't be read", () => {
+    const css = themeToCss(
+      theme({
+        darkMode: true,
+        colors: { border: "#000000" },
+        darkColors: { background: "#000000", border: "silver" },
+      }),
+    );
+    expect(field(css, 0)).toBe("#000000");
+    expect(field(css, 1)).toBe("initial");
+    expect(field(css, 2)).toBe("initial");
+  });
+
+  it("is opaque, with 3:1, where the theme's border lets the background through", () => {
+    for (const border of ["#00000000", "#0000", "rgb(0 0 0 / 10%)", "rgba(0, 0, 0, 0.1)", "hsl(0 0% 0% / 0)"]) {
+      const edge = field(themeToCss(theme({ colors: { border, background: "#ffffff" } }))) ?? "";
+      expect(edge, border).toMatch(/^#[0-9a-f]{6}$/);
+      expect(contrastRatio(edge, "#ffffff") ?? 0, border).toBeGreaterThanOrEqual(CONTROL_CONTRAST);
+    }
+    // A translucent border that already stands out keeps the color it shows, made opaque.
+    expect(field(themeToCss(theme({ colors: { border: "#000000cc", background: "#ffffff" } })))).toBe("#333333");
+  });
 });
 
 describe("dark mode", () => {

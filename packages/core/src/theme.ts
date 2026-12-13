@@ -1,6 +1,6 @@
 import { COLOR_SCHEME_ATTRIBUTE } from "./color-scheme.js";
 import { type FontCategory, THEME_COLORS, type Theme, type ThemeColor } from "./content/schemas.js";
-import { contrastRatio, ensureContrast } from "./contrast.js";
+import { ensureContrast, overBackground } from "./contrast.js";
 import { customFont, customFontFaces, fontCategory } from "./custom-fonts.js";
 
 /** The theme used for anything a site doesn't set. Neutral grays, so any brand color works on top. */
@@ -205,14 +205,17 @@ export function themeToCss(
 export const CONTROL_CONTRAST = 3;
 
 /**
- * `--gf-field`, form fields' edge (`border-field` in `@goodfellow-cms/react/theme.css`): the theme's border color,
- * made only as much darker or lighter as WCAG's 3:1 against the background needs, so a border that already stands out
- * stays as it is. Left out where either color can't be read, such as a color name, so the stylesheet's own mix of the
- * text and background colors is used instead.
+ * `--gf-field`, form fields' edge (`border-field` in `@goodfellow-cms/react/theme.css`): the theme's border color as
+ * it shows over the background (opaque, where it lets the background through), made only as much darker or lighter as
+ * WCAG's 3:1 against the background needs, so a border that already stands out stays as it is. Where either color
+ * can't be read, such as a color name, it's left out, so the stylesheet's own mix of the text and background colors is
+ * used instead, or, given `otherwise`, set to that: dark mode's rules give `initial`, which takes back the light
+ * colors' value, so the stylesheet's mix is used there too.
  */
-function fieldEdge(border: string, background: string): string[] {
-  if (contrastRatio(border, background) === undefined) return [];
-  return [`--gf-field:${ensureContrast(border, background, CONTROL_CONTRAST)}`];
+function fieldEdge(border: string, background: string, otherwise?: string): string[] {
+  const edge = overBackground(border, background);
+  if (edge === undefined) return otherwise === undefined ? [] : [`--gf-field:${otherwise}`];
+  return [`--gf-field:${ensureContrast(edge, background, CONTROL_CONTRAST)}`];
 }
 
 /** A color in dark mode: the site's own, or the default. */
@@ -228,7 +231,7 @@ function darkModeCss(theme: Theme): string {
   const color = (name: ThemeColor) => darkThemeColor(theme, name);
   const colors = [
     ...THEME_COLORS.map((name) => `--${kebab(name)}:${color(name)}`),
-    ...fieldEdge(color("border"), color("background")),
+    ...fieldEdge(color("border"), color("background"), "initial"),
   ].join(";");
   const attribute = (value: string) => `[${COLOR_SCHEME_ATTRIBUTE}="${value}"]`;
   return [
