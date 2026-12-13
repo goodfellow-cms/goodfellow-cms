@@ -310,13 +310,21 @@ describe("built-in blocks", () => {
     expect(html).toMatch(/<div tabindex="0" class="[^"]*focus-visible:-outline-offset-2[^"]*"/);
   });
 
-  it("draws a code block's focus in the text's and background's colors, which the code's own colors can match", async () => {
+  it("draws a code block's focus over the code, in the text's and background's colors, which the code's own colors can match", async () => {
     const code = { id: "c", code: "let a = 1;", language: "javascript", title: "", copyLabel: "", className: "" };
     const html = await render([{ type: "Code", props: { ...code, colors: "page" } }]);
-    const classes = html.match(/<div tabindex="0" class="([^"]*)"/)?.[1]?.split(" ") ?? [];
-    expect(classes).toContain("focus-visible:outline-transparent");
-    expect(classes).toContain(
-      "focus-visible:shadow-[inset_0_0_0_2px_var(--color-foreground),inset_0_0_0_4px_var(--color-background)]",
+    const scroller = html.match(/<div tabindex="0" class="([^"]*)"/)?.[1]?.split(" ") ?? [];
+    expect(scroller).toContain("focus-visible:outline-transparent");
+    expect(scroller).toContain("focus-visible:shadow-none");
+    // The code's <pre> can have a background of its own, which would cover a shadow on the box it scrolls in.
+    const figure =
+      html
+        .match(/<figure class="([^"]*)"/)?.[1]
+        ?.replaceAll("&gt;", ">")
+        .split(" ") ?? [];
+    expect(figure).toEqual(expect.arrayContaining(["after:pointer-events-none", "after:absolute", "after:inset-0"]));
+    expect(figure).toContain(
+      "has-[>div:focus-visible]:after:shadow-[inset_0_0_0_2px_var(--color-foreground),inset_0_0_0_4px_var(--color-background)]",
     );
   });
 

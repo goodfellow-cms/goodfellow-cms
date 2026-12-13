@@ -24,7 +24,12 @@ export function CodeView({
   const part = useParts();
   return (
     <figure
-      className={part("gf-code", "group relative my-6 overflow-hidden rounded-lg border border-border", className)}
+      className={part(
+        "gf-code",
+        // Focus on the code is drawn over it (`after:`), since the code's own background would cover a shadow under it.
+        "group relative my-6 overflow-hidden rounded-lg border border-border after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] has-[>div:focus-visible]:after:shadow-[inset_0_0_0_2px_var(--color-foreground),inset_0_0_0_4px_var(--color-background)]",
+        className,
+      )}
     >
       {title && (
         <figcaption
@@ -39,10 +44,10 @@ export function CodeView({
       <div
         // biome-ignore lint/a11y/noNoninteractiveTabindex: allows keyboard users to scroll wide code blocks
         tabIndex={0}
-        // The figure clips what's outside it, so focus is drawn inside the box, as a line of the text's color
-        // and a band of the background's, since the ring's color can be the code's own. The outline is there
-        // only for forced colors, which draw a transparent outline and no shadows.
-        className="overflow-x-auto text-sm focus-visible:-outline-offset-2 focus-visible:outline-transparent focus-visible:shadow-[inset_0_0_0_2px_var(--color-foreground),inset_0_0_0_4px_var(--color-background)] [&_pre]:m-0 [&_pre]:p-4"
+        // The figure clips what's outside it, so focus is drawn inside it, as a line of the text's color and a
+        // band of the background's over the code (the figure's `after:`), since the ring's color can be the code's
+        // own. The outline is there only for forced colors, which draw a transparent outline and no shadows.
+        className="overflow-x-auto text-sm focus-visible:-outline-offset-2 focus-visible:shadow-none focus-visible:outline-transparent [&_pre]:m-0 [&_pre]:p-4"
         // biome-ignore lint/security/noDangerouslySetInnerHtml: highlighted by Shiki, which escapes the code
         dangerouslySetInnerHTML={{ __html: html }}
       />
