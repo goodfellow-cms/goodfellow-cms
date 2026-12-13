@@ -17,6 +17,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <head>
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: Goodfellow's own script, which puts back the visitor's light or dark choice */}
         {scheme.script && <script dangerouslySetInnerHTML={{ __html: scheme.script }} />}
+        {/* The site's colors for sign-in, account, and the other pages outside its own layout; escaped already. */}
+        {scheme.colors && (
+          <style href="goodfellow-site-colors" precedence="default">
+            {scheme.colors}
+          </style>
+        )}
       </head>
       <body>{children}</body>
     </html>

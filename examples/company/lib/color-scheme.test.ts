@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { themeSchema } from "@goodfellow-cms/core";
+import { themeSchema, themeToCss } from "@goodfellow-cms/core";
 import { describe, expect, it } from "vitest";
 import { colorSchemeFor } from "./color-scheme.ts";
 
@@ -35,7 +35,9 @@ describe("a visitor's light or dark choice outside the site's own pages", () => 
   });
 
   it("is never put back on a light-only site, or where the site can't be read", () => {
-    expect(colorSchemeFor(LIGHT_ONLY)).toEqual({ darkMode: false });
+    const { script, darkMode } = colorSchemeFor(LIGHT_ONLY);
+    expect(script).toBeUndefined();
+    expect(darkMode).toBe(false);
     expect(colorSchemeFor(undefined)).toEqual({ darkMode: false });
   });
 
@@ -57,5 +59,47 @@ describe("a visitor's light or dark choice outside the site's own pages", () => 
     const selectors = darkSelectors(css);
     expect(selectors).toHaveLength(2);
     for (const selector of selectors) expect(selector).toMatch(/^:where\(:root\[data-dark-mode\][^)]*\)+$/);
+  });
+});
+
+/** Each `--name: value` a stylesheet's rules give, by the rule's selector, leaving out fonts and the radius. */
+function colorRules(css: string): string[] {
+  return [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+    .map((rule) => {
+      const colors = (rule[2] ?? "")
+        .split(";")
+        .map((declaration) => declaration.trim().replace(/\s*:\s*/, ":"))
+        .filter((declaration) => declaration.startsWith("--") && !/^--(radius|gf-font)/.test(declaration));
+      return `${(rule[1] ?? "").trim()}{${colors.join(";")}}`;
+    })
+    .filter((rule) => !rule.endsWith("{}"));
+}
+
+describe("the site's colors outside its own pages", () => {
+  const CUSTOM = { background: "#fdf6e3", primary: "#b58900", foreground: "#073642" };
+  const DARK = { background: "#002b36", primary: "#2aa198" };
+
+  it("are Site Settings' colors, as the site's own pages have them", () => {
+    const light = themeSchema.parse({ colors: CUSTOM });
+    const { colors } = colorSchemeFor(light);
+    expect(colors).toContain("--background:#fdf6e3");
+    expect(colors).toContain("--primary:#b58900");
+    expect(colors).not.toContain("prefers-color-scheme");
+    expect(colorRules(colors ?? "")).toEqual(colorRules(themeToCss(light)));
+  });
+
+  it("follow the site's dark colors, chosen or the computer's, where it has dark mode", () => {
+    const dark = themeSchema.parse({ colors: CUSTOM, darkMode: true, darkColors: DARK });
+    const { colors } = colorSchemeFor(dark);
+    expect(colors).toContain("--background:#002b36");
+    expect(colors).toContain('[data-gf-color-scheme="dark"]');
+    expect(colors).toContain("prefers-color-scheme: dark");
+    expect(colorRules(colors ?? "")).toEqual(colorRules(themeToCss(dark)));
+  });
+
+  it("are put on every page by the root layout, under another name than the site's own theme", async () => {
+    const layout = await readFile(join(import.meta.dirname, "../app/layout.tsx"), "utf8");
+    expect(layout).toContain('<style href="goodfellow-site-colors" precedence="default">');
+    expect(layout).toContain("{scheme.colors}");
   });
 });

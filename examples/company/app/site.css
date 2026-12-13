@@ -12,8 +12,9 @@
 
 /*
  * Fallback theme variables for routes outside app/(site)/layout.tsx (sign-in,
- * sign-up, account, reset-password). :where() has zero specificity so the
- * inline theme from site.json always wins on (site) pages.
+ * sign-up, account, reset-password), where the root layout can't read the
+ * site. :where() has zero specificity, so the root layout's colors from
+ * Site Settings, and the inline theme on (site) pages, always win.
  */
 :where(:root) {
   --background: #ffffff;
