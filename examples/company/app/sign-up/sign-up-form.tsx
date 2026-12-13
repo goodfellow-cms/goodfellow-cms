@@ -2,6 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import { alertClass, fieldClass, labelClass, linkClass, submitClass } from "@/app/account-form-styles";
+import { Confirmation } from "@/app/confirmation";
 import { nextPath } from "@/app/sign-in/next-path";
 
 /**
@@ -40,7 +41,7 @@ export function SignUpForm() {
 
   if (sentTo) {
     return (
-      <div className="grid gap-4" role="status">
+      <Confirmation>
         <p>
           We've sent a link to {sentTo}. Follow it within 24 hours to choose your password. If you already have an
           account here, no email comes:{" "}
@@ -53,7 +54,7 @@ export function SignUpForm() {
           </a>
           .
         </p>
-      </div>
+      </Confirmation>
     );
   }
 

@@ -217,6 +217,28 @@ export function createFailure(error: unknown): Problem {
   return { message: createMessage(error), details: unexpectedDetails(error) };
 }
 
+/** Why the accounts to make the site in couldn't be listed, right after signing in, before anything is made. */
+export function accountsFailure(error: unknown): Problem {
+  if (error instanceof SignInError) return signInFailure(error);
+  return {
+    message:
+      "Your accounts couldn't be loaded. Try again, and if it keeps happening, the details below can help a developer.",
+    details: error instanceof Error ? error.message : String(error),
+  };
+}
+
+/**
+ * Why the sign-in page wasn't made, after the site was: said after "The site was made, but its sign-in page wasn't:",
+ * so never that the site couldn't be made.
+ */
+export function brokerFailure(error: unknown): Problem {
+  if (error instanceof SetupError) return { message: createMessage(error) };
+  return {
+    message: "something went wrong, and the details below can help a developer.",
+    details: error instanceof Error ? error.message : String(error),
+  };
+}
+
 /** A problem as Note's warning, with an unexpected error's own words behind a Details toggle. */
 export function ProblemNote({ problem }: { problem: Problem }) {
   if (!problem.details) return <Note tone="warning">{problem.message}</Note>;
@@ -406,7 +428,7 @@ function CreateSite({
   const [step, setStep] = useState<SetupStep>();
   const [created, setCreated] = useState<CreatedSiteRepository>();
   /** The token broker's repository, made after the site's, or why it couldn't be. */
-  const [broker, setBroker] = useState<{ created?: CreatedSiteRepository; error?: string }>();
+  const [broker, setBroker] = useState<{ created?: CreatedSiteRepository; error?: Problem }>();
 
   const host = useMemo(
     () => setupHost(choices.git, githubSignIn, gitlabClientId),
@@ -429,7 +451,7 @@ function CreateSite({
         setOwners(found);
         setOwner(found[0]?.path ?? "");
       })
-      .catch((caught: unknown) => setError(createFailure(caught)));
+      .catch((caught: unknown) => setError(accountsFailure(caught)));
   }, [account]);
 
   const chosenOwner = owners.find((candidate) => candidate.path === owner);
@@ -514,7 +536,7 @@ function CreateSite({
           );
           setBroker({ created: brokerCreated });
         } catch (caught) {
-          setBroker({ error: createMessage(caught) });
+          setBroker({ error: brokerFailure(caught) });
         }
       };
       if (!content) {
@@ -985,7 +1007,7 @@ function Created({
 }: {
   created: CreatedSiteRepository;
   code?: CreatedSiteRepository;
-  broker?: { created?: CreatedSiteRepository; error?: string };
+  broker?: { created?: CreatedSiteRepository; error?: Problem };
   choices: Choices;
   withToken: boolean;
 }) {
@@ -1037,10 +1059,12 @@ function Created({
         </Note>
       )}
       {broker?.error && (
-        <Note tone="warning">
-          The site was made, but its sign-in page wasn't: {broker.error} Add one later on the site's Site Settings →
-          Security.
-        </Note>
+        <ProblemNote
+          problem={{
+            message: `The site was made, but its sign-in page wasn't: ${broker.error.message} Add one later on the site's Site Settings → Security.`,
+            details: broker.error.details,
+          }}
+        />
       )}
       {created.warnings.includes("connect-unavailable") &&
         (created.unconnected?.length ? (

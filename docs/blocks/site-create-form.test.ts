@@ -1,6 +1,14 @@
-import { SetupError } from "@goodfellow-cms/core";
+import { SetupError, SignInError } from "@goodfellow-cms/core";
 import { describe, expect, it } from "vitest";
-import { createFailure, githubSetupFor, signInAddressProblem, signInFailure, tokenFormShown } from "./site-create-form";
+import {
+  accountsFailure,
+  brokerFailure,
+  createFailure,
+  githubSetupFor,
+  signInAddressProblem,
+  signInFailure,
+  tokenFormShown,
+} from "./site-create-form";
 
 describe("the setup page's sign-in service address", () => {
   it("signs in with tokens, never failing to draw, where the address in the block's settings can't be used", () => {
@@ -44,5 +52,28 @@ describe("the setup page's problems", () => {
     const taken = createFailure(new SetupError("name-taken", "Repository creation failed."));
     expect(taken.message).toContain("Choose another name");
     expect(taken.details).toBeUndefined();
+  });
+});
+
+describe("the setup page's problems before and after the site is made", () => {
+  it("says the accounts couldn't be loaded, not that the site couldn't be made, when listing them fails", () => {
+    const problem = accountsFailure(new TypeError("Failed to fetch"));
+    expect(problem.message).toMatch(/^Your accounts couldn't be loaded\./);
+    expect(problem.message).not.toContain("created");
+    expect(problem.details).toBe("Failed to fetch");
+  });
+
+  it("explains a sign-in that stopped working as a sign-in problem", () => {
+    const error = new SignInError("invalid", "Bad credentials");
+    expect(accountsFailure(error)).toEqual(signInFailure(error));
+  });
+
+  it("never says the site wasn't made when only its sign-in page wasn't, and keeps the cause", () => {
+    const problem = brokerFailure(new Error("Server Error"));
+    expect(problem.message).not.toMatch(/couldn't be created/);
+    expect(problem.details).toBe("Server Error");
+    expect(brokerFailure(new SetupError("name-taken", "Repository creation failed."))).toEqual({
+      message: "There's already a repository with that name. Choose another name.",
+    });
   });
 });

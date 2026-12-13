@@ -2,6 +2,7 @@
 
 import { type FormEvent, useState } from "react";
 import { alertClass, linkClass, submitClass } from "@/app/account-form-styles";
+import { Confirmation } from "@/app/confirmation";
 import { NewPasswordFields, passwordProblem } from "@/app/reset-password/new-password-fields";
 import { nextPath } from "@/app/sign-in/next-path";
 
@@ -41,13 +42,15 @@ export function AcceptInviteForm() {
 
   if (signIn) {
     return (
-      <p role="status">
-        Your password is set.{" "}
-        <a href={signIn} className={linkClass}>
-          Sign in
-        </a>{" "}
-        with it.
-      </p>
+      <Confirmation>
+        <p>
+          Your password is set.{" "}
+          <a href={signIn} className={linkClass}>
+            Sign in
+          </a>{" "}
+          with it.
+        </p>
+      </Confirmation>
     );
   }
   return (

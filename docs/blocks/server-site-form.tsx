@@ -18,6 +18,7 @@ import { SiteLink, useSite } from "@goodfellow-cms/react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { PutOnline } from "./server-site-online";
 import {
+  accountsFailure,
   createFailure,
   decodeBase64,
   fileChanges,
@@ -260,7 +261,7 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
         const keptOwner = found.find((candidate) => kept?.repos[0]?.startsWith(`${candidate.path}/`));
         setOwner(keptOwner?.path ?? found[0]?.path ?? "");
       })
-      .catch((caught: unknown) => setError(createFailure(caught)));
+      .catch((caught: unknown) => setError(accountsFailure(caught)));
   }, [account]);
 
   const chosenOwner = owners.find((candidate) => candidate.path === owner);

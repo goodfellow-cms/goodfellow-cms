@@ -2,6 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import { alertClass, fieldClass, labelClass, linkClass, submitClass } from "@/app/account-form-styles";
+import { Confirmation } from "@/app/confirmation";
 import { authClient } from "@/lib/auth-client";
 import { NewPasswordFields, passwordProblem } from "./new-password-fields";
 
@@ -62,23 +63,26 @@ export function ResetPasswordForm() {
   }
 
   if (token === undefined) return null;
-  // Said in a live region, since the form it takes the place of had the keyboard's focus.
   if (done === "sent") {
     return (
-      <p role="status">
-        If that address has an account here, we've sent it a link to choose a new password. It works for 30 minutes.
-      </p>
+      <Confirmation>
+        <p>
+          If that address has an account here, we've sent it a link to choose a new password. It works for 30 minutes.
+        </p>
+      </Confirmation>
     );
   }
   if (done === "changed") {
     return (
-      <p role="status">
-        Your password is changed, and you're signed out everywhere.{" "}
-        <a href="/sign-in/" className={linkClass}>
-          Sign in
-        </a>{" "}
-        with the new one.
-      </p>
+      <Confirmation>
+        <p>
+          Your password is changed, and you're signed out everywhere.{" "}
+          <a href="/sign-in/" className={linkClass}>
+            Sign in
+          </a>{" "}
+          with the new one.
+        </p>
+      </Confirmation>
     );
   }
   if (token) {
