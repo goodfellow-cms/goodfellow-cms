@@ -181,23 +181,54 @@ describe("sites' overrides", () => {
       const read = async (file: string) =>
         JSON.parse(await readFile(join(import.meta.dirname, "../../..", folder, file), "utf8"));
       const pkg = (await read("package.json")) as { overrides?: Record<string, Record<string, string>> };
-      const lock = (await read("package-lock.json")) as { packages: Record<string, { version?: string }> };
-      const paths = Object.keys(lock.packages);
-      const parts = (version: string): [number, number, number] => {
-        const [major = 0, minor = 0, patch = 0] = version.split(/[.-]/, 3).map(Number);
-        return [major, minor, patch];
+      type Entry = {
+        version?: string;
+        dependencies?: Record<string, string>;
+        optionalDependencies?: Record<string, string>;
+      };
+      const { packages } = (await read("package-lock.json")) as { packages: Record<string, Entry> };
+      const isPackage = (path: string, name: string) =>
+        path === `node_modules/${name}` || path.endsWith(`/node_modules/${name}`);
+      // The copy of `child` that the package at `from` loads, found as Node.js does: its own nested copy first, then
+      // each enclosing package's, then the hoisted one.
+      const resolve = (from: string, child: string): string | undefined => {
+        for (let dir = from; ; ) {
+          const candidate = dir ? `${dir}/node_modules/${child}` : `node_modules/${child}`;
+          if (candidate in packages) return candidate;
+          if (!dir) return undefined;
+          const parent = dir.lastIndexOf("/node_modules/");
+          dir = parent < 0 ? "" : dir.slice(0, parent);
+        }
       };
       let checked = 0;
       for (const [name, children] of Object.entries(SITE_OVERRIDES)) {
-        if (!paths.some((path) => path.endsWith(`node_modules/${name}`))) continue;
+        const parents = Object.keys(packages).filter((path) => isPackage(path, name));
+        if (parents.length === 0) continue;
         for (const [child, value] of Object.entries(children)) {
           expect(pkg.overrides?.[name]?.[child], `${name} > ${child}`).toBe(value);
-          // Every copy the lockfile has, hoisted or nested, is at least the override's lowest release, in its major.
-          const [major, minor, patch] = parts(value.replace(/^\^/, ""));
-          for (const path of paths.filter((each) => each.endsWith(`node_modules/${child}`))) {
-            const [hasMajor, hasMinor, hasPatch] = parts(lock.packages[path]?.version ?? "0.0.0");
-            expect(hasMajor, path).toBe(major);
-            expect(hasMinor * 1e6 + hasPatch, path).toBeGreaterThanOrEqual(minor * 1e6 + patch);
+          for (const parent of parents) {
+            const entry = packages[parent];
+            if (!entry?.dependencies?.[child] && !entry?.optionalDependencies?.[child]) continue;
+            const path = resolve(parent, child);
+            expect(path, `${parent} > ${child}`).toBeDefined();
+            const version = packages[path ?? ""]?.version ?? "";
+            if (/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(value)) {
+              expect(version, path).toBe(value);
+            } else {
+              // What the override allows: its major, from its lowest release on. Only an exact release or `^x.y.z`
+              // (x at least 1) is read, so a range written another way fails here rather than comparing as NaN.
+              const range = /^\^([1-9]\d*)\.(\d+)\.(\d+)$/.exec(value);
+              expect(
+                range,
+                `${name} > ${child}: this test reads only x.y.z or ^x.y.z overrides, not ${value}`,
+              ).not.toBeNull();
+              const found = /^(\d+)\.(\d+)\.(\d+)/.exec(version);
+              expect(found, `${path}'s version`).not.toBeNull();
+              const [major, minor, patch] = (range ?? []).slice(1).map(Number) as [number, number, number];
+              const [hasMajor, hasMinor, hasPatch] = (found ?? []).slice(1).map(Number) as [number, number, number];
+              expect(hasMajor, path).toBe(major);
+              expect(hasMinor * 1e6 + hasPatch, path).toBeGreaterThanOrEqual(minor * 1e6 + patch);
+            }
             checked++;
           }
         }
