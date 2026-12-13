@@ -36,8 +36,8 @@ const CSS_LOADS = /url\s*\(|image-set\s*\(|@import/i;
 const isHtmlSpace = (c: string | undefined) => c === " " || c === "\t" || c === "\n" || c === "\f" || c === "\r";
 
 /**
- * Elements whose content is text until their own end tag, in HTML. In a drawing (`<svg>`, `<math>`) a `<title>` or
- * `<textarea>` holds markup instead, so content with anything a browser could read as markup reads two ways.
+ * Elements whose content is text until their own end tag, in HTML. In a drawing (`<svg>`, `<math>`) they hold markup
+ * instead, so there, content with anything a browser could read as markup reads two ways.
  */
 const TEXT_ELEMENTS = new Set([
   "script",
@@ -149,21 +149,80 @@ interface ScannedTag {
   names: string[];
 }
 
+/** Whether an end tag `</name` at `at` in `lower` is one: followed by a space, `/` or `>`. */
+function endTagAt(lower: string, name: string, at: number): boolean {
+  if (!lower.startsWith(`</${name}`, at)) return false;
+  const after = lower[at + name.length + 2];
+  return isHtmlSpace(after) || after === "/" || after === ">";
+}
+
+/**
+ * Where the text of an element `name` whose content is text, starting at `from`, ends: the start of its end tag, or
+ * -1 where it never does. A script's end tag ends it only outside a comment's `<script>`, as the standard's script
+ * states say: `<!--<script>` … `</script>` inside a script is still the script.
+ */
+function textEnd(lower: string, name: string, from: number): number {
+  if (name !== "script") {
+    for (let at = lower.indexOf(`</${name}`, from); at !== -1; at = lower.indexOf(`</${name}`, at + 1)) {
+      if (endTagAt(lower, name, at)) return at;
+    }
+    return -1;
+  }
+  let state: "data" | "escaped" | "double" = "data";
+  for (let i = from; i < lower.length; ) {
+    if (state === "data" && lower.startsWith("<!--", i)) {
+      state = "escaped";
+      i += 4;
+      // Dashes and a `>` straight after end it again: `<!-->`, `<!--->`.
+      while (lower[i] === "-") i++;
+      if (lower[i] === ">") {
+        state = "data";
+        i++;
+      }
+      continue;
+    }
+    if (state !== "data" && lower.startsWith("-->", i)) {
+      state = "data";
+      i += 3;
+      continue;
+    }
+    if (endTagAt(lower, "script", i)) {
+      if (state !== "double") return i;
+      state = "escaped";
+      i += "</script".length;
+      continue;
+    }
+    if (state === "escaped" && lower.startsWith("<script", i)) {
+      const after = lower[i + "<script".length];
+      if (isHtmlSpace(after) || after === "/" || after === ">") {
+        state = "double";
+        i += "<script".length;
+        continue;
+      }
+    }
+    i++;
+  }
+  return -1;
+}
+
 /**
  * The tags in `html`, start and end tags, read as the HTML standard's tokenizer reads them: comments (`<!-- -->`,
  * `<!-->`), bogus comments (`<!x>`, `<?x>`, `</ x>`) and the text of elements whose content is text are passed over,
- * and attributes' values, quoted or not, never start or end anything. One pass, so any length of HTML takes as long as
- * reading it.
+ * and attributes' values, quoted or not, never start or end anything. Each character is read a bounded number of
+ * times, so any length of HTML takes as long as reading it.
  *
- * `unclear` is true where the browser could read it another way, depending on where in a page it is, or where it
- * leaves something open that changes how what follows it on the page reads: an element whose content is text holding
- * what could be markup (a drawing's `<title>` holds markup), `<![CDATA[` holding it (text to `]]>` in a drawing, a
- * comment to `>` elsewhere), a script (its end depends on comments in it), `<plaintext>`, or a comment, tag, or
- * element left open to the end.
+ * `unclear` is true where a browser could read it another way, or where it leaves something open that changes how
+ * what follows it on the page reads: after a drawing's start (`<svg>`, `<math>`), where a `<title>` or a `<style>`
+ * holds markup and `<![CDATA[` is text to `]]>`, an element whose content is text, or `<![CDATA[`, holding what could
+ * be markup; `<plaintext>`, which never ends; a `<template>`, which a held template's end would close instead; or a
+ * comment, tag, or element left open to the end. Before any drawing, the HTML is read as HTML, as the block's own
+ * element holds it.
  */
 function scanHtml(html: string): { tags: ScannedTag[]; unclear: boolean } {
   const tags: ScannedTag[] = [];
   const unclear = { tags, unclear: true };
+  const lower = html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+  let drawing = false;
   let at = html.indexOf("<");
   while (at !== -1) {
     if (html.startsWith("<!--", at)) {
@@ -172,7 +231,7 @@ function scanHtml(html: string): { tags: ScannedTag[]; unclear: boolean } {
       at = html.indexOf("<", end);
       continue;
     }
-    if (html.startsWith("<![CDATA[", at)) {
+    if (drawing && html.startsWith("<![CDATA[", at)) {
       const comment = html.indexOf(">", at + 2);
       const cdata = html.indexOf("]]>", at + 9);
       if (comment === -1 || cdata === -1) return unclear;
@@ -200,20 +259,20 @@ function scanHtml(html: string): { tags: ScannedTag[]; unclear: boolean } {
     while (nameEnd < html.length && !isHtmlSpace(html[nameEnd]) && html[nameEnd] !== "/" && html[nameEnd] !== ">") {
       nameEnd++;
     }
-    const name = html.slice(nameStart, nameEnd).replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+    const name = lower.slice(nameStart, nameEnd);
     const { end, names } = readAttributes(html, nameEnd);
     tags.push({ start: at, end: end === -1 ? html.length : end, names });
     if (end === -1) return unclear;
-    if (!closing && TEXT_ELEMENTS.has(name)) {
-      if (name === "script" || name === "plaintext") return unclear;
-      // Its text runs to its own end tag, which a space, `/` or `>` ends.
-      const close = new RegExp(`</${name}[\\t\\n\\f\\r />]`, "gi");
-      close.lastIndex = end + 1;
-      const found = close.exec(html);
-      if (!found) return unclear;
-      if (MARKUP.test(html.slice(end + 1, found.index))) return unclear;
-      at = found.index;
-      continue;
+    if (!closing) {
+      if (name === "svg" || name === "math") drawing = true;
+      if (name === "template" || name === "plaintext") return unclear;
+      if (TEXT_ELEMENTS.has(name)) {
+        const close = textEnd(lower, name, end + 1);
+        if (close === -1) return unclear;
+        if (drawing && MARKUP.test(html.slice(end + 1, close))) return unclear;
+        at = close;
+        continue;
+      }
     }
     at = html.indexOf("<", end + 1);
   }
@@ -280,13 +339,20 @@ function asCssReads(html: string): string {
 }
 
 /**
+ * HTML the consent template can't hold as written: HTML that would end it early, or that `scanHtml()` can't read one
+ * way, which may leave a comment, a value, or a text element open, so the browser reads the template's end, the note
+ * and button, and the rest of the page as part of it.
+ */
+const unsafeToHold = (html: string) => endsHeldTemplate(html) || scanHtml(html).unclear;
+
+/**
  * HTML that loads or runs something, which a site that asks visitors first holds back. CSS is looked for only in
  * tags, values included, where a style attribute or a drawing's `fill="url(…)"` can load it: a style element is held
  * as an element, and text, which CSS never reads, can say `url()` and still show at once.
  */
 function loads(html: string): boolean {
   if (LOADING_ELEMENTS.test(html)) return true;
-  // HTML a browser could read another way, or that changes how what follows it reads, waits: it may hide a handler.
+  // HTML a browser could read another way, or that leaves something open, may hide a handler, so it counts as loading.
   const { tags, unclear } = scanHtml(html);
   if (unclear) return true;
   return tags.some(({ start, end, names }) => {
@@ -353,15 +419,16 @@ const CustomHtml: ComponentConfig<CustomHtmlProps> = withParts(
       // Where pages are built: the admin panel's previews render in the browser and show it at once.
       const consent = typeof document === "undefined" ? settings.consent : undefined;
       if (asWritten && consent && loads(html)) {
-        // HTML that would end the template early would run before the visitor agrees, so it's made safe first, and
-        // what's left that still loads anything, such as another site's image, waits all the same.
-        const shown = endsHeldTemplate(html) ? sanitizeHtml(html) : html;
+        // HTML that would end the template early would run before the visitor agrees, and HTML that may leave
+        // something open would hide the note, the button, and the rest of the page in it, so either is made safe
+        // first, and what's left that still loads anything, such as another site's image, waits all the same.
+        const shown = unsafeToHold(html) ? sanitizeHtml(html) : html;
         if (!loads(shown)) {
           // biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized, and loads nothing
           return <div className={className} dangerouslySetInnerHTML={{ __html: shown }} />;
         }
         // Made safe, it still can't be held: it shows nothing rather than load before the visitor agrees.
-        if (endsHeldTemplate(shown)) return <div className={className || undefined} />;
+        if (unsafeToHold(shown)) return <div className={className || undefined} />;
         return (
           <div
             className={className || undefined}

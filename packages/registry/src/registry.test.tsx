@@ -13,7 +13,7 @@ import {
   type SiteContent,
   siteSettingsSchema,
 } from "@goodfellow-cms/core";
-import { blockParts } from "@goodfellow-cms/react";
+import { blockParts, sanitizeHtml } from "@goodfellow-cms/react";
 import { createPageRenderer } from "@goodfellow-cms/react/server";
 import type { ComponentConfig } from "@puckeditor/core";
 import { describe, expect, it, vi } from "vitest";
@@ -273,9 +273,8 @@ describe("blocks", () => {
       '<div style="background:&bsol;75 rl(https://tracker.example/p)">x</div>',
       '<div style="background:u\\72&#13;&#10;l(https://tracker.example/p)">x</div>',
       '<div style="background:u\\72\r\nl(https://tracker.example/p)">x</div>',
-      // CSS in any attribute a drawing reads, as in a tag left open to the end.
+      // CSS in any attribute a drawing reads.
       '<svg><rect width="2" height="2" fill="url(https://tracker.example/p#g)"/></svg>',
-      '<p title="x">Hi</p><b class="a" style="background:url(https://tracker.example/p)',
       // A no-break space isn't one of HTML's spaces, so after `=` it starts an unquoted value, quote and all.
       `<div title=\u00a0" style="--x:'>';background:url(https://tracker.example/p)">x</div>`,
       // A quote in a comment, or in a bogus one (`<!x>`, `<?x>`, `</ x>`), starts no value: browsers end those at their
@@ -290,21 +289,43 @@ describe("blocks", () => {
       // An `=` where a name starts is the name's, quote and all, after a value or a `/` too.
       '<details open ="x" =" ontoggle="track()"><summary>x</summary></details>',
       '<details open/=" ontoggle="track()"><summary>x</summary></details>',
-      // A text area's or a title's text is text, but a drawing's title holds markup, and `<![CDATA[` is text in a
-      // drawing and a comment elsewhere: where they hold what could be markup, the HTML reads two ways, so it waits.
+      // A text area's or a title's text is text, and `<![CDATA[` outside a drawing is a comment to its first `>`.
       '<textarea><x a="</textarea><details open ontoggle="track()"><summary>x</summary></details>',
       '<title><x a="</title><details open ontoggle="track()"><summary>x</summary></details>',
-      '<svg><![CDATA[<x a="]]><animate onbegin="track()" attributeName="x" dur="1s"/></svg>',
-      // HTML that leaves a comment, a tag, or a text element open changes how what follows it on the page reads.
-      "<p>Hi</p><!-- left open",
-      "<p>Hi</p><!x left open",
-      "<form><textarea>left open",
-      "<p>Hi</p><plaintext>",
+      '<![CDATA[<x a="]]><details open ontoggle="track()"><summary>x</summary></details>',
+      // A script's text, markup and comments in it included, runs to its end tag.
+      '<script>var s = "<p title=\\"", t = "<!--";</script><p>Hi</p>',
       // A name that's no reference, such as one of every object's own, may spell CSS in a tag like any other.
       '<div style="background:&toString;https://tracker.example/p)">x</div>',
     ]) {
       expect(await render({ html }), html).toContain(`<template data-gf-consent-code="body">${html}</template>`);
     }
+    // HTML that leaves a comment, a value, a tag, or a text element open would hide the template's end, its note and
+    // button, and the rest of the page in it, as would a template of its own, and HTML that reads two ways may: in a
+    // drawing, a title's or a style's content is markup, and `<![CDATA[` is text to `]]>`. So none of it is held as
+    // written: each is made safe first, which here leaves nothing that loads.
+    for (const html of [
+      '<svg><title><x a="</title><animate onbegin="track()" attributeName="x" dur="1s"/></svg>',
+      '<svg><![CDATA[<x a="]]><animate onbegin="track()" attributeName="x" dur="1s"/></svg>',
+      "<template><p>Hi</p>",
+      "<p>Hi</p><!-- left open",
+      "<p>Hi</p><!x left open",
+      "<form><textarea>left open",
+      "<p>Hi</p><plaintext>",
+      '<p title="x>Hi',
+      '<p title="x">Hi</p><b class="a" style="background:url(https://tracker.example/p)',
+    ]) {
+      const page = await render({ html });
+      expect(page, html).not.toContain(html);
+      expect(page, html).not.toContain("<template data-gf-consent-code");
+      expect(page, html).toContain(`<div class="gf-custom-html">${sanitizeHtml(html)}</div>`);
+      expect(page, html).not.toMatch(/ontoggle|onbegin|<[a-z][^>]*tracker\.example/);
+    }
+    // What still loads once it's made safe waits, closed, so the note and button follow the template.
+    const leftOpen = await render({ html: '<img src="https://tracker.example/pixel.gif" alt=""><!-- left open' });
+    expect(leftOpen).toContain(
+      '<template data-gf-consent-code="body"><img src="https://tracker.example/pixel.gif" alt></template><div class="gf-consent-placeholder',
+    );
     // HTML that would end the template early is made safe, and what still loads waits all the same.
     const breakout = await render({ html: '<img src="https://tracker.example/pixel.gif" alt=""></template><p>Hi</p>' });
     expect(breakout).toContain('<template data-gf-consent-code="body">');
