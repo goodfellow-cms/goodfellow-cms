@@ -23,7 +23,7 @@ import {
 } from "./changes.js";
 import { mayChange } from "./limits.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
-import { navigate, pageEditorHref } from "./router.js";
+import { leave, pageEditorHref } from "./router.js";
 import { ComingUp, ScheduleFields, ScheduleStatus, scheduleSettingsChanges } from "./schedule.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { PageTranslations, unlinkTranslations } from "./translations.js";
@@ -91,7 +91,7 @@ function NewPageDialog({ from, onClose }: { from?: Page; onClose: () => void }) 
     setBusy(false);
     if (result.ok) {
       onClose();
-      navigate(pageEditorHref(check.path), () => true);
+      leave(pageEditorHref(check.path));
     } else {
       setFailure(result);
     }

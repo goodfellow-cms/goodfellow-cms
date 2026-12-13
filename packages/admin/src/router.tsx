@@ -73,19 +73,24 @@ export function setLeaveAsker(asker: LeaveAsker | undefined): void {
  * later, once the person chooses to leave. `confirmLeave` asks when none is set.
  */
 export function navigate(to: string, confirmLeave: () => boolean): boolean {
-  const go = () => {
-    guards.clear();
-    window.location.hash = to;
-  };
   if (hasUnsavedChanges()) {
     if (leaveAsker) {
-      leaveAsker(go);
+      leaveAsker(() => leave(to));
       return false;
     }
     if (!confirmLeave()) return false;
   }
-  go();
+  leave(to);
   return true;
+}
+
+/**
+ * Goes to another screen without asking, dropping any unpublished changes: for
+ * screens that move on once what they did is published, such as deleting a collection.
+ */
+export function leave(to: string): void {
+  guards.clear();
+  window.location.hash = to;
 }
 
 /** Sections of Site Settings' General tab that links can scroll to, as `#/settings/general?section=forms`. */

@@ -34,7 +34,7 @@ import {
 } from "./changes.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { PuckEditor } from "./puck-editor.js";
-import { type CollectionTab, collectionHref, entryEditorHref, navigate } from "./router.js";
+import { type CollectionTab, collectionHref, entryEditorHref, leave } from "./router.js";
 import { ScheduleStatus } from "./schedule.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { EntryTranslations, unlinkEntryTranslations } from "./translations.js";
@@ -154,7 +154,7 @@ function NewEntryDialog({ collection, onClose }: { collection: Collection; onClo
     setBusy(false);
     if (result.ok) {
       onClose();
-      navigate(entryEditorHref(collection.id, check.slug), () => true);
+      leave(entryEditorHref(collection.id, check.slug));
     } else {
       setFailure(result);
     }

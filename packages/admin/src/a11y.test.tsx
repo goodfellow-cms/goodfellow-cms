@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { announce, LiveRegion } from "./announce.js";
 import { LeaveDialog } from "./leave-dialog.js";
 import { publishErrorKind } from "./publish-failure.js";
-import { navigate, useUnsavedChanges } from "./router.js";
+import { hasUnsavedChanges, leave, navigate, useUnsavedChanges } from "./router.js";
 import { headingText, useScreenTitle } from "./screen-title.js";
 import { InfoBubble } from "./ui.js";
 
@@ -132,12 +132,32 @@ describe("LeaveDialog", () => {
   });
 });
 
+describe("leave", () => {
+  it("goes on without asking once a screen's own work is published, unpublished changes or not", async () => {
+    window.location.hash = "#/collections/news/settings";
+    const { container } = await draw(
+      <>
+        <Dirty />
+        <LeaveDialog />
+      </>,
+    );
+    await act(async () => leave("#/collections"));
+    expect(window.location.hash).toBe("#/collections");
+    expect(container.querySelector("dialog")).toBeNull();
+    expect(hasUnsavedChanges()).toBe(false);
+  });
+});
+
 describe("publishErrorKind", () => {
   it("tells a lost connection, a refusal, and the host's limit apart from anything else", () => {
     expect(publishErrorKind(new TypeError("Failed to fetch"))).toBe("offline");
+    expect(publishErrorKind(new TypeError("NetworkError when attempting to fetch resource."))).toBe("offline");
+    expect(publishErrorKind(new TypeError("Load failed"))).toBe("offline");
+    expect(publishErrorKind(new TypeError("Cannot read properties of undefined (reading 'path')"))).toBe("other");
     expect(publishErrorKind(new Error("boom"), false)).toBe("offline");
     expect(publishErrorKind(new GitApiError(403, "Forbidden"))).toBe("forbidden");
-    expect(publishErrorKind(new GitApiError(404, "Not Found"))).toBe("forbidden");
+    // A draft or file someone else removed answers 404 too, so it isn't taken as lost access.
+    expect(publishErrorKind(new GitApiError(404, "Not Found"))).toBe("other");
     expect(publishErrorKind(new RateLimitError(429, undefined, "GitHub"))).toBe("rateLimited");
     expect(publishErrorKind(new GitApiError(500, "Server error"))).toBe("other");
     expect(publishErrorKind(new Error("boom"))).toBe("other");

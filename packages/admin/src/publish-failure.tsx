@@ -18,13 +18,30 @@ export function publishErrorKind(error: unknown, online = globalThis.navigator?.
   if (error instanceof RateLimitError) return "rateLimited";
   if (error instanceof GitApiError) {
     if (error.status === 429) return "rateLimited";
-    // GitHub answers 404 for a repository the account can no longer see.
-    if (error.status === 403 || error.status === 404) return "forbidden";
+    // Only 403: a 404 can mean a lost repository, but also a draft or file that someone else
+    // removed, and telling them to ask for access would hide that. Its details still show.
+    if (error.status === 403) return "forbidden";
     return "other";
   }
-  // fetch rejects with a TypeError when the request never reached the host.
-  if (!online || error instanceof TypeError) return "offline";
+  if (!online || isFetchFailure(error)) return "offline";
   return "other";
+}
+
+/**
+ * What fetch rejects with, in each browser, when the request never reached the
+ * host. Other TypeErrors are mistakes in the admin panel, which no connection fixes.
+ */
+const FETCH_FAILURES = new Set([
+  "failed to fetch",
+  "networkerror when attempting to fetch resource.",
+  "load failed",
+  "the network connection was lost.",
+  "the internet connection appears to be offline.",
+  "fetch failed",
+]);
+
+function isFetchFailure(error: unknown): boolean {
+  return error instanceof TypeError && FETCH_FAILURES.has(error.message.trim().toLowerCase());
 }
 
 /** The message for a publish that failed, by conflict or by the error's cause. */
