@@ -604,9 +604,15 @@ describe("renderPage", () => {
     expect(html).not.toContain("Inside a default");
   });
 
-  it("advertises a parallel Markdown version in head when markdownUrl is provided", async () => {
+  it("advertises parallel Markdown and llms.txt links in head when provided", async () => {
     const renderPage = createPageRenderer({ blocks: {} });
-    const html = await renderPage(makeContent(), makePage([]), { markdownUrl: "/docs/quickstart.md" });
+    const html = await renderPage(makeContent(), makePage([]), {
+      markdownUrl: "/docs/quickstart.md",
+      llmsUrl: "/llms.txt",
+    });
     expect(html).toContain('<link rel="alternate" type="text/markdown" href="/docs/quickstart.md"/>');
+    expect(html).toContain('<link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt"/>');
+    const hidden = await renderPage(makeContent(), makePage([], { noIndex: true }), { llmsUrl: "/llms.txt" });
+    expect(hidden).not.toContain('title="llms.txt"');
   });
 });

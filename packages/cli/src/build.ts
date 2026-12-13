@@ -361,6 +361,8 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
     const built: BuiltPage[] = [];
     // Images' sizes, and the widths the build makes smaller copies of photos at, which pages list in `srcset`.
     const imageOptions = { media: await readMediaSizes(root), imageWidths: IMAGE_WIDTHS };
+    const generatedLlms = (await exists(join(root, "public", "llms.txt"))) ? undefined : llmsTxt(content, pages);
+    const hasLlms = generatedLlms !== undefined || (await exists(join(root, "public", "llms.txt")));
     for (const page of pages) {
       const markdownUrl =
         page.path !== "/" && (await exists(join(root, "public", `${page.path.slice(1)}.md`)))
@@ -370,7 +372,14 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
         await renderPage(
           content,
           page,
-          { stylesheets, ...(islands && { islands }), base, root, ...(markdownUrl && { markdownUrl }) },
+          {
+            stylesheets,
+            ...(islands && { islands }),
+            base,
+            root,
+            ...(markdownUrl && { markdownUrl }),
+            ...(hasLlms && { llmsUrl: "/llms.txt" }),
+          },
           imageOptions,
         ),
         base,
@@ -445,10 +454,7 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
     if (url || content.settings.noAiTraining) await writeFile(join(outDir, "robots.txt"), robotsTxt(content.settings));
     // A summary of the site's public pages for AI assistants and agents, unless the site provides its own.
     const llmsTarget = join(outDir, "llms.txt");
-    if (!(await exists(llmsTarget))) {
-      const txt = llmsTxt(content, pages);
-      if (txt) await writeFile(llmsTarget, txt);
-    }
+    if (generatedLlms && !(await exists(llmsTarget))) await writeFile(llmsTarget, generatedLlms);
 
     // The smaller copies of the media library's photos that pages list, those an earlier build made from its
     // cache, which npm keeps out of the site's files and the starters' workflows keep between builds.

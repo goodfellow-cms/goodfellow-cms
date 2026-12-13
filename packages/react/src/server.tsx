@@ -46,6 +46,8 @@ export interface PageAssets {
   root?: string;
   /** Parallel Markdown version of the page (such as `/docs/quickstart.md`), advertised via `<link rel="alternate" type="text/markdown">`. */
   markdownUrl?: string;
+  /** Site-wide `/llms.txt` file, advertised invisibly in `<head>` for AI agents. */
+  llmsUrl?: string;
 }
 
 export interface IslandAssets {
@@ -144,6 +146,9 @@ export function createPageRenderer(config: GoodfellowConfig) {
             <link key={feed.href} rel="alternate" type="application/rss+xml" title={feed.title} href={feed.href} />
           ))}
           {assets.markdownUrl && <link rel="alternate" type="text/markdown" href={assets.markdownUrl} />}
+          {!head.noIndex && assets.llmsUrl && (
+            <link rel="alternate" type="text/plain" title="llms.txt" href={assets.llmsUrl} />
+          )}
           {fontsUrl && (
             <>
               {fontFiles.map((href) => (

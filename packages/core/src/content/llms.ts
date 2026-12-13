@@ -14,7 +14,7 @@ function cleanLine(text: string): string {
 }
 
 function escapeLinkLabel(label: string): string {
-  return cleanLine(label).replace(/[[\]]/g, "\\$&");
+  return cleanLine(label).replace(/[\\[\]]/g, "\\$&");
 }
 
 function pageTitle(page: Page, fallback: string): string {

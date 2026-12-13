@@ -113,4 +113,9 @@ describe("llmsTxt", () => {
     expect(llmsTxt(site({}, { url: undefined }), pages)).toBeUndefined();
     expect(llmsTxt(site({}, { noIndex: true }), pages)).toBeUndefined();
   });
+
+  it("escapes backslashes and square brackets in link labels", () => {
+    const pages = [page("/guide", { title: "Path C:\\docs [beta]" })];
+    expect(llmsTxt(site(), pages)).toContain("- [Path C:\\\\docs \\[beta\\]](https://parish.example/guide/)");
+  });
 });
