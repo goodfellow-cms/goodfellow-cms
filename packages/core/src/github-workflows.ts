@@ -208,12 +208,14 @@ export function updateLockfileScript({ writtenFirst = false }: { writtenFirst?: 
     'const site = read(show(base, "package.json")); const was = read(show(base, "package-lock.json")); const root = own(own(was, "packages"), "");',
     'const groups = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];',
     "const named = Boolean(site) && root !== undefined && groups.every((key) => same(own(site, key), own(root, key)));",
-    // npm writes no entry for an optional peer it doesn't install, so those need none.
-    'const optional = (key, name) => key === "peerDependencies" && own(own(own(site, "peerDependenciesMeta"), name), "optional") === true;',
-    'const listed = named && groups.every((key) => Object.keys(object(own(site, key))).every((name) => optional(key, name) || own(own(was, "packages"), "node_modules/" + name) !== undefined));',
-    // Where the job wrote the lockfile first, it did so only where the root's lists differed (`LOCKFILE_CHECK`).
+    // As `LOCKFILE_CHECK` asks: npm writes no entry for a peer it doesn't install, one marked optional or any
+    // where .npmrc sets legacy-peer-deps, so those need none.
+    'const legacy = (show(base, ".npmrc") || "").split("\\n").some((line) => line.replace(/\\s/g, "") === "legacy-peer-deps=true");',
+    'const unneeded = (key, name) => key === "peerDependencies" && (legacy || own(own(own(site, "peerDependenciesMeta"), name), "optional") === true);',
+    'const listed = named && groups.every((key) => Object.keys(object(own(site, key))).every((name) => unneeded(key, name) || own(own(was, "packages"), "node_modules/" + name) !== undefined));',
+    // Where the job wrote the lockfile first, it did so exactly where `LOCKFILE_CHECK` failed, and then ran nothing else.
     writtenFirst
-      ? 'if (!named) { if (changed("package.json")) stop("it was written for packages package.json named before the update, which waits until it is published."); process.exit(0); } if (!listed) stop("the lockfile before named packages without an entry of their own, so it must be written again first.");'
+      ? 'if (!listed) { if (changed("package.json")) stop("it was written for packages package.json named before the update, which waits until it is published."); process.exit(0); }'
       : 'if (!listed) stop("package.json named packages it did not have before the update, so the update waits until it is written.");',
     'const kept = object(own(read(show("HEAD", "package-lock.json")), "packages"));',
     'const lock = { ...object(was), packages: Object.fromEntries(Object.entries(object(own(was, "packages"))).filter(([at]) => at === "" || Object.hasOwn(kept, at))) };',

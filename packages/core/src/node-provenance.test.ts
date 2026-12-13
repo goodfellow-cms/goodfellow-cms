@@ -9,6 +9,7 @@ import {
   checkEarlyTheme,
   type EarlyInstall,
   EarlyInstallError,
+  lockfileMatches,
   npmCommand,
   signerIdentity,
   verifiedSource,
@@ -144,6 +145,26 @@ describe("checkEarlyInstall", () => {
   it("needs nothing once the release is old enough", async () => {
     const checked = await checkEarlyInstall(earlyUpdate(), "1.0.0", npm([{ version: "1.0.0" }, { version: "1.1.0" }]));
     expect(checked).toMatchObject({ ok: true, young: false });
+  });
+});
+
+describe("lockfileMatches", () => {
+  it("asks what the lockfile check asks: the root's lists, and an entry of each package's own", () => {
+    const site = { dependencies: { react: "19.3.0" }, peerDependencies: { clsx: "2.1.1" } };
+    const root = { "": { ...site } };
+    const react = { "node_modules/react": { version: "19.3.0" } };
+    const clsx = { "node_modules/clsx": { version: "2.1.1" } };
+    expect(lockfileMatches(site, { packages: { ...root, ...react, ...clsx } })).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...clsx } })).toBe(false);
+    // A peer npm doesn't install needs no entry: one marked optional, or any with legacy-peer-deps.
+    expect(lockfileMatches(site, { packages: { ...root, ...react } })).toBe(false);
+    expect(
+      lockfileMatches(
+        { ...site, peerDependenciesMeta: { clsx: { optional: true } } },
+        { packages: { ...root, ...react } },
+      ),
+    ).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true\n")).toBe(true);
   });
 });
 

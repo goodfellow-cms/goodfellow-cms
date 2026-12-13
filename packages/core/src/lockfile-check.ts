@@ -6,10 +6,25 @@
 /**
  * A Node.js script that exits with 1 when `package.json` names packages, or
  * ranges, that `package-lock.json` doesn't have, as `npm ci` would refuse:
- * read before anything's installed, on one line, with no single quotes.
+ * read before anything's installed, on one line, with no single quotes. Each
+ * package `package.json` names needs its root's entry and an entry of its own
+ * under `node_modules/`, but for a peer npm doesn't install, one marked
+ * optional or any where `.npmrc` sets `legacy-peer-deps`, so a lockfile
+ * missing an entry is written again, as the publish jobs' lockfile script
+ * (`updateLockfileScript()`) waits for. `lockfileMatches()` asks the same.
  */
-export const LOCKFILE_CHECK =
-  'const fs = require("fs"); const read = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return undefined; } }; const site = read("package.json") || {}; const root = ((read("package-lock.json") || {}).packages || {})[""]; const same = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort()); process.exit(root && ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].every((key) => same(site[key], root[key])) ? 0 : 1);';
+export const LOCKFILE_CHECK = [
+  'const fs = require("fs"); const read = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return undefined; } };',
+  'const site = read("package.json") || {}; const packages = (read("package-lock.json") || {}).packages || {}; const root = packages[""];',
+  'let npmrc = ""; try { npmrc = fs.readFileSync(".npmrc", "utf8"); } catch {}',
+  // No $ in it: GitLab expands variables in a variable's value.
+  'const legacy = npmrc.split("\\n").some((line) => line.replace(/\\s/g, "") === "legacy-peer-deps=true");',
+  "const same = (a, b) => JSON.stringify(Object.entries(a || {}).sort()) === JSON.stringify(Object.entries(b || {}).sort());",
+  'const groups = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];',
+  'const unneeded = (key, name) => key === "peerDependencies" && (legacy || ((site.peerDependenciesMeta || {})[name] || {}).optional === true);',
+  'const listed = (key) => Object.keys(site[key] || {}).every((name) => unneeded(key, name) || Object.hasOwn(packages, "node_modules/" + name));',
+  "process.exit(root && groups.every((key) => same(site[key], root[key]) && listed(key)) ? 0 : 1);",
+].join(" ");
 
 /**
  * The name of the update job's step that runs only when the lockfile isn't up

@@ -238,16 +238,17 @@ for repo-wide rules.
   elsewhere. Installs also wait for the site's setup to write the lockfile (`writesLockfile()` on its workflows): the
   starters' `deploy.yml` (`githubLockfileJobs()` in core's `lockfile-setup.ts`: `lockfile` writes it with
   `LOCKFILE_COMMAND`, `npm install --package-lock-only --ignore-scripts --before=…`, when `LOCKFILE_CHECK` finds
-  `package.json` names what `package-lock.json` doesn't, and `publish-lockfile` publishes it, running none of the site's
-  code, once `LOCKFILE_REGISTRY_CHECK` finds it takes new packages only from `UPDATE_REGISTRY` (GitLab's step runs it
-  too); the starters' GitHub Pages setups check it first in `build` itself (`BUILD_LOCKFILE_STEP`, before any of the
-  site's code), which does nothing else where it's out of date, and only then run the two (`githubLockfileJobs({
-  afterBuild: true })`) and `build-lockfile` (`BUILD_LOCKFILE_JOB`) with the commit published, so a publish that changes
-  no packages waits for no job before the build, while hosts that build every push themselves run them first;
-  `githubUpdateJobs({ lockfile })` checks it before installing anything and waits for the next night where it's out of
-  date (`LOCKFILE_WAIT_STEP`, a step the GitHub backend's `lastRun()` takes for no update)) and `.gitlab-ci.yml`
-  (`gitlabLockfileScript()`, `GITLAB_LOCKFILE_VARIABLES`), and Cloudflare Pages' generated setups. A test keeps the
-  starters' text the same as these. Vercel sites have no workflow, so they get no installs yet.
+  `package.json` names what `package-lock.json` doesn't, in its root's entry or as an entry of its own, and
+  `publish-lockfile` publishes it, running none of the site's code, once `LOCKFILE_REGISTRY_CHECK` finds it takes new
+  packages only from `UPDATE_REGISTRY` (GitLab's step runs it too); the starters' GitHub Pages setups check it first in
+  `build` itself (`BUILD_LOCKFILE_STEP`, before any of the site's code), which does nothing else where it's out of date,
+  and only then run the two (`githubLockfileJobs({ afterBuild: true })`) and `build-lockfile` (`BUILD_LOCKFILE_JOB`)
+  with the commit published, so a publish that changes no packages waits for no job before the build, while hosts that
+  build every push themselves run them first; `githubUpdateJobs({ lockfile })` checks it before installing anything and
+  waits for the next night where it's out of date (`LOCKFILE_WAIT_STEP`, a step the GitHub backend's `lastRun()` takes
+  for no update)) and `.gitlab-ci.yml` (`gitlabLockfileScript()`, `GITLAB_LOCKFILE_VARIABLES`), and Cloudflare Pages'
+  generated setups. A test keeps the starters' text the same as these. Vercel sites have no workflow, so they get no
+  installs yet.
 - **Elsewhere:** the Updates screen warns about releases outside an installed plugin's range (`pluginsOutOfRange()`);
   `planSite({ plugins })` and `create-goodfellow --plugin` (`findPlugin()`, `pluginAsks()`) install them in new sites.
   Tests use `fakePlugins()` and `samplePluginFiles()` from `@goodfellow-cms/core/testing` (npm, jsDelivr, and its file

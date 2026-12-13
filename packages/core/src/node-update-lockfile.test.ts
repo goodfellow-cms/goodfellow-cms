@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UPDATE_LOCKFILE, updateLockfileScript } from "./github-workflows.js";
+import { LOCKFILE_CHECK } from "./lockfile-check.js";
 import { NPM_REGISTRY, VERSION_PACKAGE } from "./updates.js";
 
 /** Tests that start git and Node processes, which can take seconds each while many tests run at once. */
@@ -267,11 +268,35 @@ globalThis.fetch = async (url) => url === ${JSON.stringify(`${NPM_REGISTRY}/${VE
     expect(unlisted.passed).toBe(false);
     expect(unlisted.output).toContain("the update waits until it is written");
     await expect(readFile(join(bin, "record.json"))).rejects.toThrow();
-    // Nor where the job wrote the lockfile first, which it does only where the root's lists differ.
+    // The lockfile check finds such a lockfile out of date too, so the lockfile job or step writes it again and
+    // the update can go ahead after it, rather than waiting for good.
+    git("reset", "--quiet", "--hard", named);
+    expect(() => execFileSync(process.execPath, ["-e", LOCKFILE_CHECK], { cwd: dir, stdio: "ignore" })).toThrow();
+    // Where the job wrote the lockfile first, it did so because that check failed, and ran nothing after, so
+    // what it wrote is kept, as long as package.json is as it was.
+    await write(
+      "package-lock.json",
+      lockfile(
+        { dependencies: plugin.dependencies },
+        { "node_modules/goodfellow-plugin-x": fromNpm("goodfellow-plugin-x", "1.0.0") },
+      ),
+    );
     const unlistedFirst = await run(updateLockfileScript({ writtenFirst: true }));
-    expect(unlistedFirst.passed).toBe(false);
-    expect(unlistedFirst.output).toContain("without an entry of their own");
+    expect(unlistedFirst.passed, unlistedFirst.output).toBe(true);
     await expect(readFile(join(bin, "record.json"))).rejects.toThrow();
+    // Never with an update, which ran the site's code.
+    git("reset", "--quiet", "--hard", named);
+    await writePackage({ ...plugin, dependencies: { ...plugin.dependencies, "@goodfellow-cms/core": "^0.10.0" } });
+    await write(
+      "package-lock.json",
+      lockfile(
+        { dependencies: plugin.dependencies },
+        { "node_modules/goodfellow-plugin-x": fromNpm("goodfellow-plugin-x", "1.0.0") },
+      ),
+    );
+    const unlistedUpdate = await run(updateLockfileScript({ writtenFirst: true }));
+    expect(unlistedUpdate.passed).toBe(false);
+    expect(unlistedUpdate.output).toContain("package-lock.json was not published");
     base = previous;
 
     // Where the job that made the commits wrote the lockfile before running any of the site's code, it's kept.
@@ -327,6 +352,17 @@ globalThis.fetch = async (url) => url === ${JSON.stringify(`${NPM_REGISTRY}/${VE
     const required = await run();
     expect(required.passed).toBe(false);
     expect(required.output).toContain("the update waits until it is written");
+
+    // Unless .npmrc sets legacy-peer-deps, when npm installs no peer, so it writes no entry for one.
+    git("reset", "--quiet", "--hard", base);
+    await write(".npmrc", "legacy-peer-deps=true\n");
+    git("add", "--all");
+    git("commit", "--quiet", "--message", "Install no peers");
+    base = git("rev-parse", "HEAD");
+    await writePackage({ ...UPDATED, peerDependencies: peers.peerDependencies, version: "1.0.1" });
+    await write("package-lock.json", lockfile({ dependencies: UPDATED.dependencies, ...peers }, {}));
+    const legacy = await run();
+    expect(legacy.passed, legacy.output).toBe(true);
   });
 
   it("writes an update's lockfile again in jobs whose lockfile is written first too", async () => {

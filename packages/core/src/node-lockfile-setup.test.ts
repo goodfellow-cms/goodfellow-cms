@@ -23,10 +23,11 @@ const ROOT = join(import.meta.dirname, "../../..");
 const NODE_TIMEOUT = 180_000;
 
 describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
-  async function check(site: unknown, lock?: unknown): Promise<boolean> {
+  async function check(site: unknown, lock?: unknown, npmrc?: string): Promise<boolean> {
     const dir = await mkdtemp(join(tmpdir(), "goodfellow-lockfile-"));
     try {
       await writeFile(join(dir, "package.json"), JSON.stringify(site));
+      if (npmrc !== undefined) await writeFile(join(dir, ".npmrc"), npmrc);
       if (lock !== undefined) await writeFile(join(dir, "package-lock.json"), JSON.stringify(lock));
       execFileSync(process.execPath, ["-e", LOCKFILE_CHECK], { cwd: dir, stdio: "ignore" });
       return true;
@@ -50,6 +51,9 @@ describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
           dependencies: { clsx: "2.1.1", react: "19.3.0" },
           devDependencies: { goodfellow: "0.40.0" },
         },
+        "node_modules/clsx": { version: "2.1.1" },
+        "node_modules/react": { version: "19.3.0" },
+        "node_modules/goodfellow": { version: "0.40.0" },
       },
     };
     expect(await check(site, lock)).toBe(true);
@@ -58,6 +62,23 @@ describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
     ).toBe(false);
     expect(await check({ ...site, devDependencies: { goodfellow: "0.40.1" } }, lock)).toBe(false);
     expect(await check(site)).toBe(false);
+  });
+
+  it("fails where a package package.json names has no entry of its own, so the lockfile is written again", async () => {
+    const site = { name: "site", dependencies: { react: "19.3.0" } };
+    const root = { name: "site", dependencies: { react: "19.3.0" } };
+    expect(await check(site, { packages: { "": root } })).toBe(false);
+    expect(await check(site, { packages: { "": root, "node_modules/react": { version: "19.3.0" } } })).toBe(true);
+  });
+
+  it("needs no entry for a peer npm doesn't install: one marked optional, or any with legacy-peer-deps", async () => {
+    const peers = { name: "site", peerDependencies: { react: "19.3.0" } };
+    const lock = { packages: { "": peers } };
+    // npm installs a required peer, so its entry is needed.
+    expect(await check(peers, lock)).toBe(false);
+    expect(await check({ ...peers, peerDependenciesMeta: { react: { optional: true } } }, lock)).toBe(true);
+    expect(await check(peers, lock, "fund=false\nlegacy-peer-deps = true\n")).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps=false\n")).toBe(false);
   });
 });
 
