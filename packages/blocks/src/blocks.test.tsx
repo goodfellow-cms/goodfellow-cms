@@ -345,7 +345,9 @@ describe("built-in blocks", () => {
       </SiteProvider>,
     );
     expect(code).not.toContain("onerror");
-    expect(code).toContain("<pre><code>&#60;b&#62;let a&#60;/b&#62;</code></pre>");
+    expect(code).toContain(
+      '<pre data-language="javascript"><code class="language-javascript">&#60;b&#62;let a&#60;/b&#62;</code></pre>',
+    );
     // What resolveData highlights is shown.
     const resolved = await render([
       { type: "Code", props: { id: "c", code: "let a = 1;", language: "javascript", title: "", colors: "page" } },
