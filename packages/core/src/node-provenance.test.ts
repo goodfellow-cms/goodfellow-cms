@@ -186,6 +186,43 @@ describe("lockfileMatches", () => {
     expect(lockfileMatches(site, { packages: { ...root, ...react } }, "[section]\nlegacy-peer-deps=true\n")).toBe(
       false,
     );
+    // npm precedence: env > project > user > global.
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, "", {
+        env: { npm_config_legacy_peer_deps: "true" },
+      }),
+    ).toBe(true);
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true\n", {
+        env: { NPM_CONFIG_LEGACY_PEER_DEPS: "false" },
+      }),
+    ).toBe(false);
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, "", {
+        env: {},
+        user: "legacy-peer-deps=true\n",
+      }),
+    ).toBe(true);
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=false\n", {
+        env: {},
+        user: "legacy-peer-deps=true\n",
+      }),
+    ).toBe(false);
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, "", {
+        env: {},
+        user: "",
+        global: "legacy-peer-deps=true\n",
+      }),
+    ).toBe(true);
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, "", {
+        env: {},
+        user: "legacy-peer-deps=false\n",
+        global: "legacy-peer-deps=true\n",
+      }),
+    ).toBe(false);
   });
 });
 

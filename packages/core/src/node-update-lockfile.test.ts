@@ -372,6 +372,21 @@ globalThis.fetch = async (url) => url === ${JSON.stringify(`${NPM_REGISTRY}/${VE
       const legacy = await run(UPDATE_LOCKFILE, { BASE: commitBase });
       expect(legacy.passed, `${npmrc}: ${legacy.output}`).toBe(allowed);
     }
+
+    // Env and user config follow npm precedence: env > project > user.
+    const userConfig = join(dir, ".user-npmrc");
+    await writeFile(userConfig, "legacy-peer-deps=true\n");
+    for (const [extraEnv, allowed] of [
+      [{ npm_config_userconfig: userConfig }, true],
+      [{ npm_config_userconfig: userConfig, npm_config_legacy_peer_deps: "false" }, false],
+      [{ npm_config_legacy_peer_deps: "true" }, true],
+    ] as [Record<string, string>, boolean][]) {
+      git("reset", "--quiet", "--hard", base);
+      await writePackage({ ...UPDATED, peerDependencies: peers.peerDependencies, version: "1.0.1" });
+      await write("package-lock.json", lockfile({ dependencies: UPDATED.dependencies, ...peers }, {}));
+      const result = await run(UPDATE_LOCKFILE, { BASE: base, ...extraEnv });
+      expect(result.passed, `${JSON.stringify(extraEnv)}: ${result.output}`).toBe(allowed);
+    }
   });
 
   it("writes an update's lockfile again in jobs whose lockfile is written first too", async () => {

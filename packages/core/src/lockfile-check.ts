@@ -4,13 +4,31 @@
  */
 
 /**
- * Whether `.npmrc` turns on `legacy-peer-deps`, matching npm's INI and boolean
- * config parsing (`@npmcli/config` + `ini`): ignores comments and sections,
- * handles quoted keys/values and inline `#`/`;` comments, treats a bare key or
- * empty value as true, keeps `false`/`null`/`undefined` false, and lets later
- * lines override earlier ones.
+ * Options for resolving npm's effective `legacy-peer-deps` setting across
+ * environment, project, user, and global config.
  */
-export function hasLegacyPeerDeps(npmrc: string): boolean {
+export interface LegacyPeerDepsOptions {
+  /** Environment variables (e.g. `process.env`). */
+  env?: Record<string, string | undefined>;
+  /** Explicit user `.npmrc` content; overrides reading `userconfig` via `readFile`. */
+  user?: string;
+  /** Explicit global `npmrc` content; overrides reading `globalconfig` via `readFile`. */
+  global?: string;
+  /** Reads a config file path (used to load user and global npmrc when not provided directly). */
+  readFile?: (filePath: string) => string | undefined;
+  /** Home directory used to resolve `~/.npmrc` and `~/` config paths. */
+  home?: string;
+  /** Default global prefix used to locate `<prefix>/etc/npmrc` when `globalconfig` is unset. */
+  globalPrefix?: string;
+}
+
+/**
+ * Whether npm's effective configuration turns on `legacy-peer-deps`, matching
+ * `@npmcli/config` + `ini` precedence: environment (`npm_config_legacy_peer_deps`),
+ * then project `.npmrc`, then user config (`userconfig` / `~/.npmrc`), then
+ * global config (`globalconfig` / `<prefix>/etc/npmrc`), defaulting to `false`.
+ */
+export function hasLegacyPeerDeps(npmrc: string, options: LegacyPeerDepsOptions = {}): boolean {
   const unquote = (raw: string): string => {
     const trimmed = raw.trim();
     if (
@@ -40,29 +58,62 @@ export function hasLegacyPeerDeps(npmrc: string): boolean {
     }
     return (escaped ? `${out}\\` : out).trim();
   };
-  let legacy = false;
-  for (const raw of npmrc.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (!line || line[0] === "#" || line[0] === ";") continue;
-    if (line[0] === "[" && line.indexOf("]") === line.length - 1) break;
-    const eq = line.indexOf("=");
-    if (unquote(eq < 0 ? line : line.slice(0, eq)) !== "legacy-peer-deps") continue;
-    if (eq < 0) {
-      legacy = true;
-      continue;
+  const parse = (text: string): Record<string, string> => {
+    const out: Record<string, string> = Object.create(null);
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line[0] === "#" || line[0] === ";") continue;
+      if (line[0] === "[" && line.indexOf("]") === line.length - 1) break;
+      const eq = line.indexOf("=");
+      const key = unquote(eq < 0 ? line : line.slice(0, eq));
+      out[key] = eq < 0 ? "true" : unquote(line.slice(eq + 1)).trim();
     }
-    const value = unquote(line.slice(eq + 1)).trim();
-    legacy = value !== "false" && value !== "null" && value !== "undefined";
+    return out;
+  };
+  const asBool = (value: string) => value !== "false" && value !== "null" && value !== "undefined";
+  const env: Record<string, string> = Object.create(null);
+  for (const [rawKey, rawVal] of Object.entries(options.env ?? {})) {
+    if (!/^npm_config_/i.test(rawKey) || !rawVal) continue;
+    const key = rawKey.slice(11);
+    env[key.startsWith("//") ? key : key.replace(/(?!^)_/g, "-").toLowerCase()] = rawVal.trim();
   }
-  return legacy;
+  if (env["legacy-peer-deps"] !== undefined) return asBool(env["legacy-peer-deps"]);
+
+  const project = parse(npmrc);
+  if (project["legacy-peer-deps"] !== undefined) return asBool(project["legacy-peer-deps"]);
+
+  const home = options.home ?? options.env?.HOME ?? options.env?.USERPROFILE ?? "";
+  const expand = (p: string) => {
+    if (!p || !home) return p;
+    if (p.startsWith("~/") || p.startsWith("~\\")) return `${home.replace(/[/\\]+$/, "")}/${p.slice(2)}`;
+    return p;
+  };
+  const userPath = expand(
+    env.userconfig || project.userconfig || (home ? `${home.replace(/[/\\]+$/, "")}/.npmrc` : ""),
+  );
+  const userText = options.user ?? (userPath && options.readFile ? (options.readFile(userPath) ?? "") : "");
+  const user = parse(userText);
+  if (user["legacy-peer-deps"] !== undefined) return asBool(user["legacy-peer-deps"]);
+
+  const prefix = env.prefix || user.prefix || options.globalPrefix || "";
+  const globalPath = expand(
+    env.globalconfig ||
+      project.globalconfig ||
+      user.globalconfig ||
+      (prefix ? `${prefix.replace(/[/\\]+$/, "")}/etc/npmrc` : ""),
+  );
+  const globalText = options.global ?? (globalPath && options.readFile ? (options.readFile(globalPath) ?? "") : "");
+  const globalConfig = parse(globalText);
+  return globalConfig["legacy-peer-deps"] !== undefined ? asBool(globalConfig["legacy-peer-deps"]) : false;
 }
 
 /**
  * One-line Node.js snippet defining `legacyPeerDeps(text)`, matching
- * `hasLegacyPeerDeps()` with no single quotes or `$` (for YAML and GitLab).
+ * `hasLegacyPeerDeps()` across environment, project, user, and global npm
+ * config with no single quotes or `$` (for YAML and GitLab).
  */
 export const LEGACY_PEER_DEPS_FN =
-  'const legacyPeerDeps = (text) => { const unq = (s) => { const t = s.trim(); if (t.length >= 2 && ((t[0] === "\\"" && t.endsWith("\\"")) || (t[0] === "\\x27" && t.endsWith("\\x27")))) { if (t[0] === "\\"") { try { return String(JSON.parse(t)); } catch {} } return t.slice(1, -1); } let esc = false, out = ""; for (const c of t) { if (esc) { out += "\\\\;#".includes(c) ? c : "\\\\" + c; esc = false; } else if (c === "#" || c === ";") break; else if (c === "\\\\") esc = true; else out += c; } return (esc ? out + "\\\\" : out).trim(); }; let on = false; for (const raw of text.split(/\\r?\\n/)) { const line = raw.trim(); if (!line || line[0] === "#" || line[0] === ";") continue; if (line[0] === "[" && line.indexOf("]") === line.length - 1) break; const eq = line.indexOf("="); if (unq(eq < 0 ? line : line.slice(0, eq)) !== "legacy-peer-deps") continue; if (eq < 0) { on = true; continue; } const val = unq(line.slice(eq + 1)).trim(); on = val !== "false" && val !== "null" && val !== "undefined"; } return on; };';
+  'const legacyPeerDeps = (projectText) => { const _fs = require("fs"), _os = require("os"), _path = require("path"); const unq = (s) => { const t = s.trim(); if (t.length >= 2 && ((t[0] === "\\"" && t.endsWith("\\"")) || (t[0] === "\\x27" && t.endsWith("\\x27")))) { if (t[0] === "\\"") { try { return String(JSON.parse(t)); } catch {} } return t.slice(1, -1); } let esc = false, out = ""; for (const c of t) { if (esc) { out += "\\\\;#".includes(c) ? c : "\\\\" + c; esc = false; } else if (c === "#" || c === ";") break; else if (c === "\\\\") esc = true; else out += c; } return (esc ? out + "\\\\" : out).trim(); }; const parse = (text) => { const res = Object.create(null); for (const raw of (text || "").split(/\\r?\\n/)) { const line = raw.trim(); if (!line || line[0] === "#" || line[0] === ";") continue; if (line[0] === "[" && line.indexOf("]") === line.length - 1) break; const eq = line.indexOf("="); res[unq(eq < 0 ? line : line.slice(0, eq))] = eq < 0 ? "true" : unq(line.slice(eq + 1)).trim(); } return res; }; const bool = (v) => v !== "false" && v !== "null" && v !== "undefined"; const readF = (p) => { try { return p ? _fs.readFileSync(p, "utf8") : ""; } catch { return ""; } }; const home = process.env.HOME || process.env.USERPROFILE || _os.homedir(); const expand = (p) => (p && home && (p.startsWith("~/") || p.startsWith("~\\\\")) ? _path.resolve(home, p.slice(2)) : p); const env = Object.create(null); for (const [k, v] of Object.entries(process.env)) { if (!/^npm_config_/i.test(k) || !v) continue; const nk = k.slice(11); env[nk.startsWith("//") ? nk : nk.replace(/(?!^)_/g, "-").toLowerCase()] = v.trim(); } if (env["legacy-peer-deps"] !== undefined) return bool(env["legacy-peer-deps"]); const proj = parse(projectText); if (proj["legacy-peer-deps"] !== undefined) return bool(proj["legacy-peer-deps"]); const user = parse(readF(expand(env.userconfig || proj.userconfig || (home ? _path.join(home, ".npmrc") : "")))); if (user["legacy-peer-deps"] !== undefined) return bool(user["legacy-peer-deps"]); const gPrefix = env.prefix || user.prefix || (process.platform === "win32" ? (process.env.APPDATA ? _path.join(process.env.APPDATA, "npm") : _path.dirname(process.execPath)) : (process.env.PREFIX || _path.dirname(_path.dirname(process.execPath)))); const glob = parse(readF(expand(env.globalconfig || proj.globalconfig || user.globalconfig || (gPrefix ? _path.join(gPrefix, "etc", "npmrc") : "")))); return glob["legacy-peer-deps"] !== undefined ? bool(glob["legacy-peer-deps"]) : false; };';
 
 /**
  * A Node.js script that exits with 1 when `package.json` names packages, or

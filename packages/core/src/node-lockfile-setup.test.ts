@@ -23,13 +23,22 @@ const ROOT = join(import.meta.dirname, "../../..");
 const NODE_TIMEOUT = 180_000;
 
 describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
-  async function check(site: unknown, lock?: unknown, npmrc?: string): Promise<boolean> {
+  async function check(
+    site: unknown,
+    lock?: unknown,
+    npmrc?: string,
+    env?: Record<string, string | undefined>,
+  ): Promise<boolean> {
     const dir = await mkdtemp(join(tmpdir(), "goodfellow-lockfile-"));
     try {
       await writeFile(join(dir, "package.json"), JSON.stringify(site));
       if (npmrc !== undefined) await writeFile(join(dir, ".npmrc"), npmrc);
       if (lock !== undefined) await writeFile(join(dir, "package-lock.json"), JSON.stringify(lock));
-      execFileSync(process.execPath, ["-e", LOCKFILE_CHECK], { cwd: dir, stdio: "ignore" });
+      execFileSync(process.execPath, ["-e", LOCKFILE_CHECK], {
+        cwd: dir,
+        stdio: "ignore",
+        env: env ? { ...process.env, ...env } : process.env,
+      });
       return true;
     } catch {
       return false;
@@ -95,6 +104,31 @@ describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
     expect(await check(peers, lock, "[section]\nlegacy-peer-deps=true\n")).toBe(false);
     expect(LOCKFILE_CHECK).not.toContain("'");
     expect(LOCKFILE_CHECK).not.toContain("$");
+
+    // npm precedence: env > project > user > global.
+    const cfgDir = await mkdtemp(join(tmpdir(), "goodfellow-npmrc-"));
+    try {
+      const userRc = join(cfgDir, "user.npmrc");
+      const globalRc = join(cfgDir, "global.npmrc");
+      await writeFile(userRc, "legacy-peer-deps=true\n");
+      await writeFile(globalRc, "legacy-peer-deps=true\n");
+      expect(await check(peers, lock, "", { npm_config_legacy_peer_deps: "true" })).toBe(true);
+      expect(await check(peers, lock, "legacy-peer-deps=true\n", { NPM_CONFIG_LEGACY_PEER_DEPS: "false" })).toBe(false);
+      expect(await check(peers, lock, "", { npm_config_userconfig: userRc })).toBe(true);
+      expect(await check(peers, lock, "legacy-peer-deps=false\n", { npm_config_userconfig: userRc })).toBe(false);
+      expect(
+        await check(peers, lock, "", {
+          npm_config_userconfig: join(cfgDir, "missing"),
+          npm_config_globalconfig: globalRc,
+        }),
+      ).toBe(true);
+      await writeFile(userRc, "legacy-peer-deps=false\n");
+      expect(await check(peers, lock, "", { npm_config_userconfig: userRc, npm_config_globalconfig: globalRc })).toBe(
+        false,
+      );
+    } finally {
+      await rm(cfgDir, { recursive: true, force: true });
+    }
   });
 });
 
