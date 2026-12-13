@@ -358,7 +358,7 @@ describe("search engines", () => {
           "x-default": "https://parish.example/about/",
         },
       },
-      { url: "https://parish.example/news/choir/" },
+      { url: "https://parish.example/news/choir/", lastModified: "2026-11-08" },
     ]);
     const [website] = structuredData(content, await pageAt("/es", content));
     expect(website).toMatchObject({ name: "San José", url: "https://parish.example/es/", inLanguage: "es" });

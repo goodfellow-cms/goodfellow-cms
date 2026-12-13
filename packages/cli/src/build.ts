@@ -415,12 +415,13 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
     if (url) {
       // Pages hidden from search engines, and "Page not found", aren't in the sitemap. Translations list each other.
       const listed = sitemapPages(content, pages);
-      const urls = listed.map(({ url: loc, alternates }) => {
+      const urls = listed.map(({ url: loc, lastModified, alternates }) => {
+        const modified = lastModified ? `<lastmod>${escapeXml(lastModified)}</lastmod>` : "";
         const links = Object.entries(alternates ?? {}).map(
           ([language, href]) =>
             `<xhtml:link rel="alternate" hreflang="${escapeXml(language)}" href="${escapeXml(href)}"/>`,
         );
-        return `  <url><loc>${escapeXml(loc)}</loc>${links.join("")}</url>`;
+        return `  <url><loc>${escapeXml(loc)}</loc>${modified}${links.join("")}</url>`;
       });
       const namespaces = listed.some((page) => page.alternates)
         ? ' xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml"'

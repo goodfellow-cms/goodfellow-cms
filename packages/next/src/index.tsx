@@ -361,7 +361,11 @@ export function pageMetadata(
     ...(head.favicon && { icons: { icon: withBase(head.favicon, basePath) } }),
     openGraph: {
       ...(head.type === "article"
-        ? { type: "article", ...(head.publishedTime && { publishedTime: head.publishedTime }) }
+        ? {
+            type: "article",
+            ...(head.publishedTime && { publishedTime: head.publishedTime }),
+            ...(head.modifiedTime && { modifiedTime: head.modifiedTime }),
+          }
         : { type: "website" }),
       siteName: head.siteName,
       locale: head.locale,
@@ -698,8 +702,9 @@ export function goodfellowPages(config: GoodfellowConfig, options: GoodfellowPag
     /** For `app/sitemap.ts`: every page but "Page not found" and pages hidden from search engines, once the site's address is set. */
     async sitemap(): Promise<MetadataRoute.Sitemap> {
       const content = await site();
-      return sitemapPages(content, exportedPages(content, config.blocks)).map(({ url, alternates }) => ({
+      return sitemapPages(content, exportedPages(content, config.blocks)).map(({ url, lastModified, alternates }) => ({
         url,
+        ...(lastModified && { lastModified }),
         ...(alternates && { alternates: { languages: alternates } }),
       }));
     },

@@ -2,7 +2,14 @@ import { codeStyle, type SiteSettings } from "@goodfellow-cms/core";
 import { classNameField, useParts, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 import { CopyButton } from "./copy-button.js";
-import { CODE_LANGUAGES, type CodeColors, type CodeLanguage, highlightCode, loadHighlighter } from "./highlight.js";
+import {
+  CODE_LANGUAGES,
+  type CodeColors,
+  type CodeLanguage,
+  codeLanguage,
+  highlightCode,
+  loadHighlighter,
+} from "./highlight.js";
 import { escapedHtml, wasMadeHere } from "./made-html.js";
 import { options } from "./options.js";
 import { CODE_PARTS } from "./parts.js";
@@ -97,14 +104,21 @@ export const Code: ComponentConfig<CodeProps> = withParts(
     },
     // Only what resolveData highlighted here, never what the page's file says: until then, or where it's never
     // called, the code as text.
-    render: ({ code, html, title, copyLabel, className }) => (
-      <CodeView
-        html={wasMadeHere(html) ? html : `<pre><code>${escapedHtml(code ?? "")}</code></pre>`}
-        title={title || undefined}
-        copyLabel={copyLabel || undefined}
-        className={className}
-      />
-    ),
+    render: ({ code, language, html, title, copyLabel, className }) => {
+      const lang = codeLanguage(language ?? "") ?? "text";
+      return (
+        <CodeView
+          html={
+            wasMadeHere(html)
+              ? html
+              : `<pre data-language="${lang}"><code class="language-${lang}">${escapedHtml(code ?? "")}</code></pre>`
+          }
+          title={title || undefined}
+          copyLabel={copyLabel || undefined}
+          className={className}
+        />
+      );
+    },
   },
   CODE_PARTS,
 );

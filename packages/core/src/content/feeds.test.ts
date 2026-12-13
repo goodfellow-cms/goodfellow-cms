@@ -196,4 +196,35 @@ describe("structured data", () => {
     // 2:30 doesn't happen the night clocks go forward: it's the instant of 3:30, as everything else reads it.
     expect(zonedIso("2026-03-08T02:30", "America/New_York")).toBe("2026-03-08T03:30:00-04:00");
   });
+
+  it("includes sameAs on Organization, and Person author and dateModified on articles when present", async () => {
+    const home = await page("/", {
+      sameAs: ["https://github.com/st-joseph", "https://en.wikipedia.org/wiki/St_Joseph"],
+    });
+    expect(home[1]).toMatchObject({
+      "@type": "Organization",
+      sameAs: ["https://github.com/st-joseph", "https://en.wikipedia.org/wiki/St_Joseph"],
+    });
+
+    const content = await site();
+    const news = content.collections.find((collection) => collection.id === "news");
+    const fairEntry = news?.entries.find((entry) => entry.slug === "fair");
+    if (!news || !fairEntry) throw new Error("Missing news/fair fixture");
+    news.settings.fields.push(
+      { name: "updated", label: "Updated", type: "date" },
+      { name: "author", label: "Author", type: "text" },
+    );
+    fairEntry.content.fields.updated = "2026-11-15";
+    fairEntry.content.fields.author = "Jane Doe";
+    const fair = allPages(content).find((candidate) => candidate.path === "/news/fair");
+    if (!fair) throw new Error("Missing /news/fair");
+    expect(structuredData(content, fair, "2026-11-01")).toEqual([
+      expect.objectContaining({
+        "@type": "Article",
+        datePublished: "2026-11-01",
+        dateModified: "2026-11-15",
+        author: { "@type": "Person", name: "Jane Doe" },
+      }),
+    ]);
+  });
 });

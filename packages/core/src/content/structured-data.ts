@@ -43,11 +43,13 @@ function organization(content: SiteContent, siteUrl: string): StructuredData {
   const { settings } = content;
   const logo = full(siteUrl, settings.logo?.src);
   const contact = settings.contact;
+  const sameAs = settings.sameAs?.length ? settings.sameAs : undefined;
   return {
     "@type": "Organization",
     name: settings.title,
     url: absoluteUrl(siteUrl, "/"),
     ...(logo && { logo }),
+    ...(sameAs && { sameAs }),
     ...(contact?.email && { email: contact.email }),
     ...(contact?.phone && { telephone: contact.phone }),
     ...(contact?.address && {
@@ -103,19 +105,21 @@ function articleData(content: SiteContent, collection: Collection, entry: Entry,
   if (!details.date) return undefined;
   const image = full(siteUrl, details.image);
   const publisher = organization(content, siteUrl);
+  const author = details.author ? { "@type": "Person", name: details.author } : publisher;
   return {
     "@type": "Article",
     inLanguage: content.settings.language,
     // Search engines show headlines of up to 110 characters.
     headline: details.title.length > 110 ? `${details.title.slice(0, 109)}…` : details.title,
     datePublished: details.date,
+    ...(details.updated && { dateModified: details.updated }),
     ...(details.summary && { description: details.summary }),
     ...(image && { image: [image] }),
     ...(entry.path && {
       url: pageUrl(content.settings, siteUrl, entry.path),
       mainEntityOfPage: pageUrl(content.settings, siteUrl, entry.path),
     }),
-    author: publisher,
+    author,
     publisher,
   };
 }

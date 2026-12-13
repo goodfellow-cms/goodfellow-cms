@@ -120,6 +120,9 @@ function cleanSettings(draft: SiteSettings): unknown {
       ? { src: draft.logo.src.trim(), alt: draft.logo.alt, ...(darkLogo && { darkSrc: darkLogo }) }
       : undefined,
     contact: cleanContact(draft.contact),
+    sameAs: draft.sameAs?.map((link) => link.trim()).filter(Boolean).length
+      ? draft.sameAs.map((link) => link.trim()).filter(Boolean)
+      : undefined,
     forms: cleanForms(draft.forms),
     consent: cleanConsent(draft.consent, draft.language),
     theme: {
@@ -451,6 +454,24 @@ function GeneralTab({
         value={draft.contact?.email ?? ""}
         onChange={(email) => onChange({ ...draft, contact: { ...draft.contact, email } })}
       />
+      <Field
+        label={t("general.sameAs")}
+        hint={t("general.sameAsHint")}
+        error={Object.entries(errors).find(([key]) => key === "sameAs" || key.startsWith("sameAs."))?.[1]}
+      >
+        {(props) => (
+          <textarea
+            {...props}
+            className="gfa-input"
+            rows={3}
+            value={(draft.sameAs ?? []).join("\n")}
+            onChange={(event) => {
+              const lines = event.target.value.split("\n");
+              onChange({ ...draft, sameAs: lines.some((line) => line.trim()) ? lines : undefined });
+            }}
+          />
+        )}
+      </Field>
 
       <FormsSettings forms={draft.forms} error={formsError} onChange={(forms) => onChange({ ...draft, forms })} />
 
