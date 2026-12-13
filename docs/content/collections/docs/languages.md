@@ -10,7 +10,7 @@ A site can be in more than one language, such as a parish with Masses in English
 
 ## Adding a language
 
-In **Site Settings**, the **Languages** tab has the main language and a button, **Add a language**. Give the new language its code, such as `es`, `fr`, or `pt-BR`. It's named in its own language (Español, Français, Português) unless you name it yourself, and it can have the site's name, description, and page title pattern in that language. Publish, and the language is ready for pages.
+In **Site Settings**, the **Languages** tab has the main language and a button, **Add a language**. Give the new language its code, such as `es`, `fr`, or `pt-BR`. It's named in its own language (Español, Français, Português) unless you name it yourself, and it can have the site's name, description, page title pattern, and [skip link](/docs/layout-and-settings#header-and-footer) in that language. Publish, and the language is ready for pages.
 
 A language's code is where its pages go, so it can't change once it's published, and the main language's code can't change while the site has pages or items in other languages. A language can be removed once nothing is in it.
 
@@ -128,7 +128,7 @@ A developer or a translation tool can write the files too:
 
 What the languages are and what translates what is all in [content files](/docs/content-files):
 
-- `content/site.json`: `languages`, a list of `{ code, name }`, besides the main `language` and its optional `languageName`, and `translations`, each language's `title`, `description`, and `titleTemplate`.
+- `content/site.json`: `languages`, a list of `{ code, name }`, besides the main `language` and its optional `languageName`, and `translations`, each language's `title`, `description`, `titleTemplate`, and `skipLink`. The main language's skip link words are `skipLink` in the settings themselves.
 - `content/menus.json`: `languages`, each language's own menus by name.
 - Pages: a translation's file has `translationOf`, the address of the page it translates, and `translatedFrom`, a hash of that page's content when it was translated, which says whether it's out of date. A page under a language's code without `translationOf` is a page of its own in that language.
 - Items: `inLanguage`, the item's language, besides `translationOf` (the name of the item it translates) and `translatedFrom`. Markdown items have them in their front matter.

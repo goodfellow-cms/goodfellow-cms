@@ -782,6 +782,7 @@ export {
   type SiteSettings,
   type SyncedBlockFile,
   siteSettingsSchema,
+  skipLinkDefault,
   syncedBlockFileSchema,
   THEME_COLORS,
   type Theme,

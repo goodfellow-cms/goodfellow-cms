@@ -221,6 +221,15 @@ export function consentDefaults(language: string | undefined): ConsentWords {
   return (code && CONSENT_DEFAULTS_IN[code]) || CONSENT_DEFAULTS;
 }
 
+/** The skip link's words until an owner changes them, by language, for the languages there are words for. */
+const SKIP_LINK_DEFAULTS: Record<string, string> = { en: "Skip to content", es: "Saltar al contenido" };
+
+/** The skip link's words until an owner changes them, in a language (`es`, `es-MX`), or in English where there are none. */
+export function skipLinkDefault(language: string | undefined): string {
+  const code = language?.toLowerCase().split("-")[0];
+  return (code && SKIP_LINK_DEFAULTS[code]) || "Skip to content";
+}
+
 /**
  * Consent settings with the words left as they come in language `from`
  * (English unless it's given) in `language`'s own words, where it has some.
@@ -310,6 +319,8 @@ const settingsTranslation = z.object({
   titleTemplate: z.string().optional(),
   /** The consent notice's words in the language. */
   consent: z.object(consentWords).partial().optional(),
+  /** The skip link's words in the language. */
+  skipLink: z.string().optional(),
 });
 
 /** An address visit counts load from or send to, as `statsAddress()` accepts it. */
@@ -345,6 +356,11 @@ export const siteSettingsSchema = z
      * Search engines still list it. Off where it's missing.
      */
     noAiTraining: z.boolean().optional(),
+    /**
+     * The words of the link at the top of each page with a site header that skips
+     * to its content, in the main language. Without them, `skipLinkDefault()`'s.
+     */
+    skipLink: z.string().optional(),
     /** The site's main language, whose pages are at the root of its address. */
     language: z.string().default("en"),
     /** The main language's name as visitors see it in a language switch, such as "English". Worked out from its code if left out. */

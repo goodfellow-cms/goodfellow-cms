@@ -2,9 +2,11 @@ import {
   isAddedPage,
   isMembersCollection,
   isScriptUrl,
+  mainLanguage,
   neverIndexed,
   type PageCredit,
   pathLanguage,
+  skipLinkDefault,
   VISIBILITY_PROP,
 } from "@goodfellow-cms/core";
 import type { Config, Data, Metadata } from "@puckeditor/core";
@@ -42,13 +44,15 @@ export interface PageContentProps {
 /** Where the skip link goes: the page's own content, past the site's header. */
 export const MAIN_ID = "gf-main";
 
-/** The skip link's words, by language, for the languages there are words for; English for the rest. */
-const SKIP_LINK_WORDS: Record<string, string> = { en: "Skip to content", es: "Saltar al contenido" };
-
-/** The skip link's words in a language (`es`, `es-MX`), or in English where there are none in it. */
-export function skipLinkWords(language: string | undefined): string {
-  const code = language?.toLowerCase().split("-")[0];
-  return (code && SKIP_LINK_WORDS[code]) || "Skip to content";
+/**
+ * The skip link's words: the site's own in the page's language (Site Settings,
+ * and each language's in Languages), else `skipLinkDefault()`'s in it.
+ */
+export function skipLinkWords(site: Pick<SiteContextValue, "settings" | "path">): string {
+  const language = skipLinkLanguage(site);
+  const { settings } = site;
+  const own = language === mainLanguage(settings) ? settings.skipLink : settings.translations?.[language]?.skipLink;
+  return own?.trim() || skipLinkDefault(language);
 }
 
 /**
@@ -67,7 +71,7 @@ export function skipLinkLanguage(site: Pick<SiteContextValue, "settings" | "path
 function SkipLink({ site }: { site: SiteContextValue }) {
   return (
     <a href={`#${MAIN_ID}`} className="gf-skip-link">
-      {skipLinkWords(skipLinkLanguage(site))}
+      {skipLinkWords(site)}
     </a>
   );
 }

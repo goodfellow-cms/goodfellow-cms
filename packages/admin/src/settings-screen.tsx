@@ -14,6 +14,7 @@ import {
   formTarget,
   HeadCodeError,
   type Menus,
+  mainLanguage,
   menusFileSchema,
   parseHeadCode,
   type Redirect,
@@ -27,6 +28,7 @@ import {
   searchEngine,
   serializeContent,
   siteSettingsSchema,
+  skipLinkDefault,
   storedRedirects,
   THEME_COLORS,
   type ThemeColor,
@@ -114,6 +116,7 @@ function cleanSettings(draft: SiteSettings): unknown {
     // Pagefind, the default, isn't written down.
     search: draft.search && draft.search.engine !== "pagefind" ? draft.search : undefined,
     timeZone: optional(draft.timeZone),
+    skipLink: optional(draft.skipLink),
     favicon: optional(draft.favicon),
     socialImage: optional(draft.socialImage),
     logo: draft.logo?.src.trim()
@@ -361,7 +364,7 @@ function GeneralTab({
   onChange: (draft: SiteSettings) => void;
 }) {
   const t = useStrings();
-  const text = (key: "title" | "description" | "url" | "titleTemplate" | "favicon" | "socialImage") => ({
+  const text = (key: "title" | "description" | "url" | "titleTemplate" | "skipLink" | "favicon" | "socialImage") => ({
     value: draft[key] ?? "",
     error: errors[key],
     onChange: (value: string) => onChange({ ...draft, [key]: value }),
@@ -388,6 +391,12 @@ function GeneralTab({
       </label>
       <p className="gfa-hint">{t("general.externalLinksInNewTabHint")}</p>
       <TextField label={t("general.titleTemplate")} hint={t("general.titleTemplateHint")} {...text("titleTemplate")} />
+      <TextField
+        label={t("general.skipLink")}
+        hint={t("general.skipLinkHint")}
+        placeholder={skipLinkDefault(mainLanguage(draft))}
+        {...text("skipLink")}
+      />
       <TimeZoneField value={draft.timeZone ?? ""} onChange={(timeZone) => onChange({ ...draft, timeZone })} />
       <MediaField
         label={t("general.logo")}
