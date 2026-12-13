@@ -59,9 +59,9 @@ function mix(first: string, share: number, second: string): string {
 }
 
 describe("theme.css", () => {
-  it("gives form fields a border WCAG's 3:1 for controls allows, light and dark", () => {
+  it("gives form fields a border WCAG's 3:1 for controls allows, light and dark, where the theme gives none", () => {
     const share =
-      /--color-field: var\(--input, color-mix\(in oklab, var\(--foreground\) (\d+)%, var\(--background\)\)\)/.exec(
+      /--color-field: var\(--input, var\(--gf-field, color-mix\(in oklab, var\(--foreground\) (\d+)%, var\(--background\)\)\)\)/.exec(
         css,
       )?.[1];
     expect(share).toBeDefined();

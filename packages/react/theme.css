@@ -44,10 +44,11 @@
   --color-destructive: var(--destructive, #dc2626);
   --color-input: var(--input, var(--border));
   /*
-   * A form field's edge (border-field): mixed from the text and background, not the border, so it has WCAG's 3:1 for
-   * controls either way. Its own color, as shadcn/ui's outline buttons and tabs also fill themselves with the input's.
+   * A form field's edge (border-field): the theme's border made only as much darker or lighter as WCAG's 3:1 for
+   * controls needs (`--gf-field`, from themeToCss()), or, where the theme's colors can't be read, a mix of the text and
+   * background. Its own color, as shadcn/ui's outline buttons and tabs also fill themselves with the input's.
    */
-  --color-field: var(--input, color-mix(in oklab, var(--foreground) 45%, var(--background)));
+  --color-field: var(--input, var(--gf-field, color-mix(in oklab, var(--foreground) 45%, var(--background))));
   --color-ring: var(--ring, var(--primary));
   --font-sans: var(--gf-font-body);
   --font-body: var(--gf-font-body);

@@ -67,8 +67,10 @@ Detailed reference for Puck integration and built-in blocks. Read
 - **Complete class names:** write Tailwind classes as complete strings, using lookup tables for options
   (`{ sm: "gap-3", md: "gap-6" }`). Never build class names from parts, or Tailwind won't find them.
 - **Theme tokens:** style with theme classes (`bg-primary`, `text-muted-foreground`, `font-heading`, `rounded-lg`)
-  rather than fixed colors, so blocks follow the site's theme. Form fields' edges use `border-field`, mixed from the
-  text and background for WCAG's 3:1, not `border-input`, which shadcn/ui's dark outline buttons and tabs fill with.
+  rather than fixed colors, so blocks follow the site's theme. Form fields' edges use `border-field`, not
+  `border-input`, which shadcn/ui's dark outline buttons and tabs fill with: the theme's border, which `themeToCss()`
+  makes only as much darker or lighter as WCAG's 3:1 needs (`--gf-field`, `CONTROL_CONTRAST`), or a mix of the text and
+  background where it can't read the colors.
 - **Dark mode** is off until a site turns it on (`theme.darkMode` in `content/site.json`, with `theme.darkColors` and
   `logo.darkSrc`). Then `themeToCss()` adds dark colors (`darkThemeColor()`, falling back to
   `DEFAULT_DARK_THEME_COLORS`) for `prefers-color-scheme: dark`, and pages get
