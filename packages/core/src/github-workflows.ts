@@ -5,7 +5,7 @@
  * repository and keep no credentials in it, and the jobs that publish run none
  * of the site's code.
  */
-import { LOCKFILE_CHECK, LOCKFILE_WAIT_STEP } from "./lockfile-check.js";
+import { LEGACY_PEER_DEPS_FN, LOCKFILE_CHECK, LOCKFILE_WAIT_STEP } from "./lockfile-check.js";
 import { RELEASE_AGE_DAYS } from "./npm-packages.js";
 import { NPM_REGISTRY, VERSION_PACKAGE } from "./updates.js";
 
@@ -210,7 +210,8 @@ export function updateLockfileScript({ writtenFirst = false }: { writtenFirst?: 
     "const named = Boolean(site) && root !== undefined && groups.every((key) => same(own(site, key), own(root, key)));",
     // As `LOCKFILE_CHECK` asks: npm writes no entry for a peer it doesn't install, one marked optional or any
     // where .npmrc sets legacy-peer-deps, so those need none.
-    'const legacy = (show(base, ".npmrc") || "").split("\\n").some((line) => line.replace(/\\s/g, "") === "legacy-peer-deps=true");',
+    LEGACY_PEER_DEPS_FN,
+    'const legacy = legacyPeerDeps(show(base, ".npmrc") || "");',
     'const unneeded = (key, name) => key === "peerDependencies" && (legacy || own(own(own(site, "peerDependenciesMeta"), name), "optional") === true);',
     'const listed = named && groups.every((key) => Object.keys(object(own(site, key))).every((name) => unneeded(key, name) || own(own(was, "packages"), "node_modules/" + name) !== undefined));',
     // Where the job wrote the lockfile first, it did so exactly where `LOCKFILE_CHECK` failed, and then ran nothing else.

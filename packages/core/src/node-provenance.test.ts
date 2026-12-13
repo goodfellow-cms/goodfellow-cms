@@ -165,6 +165,27 @@ describe("lockfileMatches", () => {
       ),
     ).toBe(true);
     expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true\n")).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, 'legacy-peer-deps="true"\n')).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps='true'\n")).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true # comment\n")).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true ; comment\n")).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, 'legacy-peer-deps="true" # comment\r\n')).toBe(
+      true,
+    );
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps\n")).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=\n")).toBe(true);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=false\n")).toBe(false);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, 'legacy-peer-deps="false"\n')).toBe(false);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps='false'\n")).toBe(false);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=false # comment\n")).toBe(
+      false,
+    );
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, "legacy-peer-deps=true\nlegacy-peer-deps=false\n"),
+    ).toBe(false);
+    expect(lockfileMatches(site, { packages: { ...root, ...react } }, "[section]\nlegacy-peer-deps=true\n")).toBe(
+      false,
+    );
   });
 });
 

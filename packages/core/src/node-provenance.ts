@@ -24,6 +24,7 @@ import {
   earlyInstallsIn,
   type ProvenanceProblem,
 } from "./early-installs.js";
+import { hasLegacyPeerDeps } from "./lockfile-check.js";
 import { getPackageJson, oldEnough, type PackageFetch, packageMetadataUrl, RELEASE_AGE_DAYS } from "./npm-packages.js";
 import { parseInstalledPlugins } from "./plugin-packages.js";
 import {
@@ -298,7 +299,7 @@ export function lockfileMatches(
   const same = (a: unknown, b: unknown) =>
     JSON.stringify(Object.entries((a as object) ?? {}).sort()) ===
     JSON.stringify(Object.entries((b as object) ?? {}).sort());
-  const legacy = npmrc.split("\n").some((line) => line.replace(/\s/g, "") === "legacy-peer-deps=true");
+  const legacy = hasLegacyPeerDeps(npmrc);
   const meta = (site.peerDependenciesMeta ?? {}) as Record<string, { optional?: unknown } | undefined>;
   const unneeded = (key: string, name: string) =>
     key === "peerDependencies" && (legacy || meta[name]?.optional === true);

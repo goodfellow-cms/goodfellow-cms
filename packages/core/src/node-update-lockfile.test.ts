@@ -353,16 +353,25 @@ globalThis.fetch = async (url) => url === ${JSON.stringify(`${NPM_REGISTRY}/${VE
     expect(required.passed).toBe(false);
     expect(required.output).toContain("the update waits until it is written");
 
-    // Unless .npmrc sets legacy-peer-deps, when npm installs no peer, so it writes no entry for one.
-    git("reset", "--quiet", "--hard", base);
-    await write(".npmrc", "legacy-peer-deps=true\n");
-    git("add", "--all");
-    git("commit", "--quiet", "--message", "Install no peers");
-    base = git("rev-parse", "HEAD");
-    await writePackage({ ...UPDATED, peerDependencies: peers.peerDependencies, version: "1.0.1" });
-    await write("package-lock.json", lockfile({ dependencies: UPDATED.dependencies, ...peers }, {}));
-    const legacy = await run();
-    expect(legacy.passed, legacy.output).toBe(true);
+    // Unless .npmrc sets legacy-peer-deps (plain, quoted, or inline-commented), when npm installs no peer.
+    for (const [npmrc, allowed] of [
+      ["legacy-peer-deps=true\n", true],
+      ['legacy-peer-deps="true"\n', true],
+      ["legacy-peer-deps='true'\n", true],
+      ["legacy-peer-deps=true # comment\n", true],
+      ['legacy-peer-deps="false"\n', false],
+      ["legacy-peer-deps=true\nlegacy-peer-deps=false\n", false],
+    ] as const) {
+      git("reset", "--quiet", "--hard", base);
+      await write(".npmrc", npmrc);
+      git("add", "--all");
+      git("commit", "--quiet", "--message", "Configure legacy-peer-deps");
+      const commitBase = git("rev-parse", "HEAD");
+      await writePackage({ ...UPDATED, peerDependencies: peers.peerDependencies, version: "1.0.1" });
+      await write("package-lock.json", lockfile({ dependencies: UPDATED.dependencies, ...peers }, {}));
+      const legacy = await run(UPDATE_LOCKFILE, { BASE: commitBase });
+      expect(legacy.passed, `${npmrc}: ${legacy.output}`).toBe(allowed);
+    }
   });
 
   it("writes an update's lockfile again in jobs whose lockfile is written first too", async () => {

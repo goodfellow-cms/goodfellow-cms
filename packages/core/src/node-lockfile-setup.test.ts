@@ -78,7 +78,23 @@ describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
     expect(await check(peers, lock)).toBe(false);
     expect(await check({ ...peers, peerDependenciesMeta: { react: { optional: true } } }, lock)).toBe(true);
     expect(await check(peers, lock, "fund=false\nlegacy-peer-deps = true\n")).toBe(true);
+    expect(await check(peers, lock, 'legacy-peer-deps="true"\n')).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps='true'\n")).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps=true # comment\n")).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps=true ; comment\n")).toBe(true);
+    expect(await check(peers, lock, 'legacy-peer-deps="true" # comment\r\n')).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps\n")).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps=\n")).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps=false\nlegacy-peer-deps=true\n")).toBe(true);
     expect(await check(peers, lock, "legacy-peer-deps=false\n")).toBe(false);
+    expect(await check(peers, lock, 'legacy-peer-deps="false"\n')).toBe(false);
+    expect(await check(peers, lock, "legacy-peer-deps='false'\n")).toBe(false);
+    expect(await check(peers, lock, "legacy-peer-deps=false # comment\n")).toBe(false);
+    expect(await check(peers, lock, "legacy-peer-deps=true\nlegacy-peer-deps=false\n")).toBe(false);
+    expect(await check(peers, lock, "# legacy-peer-deps=true\n")).toBe(false);
+    expect(await check(peers, lock, "[section]\nlegacy-peer-deps=true\n")).toBe(false);
+    expect(LOCKFILE_CHECK).not.toContain("'");
+    expect(LOCKFILE_CHECK).not.toContain("$");
   });
 });
 
