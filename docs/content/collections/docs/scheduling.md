@@ -10,7 +10,7 @@ A page or a collection's item can be on the site only from a time, until a time,
 
 ## Scheduling a page or item
 
-On **Pages**, choose **Schedule** beside a page. In an item's editor, the times are at the end of its fields. Fill in either or both:
+On **Pages**, open a page's **More actions** menu (**⋯**) and choose **Schedule**. In an item's editor, the times are at the end of its fields. Fill in either or both:
 
 - **Show from**: the page or item isn't on the site before this time. Leave it empty to show it as soon as it's published.
 - **Hide after**: it leaves the site at this time. Leave it empty to keep it.
