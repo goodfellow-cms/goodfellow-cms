@@ -32,6 +32,25 @@
   --gf-font-heading: "Libre Baskerville", ui-serif, Georgia, serif;
 }
 
+/*
+ * Dark where the visitor chose Dark with the Dark mode switch, whatever the
+ * computer's setting (the root layout puts their choice back on <html>), and
+ * where the computer is set to dark and they didn't choose Light.
+ */
+:where(:root[data-gf-color-scheme="dark"]) {
+  --background: #10141a;
+  --foreground: #edf1f5;
+  --primary: #cbd5e1;
+  --primary-foreground: #10141a;
+  --secondary: #1e2631;
+  --secondary-foreground: #edf1f5;
+  --muted: #171d26;
+  --muted-foreground: #9aa5b4;
+  --accent: #232d3b;
+  --accent-foreground: #edf1f5;
+  --border: #2c3645;
+}
+
 @media (prefers-color-scheme: dark) {
   :where(:root:not([data-gf-color-scheme="light"])) {
     --background: #10141a;

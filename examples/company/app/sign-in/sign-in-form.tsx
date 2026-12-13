@@ -59,7 +59,8 @@ export function SignInForm() {
   const fieldClass = "rounded-md border border-input bg-background px-3 py-2 text-foreground";
   const submitClass =
     "rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50";
-  const alertClass = "rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive";
+  // Words in the page's own color, since red text falls back to one too faint to read here; the red edge marks it.
+  const alertClass = "rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-foreground";
   const linkClass = "text-primary underline underline-offset-4 hover:opacity-80";
 
   if (code) {
