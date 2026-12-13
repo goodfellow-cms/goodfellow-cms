@@ -42,8 +42,12 @@
   --color-popover: var(--popover, var(--background));
   --color-popover-foreground: var(--popover-foreground, var(--foreground));
   --color-destructive: var(--destructive, #dc2626);
-  /* Mixed from the text and background, not the border, so a field's edge has WCAG's 3:1 for controls either way. */
-  --color-input: var(--input, color-mix(in oklab, var(--foreground) 45%, var(--background)));
+  --color-input: var(--input, var(--border));
+  /*
+   * A form field's edge (border-field): mixed from the text and background, not the border, so it has WCAG's 3:1 for
+   * controls either way. Its own color, as shadcn/ui's outline buttons and tabs also fill themselves with the input's.
+   */
+  --color-field: var(--input, color-mix(in oklab, var(--foreground) 45%, var(--background)));
   --color-ring: var(--ring, var(--primary));
   --font-sans: var(--gf-font-body);
   --font-body: var(--gf-font-body);

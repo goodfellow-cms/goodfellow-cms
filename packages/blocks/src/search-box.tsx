@@ -43,7 +43,7 @@ export function SearchBox({ label, placeholder, noResults, unavailable }: Search
         placeholder={placeholder}
         className={part(
           "gf-search-input",
-          "w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
+          "w-full rounded-md border border-field bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
         )}
       />
       <div

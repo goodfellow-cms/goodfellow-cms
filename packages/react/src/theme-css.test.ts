@@ -61,7 +61,7 @@ function mix(first: string, share: number, second: string): string {
 describe("theme.css", () => {
   it("gives form fields a border WCAG's 3:1 for controls allows, light and dark", () => {
     const share =
-      /--color-input: var\(--input, color-mix\(in oklab, var\(--foreground\) (\d+)%, var\(--background\)\)\)/.exec(
+      /--color-field: var\(--input, color-mix\(in oklab, var\(--foreground\) (\d+)%, var\(--background\)\)\)/.exec(
         css,
       )?.[1];
     expect(share).toBeDefined();
@@ -69,6 +69,10 @@ describe("theme.css", () => {
       const input = mix(colors.foreground, Number(share) / 100, colors.background);
       expect(contrastRatio(input, colors.background)).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it("leaves shadcn/ui's input color on the border, which its dark outline buttons and tabs are filled with", () => {
+    expect(css).toContain("--color-input: var(--input, var(--border));");
   });
 
   it("shows focus in the text's color too, where the ring's color is the background's", () => {
