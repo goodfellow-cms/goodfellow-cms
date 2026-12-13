@@ -105,6 +105,9 @@ export function ActionMenu({ label, items }: { label: string; items: ActionMenuI
                 disabled={item.disabled}
                 title={item.title}
                 onClick={() => {
+                  // The item goes as the menu closes, so focus goes back to the button first: a dialog the action
+                  // opens returns focus to whatever had it, which would otherwise be the page itself.
+                  trigger.current?.focus();
                   setOpen(false);
                   item.onSelect();
                 }}

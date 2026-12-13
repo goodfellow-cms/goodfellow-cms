@@ -832,7 +832,8 @@ body,
   border-top-right-radius: calc(var(--gfa-radius) - 1px);
 }
 
-.gfa-table :where(tbody tr:last-child td) {
+/* Outside :where(), which would lose to `.gfa-table td`'s border and draw it on top of the table's own. */
+.gfa-table tbody tr:last-child td {
   border-bottom: 0;
 }
 

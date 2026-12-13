@@ -18,6 +18,10 @@ test("lists the site's pages", async ({ page }) => {
   for (const title of ["Welcome", "About us", "Page not found"]) {
     await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
   }
+  // The table's own border closes it, so its last row draws no line of its own over it.
+  const rows = page.locator(".gfa-table tbody tr");
+  await expect(rows.first().locator("td").first()).toHaveCSS("border-bottom-width", "1px");
+  await expect(rows.last().locator("td").first()).toHaveCSS("border-bottom-width", "0px");
 });
 
 test("shows the header's links under a menu button on phones, and across the header on wider screens", async ({
@@ -201,6 +205,17 @@ test("opens a page's other actions from the keyboard", async ({ page }) => {
   await page.keyboard.press("End");
   await page.keyboard.press("Tab");
   await expect(row.getByRole("menu")).toBeHidden();
+
+  // The dialog an action opens gives focus back to the button once it closes, not to the top of the page.
+  const button = row.getByRole("button", { name: "More actions" });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(button).toBeFocused();
 });
 
 test("doesn't overwrite changes someone else made in the meantime", async ({ page }) => {
