@@ -127,7 +127,8 @@
     padding: 1.5rem 1rem;
     font-size: 0.75rem;
     line-height: 1.5;
-    color: var(--color-muted-foreground);
+    /* Not --color-muted-foreground, which is set once on :root, so a Section set to the main color can change it. */
+    color: var(--muted-foreground);
   }
 
   .gf-credits a {

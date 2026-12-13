@@ -23,7 +23,10 @@ export const COPY_ATTRIBUTE = "data-gf-copy";
 /** On the copy button: what its live region says once it copied, for screen readers. */
 export const COPIED_LABEL_ATTRIBUTE = "data-gf-copied-label";
 
-/** On the polite live region beside the copy button, which says the button's `COPIED_LABEL_ATTRIBUTE` for two seconds after it copied. */
+/**
+ * On the polite live region beside the copy button, which says the button's `COPIED_LABEL_ATTRIBUTE` for two seconds
+ * after it copied. It's emptied first, a moment before, so a second copy is announced too: live regions read changes.
+ */
 export const COPY_STATUS_ATTRIBUTE = "data-gf-copy-status";
 
 /** On the copy button for two seconds after it copied, which its icons show with `[[data-gf-copied]_&]:` classes. */
@@ -95,7 +98,7 @@ const q = scriptValue;
 /** The Code block's copy button. */
 export function copyScript(): string {
   return `(function(){if(window.__gfCopy)return;window.__gfCopy=1;var C=${q(COPY_ATTRIBUTE)},D=${q(COPIED_ATTRIBUTE)},L=${q(COPIED_LABEL_ATTRIBUTE)},S=${q(COPY_STATUS_ATTRIBUTE)};
-document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("["+C+"]"):null,f=b&&b.closest("figure"),p=f&&f.querySelector("pre");if(!p||!navigator.clipboard)return;navigator.clipboard.writeText(p.textContent||"").then(function(){var s=f.querySelector("["+S+"]");b.setAttribute(D,"");if(s)s.textContent=b.getAttribute(L)||"";clearTimeout(b.__gfCopied);b.__gfCopied=setTimeout(function(){b.removeAttribute(D);if(s)s.textContent=""},2000)},function(){})})})();`;
+document.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("["+C+"]"):null,f=b&&b.closest("figure"),p=f&&f.querySelector("pre");if(!p||!navigator.clipboard)return;navigator.clipboard.writeText(p.textContent||"").then(function(){var s=f.querySelector("["+S+"]");b.setAttribute(D,"");if(s){s.textContent="";clearTimeout(s.__gfSay);s.__gfSay=setTimeout(function(){s.textContent=b.getAttribute(L)||""},100)}clearTimeout(b.__gfCopied);b.__gfCopied=setTimeout(function(){b.removeAttribute(D);if(s){clearTimeout(s.__gfSay);s.textContent=""}},2000)},function(){})})})();`;
 }
 
 /**

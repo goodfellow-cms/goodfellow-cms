@@ -517,7 +517,9 @@ function CollectionListView({
         {/* In the editor, what fills it, since an empty list on its own looks broken. */}
         {isEditing && (
           <p className="rounded-md border border-dashed border-border p-4 text-muted-foreground">
-            Add entries to {collection.settings.name} and they'll show here.
+            {collection.entries.length === 0
+              ? `Add entries to ${collection.settings.name} and they'll show here.`
+              : `None of the entries in ${collection.settings.name} fit this list's settings right now.`}
           </p>
         )}
         {emptyText ? (

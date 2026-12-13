@@ -45,8 +45,26 @@
     --muted-foreground: color-mix(in oklab, var(--primary-foreground) 80%, var(--primary));
   }
 
-  /* Fields, cards, and panels inside it, such as Search's, have their own background, so keep the theme's muted text. */
-  .gf-on-primary :is(.bg-background, .bg-card, .bg-popover, .bg-muted) {
+  /*
+   * Fields, cards, and panels inside it, such as Search's, have their own background, so keep the theme's muted text.
+   * So do ones whose background is see-through, such as the Code block's copy button (`bg-background/80`): matched
+   * where the class starts, so a background shown only on hover or on alternate rows doesn't count.
+   */
+  .gf-on-primary
+    :is(
+      .bg-background,
+      .bg-card,
+      .bg-popover,
+      .bg-muted,
+      [class^="bg-background/"],
+      [class*=" bg-background/"],
+      [class^="bg-card/"],
+      [class*=" bg-card/"],
+      [class^="bg-popover/"],
+      [class*=" bg-popover/"],
+      [class^="bg-muted/"],
+      [class*=" bg-muted/"]
+    ) {
     --muted-foreground: var(--gf-theme-muted-foreground);
   }
 
@@ -67,7 +85,8 @@
   .gf-prose blockquote {
     border-left: 3px solid var(--color-border);
     padding-left: 1em;
-    color: var(--color-muted-foreground);
+    /* Not --color-muted-foreground, which is set once on :root, so a Section set to the main color can change it. */
+    color: var(--muted-foreground);
   }
 
   .gf-prose hr {

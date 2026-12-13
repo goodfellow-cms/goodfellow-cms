@@ -35,8 +35,11 @@ const Notice: ComponentConfig<NoticeProps> = withParts(
       },
       title: { type: "text", label: "Heading", contentEditable: true },
       text: { type: "richtext", label: "Text", contentEditable: true },
+      // Notices saved before these words existed have no word before their heading, as before, rather than
+      // English ones on a site in another language.
       kindWords: {
         type: "object",
+        metadata: { noDefault: true },
         label: "Word before the heading, for each kind",
         objectFields: {
           info: { type: "text", label: "Information" },
@@ -57,7 +60,7 @@ const Notice: ComponentConfig<NoticeProps> = withParts(
     render: ({ kind, title, text, kindWords, className }) => {
       const part = useParts();
       const Icon = icons[kind];
-      const word = kindWords?.[kind] ?? KIND_WORDS[kind];
+      const word = kindWords?.[kind];
       return (
         <div className={part("gf-shadcn-notice", "mx-auto w-full max-w-3xl px-4 py-4", className)}>
           {/* A note, not an alert: it's part of the page, so screen readers needn't break off to read it. */}

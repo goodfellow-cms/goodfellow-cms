@@ -549,6 +549,28 @@ describe("built-in blocks", () => {
     expect(html).toContain('<p class="gf-collection-list-empty text-muted-foreground">No events planned</p>');
   });
 
+  it("tells editors why a list is empty: no entries yet, or none that fit its settings", () => {
+    const shown = (collection: Collection) =>
+      renderToStaticMarkup(
+        <SiteProvider value={{ settings: content.settings, menus: {}, path: "/", collections: [collection] }}>
+          {blocks.CollectionList.render({
+            ...blocks.CollectionList.defaultProps,
+            id: "l",
+            collection: "events",
+            dateField: "date",
+            show: "upcoming",
+            emptyText: "",
+            puck: { isEditing: true, renderDropZone: () => null, dragRef: null, metadata: {} },
+            editMode: false,
+          } as never)}
+        </SiteProvider>,
+      );
+    // Every event in the fixture is in the past.
+    expect(shown(events)).toContain("None of the entries in Events fit this list&#x27;s settings right now.");
+    expect(shown(events)).not.toContain("Add entries to Events");
+    expect(shown({ ...events, entries: [] })).toContain("Add entries to Events and they&#x27;ll show here.");
+  });
+
   it("filters and orders entries by date", () => {
     const options = { dateField: "date", order: "default", show: "upcoming", limit: 0 } as const;
     expect(listedEntries(events, options, "2026-05-01").map((e) => e.slug)).toEqual(["picnic"]);

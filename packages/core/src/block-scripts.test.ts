@@ -45,6 +45,8 @@ function open(body: string, scripts: string[]) {
 }
 
 const tick = () => new Promise((done) => setTimeout(done, 0));
+/** Long enough for what a script says a moment after a click. */
+const settle = () => new Promise((done) => setTimeout(done, 150));
 
 describe("the built-in blocks' scripts", () => {
   it("are added only to pages with their blocks, each once", () => {
@@ -78,12 +80,23 @@ describe("the built-in blocks' scripts", () => {
     // Once, though the page ran the script twice.
     expect(copied).toEqual(["npm create\ngoodfellow"]);
     expect(find("button").hasAttribute("data-gf-copied")).toBe(true);
-    // And screen readers hear it.
-    expect(find("[data-gf-copy-status]").textContent).toBe("Copied");
+    // And screen readers hear it, a moment later.
+    const status = find("[data-gf-copy-status]");
+    const said: string[] = [];
+    new window.MutationObserver(() => said.push(status.textContent ?? "")).observe(status, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    await settle();
+    expect(status.textContent).toBe("Copied");
     copied = [];
     find("svg").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     await tick();
     expect(copied).toEqual(["npm create\ngoodfellow"]);
+    // A second copy empties it first, since live regions read only what changes.
+    await settle();
+    expect(said.slice(-2)).toEqual(["", "Copied"]);
   });
 
   it("make the Dark mode switch work, keeping the choice for other pages", () => {

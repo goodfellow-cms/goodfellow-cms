@@ -36,6 +36,22 @@ function whenText(instant: Date, language: string | undefined, timeZone: string 
   }
 }
 
+/**
+ * The pause button's words, for a countdown saved before it had them: in the
+ * page's language where there are words for it, otherwise in English. The
+ * button is always there, since a count that runs on must be able to stop.
+ */
+const PAUSE_WORDS: Record<string, { pause: string; resume: string }> = {
+  en: { pause: "Pause countdown", resume: "Resume countdown" },
+  es: { pause: "Pausar la cuenta atrás", resume: "Reanudar la cuenta atrás" },
+};
+
+/** The pause button's words in a language (`es`, `es-MX`), or in English where there are none in it. */
+export function pauseWords(language: string | undefined): { pause: string; resume: string } {
+  const code = language?.toLowerCase().split("-")[0];
+  return (code && PAUSE_WORDS[code]) || (PAUSE_WORDS.en as { pause: string; resume: string });
+}
+
 function CountdownView({
   heading,
   date,
@@ -73,7 +89,11 @@ function CountdownView({
           iso={instant.toISOString()}
           when={whenText(instant, settings.language, settings.timeZone)}
           finished={finished}
-          words={words}
+          words={{
+            ...words,
+            pause: words.pause || pauseWords(settings.language).pause,
+            resume: words.resume || pauseWords(settings.language).resume,
+          }}
           classes={{
             when: part("gf-countdown-when", "text-lg text-muted-foreground"),
             units: part("gf-countdown-units", "flex flex-wrap justify-center gap-3"),

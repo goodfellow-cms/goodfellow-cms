@@ -80,7 +80,9 @@ test("opens a Gallery's pictures larger, and keeps an Announcement bar a visitor
   await expect(page.getByText("Christmas Mass times are here")).toBeHidden();
 });
 
-test("keeps the theme's muted text in a Search box inside a Section set to the main color", async ({ page }) => {
+test("keeps the theme's muted text in a Search box and on the copy button inside a Section set to the main color", async ({
+  page,
+}) => {
   // Dark mode on, with its own muted text color, so both color schemes are checked.
   const settings = JSON.parse(readSiteFile("content/site.json"));
   settings.theme = {
@@ -106,6 +108,21 @@ test("keeps the theme's muted text in a Search box inside a Section set to the m
               noResults: "No pages match “{query}”.",
               unavailable: "Search works on the published site.",
               found: "Pages found: {count}",
+            }),
+            block("Text", "quote", {
+              content: "<blockquote><p>Come and see.</p></blockquote>",
+              align: "left",
+              className: "",
+            }),
+            block("Code", "snippet", {
+              code: "npm create goodfellow",
+              language: "shell",
+              title: "",
+              colors: "page",
+              copyLabel: "Copy code",
+              copiedLabel: "Copied",
+              label: "Code",
+              className: "",
             }),
           ],
         }),
@@ -134,5 +151,19 @@ test("keeps the theme's muted text in a Search box inside a Section set to the m
     expect(await muted()).not.toBe(await theme());
     expect(await muted(".gf-search-input")).toBe(await theme());
     expect(await muted(".gf-search-results")).toBe(await theme());
+    // So does the Code block's copy button, whose background is see-through.
+    expect(await muted(".gf-code-copy")).toBe(await theme());
+    // A quote's muted text follows the Section's, not the theme's set once on the page.
+    const quote = band.locator("blockquote");
+    expect(await quote.evaluate((element) => getComputedStyle(element).color)).toBe(
+      await band.evaluate((element) => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--muted-foreground)";
+        element.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+      }),
+    );
   }
 });

@@ -250,7 +250,9 @@ function FormView({ isEditing, id, ...stored }: FormProps & { isEditing: boolean
   const part = useParts();
   // Stored props can leave settings out, such as an AI assistant's answer.
   const given = Object.fromEntries(Object.entries(stored).filter(([, value]) => value !== undefined));
-  const props = { ...Form.defaultProps, ...given, fields: stored.fields ?? [] } as FormProps;
+  // Not the words that a form saved before them goes without (see `formFields`).
+  const { requiredText: _note, chooseText: _choose, ...defaults } = Form.defaultProps as FormProps;
+  const props = { ...defaults, ...given, fields: stored.fields ?? [] } as FormProps;
   const { className } = props;
 
   if (props.source === "google") {
@@ -338,7 +340,7 @@ function FormView({ isEditing, id, ...stored }: FormProps & { isEditing: boolean
             field={field}
             name={names[index] ?? ""}
             id={`${id}-${index}`}
-            choose={props.chooseText || "Choose one"}
+            choose={props.chooseText || "—"}
           />
         ))}
         {"captcha" in target &&
@@ -395,8 +397,14 @@ const formFields: Fields<FormProps> = {
     label: "In the site's app: what it says once the answers are sent, without a thank-you page",
   },
   failedText: { type: "text", label: "In the site's app: what it says when the answers couldn't be sent" },
-  requiredText: { type: "text", label: "Note that says what * means, when a question must be answered" },
-  chooseText: { type: "text", label: "A list's first choice, before one is picked" },
+  // Forms saved before these words existed keep how they looked, rather than showing the English defaults on
+  // a site in another language: no note about *, and "—" as a list's first choice.
+  requiredText: {
+    type: "text",
+    label: "Note that says what * means, when a question must be answered",
+    metadata: { noDefault: true },
+  },
+  chooseText: { type: "text", label: "A list's first choice, before one is picked", metadata: { noDefault: true } },
   google: {
     type: "textarea",
     label: "The Google form's embed code (in Google Forms: Send, then the <> tab)",
