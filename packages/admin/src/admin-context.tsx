@@ -553,7 +553,9 @@ export function AdminProvider({
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const restored = await restoreDraft(siteDrafts, key, () => cancelled);
+      const restored = await restoreDraft(siteDrafts, key, () => cancelled, {
+        shared: backendDrafts !== undefined,
+      });
       if (!restored) return;
       setDraftNames(restored.names);
       setDraft(restored.opened);
@@ -562,7 +564,7 @@ export function AdminProvider({
     return () => {
       cancelled = true;
     };
-  }, [siteDrafts, key]);
+  }, [siteDrafts, key, backendDrafts]);
 
   useEffect(() => {
     if (draftFound && loadedFrom.current !== content) void reload();
