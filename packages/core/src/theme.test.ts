@@ -86,6 +86,22 @@ describe("form fields' edge", () => {
     expect(themeToCss(theme({ colors: { border: "silver" } }))).not.toContain("--gf-field");
   });
 
+  it("is left to the stylesheet where the background lets what's behind it through", () => {
+    // Over the opaque #505050 a black border would be lightened to about #9e9e9e, which shows only 2.68:1 over the
+    // white that a transparent background actually shows.
+    expect(themeToCss(theme({ colors: { background: "#50505000", border: "#000000" } }))).not.toContain("--gf-field");
+    const css = themeToCss(
+      theme({
+        darkMode: true,
+        colors: { border: "#000000" },
+        darkColors: { background: "rgb(0 0 0 / 50%)", border: "#ffffff" },
+      }),
+    );
+    expect(field(css, 0)).toBe("#000000");
+    expect(field(css, 1)).toBe("initial");
+    expect(field(css, 2)).toBe("initial");
+  });
+
   it("takes back the light colors' edge in dark mode where the dark colors can't be read", () => {
     const css = themeToCss(
       theme({

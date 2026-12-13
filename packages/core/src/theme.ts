@@ -1,6 +1,6 @@
 import { COLOR_SCHEME_ATTRIBUTE } from "./color-scheme.js";
 import { type FontCategory, THEME_COLORS, type Theme, type ThemeColor } from "./content/schemas.js";
-import { ensureContrast, overBackground } from "./contrast.js";
+import { colorAlpha, ensureContrast, overBackground } from "./contrast.js";
 import { customFont, customFontFaces, fontCategory } from "./custom-fonts.js";
 
 /** The theme used for anything a site doesn't set. Neutral grays, so any brand color works on top. */
@@ -208,12 +208,12 @@ export const CONTROL_CONTRAST = 3;
  * `--gf-field`, form fields' edge (`border-field` in `@goodfellow-cms/react/theme.css`): the theme's border color as
  * it shows over the background (opaque, where it lets the background through), made only as much darker or lighter as
  * WCAG's 3:1 against the background needs, so a border that already stands out stays as it is. Where either color
- * can't be read, such as a color name, it's left out, so the stylesheet's own mix of the text and background colors is
- * used instead, or, given `otherwise`, set to that: dark mode's rules give `initial`, which takes back the light
+ * can't be read, such as a color name, or the background lets what's behind it through, so the color fields show over
+ * isn't known, it's left out, so the stylesheet's own mix of the text and background colors is used instead, or, given `otherwise`, set to that: dark mode's rules give `initial`, which takes back the light
  * colors' value, so the stylesheet's mix is used there too.
  */
 function fieldEdge(border: string, background: string, otherwise?: string): string[] {
-  const edge = overBackground(border, background);
+  const edge = colorAlpha(background) === 1 ? overBackground(border, background) : undefined;
   if (edge === undefined) return otherwise === undefined ? [] : [`--gf-field:${otherwise}`];
   return [`--gf-field:${ensureContrast(edge, background, CONTROL_CONTRAST)}`];
 }
