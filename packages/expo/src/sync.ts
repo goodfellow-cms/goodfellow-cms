@@ -344,21 +344,48 @@ export async function syncSite(options: SyncOptions): Promise<SyncResult> {
   } catch {
     return { ...(kept && { manifest: kept }), changed: [], removed: [], problem: "offline" };
   }
-  // First the files the site no longer has, or whose content changed and that weren't downloaded again, then the new
-  // ones: on a case-insensitive file system, `pages/About.json` renamed `pages/about.json` is the same file, which
-  // removing after writing would remove the new text from.
+  // Files the site no longer has, or whose content changed and that weren't downloaded again: only those whose path
+  // conflicts with a new write (such as `pages/About.json` renamed `pages/about.json` on a case-insensitive file
+  // system, or a file where a folder is now needed) go before writing; unrelated removals wait until every new write
+  // succeeds, so a failed write leaves the old manifest with all of its pages intact.
+  const writingFiles = new Set<string>();
+  const writingFolders = new Set<string>();
+  for (const name of texts.keys()) {
+    const parts = folded(name).split("/");
+    writingFiles.add(parts.join("/"));
+    for (let at = 1; at < parts.length; at++) writingFolders.add(parts.slice(0, at).join("/"));
+  }
+  const conflictsWithWrite = (name: string): boolean => {
+    const parts = folded(name).split("/");
+    const file = parts.join("/");
+    if (writingFiles.has(file) || writingFolders.has(file)) return true;
+    for (let at = 1; at < parts.length; at++) {
+      if (writingFiles.has(parts.slice(0, at).join("/"))) return true;
+    }
+    return false;
+  };
+  const deferredRemovals: string[] = [];
   for (const name of [...stored]) {
     if (name === MANIFEST_FILE || name.startsWith(MEDIA_FOLDER) || texts.has(name)) continue;
     if (after.get(name) !== before.get(name)) {
-      await storage.remove(name);
-      removed.push(name);
-      stored.delete(name);
+      if (conflictsWithWrite(name)) {
+        await storage.remove(name);
+        removed.push(name);
+        stored.delete(name);
+      } else {
+        deferredRemovals.push(name);
+      }
     }
   }
   for (const [name, text] of texts) {
     await storage.write(name, text);
     stored.add(name);
     changed.push(name);
+  }
+  for (const name of deferredRemovals) {
+    await storage.remove(name);
+    removed.push(name);
+    stored.delete(name);
   }
 
   /** Replaced media whose new file couldn't be downloaded, which keep their old hash so the next sync tries again. */

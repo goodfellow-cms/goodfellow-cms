@@ -331,23 +331,43 @@ describe("syncSite", () => {
     site.files.delete("pages/about.json");
     site.put("pages/About.json", {
       path: "/About",
-      data: { content: [{ type: "Image", props: { src: "/media/Church.jpg" } }] },
+      data: { content: [{ type: "Image", props: { src: "/media/Bell.jpg" } }] },
     });
     site.manifest();
     const storage = caseInsensitiveStorage();
     await syncSite({ site: SITE, storage, fetch: site.fetch });
-    expect(storage.has("pages/About.json")).toBe(true);
-    expect(storage.has("media/Church.jpg")).toBe(true);
+    expect(await storage.list()).toContain("pages/About.json");
+    expect(await storage.list()).toContain("media/Bell.jpg");
     site.files.delete("pages/About.json");
     site.put("pages/about.json", {
       path: "/about",
-      data: { content: [{ type: "Image", props: { src: "/media/church.jpg" } }] },
+      data: { content: [{ type: "Image", props: { src: "/media/bell.jpg" } }] },
     });
     site.manifest();
     const result = await syncSite({ site: SITE, storage, fetch: site.fetch });
     expect(result.problem).toBeUndefined();
     expect(await storage.read("pages/about.json")).toContain('"/about"');
-    expect(await storage.fileUri?.("media/church.jpg")).toBe("file:///media/church.jpg");
+    expect(await storage.fileUri?.("media/bell.jpg")).toBe("file:///media/bell.jpg");
+    expect(await storage.list()).toContain("media/bell.jpg");
+  });
+
+  it("keeps an unrelated old page when writing its replacement fails", async () => {
+    const site = fakeSite();
+    const storage = storageWithMedia();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    site.files.delete("pages/about.json");
+    site.put("pages/news.json", { path: "/news", data: { content: [] } });
+    site.manifest();
+    const write = storage.write;
+    storage.write = async (name, text) => {
+      if (name === "pages/news.json") throw new Error("disk full");
+      await write(name, text);
+    };
+    await expect(syncSite({ site: SITE, storage, fetch: site.fetch })).rejects.toThrow("disk full");
+    const kept = await readManifest(storage);
+    expect(kept).toBeDefined();
+    site.offline();
+    expect(await loadPage({ site: SITE, storage, fetch: site.fetch }, kept as ApiManifest, "/about")).toBeDefined();
   });
 
   it("keeps no picture whose address leads out of the media folder", async () => {
