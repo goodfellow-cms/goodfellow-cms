@@ -14,8 +14,10 @@ import {
 } from "@goodfellow-cms/core";
 import { richTextTransforms } from "@goodfellow-cms/react";
 import { type Config, type Data, Render, registerOverlayPortal } from "@puckeditor/core";
+import { useMemo } from "react";
 import { syncedBlockEditorHref } from "../router.js";
 import { useStrings } from "../strings.js";
+import { useResolvedData } from "./resolved-data.js";
 
 interface Drawing {
   content: Pick<SiteContent, "syncedBlocks">;
@@ -37,9 +39,24 @@ function SyncedBlockDrawing({ name, config, drawing }: { name: string; config: C
       </div>
     );
   }
+  return <SyncedBlockShown block={block} config={config} drawing={drawing} />;
+}
+
+function SyncedBlockShown({
+  block,
+  config,
+  drawing,
+}: {
+  block: NonNullable<ReturnType<typeof findSyncedBlock>>;
+  config: Config;
+  drawing: Drawing;
+}) {
+  const t = useStrings();
   const shown = syncedBlockIn(block, drawing.language);
   const href = syncedBlockEditorHref(block.name, drawing.main ? undefined : drawing.language);
-  const data: Data = { root: { props: {} }, content: shown.data.content as Data["content"] };
+  const saved = useMemo<Data>(() => ({ root: { props: {} }, content: shown.data.content as Data["content"] }), [shown]);
+  // Blocks such as Code render only what their resolveData made, as on the built site.
+  const data = useResolvedData(saved, config, drawing.metadata);
   return (
     <div className="gfa-synced-block" data-gf-synced-block={block.name}>
       <div className="gfa-synced-block-bar">

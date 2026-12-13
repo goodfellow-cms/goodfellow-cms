@@ -140,6 +140,14 @@ export interface GitHost {
    * just come back from the host. Returns `null` when nobody is signed in.
    */
   restore(): Promise<GitBackend | null>;
+  /**
+   * Forgets any sign-in saved in this browser, and any on its way back from the
+   * host, without asking the host anything, so it works offline too. Unlike
+   * signing out, it can't end the sign-in at the host. The host keeps nothing it
+   * saves afterwards, such as what a restore already under way renews, so it's
+   * for a host nobody signs in with again, as where the site has a token broker.
+   */
+  forget?(): void;
   /** Signs in with an access token. `remember` keeps it after the browser closes. */
   signInWithToken(token: string, remember: boolean): Promise<GitBackend>;
   /** Sends the browser to the host to sign in. Only when `canRedirect`. */
@@ -278,17 +286,25 @@ export function credentialStorage(
   key: string,
   storages: { local?: StorageLike; session?: StorageLike } = defaultStorages(),
 ) {
+  let closed = false;
+  const clear = () => {
+    storages.local?.removeItem(key);
+    storages.session?.removeItem(key);
+  };
   return {
     load(): string | null {
       return storages.session?.getItem(key) ?? storages.local?.getItem(key) ?? null;
     },
     save(value: string, remember: boolean): void {
+      if (closed) return;
       (remember ? storages.session : storages.local)?.removeItem(key);
       (remember ? storages.local : storages.session)?.setItem(key, value);
     },
-    clear(): void {
-      storages.local?.removeItem(key);
-      storages.session?.removeItem(key);
+    clear,
+    /** Clears what's saved and saves nothing more, so nothing under way when it's forgotten is kept afterwards. */
+    close(): void {
+      closed = true;
+      clear();
     },
     /** Whether the saved value is in local storage (the person chose to stay signed in). */
     remembered(): boolean {

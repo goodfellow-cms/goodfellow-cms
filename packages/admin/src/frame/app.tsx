@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import type { DrawTarget, RenderTarget } from "../site-code.js";
 import { type PreviewSchemeChoice, setPreviewSchemeChoice, setThemeChoice, type ThemeChoice } from "../theme.js";
 import { installSiteCss } from "./canvas-styles.js";
-import { type Channel, CONNECT_MESSAGE, createChannel } from "./channel.js";
+import { type Channel, CONNECT_MESSAGE, createChannel, readyMessage } from "./channel.js";
 import { FrameEditor } from "./editor.js";
 import { adminClient, FrameProviders, useFrameCode } from "./frame-site.js";
 import { type EditorOpen, type EditorOpened, type FrameInit, type FrameSite, READY_MESSAGE } from "./protocol.js";
@@ -162,5 +162,5 @@ export function mountEditorFrame(config: GoodfellowConfig, element?: Element, op
     );
   };
   window.addEventListener("message", onMessage);
-  window.parent.postMessage(READY_MESSAGE, "*");
+  window.parent.postMessage(readyMessage(READY_MESSAGE, location.hash), "*");
 }

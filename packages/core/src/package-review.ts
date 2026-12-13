@@ -150,7 +150,8 @@ async function reviewOne(pending: Pending, options: PackageFetchOptions): Promis
   let bytes = 0;
   for (const file of code) {
     if (file.size > MAX_REVIEWED_FILE_BYTES || bytes + file.size > MAX_REVIEWED_PACKAGE_BYTES) {
-      review.unread = "too-large";
+      // A file that couldn't be read stays the reason, since it fails the review, where the limits only list it.
+      if (review.unread !== "unavailable") review.unread = "too-large";
       continue;
     }
     bytes += file.size;

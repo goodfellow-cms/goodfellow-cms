@@ -1,6 +1,11 @@
 import { imageSrcSet, isExternalLink, isScriptUrl, NEW_TAB, pageLink, withBase } from "@goodfellow-cms/core";
 import type { SiteContextValue, SiteImageProps, SiteLinkProps } from "./site-types.js";
 
+/** What `record` holds for `key` itself, never what every object has by inheritance, such as `constructor`. */
+function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
+  return record && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 /** Whether a link goes to one of the site's own pages, rather than a file, another site, or a new tab. */
 function isPageLink({ href, target, download }: SiteLinkProps): boolean {
   return (
@@ -52,15 +57,15 @@ export function createSiteLinks(useSite: () => SiteContextValue) {
     const { base, components, media, imageWidths, descriptions, focus } = useSite();
     // An empty description takes the media library's, unless the image is only there to look nice.
     const hidden = given["aria-hidden"] === true || given["aria-hidden"] === "true" || given.role === "presentation";
-    const described = given.alt === "" && !hidden ? descriptions?.[given.src] : undefined;
+    const described = given.alt === "" && !hidden ? own(descriptions, given.src) : undefined;
     // Its focal point stays in view wherever it's cut to fit, unless the block places it itself.
-    const position = focus?.[given.src];
+    const position = own(focus, given.src);
     const placed = position && !given.style?.objectPosition ? { ...given.style, objectPosition: position } : undefined;
     const props =
       described || placed
         ? { ...given, ...(described && { alt: described }), ...(placed && { style: placed }) }
         : given;
-    const size = media?.[props.src];
+    const size = own(media, props.src);
     const src = withBase(props.src, base);
     const srcSet = imageWidths && imageSrcSet(props.src, size, imageWidths);
     if (srcSet && size) {

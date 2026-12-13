@@ -11,11 +11,20 @@
  * bin), which checks the description, never trusting it, and runs only the
  * plugin's own task module, held as `runPluginTask()` holds it.
  */
-import { readFile, writeFile } from "node:fs/promises";
+import { lstat, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { dirname as posixDirname } from "node:path/posix";
 import { INSTALLED_PLUGINS_FILE } from "./content/paths.js";
 import { type ConfigLoader, runPluginTask, sitePluginsApart } from "./node-plugins.js";
-import { type ApprovedPlugin, type InstalledPlugins, parseInstalledPlugins, unapproved } from "./plugin-packages.js";
+import {
+  type ApprovedPlugin,
+  type InstalledPlugins,
+  PLUGIN_MANIFEST,
+  type PluginManifest,
+  parseInstalledPlugins,
+  pluginManifestSchema,
+  unapproved,
+} from "./plugin-packages.js";
 import {
   type PluginTaskRequest,
   sealTaskAnswer,
@@ -23,7 +32,7 @@ import {
   type TaskResultFile,
   taskRequestProblem,
 } from "./plugin-tasks.js";
-import { type GoodfellowPlugin, type PluginPermissions, pluginId, pluginProblems } from "./plugins.js";
+import { type GoodfellowPlugin, isPluginName, type PluginPermissions, pluginId, pluginProblems } from "./plugins.js";
 
 /** Where the job that loads the config writes the task's description, for the job with the secrets. */
 export const TASK_DESCRIPTION_FILE = "goodfellow-task.json";
@@ -82,7 +91,9 @@ function isOwnPath(path: string): boolean {
   const parts = path.split("/");
   return (
     path.length > 0 &&
+    // No backslash or `:`, which Windows reads as a separator or a drive (`C:/task.mjs`), leaving the site's folder.
     !path.includes("\\") &&
+    !path.includes(":") &&
     parts.every((part) => part !== "" && part !== "." && part !== ".." && part !== "node_modules")
   );
 }
@@ -134,6 +145,13 @@ export function describedTask(
   text: string | undefined,
   request: Pick<PluginTaskRequest, "plugin" | "task">,
   record: InstalledPlugins,
+  /**
+   * The plugin's `goodfellow-plugin.json`, `undefined` where it has none, `null` where it has one that can't be read:
+   * its package's, or, for a plugin of the site's own, the nearest one to its task's module in the site's files
+   * (`siteManifestPaths()`). It's what the plugin says it needs, apart from the site's code, which wrote the
+   * description, so a description can't exceed it.
+   */
+  manifestOf: (name: string, module: string) => PluginManifest | null | undefined = () => undefined,
 ): GoodfellowPlugin | string {
   let parsed: unknown;
   try {
@@ -146,6 +164,12 @@ export function describedTask(
   const task = plugin.tasks?.[0];
   if (pluginId(plugin.name) !== request.plugin || task?.id !== request.task) {
     return "The task's description is of another task than the one asked for.";
+  }
+  // Two names can have one id (`@a/goodfellow-plugin-b` and `a--goodfellow-plugin-b`): an installed plugin's id is
+  // only ever its own.
+  const sameId = Object.keys(record.plugins).find((name) => pluginId(name) === request.plugin);
+  if (sameId !== undefined && sameId !== plugin.name) {
+    return `The task's description names ${plugin.name}, but ${sameId} is the plugin installed by that name.`;
   }
   // A plugin installed from npm runs only its package's own code, never a file of the site's, which the
   // site's packages could have named to have its secrets.
@@ -163,7 +187,39 @@ export function describedTask(
     const more = unapproved(approved, plugin);
     if (more.length > 0) return `${plugin.title} asks for more than its owner approved: ${more.join(", ")}.`;
   }
+  // Every plugin, an installed one too, says what it needs in a goodfellow-plugin.json of its own, which the site's
+  // code, which wrote the description, can't add to: a package's in the package, a plugin of the site's own beside
+  // its code. An installed plugin is held to both: what its owner approved, and what its package says now.
+  const own = task.module.startsWith("./");
+  const manifest = manifestOf(plugin.name, task.module);
+  if (manifest === null) return `${plugin.title}'s ${PLUGIN_MANIFEST} can't be read.`;
+  if (!manifest) {
+    return own
+      ? `${plugin.title} has no ${PLUGIN_MANIFEST} beside its task's code, which a plugin of the site's own needs to say what its tasks may have.`
+      : `${plugin.title}'s package has no ${PLUGIN_MANIFEST}, which says what its tasks may have.`;
+  }
+  const more = unapproved({ ...manifest, name: plugin.name, release: "" }, plugin);
+  if (more.length > 0) {
+    return `${plugin.title} asks for more than its ${own ? PLUGIN_MANIFEST : "package"} says: ${more.join(", ")}.`;
+  }
   return plugin;
+}
+
+/**
+ * Where a plugin of the site's own may keep its `goodfellow-plugin.json`, nearest first: beside its task's module, then
+ * each folder above it up to the site's root.
+ */
+export function siteManifestPaths(module: string): string[] {
+  const paths: string[] = [];
+  // The module's path is slash-separated whatever the computer, so its folders are read as such, and the walk stops
+  // at a folder that is its own parent, so no specifier can make it go on.
+  let folder = posixDirname(module.slice(2));
+  for (;;) {
+    paths.push(folder === "." ? PLUGIN_MANIFEST : `${folder}/${PLUGIN_MANIFEST}`);
+    const parent = posixDirname(folder);
+    if (folder === "." || parent === folder) return paths;
+    folder = parent;
+  }
 }
 
 export interface DescribedTaskOptions {
@@ -191,7 +247,44 @@ export async function runDescribedTask(options: DescribedTaskOptions): Promise<T
     const record = parseInstalledPlugins(
       await readFile(join(root, INSTALLED_PLUGINS_FILE), "utf8").catch(() => undefined),
     );
-    const plugin = describedTask(options.description, options.request, record);
+    const readManifest = async (path: string) => {
+      // Only a manifest that isn't there is none; one that's there and can't be read (a folder, or a link) is refused.
+      const found = await lstat(path).catch((error: NodeJS.ErrnoException) =>
+        error.code === "ENOENT" || error.code === "ENOTDIR" ? undefined : null,
+      );
+      if (found === undefined || found === null) return found;
+      if (!found.isFile()) return null;
+      try {
+        return pluginManifestSchema.parse(JSON.parse(await readFile(path, "utf8"))) as PluginManifest;
+      } catch {
+        return null;
+      }
+    };
+    const named = (() => {
+      try {
+        const found = JSON.parse(options.description ?? "") as {
+          plugin?: { name?: unknown };
+          task?: { module?: unknown };
+        };
+        return { name: found.plugin?.name, module: found.task?.module };
+      } catch {
+        return {};
+      }
+    })();
+    // Read from the description before it's checked, so only a package's name, or a module of the site's own that
+    // `isPluginsOwnModule()` takes, names where to look.
+    let manifest: PluginManifest | null | undefined;
+    if (typeof named.name === "string" && isPluginName(named.name) && typeof named.module === "string") {
+      if (named.module.startsWith("./") && isPluginsOwnModule(named.name, named.module)) {
+        for (const path of siteManifestPaths(named.module)) {
+          manifest = await readManifest(join(root, path));
+          if (manifest !== undefined) break;
+        }
+      } else manifest = await readManifest(join(root, "node_modules", named.name, PLUGIN_MANIFEST));
+    }
+    const plugin = describedTask(options.description, options.request, record, (name, module) =>
+      name === named.name && module === named.module ? manifest : undefined,
+    );
     answer =
       typeof plugin === "string"
         ? { ok: false, error: plugin }

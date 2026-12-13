@@ -12,6 +12,7 @@ import { useAdmin, useSiteContent } from "./admin-context.js";
 import { MarkdownExportSection } from "./markdown-export.js";
 import { MarkdownImportSection } from "./markdown-import.js";
 import { fileName, mediaUrl } from "./media.js";
+import { fetchOutside } from "./outside-fetch.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { SiteExportSection, SiteImportSection } from "./site-transfer.js";
 import { type StringKey, type Translate, useStrings } from "./strings.js";
@@ -223,7 +224,7 @@ function Notes({ plan }: { plan: WordPressImport }) {
 /** Downloads a media file and gets it ready as uploads are, or `undefined` where the WordPress site doesn't allow it. */
 async function copyMedia(url: string, path: string): Promise<Uint8Array | undefined> {
   try {
-    const response = await window.fetch(url);
+    const response = await fetchOutside(url, {}, { elsewhere: true });
     if (!response.ok) return undefined;
     const file = new File([await response.blob()], fileName(path));
     return (await prepareUpload(file)).bytes;
@@ -307,7 +308,9 @@ export function ImportScreen() {
     read(file.name, async (wordpress) => wordpress.readWordPressExport(await file.text()));
   const readAddress = () =>
     read(address, (wordpress) =>
-      wordpress.fetchWordPressSite(address, { fetch: (url, init) => window.fetch(url, init) }),
+      wordpress.fetchWordPressSite(address, {
+        fetch: (url, init) => fetchOutside(String(url), init, { elsewhere: true }),
+      }),
     );
 
   const importSite = async (site: WordPressSite, first: WordPressImport) => {

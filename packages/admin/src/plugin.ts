@@ -17,7 +17,7 @@ import {
   type PluginFileChange,
 } from "@goodfellow-cms/core";
 import { installCustomFonts } from "./custom-font-faces.js";
-import { type Channel, CONNECT_MESSAGE, createChannel } from "./frame/channel.js";
+import { type Channel, CONNECT_MESSAGE, createChannel, readyMessage } from "./frame/channel.js";
 import {
   PLUGIN_READY_MESSAGE,
   type PluginFrameEditorOpened,
@@ -209,5 +209,5 @@ export function mountPluginFrame(admin: PluginAdmin): void {
     channel.handle("editor.redo", () => opened().controls.redo?.());
   };
   window.addEventListener("message", onMessage);
-  window.parent.postMessage(PLUGIN_READY_MESSAGE, "*");
+  window.parent.postMessage(readyMessage(PLUGIN_READY_MESSAGE, location.hash), "*");
 }

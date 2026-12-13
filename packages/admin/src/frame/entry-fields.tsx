@@ -31,9 +31,8 @@ import {
   type Fields,
   migrate,
   Render,
-  resolveAllData,
 } from "@puckeditor/core";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { storedEntryFields } from "../changes.js";
 import { SCHEDULE_PROP } from "../entry-values.js";
 import { EventField } from "../event-field.js";
@@ -42,6 +41,7 @@ import { MarkdownField } from "../markdown-field.js";
 import { MediaChooser } from "../media-library.js";
 import { ScheduleFields } from "../schedule.js";
 import { useStrings } from "../strings.js";
+import { useResolvedData } from "./resolved-data.js";
 import { SiteFrame } from "./site-frame.js";
 
 const usePuck = createUsePuck();
@@ -449,16 +449,15 @@ function EntryPreview({ collection, entry, content, templateConfig, layoutConfig
   );
 
   // Blocks such as Entry field fill themselves in with resolveData, as they do when the site is built.
-  const [resolved, setResolved] = useState<Data>(applied);
-  useEffect(() => {
-    let cancelled = false;
-    void resolveAllData(applied, templateConfig, metadata).then((data) => {
-      if (!cancelled) setResolved(data as Data);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [applied, templateConfig, metadata]);
+  const resolved = useResolvedData(applied, templateConfig, metadata);
+  const header = useMemo(
+    () => expandSyncedBlocks(content.header.data as Data, content, content.settings.language),
+    [content],
+  );
+  const footer = useMemo(
+    () => expandSyncedBlocks(content.footer.data as Data, content, content.settings.language),
+    [content],
+  );
 
   if (!collection.settings.path) {
     return (
@@ -473,8 +472,8 @@ function EntryPreview({ collection, entry, content, templateConfig, layoutConfig
     <SiteProvider value={site}>
       <SiteFrame
         layoutConfig={layoutConfig}
-        header={expandSyncedBlocks(content.header.data as Data, content, content.settings.language)}
-        footer={expandSyncedBlocks(content.footer.data as Data, content, content.settings.language)}
+        header={header}
+        footer={footer}
         site={site}
         className={typeof className === "string" ? className : undefined}
       >

@@ -106,7 +106,8 @@ export function AddBroker({ setup, onAdded }: { setup: () => SetupHost; onAdded:
       if (!owner) throw { message: "security.add.error.owner" };
       if (!(await account.isAvailable(owner, name.trim()))) throw { message: "security.add.error.taken" };
       const release = await fetchBrokerRelease(brokerReleaseUrl(REGISTRY_VERSION), (url) => fetch(url), {
-        digests: BROKER_DIGESTS,
+        // Without the digests this admin panel was built with, no release is taken.
+        digests: BROKER_DIGESTS ?? {},
       }).catch((caught: unknown) => {
         throw { message: "security.add.error.release", error: caught };
       });

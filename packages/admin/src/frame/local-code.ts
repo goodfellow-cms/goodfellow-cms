@@ -30,11 +30,50 @@ import { type DrawTarget, MAX_RENDERED, type SiteCodeService } from "../site-cod
 /** The block drawn in each slot's place, which only drawing has: its name can't be one of a site's. */
 const DRAWN_SLOT_BLOCK = "__goodfellow_drawn_slot__";
 
+/**
+ * Marks the places drawing makes for slots, with a value made for each drawing (`drawingMark`), so a place the
+ * block's own markup makes, such as Custom HTML's, is told apart and taken out: the editor puts a slot's blocks in
+ * the place it finds.
+ */
+const DRAWN_MARK = "data-gf-drawn";
+let drawingMark = "";
+
 /** A block that draws nothing but an empty `DRAWN_SLOT_ELEMENT` with its slot's name. */
 const drawnSlot = {
   fields: { slot: { type: "text" } },
-  render: ({ slot }: { slot?: unknown }) => createElement(DRAWN_SLOT_ELEMENT, { "data-slot": String(slot ?? "") }),
+  render: ({ slot }: { slot?: unknown }) =>
+    createElement(DRAWN_SLOT_ELEMENT, { "data-slot": String(slot ?? ""), [DRAWN_MARK]: drawingMark }),
 } as unknown as ComponentConfig;
+
+/** Elements a drawing never gives an editor plugin: what would style, run, or change the plugin's page, not the block. */
+const ACTIVE = "style, link, meta, base, script, object, embed";
+
+const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
+
+/**
+ * A drawing as an editor plugin gets it: only drawing's own places for slots, without the mark, and without what
+ * would style or run in the plugin's page rather than draw the block (`ACTIVE`, `on…` attributes, frames' `srcdoc`),
+ * as a block whose HTML is used as written (Custom HTML) can hold: Puck's editor shows such HTML in a sandboxed
+ * frame, which a drawing has none of. A `<template>`'s content is a document fragment of its own, which queries don't
+ * reach into, so each is cleaned the same way.
+ */
+export function cleanDrawing(root: Element | DocumentFragment, mark: string) {
+  for (const place of [...root.querySelectorAll(DRAWN_SLOT_ELEMENT)]) {
+    if (place.getAttribute(DRAWN_MARK) === mark) place.removeAttribute(DRAWN_MARK);
+    else place.remove();
+  }
+  for (const element of [...root.querySelectorAll(ACTIVE)]) element.remove();
+  for (const element of root.querySelectorAll("*")) {
+    for (const attribute of [...element.attributes]) {
+      const name = attribute.name.toLowerCase();
+      if (name.startsWith("on") || name === "srcdoc") element.removeAttribute(attribute.name);
+    }
+  }
+  // Only HTML's templates have content: an SVG `<template>` is an element like any other, cleaned above.
+  for (const template of root.querySelectorAll("template")) {
+    if (template.namespaceURI === HTML_NAMESPACE) cleanDrawing((template as HTMLTemplateElement).content, mark);
+  }
+}
 
 /** The block as it's drawn: each of its slots holding only the block that marks its place. */
 function withSlotPlaces(block: ComponentData, config: ComponentConfig | undefined): ComponentData {
@@ -99,7 +138,10 @@ async function drawBlock(configs: PuckConfigs, content: SiteContent, target: Dra
   const prepared = await preparePage({ ...configs, page: config }, content, page);
   const container = document.createElement("div");
   const reactRoot = createRoot(container);
+  const mark = crypto.randomUUID();
   try {
+    // Rendered at once (`flushSync()`), so no other drawing changes the mark meanwhile.
+    drawingMark = mark;
     flushSync(() =>
       reactRoot.render(
         createElement(PageContent, {
@@ -110,6 +152,7 @@ async function drawBlock(configs: PuckConfigs, content: SiteContent, target: Dra
         }),
       ),
     );
+    cleanDrawing(container, mark);
     // The block alone, without the element Puck puts the page's blocks in.
     const main = container.querySelector("main");
     const zone = main?.children.length === 1 ? main.firstElementChild : null;

@@ -23,6 +23,7 @@ import {
   transferManifestFile,
   transferName,
   transferPaths,
+  unzipTransfer,
 } from "./site-transfer.js";
 import { unsafeMediaChanges } from "./svg-check.js";
 
@@ -157,7 +158,7 @@ export async function importSite(root: string, from: string, options: ImportSite
   if (found.isDirectory()) {
     for (const path of await folderFiles(from)) archive.set(path, new Uint8Array(await readFile(join(from, path))));
   } else {
-    for (const [path, bytes] of Object.entries(unzipSync(new Uint8Array(await readFile(from)))))
+    for (const [path, bytes] of Object.entries(unzipTransfer(new Uint8Array(await readFile(from)), unzipSync)))
       archive.set(path, bytes);
   }
   const paths = transferPaths([...archive.keys()]);
@@ -250,7 +251,9 @@ function noteLine(note: SiteImportNote): string {
     case "plugins":
       return `The export's site used plugins this site doesn't have: ${list(note.names)}.`;
     case "code":
-      return "Custom code came in. It runs on every page, so check it.";
+      return "Custom code, or a service that pages load or send visitors' answers to, came in. It reaches every page, so check it.";
+    case "admin-text":
+      return `The admin panel's words in ${note.codes.join(", ")} came in. Editors read them when they sign in and publish, so check them.`;
     case "owners-blocks":
       return `Blocks set as only owners would, such as Custom HTML used exactly as written, whose scripts run on the page, came in with ${list(note.files)}. Check them.`;
     case "kept": {

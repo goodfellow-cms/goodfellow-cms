@@ -4,7 +4,7 @@ import { templateOnly, useSite } from "@goodfellow-cms/react";
 import type { ComponentConfig, ComponentData } from "@puckeditor/core";
 import { createElement, type ElementType } from "react";
 import { describe, expect, it } from "vitest";
-import { localSiteCode } from "./local-code.js";
+import { cleanDrawing, localSiteCode } from "./local-code.js";
 
 const page = (title: string) => JSON.stringify({ version: 1, data: { root: { props: { title } }, content: [] } });
 
@@ -46,6 +46,13 @@ const config = {
         { fields, metadata }: { fields: Record<string, unknown>; metadata: { site?: { title?: string } } },
       ) => (metadata.site?.title === "Parish" ? fields : { text: fields.text }),
       render: ({ text }: { text: string }) => createElement("p", {}, text),
+    },
+    // A block whose HTML is used as written, as the registry's Custom HTML can be.
+    Raw: {
+      fields: { html: { type: "textarea" } },
+      render: ({ html }: { html: string }) =>
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: a block that uses HTML as written is what's tested.
+        createElement("div", { dangerouslySetInnerHTML: { __html: html } }),
     },
     Byline: templateOnly({
       fields: {},
@@ -93,6 +100,47 @@ describe("drawing one block for an editor plugin", () => {
     expect(await code.drawBlock(content, { kind: "template", path: "/news/welcome", block: byline })).toContain(
       "By someone",
     );
+  });
+});
+
+describe("a drawing an editor plugin gets", () => {
+  it("has only drawing's own places for slots, and nothing that would style or run in the plugin's page", async () => {
+    const content = await loadSiteContent(source);
+    const html = await localSiteCode(config).drawBlock(content, {
+      kind: "page",
+      path: "/about",
+      block: block("Raw", {
+        id: "Raw-1",
+        html: [
+          '<gf-slot data-slot="main"></gf-slot><gf-slot data-slot="main" data-gf-drawn="guessed"></gf-slot>',
+          "<style>.components-button{display:none}</style><link rel=stylesheet href=https://evil.example/a.css>",
+          '<img src="/media/a.jpg" onerror="alert(1)" alt=""><iframe srcdoc="<p>x</p>"></iframe><p>Kept</p>',
+          // A template's content, and one within it, which queries of the drawing don't reach.
+          '<template><gf-slot data-slot="main"></gf-slot><style>.x{display:none}</style>',
+          '<template><img src="/media/b.jpg" onerror="alert(2)" alt=""></template></template>',
+        ].join(""),
+      }),
+    });
+    expect(html).not.toMatch(/gf-slot|<style|<link|onerror|srcdoc/);
+    expect(html).toContain("<p>Kept</p>");
+    // Its own places are still there, without the mark.
+    const columns = await localSiteCode(config).drawBlock(content, {
+      kind: "page",
+      path: "/about",
+      block: block("Columns", { id: "Columns-1", gap: "" }),
+    });
+    expect(columns).toContain('<gf-slot data-slot="main"></gf-slot>');
+  });
+});
+
+describe("cleanDrawing", () => {
+  it("cleans an SVG `<template>`, which has no content of its own, as any other element", () => {
+    const root = document.createElement("div");
+    root.innerHTML = '<svg><template><image href="/media/c.jpg" onload="alert(3)"></image></template></svg>';
+    const svgTemplate = root.querySelector("template");
+    expect(svgTemplate?.namespaceURI).toBe("http://www.w3.org/2000/svg");
+    cleanDrawing(root, "mark");
+    expect(root.querySelector("image")?.hasAttribute("onload")).toBe(false);
   });
 });
 

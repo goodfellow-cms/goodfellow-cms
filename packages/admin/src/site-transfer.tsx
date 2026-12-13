@@ -14,6 +14,7 @@ import {
   SiteImportError,
   type SiteImportNote,
   transferPaths,
+  unzipTransfer,
 } from "@goodfellow-cms/core";
 import { useEffect, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
@@ -167,6 +168,8 @@ function noteText(t: Translate, note: SiteImportNote, blockName: (name: string) 
       return t("siteTransfer.note.plugins", { names: listed(t, note.names) });
     case "code":
       return t("siteTransfer.note.code");
+    case "admin-text":
+      return t("siteTransfer.note.adminText", { codes: note.codes.join(", ") });
     case "owners-blocks":
       return t("siteTransfer.note.ownersBlocks", { items: listed(t, note.files) });
     case "kept":
@@ -196,6 +199,7 @@ function problemText(t: Translate, error: unknown): string {
   if (error instanceof SiteImportError) {
     if (error.problem === "not-a-site") return t("siteTransfer.error.notASite");
     if (error.problem === "newer") return t("siteTransfer.error.newer");
+    if (error.problem === "too-large") return t("siteTransfer.error.tooLarge");
     return t("siteTransfer.error.invalid");
   }
   return t("siteTransfer.error.other");
@@ -262,7 +266,7 @@ export function SiteImportSection() {
     setReading(true);
     try {
       const { unzipSync } = await import("fflate");
-      const archive = unzipSync(new Uint8Array(await file.arrayBuffer()));
+      const archive = unzipTransfer(new Uint8Array(await file.arrayBuffer()), unzipSync);
       const paths = transferPaths(Object.keys(archive));
       if (paths.size === 0) throw new SiteImportError("not-a-site");
       const files = new Map<string, Uint8Array>();

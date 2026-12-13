@@ -7,6 +7,41 @@
 /** The message the admin panel's page sends a frame once it has loaded, with the port to talk on. */
 export const CONNECT_MESSAGE = "goodfellow:connect";
 
+/**
+ * Where a frame's address carries its key, after `#`: a random value the admin panel's page makes for each frame it
+ * shows, which the frame sends back as it says it's ready. A frame sandboxed without `allow-same-origin` has the
+ * origin `null` whatever page it shows, so the key is what tells the admin panel's own page from a page of another
+ * site's the frame has gone to, which never has it (addresses' fragments aren't sent on).
+ */
+export const FRAME_KEY_PARAM = "gf-frame";
+
+/** A new key for a frame. */
+export function newFrameKey(): string {
+  return crypto.randomUUID();
+}
+
+/** `url` with `key` as its fragment. */
+export function keyedFrameUrl(url: string, key: string): string {
+  return `${url.split("#")[0]}#${FRAME_KEY_PARAM}=${encodeURIComponent(key)}`;
+}
+
+/** The frame's own key, from its address's fragment (`location.hash`). */
+export function frameKeyOf(hash: string): string | undefined {
+  return new URLSearchParams(hash.replace(/^#/, "")).get(FRAME_KEY_PARAM) ?? undefined;
+}
+
+/** The message a frame sends its parent once it's listening: `type`, and its key. */
+export function readyMessage(type: string, hash: string): { type: string; key?: string } {
+  const key = frameKeyOf(hash);
+  return { type, ...(key !== undefined && { key }) };
+}
+
+/** Whether `data` is the ready message `type` with the frame's own `key`. */
+export function isReadyMessage(data: unknown, type: string, key: string): boolean {
+  const message = data as { type?: unknown; key?: unknown } | null;
+  return typeof message === "object" && message !== null && message.type === type && message.key === key;
+}
+
 type Handler = (params: never) => unknown;
 type Handlers = Record<string, Handler>;
 

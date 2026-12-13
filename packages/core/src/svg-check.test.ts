@@ -86,6 +86,47 @@ describe("cssWithoutOutsideAddresses", () => {
       ".a{fill:url(#g)}.b{background:none}",
     );
   });
+
+  it("keeps a quoted address of the site's own with spaces and parentheses, as CSS allows", () => {
+    const css = 'rect{fill:url("/media/palette (1).svg#paint")}';
+    expect(cssWithoutOutsideAddresses(css)).toBe(css);
+    expect(isCleanSvg(svg(`<style>${css}</style><rect width="4" height="4"/>`))).toBe(true);
+    // Unquoted, a space ends it, so it's taken out.
+    expect(cssWithoutOutsideAddresses("rect{fill:url(/media/palette (1).svg)}")).not.toContain("palette");
+  });
+
+  it("keeps a quoted picture in the file, whose ; is its type's, but never one with anything else in it", () => {
+    const css = "rect{fill:url(\"data:image/png;base64,iVBORw0KGgo=\")}text{fill:url('data:image/svg+xml;utf8,x')}";
+    const pictures =
+      "rect{fill:url(\"data:image/png;base64,iVBORw0KGgo=\")}g{fill:url('data:image/webp;charset=utf-8;base64,AA')}";
+    expect(cssWithoutOutsideAddresses(pictures)).toBe(pictures);
+    expect(isCleanSvg(svg(`<style>${pictures}</style><rect width="4" height="4"/>`))).toBe(true);
+    // SVG pictures aren't among the kinds a file may load, quoted or not.
+    expect(cssWithoutOutsideAddresses(css)).not.toContain("svg+xml");
+    for (const spanning of [
+      'a{content:"url(data:image/png;";background:url(https://tracker.example/x);content:")"}',
+      'a{background:url("data:image/png;base64,AA;}b{background:url(https://tracker.example/x)}")}',
+      'a{background:url("data:image/png;base64,AA" ) url(https://tracker.example/x)}',
+    ]) {
+      expect(cssWithoutOutsideAddresses(spanning) ?? "").not.toContain("tracker.example");
+    }
+  });
+
+  it("never keeps another site's address that a url( in a comment or a string runs on to", () => {
+    for (const css of [
+      "/* url(# */ rect { fill: url(https://tracker.example/x.svg#g); }",
+      'text { content: "url(#"; background: url(https://tracker.example/t.png); }',
+      "/* url(a */ rect { fill: url(//tracker.example/x.png); }",
+      // A quoted match that runs out of a string into the CSS after it.
+      'a{content:"url("}b{background:url(https://tracker.example/x)}c{d:")"}',
+      'a{content:"url(" url(https://tracker.example/x) ")"}',
+      'a{content:"url(";background:url(https://tracker.example/x);content:")"}',
+    ]) {
+      const cleaned = cssWithoutOutsideAddresses(css);
+      expect(cleaned ?? "", css).not.toContain("tracker.example");
+      expect(isCleanSvg(svg(`<style>${css}</style><rect width="4" height="4"/>`)), css).toBe(false);
+    }
+  });
 });
 
 it("leaves out CSS that would need cleaning again and again", () => {

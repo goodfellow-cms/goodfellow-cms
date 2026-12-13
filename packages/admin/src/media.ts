@@ -1,4 +1,4 @@
-import { entryTitle, MEDIA_DIR, mediaKind, type SiteContent } from "@goodfellow-cms/core";
+import { entryTitle, extensionOf, MEDIA_DIR, mediaKind, type SiteContent } from "@goodfellow-cms/core";
 import { pageTitle } from "./changes.js";
 
 export {
@@ -96,4 +96,26 @@ export function allMedia(content: Pick<SiteContent, "mediaStorage">, media: read
 /** Whether a plugin keeps a media file outside the site's own files. */
 export function isStoredMedia(content: Pick<SiteContent, "mediaStorage">, url: string): boolean {
   return Object.hasOwn(content.mediaStorage?.files ?? {}, url);
+}
+
+const TYPES: Record<string, string> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  png: "image/png",
+  gif: "image/gif",
+  webp: "image/webp",
+  avif: "image/avif",
+  svg: "image/svg+xml",
+  ico: "image/x-icon",
+  pdf: "application/pdf",
+  mp3: "audio/mpeg",
+  m4a: "audio/mp4",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  vtt: "text/vtt",
+};
+
+/** The type to show a file as, from its name. Needed so browsers display SVGs from memory. */
+export function mediaType(name: string): string {
+  return TYPES[extensionOf(name)] ?? "application/octet-stream";
 }

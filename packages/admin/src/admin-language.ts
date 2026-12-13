@@ -223,7 +223,8 @@ export function useAdminLanguage(): AdminLanguage | undefined {
  */
 export function showsEnglish(key: string): boolean {
   return (
-    /^(signIn|owner|security|editors|plugins|broker)\./.test(key) ||
+    /^(signIn|owner|security|editors|plugins|broker|domain\.admin|updates\.back|themes\.early)\./.test(key) ||
+    /^(themes\.early\w*|blocks\.pending\w*|blocks\.publish|siteTransfer\.import\.replaceWarning)$/.test(key) ||
     /token/i.test(key) ||
     (/(delete|remove|discard)/i.test(key) && /(title|body\w*|confirm)$/i.test(key)) ||
     /\.(confirm|publishAnyway)$/.test(key)
@@ -233,7 +234,8 @@ export function showsEnglish(key: string): boolean {
 /**
  * A language's text: the site's file over Goodfellow's own translation, where
  * it ships one, over the English, each string checked as it's used. The
- * site's strings in `showsEnglish()` have the English after them.
+ * site's strings in `showsEnglish()` have the English after them, and in
+ * English are Goodfellow's own.
  */
 export function composeAdminText(
   base: AdminText | undefined,
@@ -243,9 +245,11 @@ export function composeAdminText(
 ): AdminText {
   if (!file) return base ?? ENGLISH;
   const { table, fromFile } = adminTextTable(defaultStrings, file.strings, base?.strings);
-  for (const key of options.english ? [] : fromFile) {
+  for (const key of fromFile) {
     const english = defaultStrings[key as StringKey];
-    if (showsEnglish(key) && table[key] !== english) table[key] = `${table[key]} (${english})`;
+    if (!showsEnglish(key) || table[key] === english) continue;
+    // English's own words for these stay Goodfellow's, since nothing beside them would show they'd been changed.
+    table[key] = options.english ? english : `${table[key]} (${english})`;
   }
   return {
     strings: table as Strings,

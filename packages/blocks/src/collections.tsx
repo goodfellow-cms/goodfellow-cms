@@ -1,4 +1,5 @@
 import {
+  applyBasePath,
   type Collection,
   type CollectionField,
   codeStyle,
@@ -18,6 +19,8 @@ import {
   type MarkdownPart,
   markdownParts,
   markdownText,
+  normalizeBase,
+  pageLinksInHtml,
   type SiteSettings,
   shownOccurrence,
   todayIn,
@@ -49,6 +52,7 @@ import {
   resolveListingFields,
   selectedEntries,
 } from "./listing.js";
+import { madeHere, wasMadeHere } from "./made-html.js";
 import { options } from "./options.js";
 import { COLLECTION_LIST_PARTS, ENTRY_FIELD_PARTS } from "./parts.js";
 
@@ -105,7 +109,7 @@ function MarkdownBody({
             // biome-ignore lint/suspicious/noArrayIndexKey: as above
             key={index}
             className="contents"
-            // biome-ignore lint/security/noDangerouslySetInnerHtml: markdownParts() escapes HTML and leaves out unsafe addresses
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: markdownParts() escapes HTML and leaves out unsafe addresses, and only what it made here is used
             dangerouslySetInnerHTML={{ __html: piece.html }}
           />
         ),
@@ -114,8 +118,18 @@ function MarkdownBody({
   );
 }
 
+/**
+ * Markdown's HTML made again in `render` with its links as preparing a page leaves them: the site's pages at their
+ * canonical addresses, and under the base path where the site's context has one, as Next.js's does.
+ */
+function preparedLinks(html: string, settings: SiteSettings, base: string | undefined): string {
+  const linked = html.includes("<a") ? pageLinksInHtml(html, settings.trailingSlash !== false) : html;
+  const root = normalizeBase(base);
+  return root !== "/" && linked.includes('="/') ? applyBasePath(linked, root) : linked;
+}
+
 function EntryFieldView({ field, style, value, markdown, copyLabel, className }: EntryFieldProps) {
-  const { collection, entry, settings } = useSite();
+  const { collection, entry, settings, base } = useSite();
   const part = useParts();
   const definition: CollectionField | undefined = collection?.settings.fields.find(
     (candidate) => candidate.name === field,
@@ -139,7 +153,17 @@ function EntryFieldView({ field, style, value, markdown, copyLabel, className }:
   const raw = entry.content.fields[field];
   if (!definition || isEmptyValue(raw)) return null;
 
-  if (markdown) return <MarkdownBody parts={markdown} copyLabel={copyLabel} className={className} />;
+  if (markdown) {
+    // Only what resolveData made here, never what the page's file says; until then, the Markdown without highlighting.
+    const parts = markdown.every((piece) => wasMadeHere(piece.html))
+      ? markdown
+      : typeof raw === "string"
+        ? markdownParts(raw, {
+            externalLinks: { newTab: settings.externalLinksInNewTab === true, siteUrl: settings.url },
+          }).map((piece) => ({ ...piece, html: preparedLinks(piece.html, settings, base) }))
+        : [];
+    return <MarkdownBody parts={parts} copyLabel={copyLabel} className={className} />;
+  }
 
   switch (definition.type) {
     case "richtext":
@@ -341,7 +365,7 @@ const entryField: ComponentConfig<EntryFieldProps> = {
         externalLinks: { newTab: settings?.externalLinksInNewTab === true, siteUrl: settings?.url },
       };
       if (shiki) markdownOptions.highlight = (code, language) => highlightCode(shiki, code, language, "page", style);
-      const markdown = markdownParts(raw, markdownOptions);
+      const markdown = markdownParts(raw, markdownOptions).map((piece) => ({ ...piece, html: madeHere(piece.html) }));
       return { props: { ...props, value: undefined, markdown } };
     }
     return {

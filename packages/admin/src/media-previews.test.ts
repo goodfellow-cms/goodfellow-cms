@@ -44,3 +44,21 @@ describe("showMediaInPreview", () => {
     stop();
   });
 });
+
+describe("createMediaPreviews' remembered files", () => {
+  it("shows an SVG only as cleanSvg() leaves it, and none it can't read", () => {
+    const previews = createMediaPreviews({ readBytes: async () => undefined }, "https://parish.example");
+    const shown = new Map<string, string>();
+    previews.onRemember((url, bytes) => shown.set(url, new TextDecoder().decode(bytes)));
+    const encode = (text: string) => new TextEncoder().encode(text);
+    previews.remember(
+      "/media/logo.svg",
+      encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><circle r="1"/></svg>'),
+    );
+    previews.remember("/media/broken.svg", encode("<html><script>alert(1)</script></html>"));
+    expect(shown.get("/media/logo.svg")).toContain("circle");
+    expect(shown.get("/media/logo.svg")).not.toContain("script");
+    expect(shown.has("/media/broken.svg")).toBe(false);
+    expect(previews.resolve("/media/broken.svg")).toBe("https://parish.example/media/broken.svg");
+  });
+});

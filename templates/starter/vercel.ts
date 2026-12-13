@@ -125,7 +125,7 @@ function adminRedirects(admin: { url: string; checked: boolean } | undefined) {
       ? [
           { source: "/admin", has: atSite, destination: `${origin.origin}/admin/`, permanent: false },
           {
-            source: "/admin/:path((?!editor/|editor$|plugins/).*)",
+            source: "/admin/:path((?!editor/|editor$|editor\\.html$|plugins/).*)",
             has: atSite,
             destination: `${origin.origin}/admin/:path`,
             permanent: false,
@@ -177,12 +177,14 @@ function headers() {
     { source: "/api/search/([^/]+\\.[0-9a-f]{16}\\.json)", headers: cached },
     ...(existsSync("public/assets") ? [] : [{ source: "/assets/(.*)", headers: cached }]),
   ];
-  // The admin panel's page, at each of its addresses, and its frames, at every address the site has.
+  // The admin panel's page, at each of its addresses, and its frames and the editor's page (`/admin/editor` and
+  // `/admin/editor.html` in an export without trailing slashes), at every address the site has.
   const panel = [
     { source: "/admin", headers: adminPage },
     { source: "/admin.html", headers: adminPage },
-    { source: "/admin/((?!editor/|editor$|plugins/).*)", headers: adminPage },
+    { source: "/admin/((?!editor/|editor$|editor\\.html$|plugins/).*)", headers: adminPage },
     { source: "/admin/editor/:path*", headers: frames },
+    { source: "/admin/editor.html", headers: frames },
     { source: "/admin/plugins/:path*", headers: frames },
   ];
   if (!url) return [...site, ...panel];

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { cleanSvg, copiesAsMedia, safeMediaChanges, UploadError } from "./upload.js";
+import { cleanSvg, copiesAsMedia, prepareStoredUpload, safeMediaChanges, UploadError } from "./upload.js";
 
 const svg = (body: string, attributes = "") =>
   `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"${attributes}>${body}</svg>`;
@@ -174,5 +174,14 @@ describe("copiesAsMedia", () => {
     expect(copiesAsMedia("public/media/clip.mp4", bytes("  <!doctype html>"))).toBe(false);
     expect(copiesAsMedia("public/media/page.html", bytes("hello"))).toBe(false);
     expect(copiesAsMedia("public/media/huge.jpg", new Uint8Array(25 * 1024 * 1024 + 1))).toBe(false);
+  });
+});
+
+describe("prepareStoredUpload", () => {
+  it("refuses a file that starts as a page does, as the site's own media does", async () => {
+    const page = new File(["\n  <html><script>alert(1)</script></html>"], "notes.pdf", { type: "application/pdf" });
+    await expect(prepareStoredUpload(page, 1_000_000)).rejects.toMatchObject({ problem: "markup" });
+    const pdf = new File(["%PDF-1.7\n"], "notes.pdf", { type: "application/pdf" });
+    await expect(prepareStoredUpload(pdf, 1_000_000)).resolves.toMatchObject({ name: "notes.pdf" });
   });
 });

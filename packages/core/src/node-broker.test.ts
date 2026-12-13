@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,6 +12,10 @@ const source = { package: "@goodfellow-cms/gitlab", export: "gitlab", options: {
 
 /** The released page, as jsDelivr serves it. */
 const release: Record<string, string> = { "index.html": "<!doctype html>", "assets/index.js": "run()" };
+/** Each file's SHA-256, as the broker built with this release lists them. */
+const digests = Object.fromEntries(
+  Object.entries(release).map(([path, text]) => [path, createHash("sha256").update(text).digest("hex")]),
+);
 const fakeFetch = async (url: string) => {
   const path = url.replace(/^.*\/site\//, "");
   const body = path === "files.json" ? JSON.stringify({ files: Object.keys(release) }) : release[path];
@@ -42,7 +47,7 @@ const GIT_TIMEOUT = 180_000;
 
 describe("addBroker", { timeout: GIT_TIMEOUT }, () => {
   it("writes the broker's repository beside the site, with broker.json naming it", async () => {
-    const added = await addBroker(site, { source, host: "gitlab-pages", fetch: fakeFetch });
+    const added = await addBroker(site, { source, host: "gitlab-pages", digests, fetch: fakeFetch });
     expect(added.folder).toBe(join(dir, "parish-signin"));
     expect(await readFile(join(added.folder, "site/index.html"), "utf8")).toBe("<!doctype html>");
     expect(JSON.parse(await readFile(join(added.folder, "site/broker.json"), "utf8"))).toEqual({ sites: [source] });
@@ -50,12 +55,24 @@ describe("addBroker", { timeout: GIT_TIMEOUT }, () => {
     expect(existsSync(join(added.folder, ".gitlab-ci.yml"))).toBe(true);
   });
 
+  it("copies the released page only where each file is as it was released", async () => {
+    const unchecked = addBroker(site, { source, host: "gitlab-pages", fetch: fakeFetch });
+    await expect(unchecked).rejects.toThrow("can't be checked");
+    // `goodfellow broker add` has no option to name a release, so the words never ask for one.
+    await expect(unchecked).rejects.not.toThrow("--release");
+    const changed = { ...digests, "assets/index.js": "0".repeat(64) };
+    await expect(addBroker(site, { source, host: "gitlab-pages", digests: changed, fetch: fakeFetch })).rejects.toThrow(
+      "as it was released",
+    );
+    expect(existsSync(join(dir, "parish-signin"))).toBe(false);
+  });
+
   it("needs a domain of its own on GitHub Pages, and an empty folder", async () => {
-    await expect(addBroker(site, { source, host: "github-pages", fetch: fakeFetch })).rejects.toBeInstanceOf(
+    await expect(addBroker(site, { source, host: "github-pages", digests, fetch: fakeFetch })).rejects.toBeInstanceOf(
       BrokerSetupError,
     );
     await expect(
-      addBroker(site, { source, host: "github-pages", domain: "signin.parish.github.io", fetch: fakeFetch }),
+      addBroker(site, { source, host: "github-pages", domain: "signin.parish.github.io", digests, fetch: fakeFetch }),
     ).rejects.toThrow("shared");
     // In any case, since browsers read the domain without it.
     await expect(
@@ -66,7 +83,9 @@ describe("addBroker", { timeout: GIT_TIMEOUT }, () => {
     ).rejects.toThrow("isn't a domain");
     await mkdir(join(dir, "parish-signin"));
     await writeFile(join(dir, "parish-signin/notes.txt"), "mine");
-    await expect(addBroker(site, { source, host: "vercel", fetch: fakeFetch })).rejects.toThrow("already has files");
+    await expect(addBroker(site, { source, host: "vercel", digests, fetch: fakeFetch })).rejects.toThrow(
+      "already has files",
+    );
   });
 });
 

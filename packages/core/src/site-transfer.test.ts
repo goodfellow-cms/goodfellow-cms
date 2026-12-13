@@ -3,13 +3,17 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type ContentSource, loadSiteContent } from "./content/load.js";
 import {
+  MAX_TRANSFER_BYTES,
+  MAX_TRANSFER_FILES,
   parseTransferManifest,
   planSiteImport,
   type SiteImport,
   SiteImportError,
   type SiteImportOptions,
+  type TransferUnzip,
   transferManifest,
   transferPaths,
+  unzipTransfer,
 } from "./site-transfer.js";
 
 const json = (value: unknown) => JSON.stringify(value);
@@ -194,6 +198,23 @@ describe("planSiteImport, adding", () => {
     };
     expect((await plan(SITE, counted, { settings: true })).result.notes).toContainEqual({ kind: "code" });
     expect((await plan(SITE, counted)).result.notes).not.toContainEqual({ kind: "code" });
+    // So does a comments service's script, and a form service gets visitors' answers.
+    for (const added of [
+      { comments: { garrul: "https://comments.example" } },
+      { forms: { service: "formspree", address: "https://formspree.io/f/abc" } },
+    ]) {
+      const settings = { ...EXPORT, "content/site.json": json({ version: 1, title: "St. Brendan", ...added }) };
+      expect((await plan(SITE, settings, { settings: true })).result.notes).toContainEqual({ kind: "code" });
+    }
+    // The admin panel's words come in with Site Settings, which editors read as they sign in.
+    const worded = {
+      ...EXPORT,
+      "content/admin-text/fr.json": json({ version: 1, name: "Français", strings: {}, puck: {}, labels: {} }),
+    };
+    expect((await plan(SITE, worded, { settings: true })).result.notes).toContainEqual({
+      kind: "admin-text",
+      codes: ["fr"],
+    });
     // The same counter, written in another order, isn't one coming in.
     const counting = {
       ...SITE,
@@ -372,5 +393,35 @@ describe("transferManifest", () => {
     expect(manifest.made).toBe("2026-11-01T12:00:00.000Z");
     expect(parseTransferManifest(JSON.stringify(manifest))).toEqual(manifest);
     expect(parseTransferManifest("nope")).toBeUndefined();
+  });
+});
+
+describe("unzipTransfer", () => {
+  it("unpacks only an export's files, and refuses an archive larger than an export could be", async () => {
+    const { unzipSync, zipSync } = await import("fflate");
+    const zip = zipSync({
+      "site/content/site.json": new TextEncoder().encode("{}"),
+      "site/other/huge.bin": new Uint8Array(1000),
+    });
+    expect(Object.keys(unzipTransfer(zip, unzipSync))).toEqual(["site/content/site.json"]);
+    const lying = ((data, options) =>
+      unzipSync(data, {
+        filter: (file) => options.filter({ ...file, originalSize: MAX_TRANSFER_BYTES + 1 }),
+      })) satisfies TransferUnzip;
+    expect(() => unzipTransfer(zip, lying)).toThrow(SiteImportError);
+    // A stored file that says it unpacks to nothing is still copied whole, so it's refused.
+    const stored = zipSync({ "site/content/site.json": new Uint8Array(1000) }, { level: 0 });
+    const forged = ((data, options) =>
+      unzipSync(data, { filter: (file) => options.filter({ ...file, originalSize: 0 }) })) satisfies TransferUnzip;
+    expect(() => unzipTransfer(stored, forged)).toThrow(SiteImportError);
+    const compressed = ((data, options) =>
+      unzipSync(data, {
+        filter: (file) => options.filter({ ...file, size: MAX_TRANSFER_BYTES + 1, originalSize: 0, compression: 8 }),
+      })) satisfies TransferUnzip;
+    expect(() => unzipTransfer(zip, compressed)).toThrow(SiteImportError);
+    const many = Object.fromEntries(
+      Array.from({ length: MAX_TRANSFER_FILES + 1 }, (_, index) => [`content/pages/p${index}.json`, new Uint8Array()]),
+    );
+    expect(() => unzipTransfer(zipSync(many), unzipSync)).toThrow("more files");
   });
 });

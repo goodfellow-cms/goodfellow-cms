@@ -28,11 +28,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin } from "./admin-context.js";
 import { ADMIN_LANGUAGES } from "./admin-language.js";
 import { languageStatus } from "./admin-text-sources.js";
+import { fetchOutside } from "./outside-fetch.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { useStrings } from "./strings.js";
 import { Button, Dialog, ErrorMessage, TextField } from "./ui.js";
 
-const packFetch: PackageFetch = (url) => window.fetch(url);
+const packFetch: PackageFetch = (url) => fetchOutside(url);
 
 type Translate = ReturnType<typeof useStrings>;
 

@@ -3,6 +3,7 @@ import { classNameField, useParts, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 import { CopyButton } from "./copy-button.js";
 import { CODE_LANGUAGES, type CodeColors, type CodeLanguage, highlightCode, loadHighlighter } from "./highlight.js";
+import { escapedHtml, wasMadeHere } from "./made-html.js";
 import { options } from "./options.js";
 import { CODE_PARTS } from "./parts.js";
 
@@ -48,7 +49,7 @@ export function CodeView({
         // band of the background's over the code (the figure's `after:`), since the ring's color can be the code's
         // own. The outline is there only for forced colors, which draw a transparent outline and no shadows.
         className="overflow-x-auto text-sm focus-visible:-outline-offset-2 focus-visible:shadow-none focus-visible:outline-transparent [&_pre]:m-0 [&_pre]:p-4"
-        // biome-ignore lint/security/noDangerouslySetInnerHtml: highlighted by Shiki, which escapes the code
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: only HTML a block made here (`wasMadeHere()`)
         dangerouslySetInnerHTML={{ __html: html }}
       />
       {copyLabel && (
@@ -104,8 +105,15 @@ export const Code: ComponentConfig<CodeProps> = withParts(
       const shiki = await loadHighlighter(style);
       return { props: { ...props, html: highlightCode(shiki, props.code, props.language, props.colors, style) } };
     },
-    render: ({ html, title, copyLabel, className }) => (
-      <CodeView html={html ?? ""} title={title || undefined} copyLabel={copyLabel || undefined} className={className} />
+    // Only what resolveData highlighted here, never what the page's file says: until then, or where it's never
+    // called, the code as text.
+    render: ({ code, html, title, copyLabel, className }) => (
+      <CodeView
+        html={wasMadeHere(html) ? html : `<pre><code>${escapedHtml(code ?? "")}</code></pre>`}
+        title={title || undefined}
+        copyLabel={copyLabel || undefined}
+        className={className}
+      />
     ),
   },
   CODE_PARTS,

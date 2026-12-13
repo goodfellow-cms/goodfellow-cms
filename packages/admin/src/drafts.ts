@@ -1,9 +1,62 @@
-import { type DraftKeeper, type FileChange, type KeptDraft, memoryKeeper, SignInError } from "@goodfellow-cms/core";
+import {
+  DraftError,
+  type DraftKeeper,
+  type FileChange,
+  type KeptDraft,
+  memoryKeeper,
+  SignInError,
+} from "@goodfellow-cms/core";
 import type { LoadState } from "./admin-context.js";
 
 const DATABASE = "goodfellow-drafts";
 const TABLE = "drafts";
 const CURRENT_KEY = "goodfellow.draft";
+/** Set while drafts kept before signing out may still be in the table, until it's been emptied. */
+const UNCLEARED_KEY = "goodfellow.drafts-uncleared";
+/**
+ * Changed by every sign-out, in any tab, so a keeper another tab made before it keeps nothing after it: each keeper
+ * remembers it as it's made, and checks it again in its turn, just before it reads or writes the table.
+ */
+const SIGN_OUT_KEY = "goodfellow.drafts-sign-out";
+/**
+ * The table's own record of the last sign-out, which signing out changes in the same transaction that empties the
+ * table, so it holds where local storage can't be written, such as when it's full. Each keeper remembers it as it's
+ * made, and writes only in a transaction that finds it unchanged, so no keeper made before a sign-out in any tab can
+ * put a draft back after it. Its key is no site's, since sites' keys are addresses.
+ */
+const SIGNED_OUT = "\u0000signed-out";
+
+type MarkStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+/**
+ * Runs `run` while no other tab at this address runs anything under the same lock, and says it did, or runs nothing
+ * and gives `false` where tabs can't take turns.
+ */
+export type ClearLock = (run: () => Promise<void>) => Promise<boolean>;
+
+/** Where the table's emptying is tracked, how it's emptied, and how tabs take turns at it, which tests replace. */
+export interface ClearOptions {
+  storage?: MarkStorage;
+  clearTable?: () => Promise<void>;
+  lock?: ClearLock;
+}
+
+const CLEAR_LOCK = "goodfellow-drafts-clear";
+
+/**
+ * Tabs at this address take turns at emptying the table (the Web Locks API), so one that saw the mark can't empty the
+ * table after another has emptied it, taken the mark away, and kept a new draft. Every browser that draws the admin
+ * panel has it (its styles need `light-dark()`, which came later), so it's missing only at an `http://` address other
+ * than this computer, which browsers don't count as secure. There, keepers don't empty the table for an earlier
+ * sign-out at all, and show and keep nothing until a sign-out has emptied it, rather than risk emptying it after
+ * another tab has kept a new draft in it.
+ */
+const webLock: ClearLock = async (run) => {
+  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+  if (!locks) return false;
+  await locks.request(CLEAR_LOCK, run);
+  return true;
+};
 
 function request<T>(pending: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -21,7 +74,7 @@ function request<T>(pending: IDBRequest<T>): Promise<T> {
  * only while the page is open.
  */
 export function browserDraftKeeper(key: string): DraftKeeper {
-  if (typeof indexedDB === "undefined") return memoryKeeper();
+  if (typeof indexedDB === "undefined") return closedOnSignOut(memoryKeeper());
   let database: Promise<IDBDatabase> | undefined;
   const open = () => {
     database ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -33,14 +86,254 @@ export function browserDraftKeeper(key: string): DraftKeeper {
     return database;
   };
   const table = async (mode: IDBTransactionMode) => (await open()).transaction(TABLE, mode).objectStore(TABLE);
-  return {
-    load: async () => (await request((await table("readonly")).get(key))) as KeptDraft | undefined,
+  // Read in a turn the keeper asks for as it's made (`webLock`), since tabs are given their turns in the order they
+  // asked: a sign-out that asked before it empties the table and records itself first, and one that asked after waits
+  // for this read, however long the table takes to open, so it always counts as after it. Where tabs can't take turns
+  // (only at an `http://` address other than this computer's), it's read straight away, and only local storage tells
+  // a keeper made just before another tab's sign-out of it.
+  const read = async () => request((await table("readonly")).get(SIGNED_OUT));
+  const signedOutAs = new Promise<unknown>((resolve, reject) => {
+    webLock(async () => {
+      await read().then(resolve, reject);
+    }).then((tookTurn) => {
+      if (!tookTurn) read().then(resolve, reject);
+    }, reject);
+  });
+  signedOutAs.catch(() => {});
+  /** Whether no sign-out has come since the keeper was made, read in the transaction that goes on to use the table. */
+  const unchanged = async (store: IDBObjectStore) => (await request(store.get(SIGNED_OUT))) === (await signedOutAs);
+  return closedOnSignOut({
+    load: async () => {
+      await signedOutAs;
+      const store = await table("readonly");
+      return (await unchanged(store)) ? ((await request(store.get(key))) as KeptDraft | undefined) : undefined;
+    },
     save: async (draft) => {
+      await signedOutAs;
       const store = await table("readwrite");
+      if (!(await unchanged(store))) {
+        if (draft) throw forgottenDraft();
+        return;
+      }
       if (draft) await request(store.put(draft, key));
       else await request(store.delete(key));
     },
+  });
+}
+
+/**
+ * What a keeper made before a sign-out gives where it's asked to keep a draft after it: an error, so the editor isn't
+ * told it was saved. Throwing a draft away (`save(undefined)`) isn't refused, since nothing is kept either way.
+ */
+function forgottenDraft(): DraftError {
+  return new DraftError("not-found", "The drafts kept in this browser were forgotten when someone signed out.");
+}
+
+/** Counts sign-outs, so a keeper made before one keeps nothing after it. */
+let signOuts = 0;
+/** Saves under way, which signing out waits for before it empties the table. */
+const saving = new Set<Promise<void>>();
+
+/**
+ * A keeper that keeps nothing once `forgetBrowserDrafts()` has started, in this tab or another, so a save already on
+ * its way, such as one waiting for the live site's files, can't put a draft back after signing out has emptied the
+ * table. It reads and writes the table only in its turn (`inTurn()`), so no sign-out can start between its check and
+ * its write.
+ */
+export function closedOnSignOut(keeper: DraftKeeper, options: ClearOptions = {}): DraftKeeper {
+  const made = signOuts;
+  const { storage = localStorageOrNone(), clearTable = clearDraftTable, lock = webLock } = options;
+  const signedOutAs = storage ? readKey(storage, SIGN_OUT_KEY) : null;
+  const current = () => made === signOuts && (!storage || readKey(storage, SIGN_OUT_KEY) === signedOutAs);
+  const turn = (run: () => Promise<void>) => inTurn(storage, clearTable, lock, current, run);
+  return {
+    load: async () => {
+      if (!current()) return undefined;
+      let found: KeptDraft | undefined;
+      // An earlier sign-out that couldn't empty the table: try again, and show none of what it kept until it can.
+      const ran = await turn(async () => {
+        found = await keeper.load();
+      });
+      return ran ? found : undefined;
+    },
+    save: async (draft) => {
+      if (!current()) {
+        if (draft) throw forgottenDraft();
+        return;
+      }
+      // Under way from the start, so a sign-out meanwhile waits for it before emptying the table.
+      const saved = (async () => {
+        if (!(await turn(() => keeper.save(draft))) && draft) throw forgottenDraft();
+      })();
+      saving.add(saved);
+      try {
+        await saved;
+      } finally {
+        saving.delete(saved);
+      }
+    },
   };
+}
+
+/**
+ * Runs `run` where the table holds nothing from before the last sign-out and no sign-out has come since the keeper
+ * was made (`current`), emptying the table first where a sign-out couldn't, and says whether it ran. It all happens in
+ * this tab's turn, since another tab may have emptied the table, kept a new draft, or signed out meanwhile. Where tabs
+ * can't take turns, the table isn't emptied here, and nothing runs while it's marked.
+ */
+async function inTurn(
+  storage: MarkStorage | undefined,
+  clearTable: () => Promise<void>,
+  lock: ClearLock,
+  current: () => boolean,
+  run: () => Promise<void>,
+): Promise<boolean> {
+  let ran = false;
+  const tookTurn = await lock(async () => {
+    if (storage && readMark(storage) !== null) {
+      try {
+        await clearTable();
+      } catch {
+        return;
+      }
+      try {
+        storage.removeItem(UNCLEARED_KEY);
+      } catch {}
+    }
+    if (!current()) return;
+    await run();
+    ran = true;
+  });
+  if (tookTurn) return ran;
+  if ((storage && readMark(storage) !== null) || !current()) return false;
+  await run();
+  return true;
+}
+
+function readMark(storage: MarkStorage): string | null {
+  return readKey(storage, UNCLEARED_KEY);
+}
+
+function readKey(storage: MarkStorage, key: string): string | null {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Empties the table `browserDraftKeeper()` keeps drafts in, for every site at this address. Signing out (`signOut`)
+ * records a new sign-out in the same transaction, which keepers made before it check before they write; emptying it
+ * for an earlier sign-out keeps the record as it was, so keepers made since go on keeping.
+ */
+async function clearDraftTable(signOut = false): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = indexedDB.open(DATABASE, 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore(TABLE);
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = () => reject(opening.error);
+  });
+  try {
+    // Done once the transaction has committed, not when the request succeeds, which is before: the mark mustn't go
+    // while a transaction that's then aborted could leave the drafts in the table.
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction(TABLE, "readwrite");
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(transaction.error ?? new Error("The drafts couldn't be cleared."));
+      transaction.onerror = () => reject(transaction.error);
+      const store = transaction.objectStore(TABLE);
+      if (signOut) {
+        store.clear();
+        store.put(`${Date.now()}-${Math.random()}`, SIGNED_OUT);
+        return;
+      }
+      const reading = store.get(SIGNED_OUT);
+      reading.onsuccess = () => {
+        const last = reading.result;
+        store.clear();
+        if (last !== undefined) store.put(last, SIGNED_OUT);
+      };
+    });
+  } finally {
+    database.close();
+  }
+}
+
+/**
+ * Forgets the drafts kept in this browser, and which draft it was working in, as signing out does, so the next
+ * person to sign in on this computer, who may be someone with less access, doesn't find them. Where the table can't
+ * be emptied now, it stays marked, and keepers made later show and keep nothing until they've emptied it. Drafts kept
+ * by the site's host aren't touched: they're only no longer opened by themselves. It gives `false` where the table
+ * couldn't be emptied and either couldn't be marked or other tabs couldn't be told of the sign-out, or where tabs
+ * can't take turns and couldn't be told, so whoever signs out can be told that what's kept here could still be found.
+ */
+export async function forgetBrowserDrafts(
+  storage: (Pick<Storage, "length" | "key"> & MarkStorage) | undefined = localStorageOrNone(),
+  clearTable: () => Promise<void> = () => clearDraftTable(true),
+  lock: ClearLock = webLock,
+): Promise<boolean> {
+  // Keepers made before now keep nothing more, and what they're saving now is saved before the table is emptied.
+  signOuts++;
+  await Promise.allSettled(saving);
+  if (storage) {
+    const keys: string[] = [];
+    for (let index = 0; index < storage.length; index++) {
+      const key = storage.key(index);
+      if (key?.startsWith(`${CURRENT_KEY}:`)) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+  }
+  // In this tab's turn, so another tab emptying the table for an earlier sign-out can't take this one's mark away
+  // before this has emptied it. Where tabs can't take turns, signing out empties it all the same, and no keeper
+  // empties it for an earlier sign-out.
+  let forgotten = false;
+  let told = false;
+  const forget = async () => {
+    // Keepers other tabs made before now keep nothing more, since each checks this in its turn before it writes. The
+    // table's own record (`SIGNED_OUT`) does the same where this can't be written, once the table has been emptied.
+    try {
+      const signedOut = `${Date.now()}-${Math.random()}`;
+      storage?.setItem(SIGN_OUT_KEY, signedOut);
+      told = readKey(storage as MarkStorage, SIGN_OUT_KEY) === signedOut;
+    } catch {}
+    // Marked first, so a table this can't empty, or a tab closed while it does, still shows nothing it kept to
+    // whoever signs in next: keepers empty it before they load anything (`inTurn()`).
+    let marked = false;
+    try {
+      if (storage) {
+        storage.setItem(UNCLEARED_KEY, "1");
+        marked = readMark(storage) !== null;
+      }
+    } catch {}
+    try {
+      await clearTable();
+    } catch {
+      // Not emptied, so its record of sign-outs is as it was: only local storage tells other tabs' keepers.
+      forgotten = marked && told;
+      return;
+    }
+    forgotten = true;
+    try {
+      storage?.removeItem(UNCLEARED_KEY);
+    } catch {}
+  };
+  if (!(await lock(forget))) {
+    await forget();
+    // Without turns, a keeper another tab made just before this may read the table's record only after it, so only
+    // local storage tells it of the sign-out: where that couldn't be written, its drafts could come back.
+    if (!told) forgotten = false;
+  }
+  return forgotten;
+}
+
+function localStorageOrNone(): Storage | undefined {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The draft this browser was working in on a site, so it opens again when the admin panel does. */
