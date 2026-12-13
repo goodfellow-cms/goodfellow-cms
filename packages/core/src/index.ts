@@ -545,6 +545,7 @@ export {
   type Staying,
   siteLinks,
 } from "./content/links.js";
+export { llmsTxt } from "./content/llms.js";
 export {
   allPages,
   type ContentSource,

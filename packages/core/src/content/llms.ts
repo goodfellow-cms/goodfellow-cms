@@ -1,0 +1,76 @@
+/**
+ * Writes `/llms.txt` as llmstxt.org describes: the site's title, description,
+ * and links to its public pages and collection items, grouped by collection.
+ * Pages hidden from search engines (`noIndex`), "Page not found", members-only
+ * pages, and block-added pagination views are left out.
+ */
+import { pageHead, pageUrl } from "../head.js";
+import { entryDetails } from "./entry-details.js";
+import { findEntry, type Page, type SiteContent } from "./load.js";
+import { isMembersOnly } from "./visibility.js";
+
+function cleanLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
+function escapeLinkLabel(label: string): string {
+  return cleanLine(label).replace(/[[\]]/g, "\\$&");
+}
+
+function pageTitle(page: Page, fallback: string): string {
+  const own = page.content.data.root.props?.title;
+  return typeof own === "string" && own.trim() ? cleanLine(own) : cleanLine(fallback);
+}
+
+/**
+ * The site's `/llms.txt` content, or `undefined` when the site has no address
+ * or asks search engines to leave the whole site out (`noIndex`).
+ */
+export function llmsTxt(content: SiteContent, pages: readonly Page[]): string | undefined {
+  const { settings } = content;
+  const siteUrl = settings.url;
+  if (!siteUrl || settings.noIndex === true) return undefined;
+
+  const listed = pages.filter((page) => {
+    if (page.view && page.view.path !== page.path) return false;
+    if (isMembersOnly(page, content.collections)) return false;
+    return !pageHead(content, page).noIndex;
+  });
+  if (listed.length === 0) return undefined;
+
+  const siteDescription = cleanLine(settings.description);
+  const standalone: string[] = [];
+  const byCollection = new Map<string, { name: string; lines: string[] }>();
+
+  for (const page of listed) {
+    const href = pageUrl(settings, siteUrl, page.path);
+    const head = pageHead(content, page);
+    if (!page.entry) {
+      const label = escapeLinkLabel(pageTitle(page, page.path === "/" ? settings.title : page.path));
+      const desc = cleanLine(head.description);
+      const note = desc && desc !== siteDescription ? `: ${desc}` : "";
+      standalone.push(`- [${label}](${href})${note}`);
+      continue;
+    }
+    const found = findEntry(content, page.entry.collection, page.entry.slug);
+    if (!found) continue;
+    const details = entryDetails(found.collection, found.entry);
+    const label = escapeLinkLabel(details.title || page.entry.slug);
+    const desc = cleanLine(details.summary ?? (head.description !== settings.description ? head.description : ""));
+    const note = desc ? `: ${desc}` : "";
+    let group = byCollection.get(found.collection.id);
+    if (!group) {
+      group = { name: cleanLine(found.collection.settings.name) || found.collection.id, lines: [] };
+      byCollection.set(found.collection.id, group);
+    }
+    group.lines.push(`- [${label}](${href})${note}`);
+  }
+
+  const lines: string[] = [`# ${cleanLine(settings.title)}`, ""];
+  if (siteDescription) lines.push(`> ${siteDescription}`, "");
+  if (standalone.length > 0) lines.push("## Pages", "", ...standalone, "");
+  for (const group of byCollection.values()) {
+    if (group.lines.length > 0) lines.push(`## ${group.name}`, "", ...group.lines, "");
+  }
+  return `${lines.join("\n").trimEnd()}\n`;
+}

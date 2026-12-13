@@ -47,9 +47,11 @@ On a site in [several languages](/docs/languages), each page also links to its t
 
 Every page also lets search engines show its pictures large in results (`max-image-preview:large`, as Google suggests), and link previews get the site's name, the page's language, the image's description from the [media library](/docs/media) and its size, and, on a dated item's page, that it's an article and its date.
 
-## AI training
+## AI training and `llms.txt`
 
 **Site Settings → General → Let AI companies use the site's pages to train their models** is on to begin with. Turned off, the site's `robots.txt` asks the crawlers AI companies train their models with to leave it alone: OpenAI's GPTBot, Anthropic's ClaudeBot, Google-Extended, Applebot-Extended, Common Crawl's CCBot, Meta's, ByteDance's, and Cohere's. Search engines' own crawlers aren't asked, so the site stays in search results, and neither are the ones assistants use to read a page someone asks them about. Well-behaved crawlers follow `robots.txt`, but it's a request, not a lock: the site's pages are still public.
+
+Once the site's address is set, builds also write `/llms.txt` (as described at [llmstxt.org](https://llmstxt.org)), listing the site's public pages and collections for AI assistants and agents, leaving out hidden (`noIndex`) and members-only pages. If you provide your own `public/llms.txt`, the build keeps it as-is. Any page with a matching Markdown file in `public/` (such as `public/docs/quickstart.md` for `/docs/quickstart`) also advertises it with `<link rel="alternate" type="text/markdown">`.
 
 ## Addresses with or without a slash
 

@@ -19,6 +19,7 @@ import {
   framedPlugins,
   IMAGE_WIDTHS,
   isMembersOnly,
+  llmsTxt,
   loadSourcedContent,
   MEDIA_DIR,
   membersPages,
@@ -361,8 +362,17 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
     // Images' sizes, and the widths the build makes smaller copies of photos at, which pages list in `srcset`.
     const imageOptions = { media: await readMediaSizes(root), imageWidths: IMAGE_WIDTHS };
     for (const page of pages) {
+      const markdownUrl =
+        page.path !== "/" && (await exists(join(root, "public", `${page.path.slice(1)}.md`)))
+          ? `${page.path}.md`
+          : undefined;
       const html = applyBasePath(
-        await renderPage(content, page, { stylesheets, ...(islands && { islands }), base, root }, imageOptions),
+        await renderPage(
+          content,
+          page,
+          { stylesheets, ...(islands && { islands }), base, root, ...(markdownUrl && { markdownUrl }) },
+          imageOptions,
+        ),
         base,
       );
       built.push({ path: page.path, file: page.file, html, membersOnly: isMembersOnly(page, content.collections) });
@@ -433,6 +443,12 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
     // What crawlers may read, with the sitemap once the site's address is set, and without AI training's
     // crawlers where the site asks.
     if (url || content.settings.noAiTraining) await writeFile(join(outDir, "robots.txt"), robotsTxt(content.settings));
+    // A summary of the site's public pages for AI assistants and agents, unless the site provides its own.
+    const llmsTarget = join(outDir, "llms.txt");
+    if (!(await exists(llmsTarget))) {
+      const txt = llmsTxt(content, pages);
+      if (txt) await writeFile(llmsTarget, txt);
+    }
 
     // The smaller copies of the media library's photos that pages list, those an earlier build made from its
     // cache, which npm keeps out of the site's files and the starters' workflows keep between builds.

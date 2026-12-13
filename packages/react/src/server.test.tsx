@@ -603,4 +603,10 @@ describe("renderPage", () => {
     expect(html).toContain("<aside>A note");
     expect(html).not.toContain("Inside a default");
   });
+
+  it("advertises a parallel Markdown version in head when markdownUrl is provided", async () => {
+    const renderPage = createPageRenderer({ blocks: {} });
+    const html = await renderPage(makeContent(), makePage([]), { markdownUrl: "/docs/quickstart.md" });
+    expect(html).toContain('<link rel="alternate" type="text/markdown" href="/docs/quickstart.md"/>');
+  });
 });

@@ -19,6 +19,7 @@ import {
   type GoodfellowConfig,
   hasLanguages,
   isMembersOnly,
+  llmsTxt,
   loadSourcedContent,
   membersPages,
   type Page,
@@ -161,6 +162,29 @@ export async function writeFeedFiles(outDir: string, root = process.cwd()): Prom
     await writeFile(target, file.content);
   }
   return files.length;
+}
+
+/**
+ * Writes `/llms.txt` into the export, as `goodfellow build` does, unless the
+ * site already provides one in `public/llms.txt` or `outDir/llms.txt`.
+ */
+export async function writeLlmsTxt(outDir: string, root = process.cwd()): Promise<boolean> {
+  const dir = resolve(root);
+  const target = join(outDir, "llms.txt");
+  try {
+    await access(target);
+    return false;
+  } catch {
+    // Not present yet.
+  }
+  const config = await loadSiteConfig(dir);
+  const content = await exportedSite(dir);
+  const pages = sitePages(content, todayIn(content.settings.timeZone), config.blocks);
+  const txt = llmsTxt(content, pages);
+  if (!txt) return false;
+  await mkdir(outDir, { recursive: true });
+  await writeFile(target, txt);
+  return true;
 }
 
 /**
