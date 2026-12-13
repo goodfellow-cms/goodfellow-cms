@@ -33,9 +33,10 @@ function variable(name: ThemeColor): string {
 }
 
 /**
- * The theme's colors as `themeToCss()` writes them, with the same selectors and values, and nothing else: no fonts or
- * radius, whose values the site's own pages write with their fonts' stand-ins. So on those pages, which have both, it
- * makes no difference which comes last.
+ * The theme's colors as `themeToCss()` writes them, with the same selectors and values, and the `color-scheme` each
+ * gives, so a color such as `light-dark()` resolves as the visitor's choice says, as on the site's own pages; nothing
+ * else: no fonts or radius, whose values the site's own pages write with their fonts' stand-ins. So on those pages,
+ * which have both, it makes no difference which comes last.
  */
 function siteColors(theme: Theme): string {
   const light = THEME_COLORS.map((name) => `${variable(name)}:${theme.colors[name] ?? DEFAULT_THEME_COLORS[name]}`);
@@ -44,7 +45,9 @@ function siteColors(theme: Theme): string {
   const scheme = (value: string) => `[${COLOR_SCHEME_ATTRIBUTE}="${value}"]`;
   return escapeStyleText(
     `:root{${light.join(";")}}` +
+      `:root{color-scheme:light dark}` +
       `@media (prefers-color-scheme: dark){:root:not(${scheme("light")}){${dark}}}` +
-      `:root${scheme("dark")}{${dark}}`,
+      `:root${scheme("light")}{color-scheme:light}` +
+      `:root${scheme("dark")}{${dark};color-scheme:dark}`,
   );
 }

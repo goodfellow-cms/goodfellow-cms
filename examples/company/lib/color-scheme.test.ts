@@ -62,14 +62,21 @@ describe("a visitor's light or dark choice outside the site's own pages", () => 
   });
 });
 
-/** Each `--name: value` a stylesheet's rules give, by the rule's selector, leaving out fonts and the radius. */
+/**
+ * Each theme color (`--name: value`) and `color-scheme` a stylesheet's rules give, by the rule's selector, leaving out
+ * fonts, the radius, and Goodfellow's own variables (`--gf-…`), which aren't the theme's colors.
+ */
 function colorRules(css: string): string[] {
   return [...css.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
     .map((rule) => {
       const colors = (rule[2] ?? "")
         .split(";")
         .map((declaration) => declaration.trim().replace(/\s*:\s*/, ":"))
-        .filter((declaration) => declaration.startsWith("--") && !/^--(radius|gf-font)/.test(declaration));
+        .filter(
+          (declaration) =>
+            declaration.startsWith("color-scheme:") ||
+            (declaration.startsWith("--") && !/^--(radius|gf-)/.test(declaration)),
+        );
       return `${(rule[1] ?? "").trim()}{${colors.join(";")}}`;
     })
     .filter((rule) => !rule.endsWith("{}"));
@@ -95,6 +102,15 @@ describe("the site's colors outside its own pages", () => {
     expect(colors).toContain('[data-gf-color-scheme="dark"]');
     expect(colors).toContain("prefers-color-scheme: dark");
     expect(colorRules(colors ?? "")).toEqual(colorRules(themeToCss(dark)));
+  });
+
+  it("resolve light-dark() as the visitor's choice says, as the site's own pages do", () => {
+    const dark = themeSchema.parse({ darkMode: true, darkColors: { background: "light-dark(#ffffff, #000000)" } });
+    const { colors } = colorSchemeFor(dark);
+    expect(colors).toContain(":root{color-scheme:light dark}");
+    expect(colors).toContain(':root[data-gf-color-scheme="light"]{color-scheme:light}');
+    expect(colors).toMatch(/:root\[data-gf-color-scheme="dark"\]\{[^}]*color-scheme:dark\}/);
+    expect(colorSchemeFor(themeSchema.parse({ colors: CUSTOM })).colors).not.toContain("color-scheme:");
   });
 
   it("are put on every page by the root layout, under another name than the site's own theme", async () => {
