@@ -11,6 +11,8 @@ import {
 } from "@goodfellow-cms/core";
 import { blockIcon, blockKeywords, createPuckConfig, SiteProvider } from "@goodfellow-cms/react";
 import { createPageRenderer } from "@goodfellow-cms/react/server";
+import type { Field, Fields } from "@puckeditor/core";
+import type { ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CODE_THEME_LOADERS } from "./highlight.js";
@@ -864,5 +866,65 @@ describe("themes' headers and footers", () => {
     }
     expect(loaded.length).toBeGreaterThan(0);
     for (const name of loaded) expect(THEME_LOADED_PROPS, name).toContain(name);
+  });
+});
+
+describe("Blocks in the editor", () => {
+  const settings = siteSettingsSchema.parse({ version: 1, title: "Test" });
+  const puck = { isEditing: true, renderDropZone: () => null, dragRef: null, metadata: {} };
+  /** What Puck's editor gives a block for words typed into on the page (`contentEditable`): the box, not the text. */
+  const typedIn = (value: unknown) => <span data-typed-in="">{typeof value === "string" ? value : ""}</span>;
+  const typedInto = (field: Field) =>
+    (field.type === "text" || field.type === "textarea" || field.type === "richtext") && field.contentEditable === true;
+
+  /** A block's props as the editor gives them: its words typed in on the page as boxes, and its slots as components. */
+  function asInEditor(fields: Fields, props: Record<string, unknown>): Record<string, unknown> {
+    const shown: Record<string, unknown> = { ...props };
+    for (const [name, field] of Object.entries(fields)) {
+      if (typedInto(field)) shown[name] = typedIn(props[name]);
+      else if (field.type === "slot") shown[name] = () => null;
+    }
+    return shown;
+  }
+
+  function editing(name: keyof typeof blocks, props: Record<string, unknown> = {}): string {
+    const config = blocks[name];
+    const Block = config.render as unknown as ComponentType<Record<string, unknown>>;
+    const shown = asInEditor((config.fields ?? {}) as Fields, { id: "b", ...config.defaultProps, ...props });
+    return renderToStaticMarkup(
+      <SiteProvider value={{ settings, menus: {}, path: "/", collections: [] }}>
+        <Block {...shown} puck={puck} editMode={false} />
+      </SiteProvider>,
+    );
+  }
+
+  it("draws every block whose words are typed in on the page, with the boxes they're typed into", () => {
+    const typed = (Object.keys(blocks) as Array<keyof typeof blocks>).filter((name) =>
+      Object.values(blocks[name].fields ?? {}).some(typedInto),
+    );
+    expect(typed).toContain("AnnouncementBar");
+    // Blocks that show a note until something is chosen.
+    const chosen: Partial<Record<keyof typeof blocks, Record<string, unknown>>> = {
+      File: { file: "/media/rota.pdf" },
+      Donate: { url: "https://donate.stripe.com/test" },
+    };
+    for (const name of typed) expect(editing(name, chosen[name]), name).toContain("data-typed-in");
+  });
+
+  it("shows an Announcement bar in the editor with its message's box, even before it has a message", () => {
+    for (const message of ["Midnight Mass is at 10 this year", ""]) {
+      const html = editing("AnnouncementBar", { message, closable: true, href: "/christmas", linkLabel: "See" });
+      expect(html).toContain('<p class="gf-announcement-message m-0"><span data-typed-in="">');
+      expect(html).toContain(">See</a>");
+      // Only the published bar, with its text, is remembered when closed and named for screen readers.
+      expect(html).not.toContain("data-gf-announcement=");
+      expect(html).not.toMatch(/<section[^>]*aria-label=/);
+    }
+  });
+
+  it("leaves out an Announcement bar whose message isn't text, rather than stopping the page", async () => {
+    const bar = { ...blocks.AnnouncementBar.defaultProps, id: "a", message: 42 };
+    const html = await render([{ type: "AnnouncementBar", props: bar }]);
+    expect(html).not.toContain("gf-announcement");
   });
 });
