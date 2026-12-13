@@ -347,40 +347,78 @@ export async function syncSite(options: SyncOptions): Promise<SyncResult> {
   // Files the site no longer has, or whose content changed and that weren't downloaded again: only those whose path
   // conflicts with a new write (such as `pages/About.json` renamed `pages/about.json` on a case-insensitive file
   // system, or a file where a folder is now needed) go before writing; unrelated removals wait until every new write
-  // succeeds, so a failed write leaves the old manifest with all of its pages intact.
-  const writingFiles = new Set<string>();
-  const writingFolders = new Set<string>();
-  for (const name of texts.keys()) {
-    const parts = folded(name).split("/");
-    writingFiles.add(parts.join("/"));
-    for (let at = 1; at < parts.length; at++) writingFolders.add(parts.slice(0, at).join("/"));
-  }
-  const conflictsWithWrite = (name: string): boolean => {
-    const parts = folded(name).split("/");
-    const file = parts.join("/");
-    if (writingFiles.has(file) || writingFolders.has(file)) return true;
-    for (let at = 1; at < parts.length; at++) {
-      if (writingFiles.has(parts.slice(0, at).join("/"))) return true;
+  // succeeds. Conflicting files are backed up before removal and restored if writing fails, so a failed sync leaves
+  // the old manifest with all of its pages intact.
+  const pathMatcher = (names: Iterable<string>): ((candidate: string) => boolean) => {
+    const files = new Set<string>();
+    const folders = new Set<string>();
+    for (const name of names) {
+      const parts = folded(name).split("/");
+      files.add(parts.join("/"));
+      for (let at = 1; at < parts.length; at++) folders.add(parts.slice(0, at).join("/"));
     }
-    return false;
+    return (candidate: string) => {
+      const parts = folded(candidate).split("/");
+      const file = parts.join("/");
+      if (files.has(file) || folders.has(file)) return true;
+      for (let at = 1; at < parts.length; at++) {
+        if (files.has(parts.slice(0, at).join("/"))) return true;
+      }
+      return false;
+    };
   };
+  const conflictsWithWrite = pathMatcher(texts.keys());
+  const earlyRemovals: string[] = [];
   const deferredRemovals: string[] = [];
   for (const name of [...stored]) {
     if (name === MANIFEST_FILE || name.startsWith(MEDIA_FOLDER) || texts.has(name)) continue;
     if (after.get(name) !== before.get(name)) {
-      if (conflictsWithWrite(name)) {
-        await storage.remove(name);
-        removed.push(name);
-        stored.delete(name);
-      } else {
-        deferredRemovals.push(name);
-      }
+      if (conflictsWithWrite(name)) earlyRemovals.push(name);
+      else deferredRemovals.push(name);
     }
   }
-  for (const [name, text] of texts) {
-    await storage.write(name, text);
-    stored.add(name);
-    changed.push(name);
+  const earlyBackups = new Map<string, string>();
+  for (const name of earlyRemovals) {
+    const text = await storage.read(name);
+    if (text !== undefined) earlyBackups.set(name, text);
+  }
+  const removedEarly: string[] = [];
+  const writtenNew: string[] = [];
+  try {
+    for (const name of earlyRemovals) {
+      await storage.remove(name);
+      removedEarly.push(name);
+      removed.push(name);
+      stored.delete(name);
+    }
+    for (const [name, text] of texts) {
+      await storage.write(name, text);
+      if (!before.has(name)) writtenNew.push(name);
+      stored.add(name);
+      changed.push(name);
+    }
+  } catch (error) {
+    if (removedEarly.length > 0) {
+      const conflictsWithBackup = pathMatcher(removedEarly);
+      for (const name of writtenNew) {
+        if (!conflictsWithBackup(name)) continue;
+        try {
+          await storage.remove(name);
+        } catch {
+          // Best-effort rollback: keep restoring the rest and surface the original write error.
+        }
+      }
+      for (const name of removedEarly) {
+        const backup = earlyBackups.get(name);
+        if (backup === undefined) continue;
+        try {
+          await storage.write(name, backup);
+        } catch {
+          // Best-effort rollback: surface the original write error.
+        }
+      }
+    }
+    throw error;
   }
   for (const name of deferredRemovals) {
     await storage.remove(name);

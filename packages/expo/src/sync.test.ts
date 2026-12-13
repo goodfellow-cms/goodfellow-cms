@@ -370,6 +370,38 @@ describe("syncSite", () => {
     expect(await loadPage({ site: SITE, storage, fetch: site.fetch }, kept as ApiManifest, "/about")).toBeDefined();
   });
 
+  it("restores a conflicting old page when writing its case-renamed replacement fails", async () => {
+    const site = fakeSite();
+    site.files.delete("pages/about.json");
+    site.put("pages/About.json", { path: "/About", data: { content: [] } });
+    site.manifest();
+    const storage = caseInsensitiveStorage();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    site.files.delete("pages/About.json");
+    site.put("pages/about.json", { path: "/about", data: { content: [] } });
+    site.manifest();
+    const write = storage.write;
+    let failReplacement = true;
+    storage.write = async (name, text) => {
+      if (failReplacement && name === "pages/about.json") throw new Error("disk full");
+      await write(name, text);
+    };
+    await expect(syncSite({ site: SITE, storage, fetch: site.fetch })).rejects.toThrow("disk full");
+    const kept = await readManifest(storage);
+    expect(kept).toBeDefined();
+    expect(await storage.list()).toContain("pages/About.json");
+    const offline = (() => Promise.reject(new TypeError("offline"))) as typeof fetch;
+    expect(await loadPage({ site: SITE, storage, fetch: offline }, kept as ApiManifest, "/About")).toMatchObject({
+      path: "/About",
+    });
+    // A later sync once storage recovers replaces the old page cleanly.
+    failReplacement = false;
+    const result = await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(result.problem).toBeUndefined();
+    expect(await storage.list()).toContain("pages/about.json");
+    expect(await storage.read("pages/about.json")).toContain('"/about"');
+  });
+
   it("keeps no picture whose address leads out of the media folder", async () => {
     const site = fakeSite();
     site.put("pages/index.json", {
