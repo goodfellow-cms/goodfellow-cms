@@ -280,5 +280,9 @@ describe("highlightedCode", () => {
     ).toEqual({ lines: [[{ text: "x" }]] });
     expect(highlightedCode("<p>Hello</p>")).toBeUndefined();
     expect(highlightedCode(undefined)).toBeUndefined();
+    // A reference to no character is read as browsers read it, never thrown on.
+    expect(
+      highlightedCode('<pre class="shiki"><code><span class="line">&#x110000;&#99999999999;&#0;</span></code></pre>'),
+    ).toEqual({ lines: [[{ text: "\ufffd\ufffd\ufffd" }]] });
   });
 });

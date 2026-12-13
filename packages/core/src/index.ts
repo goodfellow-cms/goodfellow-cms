@@ -560,6 +560,7 @@ export {
   type SiteContent,
   type SyncedBlock,
 } from "./content/load.js";
+export { madeFrom, madeHere, wasMadeHere } from "./content/made-html.js";
 export {
   canFormatMarkdown,
   headingSlug,
@@ -1264,6 +1265,7 @@ export {
   isPluginFile,
   isPluginName,
   isPluginOrigin,
+  isPluginWritePath,
   MAX_PLUGIN_OPTIONS,
   PLUGIN_EDITOR_KINDS,
   PLUGIN_KEYWORD,

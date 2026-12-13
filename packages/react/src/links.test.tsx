@@ -119,6 +119,18 @@ describe("SiteImage with the media library's descriptions", () => {
   });
 });
 
+describe("SiteImage with an address named like what every object has", () => {
+  it("reads only the media library's own details, never an object's inherited ones", () => {
+    const shown = render(
+      { descriptions: {}, focus: {}, media: {}, components },
+      <SiteImage src="constructor" alt="" />,
+    );
+    expect(shown).toContain('alt=""');
+    expect(shown).not.toContain("object-position");
+    expect(shown).not.toContain("data-sized");
+  });
+});
+
 describe("SiteImage with the media library's focal points", () => {
   it("keeps an image's focal point in view, unless the block places it itself", () => {
     const focus = { "/media/choir.jpg": "30% 60%" };

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -139,6 +139,110 @@ describe("plugins' build steps", { timeout: NODE_TIMEOUT }, () => {
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
+  });
+
+  it("in a module at the site's root are given that file, never the whole site with its secrets", async () => {
+    await writeFile(join(root, ".env"), "STORAGE_KEY=secret");
+    await writeFile(
+      join(root, "step.mjs"),
+      `import { readFileSync, writeFileSync } from "node:fs";
+export default (context) => {
+  let env = "allowed";
+  try { readFileSync(context.root + "/.env"); } catch (error) { env = error.code; }
+  writeFileSync(context.outDir + "/media/root.json", JSON.stringify({ env }));
+};`,
+    );
+    const plugin = definePlugin({
+      name: "goodfellow-plugin-storage",
+      title: "Storage",
+      permissions: { write: ["media/"] },
+      build: [{ id: "root", module: "./step.mjs" }],
+    });
+    await runPluginBuildSteps({ root, outDir, base: "/", plugins: [plugin], env: { PATH: process.env.PATH } });
+    expect(JSON.parse(await readFile(join(outDir, "media/root.json"), "utf8"))).toEqual({ env: "ERR_ACCESS_DENIED" });
+  });
+
+  it("aren't given their own folder where it holds secrets, whatever it's called", async () => {
+    // A name that starts with two dots is still a folder in the site.
+    await mkdir(join(root, "..shared"), { recursive: true });
+    await writeFile(join(root, "..shared/.env"), "STORAGE_KEY=secret");
+    await writeFile(join(root, "..shared/step.mjs"), "export default () => {};");
+    const plugin = definePlugin({
+      name: "goodfellow-plugin-storage",
+      title: "Storage",
+      permissions: { write: ["media/"] },
+      build: [{ id: "shared", module: "./..shared/step.mjs" }],
+    });
+    await expect(
+      runPluginBuildSteps({ root, outDir, base: "/", plugins: [plugin], env: { PATH: process.env.PATH } }),
+    ).rejects.toThrow(/\.\.shared/);
+  });
+
+  it("never write through a link in the built site, such as one an earlier build left", async () => {
+    await mkdir(join(outDir, "admin"), { recursive: true });
+    await writeFile(join(outDir, "admin/index.html"), "admin");
+    await rm(join(outDir, "media"), { recursive: true });
+    await symlink(join(outDir, "admin"), join(outDir, "media"), "dir");
+    await writeFile(
+      join(root, "plugins/storage/over.mjs"),
+      `import { writeFileSync } from "node:fs";
+export default (context) => writeFileSync(context.outDir + "/media/index.html", "replaced");`,
+    );
+    const plugin = definePlugin({
+      name: "goodfellow-plugin-storage",
+      title: "Storage",
+      permissions: { write: ["media/"] },
+      build: [{ id: "over", module: "./plugins/storage/over.mjs" }],
+    });
+    await expect(
+      runPluginBuildSteps({ root, outDir, base: "/", plugins: [plugin], env: { PATH: process.env.PATH } }),
+    ).rejects.toThrow(/media in the built site is a link/);
+    expect(await readFile(join(outDir, "admin/index.html"), "utf8")).toBe("admin");
+  });
+
+  it("never write through a link inside a folder they may write in, or a file with another name", async () => {
+    await mkdir(join(outDir, "admin"), { recursive: true });
+    await writeFile(join(outDir, "admin/index.html"), "admin");
+    await mkdir(join(outDir, "media"), { recursive: true });
+    await symlink(join(outDir, "admin"), join(outDir, "media/linked"), "dir");
+    await writeFile(
+      join(root, "plugins/storage/over.mjs"),
+      `import { writeFileSync } from "node:fs";
+export default (context) => writeFileSync(context.outDir + "/media/linked/index.html", "replaced");`,
+    );
+    const plugin = definePlugin({
+      name: "goodfellow-plugin-storage",
+      title: "Storage",
+      permissions: { write: ["media/"] },
+      build: [{ id: "over", module: "./plugins/storage/over.mjs" }],
+    });
+    const run = () =>
+      runPluginBuildSteps({ root, outDir, base: "/", plugins: [plugin], env: { PATH: process.env.PATH } });
+    await expect(run()).rejects.toThrow(/media\/linked in the built site is a link/);
+    expect(await readFile(join(outDir, "admin/index.html"), "utf8")).toBe("admin");
+
+    await rm(join(outDir, "media/linked"));
+    await link(join(outDir, "admin/index.html"), join(outDir, "media/copy.html"));
+    await writeFile(
+      join(root, "plugins/storage/over.mjs"),
+      `import { writeFileSync } from "node:fs";
+export default (context) => writeFileSync(context.outDir + "/media/copy.html", "replaced");`,
+    );
+    await expect(run()).rejects.toThrow(/media\/copy\.html in the built site is a link/);
+    expect(await readFile(join(outDir, "admin/index.html"), "utf8")).toBe("admin");
+  });
+
+  it("aren't run for a plugin that asks for more than a plugin may, however they're called", async () => {
+    const plugin = definePlugin({
+      name: "goodfellow-plugin-storage",
+      title: "Storage",
+      permissions: { write: ["*"] },
+      build: [{ id: "upload", module: "./plugins/storage/build.mjs" }],
+    });
+    await expect(
+      runPluginBuildSteps({ root, outDir, base: "/", plugins: [plugin], env: { PATH: process.env.PATH } }),
+    ).rejects.toThrow(/asks to write "\*"/);
+    await expect(readFile(join(outDir, "media/report.json"), "utf8")).rejects.toThrow();
   });
 
   it("stop the build when one fails", async () => {

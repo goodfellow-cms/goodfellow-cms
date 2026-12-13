@@ -113,6 +113,9 @@ describe("themeCssLoads", () => {
     expect(themeCssLoads("url(".repeat(LONG))).toEqual([]);
     expect(themeCssLoads(`image-set(${'"\\'.repeat(LONG)}`)).toHaveLength(1);
     expect(themeCssLoads(`${"(".repeat(LONG)}${"url( '".repeat(LONG)}`)).toEqual([]);
+    // Long names, with or without escapes, that might spell url(.
+    expect(themeCssLoads(`${"\\72 ".repeat(LONG)}(/*`)).toEqual([]);
+    expect(themeCssLoads(`${"u\\72l(/*".repeat(LONG)}`)).toEqual([]);
   });
 });
 

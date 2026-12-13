@@ -37,6 +37,15 @@ describe("checkBuiltPages", () => {
     });
   }, 30_000);
 
+  it("never runs a page's own scripts or event handlers, which are the site's content, in the build", async () => {
+    // Were either run, the picture without a description each adds would be found.
+    const main =
+      "<h1>Home</h1><script>document.body.append(Object.assign(document.createElement('img'), { src: '/a.png' }))</script>" +
+      `<img src="/media/logo.svg" alt="" aria-hidden="true" onload="this.removeAttribute('alt'); this.removeAttribute('aria-hidden')" onerror="this.removeAttribute('alt'); this.removeAttribute('aria-hidden')">`;
+    const problems = await checkBuiltPages([page("/", "content/pages/index.json", main)]);
+    expect(problems.filter((problem) => problem.file === "content/pages/index.json")).toEqual([]);
+  });
+
   it("checks a page as each size of screen shows it, where blocks are hidden on some", async () => {
     const nav = (className: string) => `<nav aria-label="main" class="${className}"><a href="/a">A</a></nav>`;
     const rules = async (main: string) =>

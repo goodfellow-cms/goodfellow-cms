@@ -30,10 +30,13 @@ describe("Netlify's header rules", () => {
     // Only exact addresses of the admin page, never a pattern its frames' addresses match.
     const adminPaths = [...found].filter(([, lines]) => lines.some((line) => line.includes("frame-ancestors 'none'")));
     expect(adminPaths.map(([path]) => path)).toEqual(["/admin", "/admin/", "/admin/index.html", "/admin.html"]);
-    expect(found.get("/admin/editor/*")).toEqual([
-      "Content-Security-Policy: object-src 'none'; base-uri 'self'; sandbox allow-scripts; frame-ancestors 'self'",
-      "Origin-Agent-Cluster: ?1",
-    ]);
+    // The editor's frames, and its page where a Next.js export without trailing slashes writes it.
+    for (const path of ["/admin/editor/*", "/admin/editor", "/admin/editor.html"]) {
+      expect(found.get(path), path).toEqual([
+        "Content-Security-Policy: object-src 'none'; base-uri 'self'; sandbox allow-scripts; frame-ancestors 'self'",
+        "Origin-Agent-Cluster: ?1",
+      ]);
+    }
     // Every rule's policy keeps what every page's has, so it's right whether rules are joined or one wins.
     for (const [path, lines] of found) {
       const policy = lines.find((line) => line.startsWith("Content-Security-Policy:"));

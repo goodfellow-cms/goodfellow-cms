@@ -1,19 +1,110 @@
 /**
- * CSS without its comments. Searching on from each comment's start, rather
- * than matching `/\/\*[\s\S]*?\*\//g`, keeps a comment that never ends from
- * taking time that grows with the square of the CSS's length. One that never
- * ends stays, so what it names is still listed.
+ * CSS without its comments, as browsers read them: a `/*` in a string
+ * (`content: "/*"`) or an unquoted `url(…)` (to its `)`, however `url` is
+ * spelled with escapes, as `u\72l(`, but never after `#` or `@`, which make
+ * the name a token of its own) starts none, and a string, which ends at
+ * its quote or at a line break, passes over an escaped character whole.
+ * Reading goes forwards only, searching on from each comment's start, so a
+ * comment that never ends can't make the time it takes grow with the square
+ * of the CSS's length. One that never ends stays, so what it names is still
+ * listed.
  */
 export function withoutCssComments(css: string): string {
   let result = "";
   let from = 0;
-  for (let start = css.indexOf("/*"); start !== -1; start = css.indexOf("/*", from)) {
-    const end = css.indexOf("*/", start + 2);
-    if (end === -1) break;
-    result += css.slice(from, start);
-    from = end + 2;
+  let at = 0;
+  while (at < css.length) {
+    const char = css.charAt(at);
+    if (char === '"' || char === "'") {
+      at += 1;
+      while (at < css.length) {
+        const inside = css.charAt(at);
+        if (inside === char) {
+          at += 1;
+          break;
+        }
+        if (inside === "\n" || inside === "\r" || inside === "\f") break;
+        // An escaped line break carries the string on to the next line, a CR LF pair being one.
+        at += inside === "\\" ? (css.startsWith("\r\n", at + 1) ? 3 : 2) : 1;
+      }
+      continue;
+    }
+    // A hash (`#url`) or at-keyword (`@url`) is one token with its name, never a `url(`, so it's passed over whole.
+    if ((char === "#" || char === "@") && at + 1 < css.length) {
+      at = Math.max(nameEnd(css, at + 1), at + 1);
+      continue;
+    }
+    if (char === "\\" || isNameChar(char)) {
+      const end = nameEnd(css, at);
+      if (end === at) {
+        at += 2;
+        continue;
+      }
+      const name = css.slice(at, end);
+      at = end;
+      // Only `url`, at most 3 characters with up to 8 for each escape, is worth reading.
+      if (css.charAt(end) === "(" && name.length <= 27 && cssUnescaped(name).toLowerCase() === "url") {
+        at = unquotedUrlEnd(css, end + 1) ?? at;
+      }
+      continue;
+    }
+    if (char === "/" && css.charAt(at + 1) === "*") {
+      const end = css.indexOf("*/", at + 2);
+      if (end === -1) break;
+      result += css.slice(from, at);
+      from = end + 2;
+      at = from;
+      continue;
+    }
+    at += 1;
   }
   return result + css.slice(from);
+}
+
+/**
+ * A character a CSS name may have: letters, digits, `_`, `-`, and anything outside ASCII, NUL among them, since CSS
+ * reads it as U+FFFD before anything else (CSS Syntax §3.3), so `<NUL>url(` is one function's name, never a url(.
+ */
+const NAME_CHAR = /[a-zA-Z0-9_\-\u0080-\uffff]/;
+const isNameChar = (char: string) => char === "\u0000" || NAME_CHAR.test(char);
+
+/** Where the name (an identifier, with its escapes) starting at `at` ends, or `at` where an escape there isn't one. */
+function nameEnd(css: string, at: number): number {
+  const hex = /[0-9a-f]{1,6}/iy;
+  let end = at;
+  while (end < css.length) {
+    const char = css.charAt(end);
+    if (char === "\\") {
+      const next = css.charAt(end + 1);
+      // A backslash before a line break, or at the end, escapes nothing.
+      if (next === "" || next === "\n" || next === "\r" || next === "\f") break;
+      hex.lastIndex = end + 1;
+      if (!hex.test(css)) {
+        end += 2;
+        continue;
+      }
+      end = hex.lastIndex;
+      if (css.startsWith("\r\n", end)) end += 2;
+      else if (/[ \t\n\r\f]/.test(css.charAt(end))) end += 1;
+      continue;
+    }
+    if (!isNameChar(char)) break;
+    end += 1;
+  }
+  return end;
+}
+
+/**
+ * Where an unquoted `url(` that `from` is just inside ends: after its `)`, as browsers read it, passing over
+ * escapes; `undefined` where its address is quoted, which is a string read as any other.
+ */
+function unquotedUrlEnd(css: string, from: number): number | undefined {
+  let at = from;
+  while (/[ \t\n\r\f]/.test(css.charAt(at))) at += 1;
+  const first = css.charAt(at);
+  if (first === '"' || first === "'") return undefined;
+  while (at < css.length && css.charAt(at) !== ")") at += css.charAt(at) === "\\" ? 2 : 1;
+  return at + 1;
 }
 
 /** What an escape may not be written out as, since it would end a string or a `url(` early, or start another escape. */

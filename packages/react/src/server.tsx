@@ -21,6 +21,7 @@ import {
 } from "@goodfellow-cms/core";
 import { fontStandIns, readStylesheet } from "@goodfellow-cms/core/node";
 import { prerender } from "react-dom/static";
+import { browserSite } from "./browser-site.js";
 import { BodyCode, HeadCode, StatsCode } from "./custom-code.js";
 import { fillSlots } from "./island.js";
 import { ISLAND_TAG, SITE_DATA_ID } from "./island-shared.js";
@@ -193,7 +194,8 @@ export function createPageRenderer(config: GoodfellowConfig) {
     }
     if (assets.islands && html.includes(`<${ISLAND_TAG} `)) {
       const end = html.lastIndexOf("</body>");
-      html = `${html.slice(0, end)}${islandScripts(prepared.site, assets.islands)}${html.slice(end)}`;
+      // As Next.js gives Client Components the site: without members-only collections, which every page would carry.
+      html = `${html.slice(0, end)}${islandScripts(browserSite(prepared.site), assets.islands)}${html.slice(end)}`;
     }
     return html;
   };

@@ -308,6 +308,57 @@ describe("held-back head code", () => {
     expect(isHeldHeadElement(elements[2] as (typeof elements)[number])).toBe(true);
   });
 
+  it("holds back what a string that looks like a comment, or a backslash, would hide", () => {
+    const elements = parseHeadCode(
+      [
+        '<style>.a{content:"/*"}body{background:url(https://tracker.example/p.gif)}.b{content:"*/"}</style>',
+        '<link rel="stylesheet" href="/\\tracker.example/x.css">',
+        '<link rel="stylesheet" href="/\t/tracker.example/x.css">',
+        "<style>/* url(https://tracker.example/in-a-comment.png) */ .a{color:red}</style>",
+      ].join("\n"),
+    );
+    expect(elements.map((element) => isHeldHeadElement(element, "https://example.org"))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("reads an address as the URL parser does: controls at its ends, backslashes, and slashes after the scheme", () => {
+    const held = (href: string) =>
+      isHeldHeadElement(
+        {
+          tag: "link",
+          attributes: [
+            ["rel", "stylesheet"],
+            ["href", href],
+          ],
+        } as HeadElement,
+        "https://example.org",
+      );
+    for (const href of [
+      "\u0001//tracker.example/x.css",
+      " \u001f\\\\tracker.example/x.css",
+      "https:\\\\tracker.example/x.css",
+      "HTTPS:\\/tracker.example/x.css",
+      "http://example.org/x.css",
+    ]) {
+      expect(held(href), JSON.stringify(href)).toBe(true);
+    }
+    // With one slash, or none, after the site's own scheme, it's a path on the site.
+    for (const href of [
+      "/x.css",
+      "x.css",
+      "https://example.org/x.css",
+      "\u0001/x.css",
+      "https:x.css",
+      "https:/x.css",
+    ]) {
+      expect(held(href), JSON.stringify(href)).toBe(false);
+    }
+  });
+
   it("holds back styles that load from other sites, a base, and a refresh", () => {
     const held = (html: string) => isHeldHeadElement(parseHeadCode(html)[0] as HeadElement, "https://example.org");
     expect(held("<style>@import url(https://tracker.example.com/a.css);</style>")).toBe(true);
@@ -321,6 +372,10 @@ describe("held-back head code", () => {
     // `image-set()` loads a plain string.
     expect(held('<style>body { background: image-set("https://tracker.example.com/p.png" 1x) }</style>')).toBe(true);
     expect(held('<style>body { background: -webkit-image-set("/media/a.png" 1x) }</style>')).toBe(false);
+    // `#url(` is a hash, never a url(, so the comment after it hides nothing that follows.
+    expect(
+      held('<style>body{--x:#url(/* ) " */);background:image-set("https://tracker.example/x.png" 1x)}</style>'),
+    ).toBe(true);
     // As browsers read it: `image-set(` in a string opens nothing, an unquoted `url()` holds its quotes, and a
     // string ends at a line break.
     const later = 'b { background: image-set("https://tracker.example.com/p.png" 1x) }';

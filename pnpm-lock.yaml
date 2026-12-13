@@ -764,6 +764,9 @@ importers:
       '@goodfellow-cms/blocks':
         specifier: workspace:*
         version: link:../blocks
+      '@goodfellow-cms/broker':
+        specifier: workspace:*
+        version: link:../broker
       '@goodfellow-cms/react':
         specifier: workspace:*
         version: link:../react

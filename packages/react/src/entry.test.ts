@@ -7,6 +7,7 @@ const config = {
   components: {
     Heading: { fields: { text: { type: "text" } }, render: () => null },
     Html: { fields: { html: { type: "textarea", metadata: { html: true } } }, render: () => null },
+    Table: { fields: { cells: { type: "custom", metadata: { table: true } } }, render: () => null },
     Questions: {
       fields: {
         items: {
@@ -108,6 +109,11 @@ describe("filling in an item's values", () => {
       '<a href=" JavaScript&#58;go()">Go</a>',
     );
     expect(fill('<iframe srcdoc="{title}"></iframe>', "<script>alert(1)</script>")).toBe('<iframe srcdoc=""></iframe>');
+    // CSS in a style attribute can cover the page or load another site's files, whatever the escaping.
+    expect(
+      fill('<div style="color: {title}">x</div>', "red;position:fixed;inset:0;background:url(https://evil.example)"),
+    ).toBe('<div style="color: ">x</div>');
+    expect(fill("<p STYLE='{title}'>x</p>", "display:none")).toBe("<p STYLE=''>x</p>");
     expect(fill("<script>var t = {title};</script><p>{title}</p>", "alert(1)")).toBe(
       "<script>var t = ;</script><p>alert(1)</p>",
     );
@@ -353,5 +359,32 @@ describe("filling in an item's values", () => {
     const props = filled.content[0]?.props as { items: { question: string; answer: string }[]; more: { note: string } };
     expect(props.items[0]).toEqual({ question: "<b>x</b>?", answer: "<p>&lt;b&gt;x&lt;/b&gt;</p>" });
     expect(props.more.note).toBe("<p>&lt;b&gt;x&lt;/b&gt;</p>");
+  });
+
+  it("escapes them in a table's formatted cells, and leaves plain cells as text", () => {
+    const entry = {
+      collection: "news",
+      slug: "a",
+      file: "content/collections/news/a.json",
+      path: "/news/a",
+      content: { version: 1 as const, fields: { title: '<a href="https://phish.example">Log in</a>' } },
+    };
+    const table = (format?: "html") =>
+      applyEntry(
+        {
+          root: { props: {} },
+          content: [
+            { type: "Table", props: { id: "t", cells: [["{title}", "<b>Owners'</b>"]], ...(format && { format }) } },
+          ],
+        },
+        config,
+        news,
+        entry,
+      ).content[0]?.props as { cells: string[][] };
+    expect(table("html").cells).toEqual([
+      ["&lt;a href=&quot;https://phish.example&quot;&gt;Log in&lt;/a&gt;", "<b>Owners'</b>"],
+    ]);
+    // Cells from before they could be formatted are text, which the table escapes itself.
+    expect(table().cells).toEqual([['<a href="https://phish.example">Log in</a>', "<b>Owners'</b>"]]);
   });
 });
