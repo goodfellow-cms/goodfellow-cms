@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Your account", robots: { index: fals
 export default function AccountPage() {
   return (
     <main className="mx-auto max-w-xl px-6 py-16">
-      <h1 className="mb-6 text-2xl font-semibold">Your account</h1>
+      <h1 className="mb-6 font-heading text-2xl font-semibold">Your account</h1>
       <AccountScreen />
     </main>
   );

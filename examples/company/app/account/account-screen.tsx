@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
+import { alertClass, fieldClass, labelClass, linkClass, secondaryClass, submitClass } from "@/app/account-form-styles";
 import { authClient, TOO_MANY } from "@/lib/auth-client";
 import { QrCode } from "./qr-code";
 
@@ -99,7 +100,10 @@ export function AccountScreen() {
   if (!session) {
     return (
       <p>
-        <a href="/sign-in/?next=/account/">Sign in</a> to see your account.
+        <a href="/sign-in/?next=/account/" className={linkClass}>
+          Sign in
+        </a>{" "}
+        to see your account.
       </p>
     );
   }
@@ -119,7 +123,7 @@ export function AccountScreen() {
           it ends, members' pages show their teasers again.
         </p>
         <form method="post" action="/api/billing/">
-          <button type="submit" className="rounded border px-4 py-2">
+          <button type="submit" className={secondaryClass}>
             Manage your subscription
           </button>
         </form>
@@ -131,38 +135,30 @@ export function AccountScreen() {
           password, so someone who learns your password still can't sign in as you.
           {admin && " As an admin, you need it to change Site Settings and manage editors."}
         </p>
-        {problem && <p role="alert">{problem}</p>}
+        {problem && (
+          <p role="alert" className={alertClass}>
+            {problem}
+          </p>
+        )}
         {on && !setup && (
           <form onSubmit={stop} className="grid gap-4">
             <p>It's on.</p>
-            <label className="grid gap-1">
+            <label className={labelClass}>
               Your password
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                className="rounded border px-3 py-2"
-              />
+              <input name="password" type="password" autoComplete="current-password" required className={fieldClass} />
             </label>
-            <button type="submit" disabled={busy} className="rounded border px-4 py-2">
+            <button type="submit" disabled={busy} className={secondaryClass}>
               Turn it off
             </button>
           </form>
         )}
         {!on && !setup && (
           <form onSubmit={start} className="grid gap-4">
-            <label className="grid gap-1">
+            <label className={labelClass}>
               Your password
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                className="rounded border px-3 py-2"
-              />
+              <input name="password" type="password" autoComplete="current-password" required className={fieldClass} />
             </label>
-            <button type="submit" disabled={busy} className="rounded bg-primary px-4 py-2 text-primary-foreground">
+            <button type="submit" disabled={busy} className={submitClass}>
               Turn on two-factor sign-in
             </button>
           </form>
@@ -190,21 +186,17 @@ export function AccountScreen() {
               </li>
               <li>
                 <form onSubmit={confirm} className="grid gap-4">
-                  <label className="grid gap-1">
+                  <label className={labelClass}>
                     The code your app shows now
                     <input
                       name="code"
                       autoComplete="one-time-code"
                       inputMode="numeric"
                       required
-                      className="rounded border px-3 py-2"
+                      className={fieldClass}
                     />
                   </label>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="rounded bg-primary px-4 py-2 text-primary-foreground"
-                  >
+                  <button type="submit" disabled={busy} className={submitClass}>
                     Turn it on
                   </button>
                 </form>
