@@ -474,7 +474,7 @@ describe("drafts kept for one person", () => {
       const ownersKeeper = browserDraftKeeper(draftKey(site, "owner"));
       expect(await ownersKeeper.load()).toBeUndefined();
       expect(database.rows.has(draftKey(site, "editor"))).toBe(false);
-      expect(database.rows.get(signedIn)).toBe("owner");
+      expect(database.rows.get(signedIn)).toEqual({ person: "owner", turn: expect.any(String) });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -611,6 +611,60 @@ describe("drafts kept for one person", () => {
       // The editor's own go on being kept.
       await editors.save(draft);
       expect(await editors.load()).toEqual(draft);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps a stale keeper invalid after A → B → A sign-ins while reusing the generation for current keepers", async () => {
+    const database = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      const stale = browserDraftKeeper(draftKey(site, "owner"));
+      await stale.save(draft);
+      // B signs in, then A signs in again.
+      const otherKeeper = browserDraftKeeper(draftKey(site, "editor"));
+      expect(await otherKeeper.load()).toBeUndefined();
+      const fresh = browserDraftKeeper(draftKey(site, "owner"));
+      const freshDraft = { ...draft, version: 2 };
+      await fresh.save(freshDraft);
+      // Another keeper created for A in the current sign-in reuses the same generation.
+      const secondTab = browserDraftKeeper(draftKey(site, "owner"));
+      expect(await secondTab.load()).toEqual(freshDraft);
+      // The keeper made before B signed in stays invalid and cannot overwrite A's new draft.
+      await expect(stale.save({ ...draft, version: 99 })).rejects.toBeInstanceOf(DraftError);
+      expect(await stale.load()).toBeUndefined();
+      expect(await fresh.load()).toEqual(freshDraft);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("preserves the sign-in record when retrying an unfinished clear from a failed sign-out", async () => {
+    const database = fakeIndexedDB();
+    const storage = memoryStorage();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      // A failed sign-out left a stale draft in the table and marked it uncleared.
+      database.rows.set(draftKey(site, "previous"), draft);
+      storage.setItem("goodfellow.drafts-uncleared", "1");
+      // A and B both create keepers before either loads; B records itself and invalidates A.
+      const first = browserDraftKeeper(draftKey(site, "owner"));
+      const second = browserDraftKeeper(draftKey(site, "editor"));
+      // B's load retries the unfinished clear, deleting stale drafts while keeping B's sign-in record.
+      expect(await second.load()).toBeUndefined();
+      expect(database.rows.has(draftKey(site, "previous"))).toBe(false);
+      expect(storage.getItem("goodfellow.drafts-uncleared")).toBeNull();
+      // A's keeper stays invalidated and cannot write after the retry.
+      await expect(first.save(draft)).rejects.toBeInstanceOf(DraftError);
+      expect(database.rows.has(draftKey(site, "owner"))).toBe(false);
+      // B's keeper still works normally.
+      await second.save(draft);
+      expect(await second.load()).toEqual(draft);
     } finally {
       vi.unstubAllGlobals();
     }

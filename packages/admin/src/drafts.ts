@@ -65,13 +65,27 @@ function someoneElses(kept: IDBValidKey, key: string): boolean {
 }
 
 /**
- * The table's record of who last signed in on a site (the person in their key), which their keeper writes as it
- * forgets everyone else's drafts there. A keeper made for someone else before then keeps nothing after it, so a tab
- * still open for the person before can't put their draft back once the next person has signed in. Its key is no
- * site's, as `SIGNED_OUT`'s isn't.
+ * The table's record of who last signed in on a site (the person in their key) and which sign-in generation (`turn`)
+ * it is, which their keeper writes as it forgets everyone else's drafts there. A keeper made for someone else before
+ * then, or made for the same person before someone else signed in between (A → B → A), keeps nothing after it. Its key
+ * is no site's, as `SIGNED_OUT`'s isn't.
  */
 function signedInKey(site: string): string {
   return `\u0000signed-in ${site}`;
+}
+
+interface SignedInRecord {
+  person: string;
+  turn: string;
+}
+
+function isSignedInRecord(value: unknown): value is SignedInRecord {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as SignedInRecord).person === "string" &&
+    typeof (value as SignedInRecord).turn === "string"
+  );
 }
 
 type MarkStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -157,45 +171,58 @@ export function browserDraftKeeper(key: string): DraftKeeper {
   // changes do (`kept-edits.ts`), rather than going when it's needed most.
   const person = personOf(key);
   const signedIn = signedInKey(siteOf(key));
-  const forgetOthers = async () => {
-    if (person === undefined) return;
+  const forgetOthers = async (): Promise<string | undefined> => {
+    if (person === undefined) return undefined;
     try {
       const store = await table("readwrite");
-      const keys = await request(store.getAllKeys());
-      await Promise.all([
-        ...keys.filter((kept) => someoneElses(kept, key)).map((kept) => request(store.delete(kept))),
-        request(store.put(person, signedIn)),
-      ]);
-    } catch {}
+      const [keys, existing] = await Promise.all([request(store.getAllKeys()), request(store.get(signedIn))]);
+      const same = isSignedInRecord(existing) && existing.person === person;
+      const turn = same ? existing.turn : `${Date.now()}-${Math.random()}`;
+      const writes: Promise<unknown>[] = keys
+        .filter((kept) => someoneElses(kept, key))
+        .map((kept) => request(store.delete(kept)));
+      if (!same) writes.push(request(store.put({ person, turn } satisfies SignedInRecord, signedIn)));
+      await Promise.all(writes);
+      return turn;
+    } catch {
+      return undefined;
+    }
   };
-  const signedOutAs = new Promise<unknown>((resolve, reject) => {
+  const ready = new Promise<{ signedOut: unknown; turn: string | undefined }>((resolve, reject) => {
+    const init = async () => {
+      const turn = await forgetOthers();
+      const signedOut = await read();
+      return { signedOut, turn };
+    };
     webLock(async () => {
-      await forgetOthers();
-      await read().then(resolve, reject);
+      await init().then(resolve, reject);
     }).then((tookTurn) => {
-      if (!tookTurn) forgetOthers().then(read).then(resolve, reject);
+      if (!tookTurn) init().then(resolve, reject);
     }, reject);
   });
-  signedOutAs.catch(() => {});
+  ready.catch(() => {});
   /**
    * Whether no sign-out has come since the keeper was made, and nobody else has signed in on the site since, read in
-   * the transaction that goes on to use the table. Where the site has no record of who signed in, as where writing it
-   * failed or a sign-out has emptied the table since (which `SIGNED_OUT` tells), nobody else has.
+   * the transaction that goes on to use the table. Comparing the captured sign-in generation (`turn`) keeps an older
+   * keeper for A invalid even after A → B → A sign-ins, while keepers created for the current person reuse the same
+   * generation.
    */
   const unchanged = async (store: IDBObjectStore) => {
-    if ((await request(store.get(SIGNED_OUT))) !== (await signedOutAs)) return false;
+    const { signedOut, turn } = await ready;
+    if ((await request(store.get(SIGNED_OUT))) !== signedOut) return false;
     if (person === undefined) return true;
     const last = await request(store.get(signedIn));
-    return last === undefined || last === person;
+    if (turn !== undefined) return isSignedInRecord(last) && last.person === person && last.turn === turn;
+    return last === undefined || (isSignedInRecord(last) ? last.person === person : last === person);
   };
   return closedOnSignOut({
     load: async () => {
-      await signedOutAs;
+      await ready;
       const store = await table("readonly");
       return (await unchanged(store)) ? ((await request(store.get(key))) as KeptDraft | undefined) : undefined;
     },
     save: async (draft) => {
-      await signedOutAs;
+      await ready;
       const store = await table("readwrite");
       if (!(await unchanged(store))) {
         if (draft) throw forgottenDraft();
@@ -339,11 +366,13 @@ async function clearDraftTable(signOut = false): Promise<void> {
         store.put(`${Date.now()}-${Math.random()}`, SIGNED_OUT);
         return;
       }
-      const reading = store.get(SIGNED_OUT);
-      reading.onsuccess = () => {
-        const last = reading.result;
-        store.clear();
-        if (last !== undefined) store.put(last, SIGNED_OUT);
+      // Keep metadata records (`\u0000`-prefixed: `SIGNED_OUT` and per-site `signedInKey()` records) so retrying an
+      // unfinished clear deletes only drafts and preserves who signed in since.
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => {
+        for (const key of keys.result) {
+          if (typeof key !== "string" || !key.startsWith("\u0000")) store.delete(key);
+        }
       };
     });
   } finally {
