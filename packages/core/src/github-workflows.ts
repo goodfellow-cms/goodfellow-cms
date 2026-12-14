@@ -229,7 +229,7 @@ export function updateLockfileScript({ writtenFirst = false }: { writtenFirst?: 
     `else before = new Date(Date.now() - ${RELEASE_AGE_DAYS} * 86400000).toISOString();`,
     'const packageText = fs.readFileSync("package.json", "utf8"); fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\\n");',
     'const cache = fs.mkdtempSync(path.join(os.tmpdir(), "goodfellow-npm-")); let written = true;',
-    'try { execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--cache", cache, ...(before ? ["--before=" + before] : [])], { stdio: ["ignore", "inherit", "inherit"] }); } catch { written = false; }',
+    `try { execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--cache", cache, ...(before ? ["--before=" + before] : []), ${JSON.stringify(`--registry=${NPM_REGISTRY}/`)}], { stdio: ["ignore", "inherit", "inherit"] }); } catch { written = false; }`,
     'fs.writeFileSync("package.json", packageText); fs.rmSync(cache, { recursive: true, force: true }); if (!written) stop("npm could not write it.");',
     'if (git("status", "--porcelain", "--", "package-lock.json").trim()) { git("add", "package-lock.json"); git("-c", "user.name=Goodfellow", "-c", "user.email=publish@goodfellow.invalid", "commit", "--quiet", "--message", "Write package-lock.json where the update is published"); } };',
     "main().catch((error) => stop(String(error)));",

@@ -266,6 +266,21 @@ describe("lockfileMatches", () => {
         readFile: (p) => (p === `\${UNSET_DIR}/user.npmrc` ? "legacy-peer-deps=true\n" : undefined),
       }),
     ).toBe(true);
+    // Matches npm's boolean conversion-before-interpolation order: interpolated "false" stays truthy, "" is falsy.
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, `legacy-peer-deps=\${LEGACY}\n`, {
+        env: { LEGACY: "false" },
+        user: "",
+        global: "",
+      }),
+    ).toBe(true);
+    expect(
+      lockfileMatches(site, { packages: { ...root, ...react } }, `legacy-peer-deps=\${LEGACY}\n`, {
+        env: { LEGACY: "" },
+        user: "",
+        global: "",
+      }),
+    ).toBe(false);
   });
 });
 

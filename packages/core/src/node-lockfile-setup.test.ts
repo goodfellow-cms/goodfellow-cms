@@ -138,6 +138,9 @@ describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
         await check(peers, lock, "", { npm_config_userconfig: `\${NPM_CFG_DIR}/user.npmrc`, NPM_CFG_DIR: cfgDir }),
       ).toBe(true);
       expect(await check(peers, lock, "", { npm_config_userconfig: `\${UNSET_NPM_CFG_DIR}/user.npmrc` })).toBe(false);
+      // Matches npm's boolean conversion-before-interpolation order: interpolated "false" stays truthy, "" is falsy.
+      expect(await check(peers, lock, `legacy-peer-deps=\${LEGACY}\n`, { LEGACY: "false" })).toBe(true);
+      expect(await check(peers, lock, `legacy-peer-deps=\${LEGACY}\n`, { LEGACY: "" })).toBe(false);
     } finally {
       await rm(cfgDir, { recursive: true, force: true });
     }

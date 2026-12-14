@@ -165,6 +165,7 @@ globalThis.fetch = async (url) => url === ${JSON.stringify(`${NPM_REGISTRY}/${VE
     expect(args[6]).toContain("goodfellow-npm-");
     // As the update does: only what npm had a day after the release came out.
     expect(args[7]).toBe("--before=2026-11-02T00:00:00.000Z");
+    expect(args[8]).toBe(`--registry=${NPM_REGISTRY}/`);
     // What's published is what npm wrote, in a commit of its own, with package.json as the update left it.
     const written = headLock();
     expect(written.packages["node_modules/@goodfellow-cms/core"]).toEqual(fromNpm("@goodfellow-cms/core", "0.10.0"));
