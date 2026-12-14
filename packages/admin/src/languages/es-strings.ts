@@ -389,6 +389,8 @@ export const strings: Strings = {
   "movePage.message": "Mover la página «{title}» de {from} a {to}",
   "deletePage.title": "¿Eliminar {title}?",
   "deletePage.body":
+    "La página en {path} se quitará del sitio. Si algo del sitio enlaza a ella, primero hay que cambiar esos enlaces.",
+  "deletePage.bodyWithHistory":
     "La página en {path} se quitará del sitio. Si algo del sitio enlaza a ella, primero hay que cambiar esos enlaces. Si vuelves a necesitarla, Ajustes del sitio → Historial del sitio puede restaurar el sitio como estaba antes.",
   "deletePage.submit": "Eliminar página",
   "deletePage.message": "Eliminar la página «{title}»",
@@ -443,6 +445,8 @@ export const strings: Strings = {
   "collections.new": "Colección nueva",
   "collections.empty":
     "Todavía no hay colecciones. Una colección guarda cosas como eventos o noticias. Elige Colección nueva para crear una.",
+  "collections.emptyEditor":
+    "Todavía no hay colecciones. Una colección guarda cosas como eventos o noticias. Pide a alguien propietario del sitio que cree una.",
   "collections.column.name": "Nombre",
   "collections.column.count": "Elementos",
   "collections.column.address": "Páginas",
@@ -741,7 +745,8 @@ export const strings: Strings = {
     "{name} es un tipo de archivo distinto de {target}. Sustitúyelo por un archivo del mismo tipo o sube {name} como archivo nuevo.",
   "media.deleteMessage": "Eliminar {name}",
   "media.deleteTitle": "¿Eliminar {name}?",
-  "media.deleteBody":
+  "media.deleteBody": "{name} se quitará del sitio.",
+  "media.deleteBodyWithHistory":
     "{name} se quitará del sitio. Si vuelves a necesitarlo, Ajustes del sitio → Historial del sitio puede restaurar el sitio como estaba antes.",
   "media.deleteUsed":
     "Se usa en: {places}. Elige otro archivo allí primero, porque el sitio no se puede publicar usando un archivo que ya no está.",
@@ -1161,7 +1166,7 @@ export const strings: Strings = {
   "domain.error.changed":
     "El dominio del sitio en {host} cambió mientras tanto, así que no se cambió nada. Vuelve a cargar esta pantalla.",
   "domain.error.other":
-    "El cambio no se hizo y no se dio ningún motivo. Inténtalo de nuevo en un momento. Si sigue pasando, los detalles de abajo pueden ayudar a un desarrollador.",
+    "No se pudo terminar de actualizar el dominio y no se dio ningún motivo. Vuelve a cargar esta pantalla para comprobar su estado o inténtalo de nuevo en un momento. Si sigue pasando, los detalles de abajo pueden ayudar a un desarrollador.",
   "owner.signIn.title": "Iniciar sesión como propietario",
   "owner.signIn.intro":
     "Invitar y quitar a quienes editan, y conectar un dominio, necesita acceso de propietario en {host}, que el inicio de sesión de cada día no tiene. Inicia sesión como propietario solo para esta pestaña.",

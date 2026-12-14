@@ -2,7 +2,7 @@
 import type { PuckApi } from "@puckeditor/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { defaultStrings, type Translate } from "../strings.js";
-import { ADD_HINT_ID, BLOCK_ATTRIBUTE, enhanceEditor, placeForNewBlock, ROOT_ZONE } from "./keyboard.js";
+import { ADD_HINT_ID, BLOCK_ATTRIBUTE, enhanceEditor, moveBlock, placeForNewBlock, ROOT_ZONE } from "./keyboard.js";
 
 const t: Translate = (key, values) =>
   defaultStrings[key].replace(/\{(\w+)\}/g, (match, name: string) => values?.[name] ?? match);
@@ -11,12 +11,51 @@ const config = {
   components: {
     Heading: { label: "Heading", fields: {} },
     Text: { label: "Text", fields: {} },
-    Columns: { label: "Columns", fields: { left: { type: "slot", disallow: ["Columns"] } } },
+    Columns: {
+      label: "Columns",
+      fields: {
+        left: { type: "slot", disallow: ["Columns"] },
+        both: { type: "slot", allow: ["Text"], disallow: ["Text"] },
+        columns: { type: "array", arrayFields: { content: { type: "slot", disallow: ["Columns"] } } },
+      },
+    },
+    Panel: {
+      label: "Panel",
+      fields: {
+        inner: { type: "object", objectFields: { body: { type: "slot", disallow: ["Panel"] } } },
+      },
+    },
   },
 };
-const items: Record<string, { type: string; props: { id: string } }> = {
+const items: Record<string, { type: string; props: Record<string, unknown> & { id: string } }> = {
   "Heading-1": { type: "Heading", props: { id: "Heading-1" } },
-  "Columns-1": { type: "Columns", props: { id: "Columns-1" } },
+  "Columns-1": {
+    type: "Columns",
+    props: {
+      id: "Columns-1",
+      columns: [
+        { content: [{ type: "Heading", props: { id: "H-a" } }] },
+        {
+          content: [
+            { type: "Heading", props: { id: "H-b" } },
+            { type: "Text", props: { id: "T-b" } },
+          ],
+        },
+      ],
+    },
+  },
+  "Panel-1": {
+    type: "Panel",
+    props: {
+      id: "Panel-1",
+      inner: {
+        body: [
+          { type: "Heading", props: { id: "H-1" } },
+          { type: "Text", props: { id: "T-1" } },
+        ],
+      },
+    },
+  },
 };
 
 function api(itemSelector: { zone?: string; index: number } | null, dispatched: unknown[] = []) {
@@ -43,6 +82,45 @@ describe("placeForNewBlock", () => {
     expect(placeForNewBlock(api({ zone: "Columns-1:left", index: 0 }), "Columns")).toEqual({
       zone: ROOT_ZONE,
       index: 2,
+    });
+    // Nested object and array slot paths stay inside the nested slot when permitted.
+    expect(placeForNewBlock(api({ zone: "Panel-1:inner.body", index: 0 }), "Text")).toEqual({
+      zone: "Panel-1:inner.body",
+      index: 1,
+    });
+    expect(placeForNewBlock(api({ zone: "Panel-1:inner.body", index: 0 }), "Panel")).toEqual({
+      zone: ROOT_ZONE,
+      index: 2,
+    });
+    expect(placeForNewBlock(api({ zone: "Columns-1:columns[1].content", index: 0 }), "Text")).toEqual({
+      zone: "Columns-1:columns[1].content",
+      index: 1,
+    });
+    // Explicit allow overrides the same type in disallow.
+    expect(placeForNewBlock(api({ zone: "Columns-1:both", index: 0 }), "Text")).toEqual({
+      zone: "Columns-1:both",
+      index: 1,
+    });
+  });
+});
+
+describe("moveBlock", () => {
+  it("reorders blocks inside nested object and array slots", () => {
+    const dispatched: unknown[] = [];
+    moveBlock(api(null, dispatched), { zone: "Panel-1:inner.body", index: 1 }, -1, t);
+    expect(dispatched[0]).toEqual({
+      type: "reorder",
+      sourceIndex: 1,
+      destinationIndex: 0,
+      destinationZone: "Panel-1:inner.body",
+    });
+    const arrayDispatched: unknown[] = [];
+    moveBlock(api(null, arrayDispatched), { zone: "Columns-1:columns[1].content", index: 0 }, 1, t);
+    expect(arrayDispatched[0]).toEqual({
+      type: "reorder",
+      sourceIndex: 0,
+      destinationIndex: 1,
+      destinationZone: "Columns-1:columns[1].content",
     });
   });
 });

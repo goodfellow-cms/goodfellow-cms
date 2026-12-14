@@ -387,6 +387,8 @@ export const defaultStrings = {
 
   "deletePage.title": "Delete {title}?",
   "deletePage.body":
+    "The page at {path} will be removed from the site. If anything on the site links to it, those links need changing first.",
+  "deletePage.bodyWithHistory":
     "The page at {path} will be removed from the site. If anything on the site links to it, those links need changing first. If you need it again, Site Settings → Site history can restore the site as it was before.",
   "deletePage.submit": "Delete page",
   "deletePage.message": 'Delete page "{title}"',
@@ -447,6 +449,8 @@ export const defaultStrings = {
   "collections.new": "New collection",
   "collections.empty":
     "There are no collections yet. A collection holds things like events or news posts. Choose New collection to make one.",
+  "collections.emptyEditor":
+    "There are no collections yet. A collection holds things like events or news posts. Ask a site owner to create one.",
   "collections.column.name": "Name",
   "collections.column.count": "Items",
   "collections.column.address": "Pages",
@@ -752,7 +756,8 @@ export const defaultStrings = {
     "{name} is a different kind of file from {target}. Replace it with a file of the same kind, or upload {name} as a new file.",
   "media.deleteMessage": "Delete {name}",
   "media.deleteTitle": "Delete {name}?",
-  "media.deleteBody":
+  "media.deleteBody": "{name} will be removed from the site.",
+  "media.deleteBodyWithHistory":
     "{name} will be removed from the site. If you need it again, Site Settings → Site history can restore the site as it was before.",
   "media.deleteUsed":
     "It's used in: {places}. Choose another file there first, since the site can't be published using a file that's gone.",
@@ -1292,7 +1297,7 @@ export const defaultStrings = {
   "domain.error.not-ready": "The HTTPS certificate isn't ready yet. Try again in a while.",
   "domain.error.changed": "The site's domain on {host} changed meanwhile, so nothing was changed. Reload this screen.",
   "domain.error.other":
-    "The change didn't go through, and no reason was given. Try again in a moment. If it keeps happening, the details below can help a developer.",
+    "Couldn't finish updating the domain, and no reason was given. Reload this screen to check its status, or try again in a moment. If it keeps happening, the details below can help a developer.",
   "owner.signIn.title": "Sign in as an owner",
   "owner.signIn.intro":
     "Inviting and removing editors, and connecting a domain, need an owner's access on {host}, which everyday sign-in doesn't have. Sign in as an owner for this tab only.",

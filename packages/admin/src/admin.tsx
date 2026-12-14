@@ -679,7 +679,10 @@ function Shell() {
   const siteTitle = state.status === "ready" ? state.content.settings.title : t("app.title");
   // The tab says which screen is open, and moving to another screen puts focus on its heading.
   const main = useRef<HTMLElement>(null);
-  useScreenTitle(main, segments.join("/"), (screen) => t("app.documentTitle", { screen, site: siteTitle }), siteTitle);
+  const screenKey = [segments.join("/"), ...["path", "slug", "name", "file"].map((key) => params.get(key) ?? "")].join(
+    "\u0000",
+  );
+  useScreenTitle(main, screenKey, (screen) => t("app.documentTitle", { screen, site: siteTitle }), siteTitle);
   const [section] = segments;
   const current =
     section === "versions"

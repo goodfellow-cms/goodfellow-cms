@@ -13,6 +13,7 @@ import { CommentsError } from "./comments.js";
 import { ConflictError, type FileChange } from "./content/store.js";
 import { EditorsError } from "./editors.js";
 import type { GitBackend } from "./git.js";
+import { RateLimitError } from "./rate-limits.js";
 
 type Port = BrokerPort & { close(): void };
 const { MessageChannel } = globalThis as unknown as { MessageChannel: new () => { port1: Port; port2: Port } };
@@ -163,6 +164,10 @@ function memoryBackend() {
       return revision;
     },
     async read(path: string) {
+      if (path === "content/rate-limited.json") {
+        throw new RateLimitError(429, new Date("2026-12-14T12:00:00.000Z"), "GitHub");
+      }
+      if (path === "content/offline.json") throw new TypeError("Failed to fetch");
       return files.get(path);
     },
     async readBytes() {
@@ -376,6 +381,15 @@ describe("the broker's backend in the admin panel", () => {
     expect(files.get("content/pages/a.json")).toBe("{}");
     await expect(remote.write([], { message: "Again", expectedRevision: revision })).rejects.toBeInstanceOf(
       ConflictError,
+    );
+    await expect(remote.read("content/rate-limited.json")).rejects.toSatisfy(
+      (err: unknown) =>
+        err instanceof RateLimitError &&
+        err.status === 429 &&
+        err.resetsAt?.toISOString() === "2026-12-14T12:00:00.000Z",
+    );
+    await expect(remote.read("content/offline.json")).rejects.toSatisfy(
+      (err: unknown) => err instanceof TypeError && err.message === "Failed to fetch",
     );
     await expect(remote.editors?.invite("nobody", "editor")).rejects.toMatchObject({
       name: "EditorsError",

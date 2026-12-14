@@ -309,7 +309,7 @@ export function useUploadMedia() {
 
 function DeleteMediaDialog({ urls, onClose }: { urls: string[]; onClose: (deleted?: boolean) => void }) {
   const t = useStrings();
-  const { publish } = useAdmin();
+  const { publish, versions } = useAdmin();
   const { content } = useSiteContent();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
@@ -329,6 +329,7 @@ function DeleteMediaDialog({ urls, onClose }: { urls: string[]; onClose: (delete
     .filter((use) => use.places.length > 0);
 
   const { storage, client } = useMediaStorage();
+  const canRestore = Boolean(versions) && !(storage && first && isStoredMedia(content, first));
 
   const onDelete = async () => {
     const stored = storage ? urls.filter((url) => isStoredMedia(content, url)) : [];
@@ -363,7 +364,7 @@ function DeleteMediaDialog({ urls, onClose }: { urls: string[]; onClose: (delete
     >
       <p>
         {urls.length === 1
-          ? t("media.deleteBody", { name })
+          ? t(canRestore ? "media.deleteBodyWithHistory" : "media.deleteBody", { name })
           : t("media.deleteManyBody", { count: String(urls.length) })}
       </p>
       {urls.length === 1 ? (

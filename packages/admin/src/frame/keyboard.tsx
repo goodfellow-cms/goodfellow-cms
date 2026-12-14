@@ -45,17 +45,50 @@ export function blockLabel(config: Config, type: string): string {
   return config.components[type]?.label ?? type;
 }
 
+type SlotField = {
+  type?: string;
+  allow?: string[];
+  disallow?: string[];
+  objectFields?: Record<string, SlotField>;
+  arrayFields?: Record<string, SlotField>;
+};
+
+/** Finds a slot field by its zone path, traversing `objectFields` and `arrayFields` for nested slots. */
+function slotField(fields: Record<string, SlotField> | undefined, path: string): SlotField | undefined {
+  let current: SlotField | undefined;
+  let map = fields;
+  for (const segment of path.split(".")) {
+    const bracket = segment.indexOf("[");
+    const key = bracket === -1 ? segment : segment.slice(0, bracket);
+    current = map?.[key];
+    if (!current) return undefined;
+    map = current.type === "object" ? current.objectFields : current.type === "array" ? current.arrayFields : undefined;
+  }
+  return current;
+}
+
+/** Reads a slot field by its zone path, such as `inner.body` or `columns[1].content`. */
+function slotValue(props: unknown, path: string): unknown {
+  return path
+    .replace(/\[(\d+)\]/g, ".$1")
+    .split(".")
+    .reduce<unknown>((value, key) => (value as Record<string, unknown> | undefined)?.[key], props);
+}
+
 /** Whether a slot zone (`parentId:slot`) takes blocks of `type`, by its slot field's `allow` and `disallow`. */
 function zoneTakes(api: Api, zone: string, type: string): boolean {
   if (zone === ROOT_ZONE) return true;
   const split = zone.lastIndexOf(":");
   const parent = api.getItemById(zone.slice(0, split));
   if (!parent) return false;
-  const field = api.config.components[parent.type]?.fields?.[zone.slice(split + 1)] as
-    | { type?: string; allow?: string[]; disallow?: string[] }
-    | undefined;
+  const field = slotField(
+    api.config.components[parent.type]?.fields as Record<string, SlotField> | undefined,
+    zone.slice(split + 1),
+  );
   if (field?.type !== "slot") return false;
-  if (field.allow && !field.allow.includes(type)) return false;
+  // In Puck, an explicit `allow` entry overrides the same entry in `disallow`.
+  if (field.allow?.includes(type)) return true;
+  if (field.allow) return false;
   return !field.disallow?.includes(type);
 }
 
@@ -87,7 +120,7 @@ function zoneLength(api: Api, zone: string): number {
   if (zone === ROOT_ZONE) return api.appState.data.content.length;
   const split = zone.lastIndexOf(":");
   const parent = api.getItemById(zone.slice(0, split)) as ComponentData | undefined;
-  const blocks = parent?.props?.[zone.slice(split + 1)];
+  const blocks = parent && slotValue(parent.props, zone.slice(split + 1));
   return Array.isArray(blocks) ? blocks.length : 0;
 }
 

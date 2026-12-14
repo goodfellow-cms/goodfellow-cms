@@ -162,7 +162,7 @@ export function CollectionsScreen() {
       <p className="gfa-hint">{t("collections.intro")}</p>
 
       {content.collections.length === 0 ? (
-        <p>{t("collections.empty")}</p>
+        <p>{t(owner ? "collections.empty" : "collections.emptyEditor")}</p>
       ) : (
         <table className="gfa-table">
           <thead>

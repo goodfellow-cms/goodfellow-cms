@@ -1,5 +1,6 @@
 ---
 "@goodfellow-cms/admin": patch
+"@goodfellow-cms/core": patch
 ---
 
 The admin panel is easier to use with a keyboard and a screen reader, and some of its words are clearer.
