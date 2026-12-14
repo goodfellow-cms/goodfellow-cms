@@ -17,8 +17,8 @@ import type { ProvenanceSource } from "./provenance.js";
 /** npm's registry, which answers browsers too. */
 export const NPM_REGISTRY = "https://registry.npmjs.org";
 
-/** The release of Puck's command line that Puck 0.24.1 is installed with (see `SITE_OVERRIDES`). */
-export const PUCK_CLI = "0.25.0-canary.7c155274";
+/** The release of Puck's command line that Puck 0.24.3 is installed with (see `SITE_OVERRIDES`). */
+export const PUCK_CLI = "0.25.0-canary.8b6e0f33";
 
 /**
  * npm overrides every site's `package.json` has, by the package whose own
@@ -29,11 +29,11 @@ export const PUCK_CLI = "0.25.0-canary.7c155274";
  * renders rich text itself, but sites still install it);
  * 21.0.4 and later fix GHSA-834v-8h66-3h79 and GHSA-c8p4-j97h-3vg8. Puck 0.24
  * asks for 21 itself, but a site going back to a release with Puck 0.23 is
- * installed with this release's overrides, so it keeps this one. Puck 0.24.1
+ * installed with this release's overrides, so it keeps this one. Puck 0.24.3
  * depends on its command line, `@puckeditor/cli`, at `latest`, which moves
  * whenever Puck publishes one (every release so far a canary), so a site
  * installed without a lockfile would take whatever it was that day: it's pinned
- * to the one that was `latest` when 0.24.1 was published, which no page, build
+ * to the one that was `latest` when 0.24.3 was published, which no page, build
  * or admin panel runs (it's only `npx @puckeditor/core`'s). Sigstore, which
  * checks plugins' early updates, brings cacache, which asks for glob 13 (14.0.6
  * fixes GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c), and `@tufjs/models`,
@@ -70,7 +70,7 @@ export const SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, str
  * it.
  */
 export const EARLIER_SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
-  "@puckeditor/core": { "happy-dom": [], "@puckeditor/cli": [] },
+  "@puckeditor/core": { "happy-dom": [], "@puckeditor/cli": ["0.25.0-canary.7c155274"] },
   cacache: { glob: ["^14.0.2"] },
   "@tufjs/models": { minimatch: ["^11.0.1"] },
   "happy-dom": { ws: [] },
