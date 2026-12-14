@@ -57,13 +57,13 @@
   },
   "peerDependencies": {
     "@goodfellow-cms/expo": "workspace:*",
-    "@puckeditor/core": "0.24.1",
+    "@puckeditor/core": "0.24.3",
     "react": "^19.0.0",
     "react-native": "*"
   },
   "devDependencies": {
     "@goodfellow-cms/expo": "workspace:*",
-    "@puckeditor/core": "0.24.1",
+    "@puckeditor/core": "0.24.3",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "lucide-react": "1.52.0",

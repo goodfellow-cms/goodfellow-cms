@@ -151,7 +151,7 @@ describe("goodfellow update", () => {
 
   it("installs Puck's command line again where the lockfile has it at another release than its pin", async () => {
     for (const [version, kept] of [
-      ["0.25.0-canary.8b6e0f33", false],
+      ["0.25.0-canary.7c155274", false],
       [PUCK_CLI, true],
     ] as const) {
       await site();
@@ -160,7 +160,7 @@ describe("goodfellow update", () => {
         lockfileVersion: 3,
         packages: {
           "": { name: "parish" },
-          "node_modules/@puckeditor/core": { version: "0.24.1", dependencies: { "@puckeditor/cli": "latest" } },
+          "node_modules/@puckeditor/core": { version: "0.24.3", dependencies: { "@puckeditor/cli": "latest" } },
           "node_modules/@puckeditor/cli": { version },
         },
       };

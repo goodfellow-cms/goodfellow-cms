@@ -60,7 +60,7 @@ describe("scaffold", { timeout: GIT_TIMEOUT }, () => {
     const pkg = JSON.parse(await readFile(join(target, "package.json"), "utf8"));
     expect(pkg.name).toBe("my-site");
     expect(pkg.dependencies["@goodfellow-cms/core"]).toBe("^1.2.3");
-    expect(pkg.dependencies["@puckeditor/core"]).toBe("0.24.1");
+    expect(pkg.dependencies["@puckeditor/core"]).toBe("0.24.3");
     expect(pkg.devDependencies.goodfellow).toBe("^1.2.3");
     expect(JSON.stringify(pkg)).not.toContain("workspace:");
 
@@ -552,7 +552,7 @@ describe("helpers", () => {
   it("keeps the order of package.json's keys", () => {
     const source = '{"name":"x","private":true,"dependencies":{"goodfellow":"workspace:*"}}';
     expect(sitePackageJson(source, "site", { goodfellow: "2.0.0" })).toBe(
-      '{\n  "name": "site",\n  "private": true,\n  "dependencies": {\n    "goodfellow": "^2.0.0"\n  },\n  "overrides": {\n    "@puckeditor/core": {\n      "happy-dom": "^21.0.4",\n      "@puckeditor/cli": "0.25.0-canary.7c155274"\n    },\n    "cacache": {\n      "glob": "^14.0.6"\n    },\n    "@tufjs/models": {\n      "minimatch": "^11.0.8"\n    },\n    "happy-dom": {\n      "ws": "^8.23.0"\n    },\n    "miniflare": {\n      "ws": "^8.23.0"\n    },\n    "@cloudflare/vite-plugin": {\n      "ws": "^8.23.0"\n    },\n    "satori": {\n      "fflate": "^0.7.5"\n    }\n  }\n}\n',
+      '{\n  "name": "site",\n  "private": true,\n  "dependencies": {\n    "goodfellow": "^2.0.0"\n  },\n  "overrides": {\n    "@puckeditor/core": {\n      "happy-dom": "^21.0.4",\n      "@puckeditor/cli": "0.25.0-canary.8b6e0f33"\n    },\n    "cacache": {\n      "glob": "^14.0.6"\n    },\n    "@tufjs/models": {\n      "minimatch": "^11.0.8"\n    },\n    "happy-dom": {\n      "ws": "^8.23.0"\n    },\n    "miniflare": {\n      "ws": "^8.23.0"\n    },\n    "@cloudflare/vite-plugin": {\n      "ws": "^8.23.0"\n    },\n    "satori": {\n      "fflate": "^0.7.5"\n    }\n  }\n}\n',
     );
   });
 });

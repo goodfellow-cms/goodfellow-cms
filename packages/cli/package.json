@@ -55,7 +55,7 @@
   "peerDependencies": {
     "@goodfellow-cms/admin": "workspace:*",
     "@goodfellow-cms/react": "workspace:*",
-    "@puckeditor/core": "0.24.1",
+    "@puckeditor/core": "0.24.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwindcss": "^4.0.0"
@@ -65,7 +65,7 @@
     "@goodfellow-cms/blocks": "workspace:*",
     "@goodfellow-cms/broker": "workspace:*",
     "@goodfellow-cms/react": "workspace:*",
-    "@puckeditor/core": "0.24.1",
+    "@puckeditor/core": "0.24.3",
     "@types/react": "^19.2.0",
     "class-variance-authority": "0.7.1",
     "cn": "0.4.0",
