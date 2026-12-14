@@ -90,7 +90,7 @@ The **Donate button** links to your giving page, such as a Stripe payment link, 
 
 **Share buttons** link to share the page on Facebook, X, Bluesky, LinkedIn, or WhatsApp, or by email, with the page's title, in the order you list them, as buttons or plain links. They're only links, so the page loads nothing from those sites and they can't follow visitors. They need the **Site address** in Site Settings, which says where the page is.
 
-Share buttons and the Donate button open in a new tab, and screen readers say so after each one. Those words are in each block's settings, to put in the page's language.
+Share buttons other than email and the Donate button open in a new tab, and screen readers say so after each one. Those words are in each block's settings, to put in the page's language.
 
 ## Table
 

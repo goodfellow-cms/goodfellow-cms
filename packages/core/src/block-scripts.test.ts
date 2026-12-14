@@ -178,6 +178,61 @@ describe("the built-in blocks' scripts", () => {
     expect(find("[data-gf-search-status]").textContent).toBe("");
   });
 
+  it("announces repeated search counts in a later task and ignores superseded counts", async () => {
+    const { window, find } = open(
+      `<search ${SEARCH_BOX_ATTRIBUTE}="" data-gf-base="/" data-gf-no-results="Nothing matches “{query}”." data-gf-unavailable="Unavailable" data-gf-found="Pages found: {count}">
+<input type="search"><p aria-live="polite" data-gf-search-status=""></p><div hidden data-gf-search-results=""><p hidden data-gf-search-message=""></p><ul data-gf-search-list=""></ul></div></search>`,
+      [],
+    );
+    const engine = {
+      options: () => Promise.resolve(),
+      destroy: () => Promise.resolve(),
+      debouncedSearch: (q: string) =>
+        Promise.resolve({
+          results: [{ data: () => Promise.resolve({ url: `/${q}`, meta: { title: q }, excerpt: q }) }],
+        }),
+    };
+    (window as unknown as { __gfImport: () => Promise<typeof engine> }).__gfImport = () => Promise.resolve(engine);
+    window.eval(searchScript().replaceAll("import(", "window.__gfImport("));
+    const input = find<HTMLInputElement>("input");
+    const status = find("[data-gf-search-status]");
+    const seen: string[] = [];
+    new window.MutationObserver(() => seen.push(status.textContent ?? "")).observe(status, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+
+    input.value = "alpha";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await expect.poll(() => status.textContent).toBe("Pages found: 1");
+
+    // Second search returns the same count from a cached promise: clearing must survive until a later task.
+    input.value = "beta";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(status.textContent).toBe("");
+    for (let i = 0; i < 10 && find("[data-gf-search-list]").textContent !== "betabeta"; i++) {
+      await Promise.resolve();
+    }
+    expect(find("[data-gf-search-list]").textContent).toBe("betabeta");
+    expect(status.textContent).toBe("");
+    await expect.poll(() => status.textContent).toBe("Pages found: 1");
+    expect(seen).toEqual(["Pages found: 1", "", "Pages found: 1"]);
+
+    // Clearing the input before the deferred count runs prevents stale text from being written.
+    input.value = "gamma";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    for (let i = 0; i < 10 && find("[data-gf-search-list]").textContent !== "gammagamma"; i++) {
+      await Promise.resolve();
+    }
+    expect(find("[data-gf-search-list]").textContent).toBe("gammagamma");
+    input.value = "";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await tick();
+    await tick();
+    expect(status.textContent).toBe("");
+  });
+
   it("open a Gallery's pictures larger, move between them, and give the focus back when closed", () => {
     const item = (src: string, alt: string, caption?: string) =>
       `<li><figure><a href="${src}" ${LIGHTBOX_ITEM_ATTRIBUTE}=""><img src="${src}" alt="${alt}"></a>${caption ? `<figcaption>${caption}</figcaption>` : ""}</figure></li>`;

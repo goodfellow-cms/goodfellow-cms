@@ -44,10 +44,10 @@
   --color-destructive: var(--destructive, #dc2626);
   /*
    * Fields' borders and focus rings stand out at 3:1 or more against the page, as WCAG asks of controls, unless
-   * custom CSS sets them: the border mixes the text color into the background, and rings (shadcn/ui draws them at
-   * half strength) take the text color, which every theme keeps far from the background.
+   * custom CSS sets them: both take the text color, which every theme keeps far from the background (and shadcn/ui
+   * draws rings at half strength).
    */
-  --color-input: var(--input, color-mix(in oklab, var(--foreground) 45%, var(--background)));
+  --color-input: var(--input, var(--foreground));
   --color-ring: var(--ring, var(--foreground));
   --font-sans: var(--gf-font-body);
   --font-heading: var(--gf-font-heading);
