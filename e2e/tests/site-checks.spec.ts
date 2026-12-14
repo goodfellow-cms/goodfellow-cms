@@ -2,10 +2,9 @@ import { canvas, expect, field, openPageEditor, publishInEditor, readJson, readS
 
 test("stops a publish that would leave links to a page that's gone", async ({ page }) => {
   await page.goto("/admin");
-  await page
-    .getByRole("row", { name: /About us/ })
-    .getByRole("button", { name: "Delete" })
-    .click();
+  const aboutRow = page.getByRole("row", { name: /About us/ });
+  await aboutRow.getByRole("button", { name: "More actions" }).click();
+  await aboutRow.getByRole("menuitem", { name: "Delete" }).click();
   await page.getByRole("button", { name: "Delete page" }).click();
 
   const dialog = page.getByRole("dialog", { name: "This can't be published yet" });

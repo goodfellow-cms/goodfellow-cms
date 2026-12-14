@@ -71,7 +71,7 @@ export const Pullquote: ComponentConfig<PullquoteProps> = withParts(
         <figure
           className={part(
             "gf-pullquote",
-            "my-8 border-y-4 border-primary py-8",
+            "my-8 border-y border-border py-8",
             align === "center" ? "text-center" : "text-left",
             className,
           )}
@@ -82,7 +82,7 @@ export const Pullquote: ComponentConfig<PullquoteProps> = withParts(
             <p>{quote}</p>
           </blockquote>
           {citation && (
-            <figcaption className={part("gf-pullquote-citation", "mt-4 text-sm text-muted-foreground uppercase")}>
+            <figcaption className={part("gf-pullquote-citation", "mt-4 text-sm font-medium text-muted-foreground")}>
               {citation}
             </figcaption>
           )}
@@ -249,7 +249,11 @@ export const Table: ComponentConfig<TableProps> = withParts(
       const headingClass = part("gf-table-header-cell", "border border-border bg-muted px-3 py-2 font-semibold");
       const rowClass = part("gf-table-row", striped && "even:bg-muted/50");
       return (
-        <figure className={part("gf-table", "my-6 overflow-x-auto", className)}>
+        <figure
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: allows keyboard users to scroll wide tables
+          tabIndex={0}
+          className={part("gf-table", "my-6 overflow-x-auto", className)}
+        >
           <table className={part("gf-table-grid", "w-full border-collapse text-left text-sm")}>
             {caption && (
               <caption className={part("gf-table-caption", "mt-2 caption-bottom text-sm text-muted-foreground")}>

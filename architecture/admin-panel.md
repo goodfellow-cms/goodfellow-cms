@@ -123,10 +123,18 @@ Detailed reference for `@goodfellow-cms/admin` internals and demo mode. Read
   (`drafts.publishAll()`: `checkPublish()` of all its `changes()` against the live site as it is now, then
   `Draft.publish()`), **Submit for review**, **Discard draft**, and **Back to the live site**, or offers to open the
   drafts `list()` gives, other editors' and Claude's included. The draft a browser works in is remembered in
-  `localStorage` (`rememberDraft()` in `drafts.ts`) and opened again; opening or leaving one counts in `LoadState`'s
-  `view`, which keys the screen so forms start again from what's loaded. Backends without `drafts` (full-stack sites'
+  `localStorage` (`rememberDraft()` in `drafts.ts`) and opened again (`restoreDraft()`, which forgets it only where the
+  list came back without it, not where listing or opening failed, as when a sign-in ran out); opening or leaving one
+  counts in `LoadState`'s `view`, which keys the screen so forms start again from what's loaded. What a browser keeps
+  about drafts is kept under `draftKey()`: the site's address and, where someone signed in, their login in lower case,
+  so someone else signing in on the same browser never opens another person's, however the sign-in before theirs ended;
+  where the host keeps the drafts on branches, the draft remembered under the site's address alone from before is
+  carried over to whoever signs in (`rememberedDraft()`'s `shared`). Backends without `drafts` (full-stack sites'
   `appServer()`, demos, the local backend) keep one draft in the browser with `keptDrafts()` (core's `kept-drafts.ts`,
-  over the live store, kept by `browserDraftKeeper()` in IndexedDB, and forgotten on signing out with
+  over the live store, kept by `browserDraftKeeper()` in IndexedDB, whose keeper for a person forgets everyone else's
+  drafts on the site as it's made, leaving other sites' and what's kept for nobody (no sign-in, or from before keys had
+  a person) alone, and records them as the site's last sign-in (`signedInKey()`), which keepers made for anyone else
+  before check in the transaction they write in and keep nothing after, and forgotten on signing out with
   `forgetBrowserDrafts()`, which marks the table until it's emptied, so a keeper made later shows and keeps nothing
   until it has emptied it, and changes `SIGN_OUT_KEY`, and the table's own `SIGNED_OUT` record in the transaction that
   empties it, which keepers read in a turn they ask for as they're made and check in the transaction they write in, so a

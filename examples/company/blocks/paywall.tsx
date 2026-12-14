@@ -45,9 +45,10 @@ export const Paywall: ComponentConfig<PaywallProps> = {
     const shown = { ...PAYWALL_DEFAULTS, ...definedProps(props) };
     const signIn = `/sign-in/?${new URLSearchParams({ next: path ?? "/" })}`;
     return (
+      // One element, so the block's Style reaches its outermost element; it keeps 1rem from the screen's edges itself.
       <section
         className={cx(
-          "mx-auto my-8 max-w-2xl rounded-lg border border-border bg-muted p-6 text-center text-foreground",
+          "mx-auto my-8 w-[calc(100%-2rem)] max-w-2xl rounded-lg border border-border bg-muted p-6 text-center text-foreground",
           shown.className,
         )}
       >
@@ -57,13 +58,13 @@ export const Paywall: ComponentConfig<PaywallProps> = {
           {shown.subscribeHref && shown.subscribeLabel && (
             <SiteLink
               href={shown.subscribeHref}
-              className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground"
+              className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90"
             >
               {shown.subscribeLabel}
             </SiteLink>
           )}
           {shown.signInLabel && (
-            <SiteLink href={signIn} className="font-medium text-primary underline">
+            <SiteLink href={signIn} className="font-medium text-primary underline underline-offset-4">
               {shown.signInLabel}
             </SiteLink>
           )}

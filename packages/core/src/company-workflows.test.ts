@@ -317,7 +317,9 @@ describe.skipIf(process.platform === "win32")("the company example's workflows",
       "npm ci",
     ]);
     // With one that has package.json's packages: only installed from.
-    result = runWith(install.run, install.env.CHECK, npm, site, { packages: { "": site } });
+    result = runWith(install.run, install.env.CHECK, npm, site, {
+      packages: { "": site, "node_modules/wrangler": { version: "4.0.0" } },
+    });
     expect(result.status, result.stderr).toBe(0);
     expect(result.npm).toEqual(["npm ci"]);
   });

@@ -90,7 +90,7 @@ function AnnouncementBarView({
             aria-label={closeLabel}
             className={part(
               "gf-announcement-close",
-              "ml-2 shrink-0 rounded px-1 text-lg leading-none opacity-80 hover:opacity-100",
+              "ml-2 inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded p-1 text-lg leading-none opacity-80 transition hover:opacity-100",
             )}
             {...{ [ANNOUNCEMENT_CLOSE_ATTRIBUTE]: "" }}
           >

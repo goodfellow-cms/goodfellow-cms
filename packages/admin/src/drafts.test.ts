@@ -1,7 +1,17 @@
 import { DraftError, type KeptDraft, memoryKeeper, SignInError, type SiteContent } from "@goodfellow-cms/core";
 import { describe, expect, it, vi } from "vitest";
 import type { LoadState } from "./admin-context.js";
-import { browserDraftKeeper, type ClearLock, closedOnSignOut, draftAndLive, forgetBrowserDrafts } from "./drafts.js";
+import {
+  browserDraftKeeper,
+  type ClearLock,
+  closedOnSignOut,
+  draftAndLive,
+  draftKey,
+  forgetBrowserDrafts,
+  rememberDraft,
+  rememberedDraft,
+  restoreDraft,
+} from "./drafts.js";
 
 const ready: LoadState = { status: "ready", content: {} as SiteContent, revision: "abc", media: [] };
 const changes = async () => [{ path: "content/pages/about.json", content: "{}" }];
@@ -429,15 +439,369 @@ describe("browserDraftKeeper", () => {
   });
 });
 
+describe("drafts kept for one person", () => {
+  const site = "https://site.example/";
+  const other = "https://site.example/other/";
+  const draft: KeptDraft = { name: "20261209-abc", version: 1, base: "abc", changes: [], originals: {} };
+
+  it("never opens a draft someone else kept on this computer, and forgets theirs as the next person's keeper is made", async () => {
+    const database = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      // The owner's draft, kept before their sign-in ran out (or before they signed out on the site itself), on this
+      // site and another at the same address, one kept before drafts were kept for one person, and the editor's own.
+      const owners: KeptDraft = { ...draft, name: "20261209-owner" };
+      database.rows.set(draftKey(site, "owner"), owners);
+      database.rows.set(draftKey(other, "owner"), owners);
+      database.rows.set(site, { ...draft, name: "20261208-before" });
+      database.rows.set(draftKey(other, "editor"), draft);
+      database.rows.set("\u0000signed-out", "earlier");
+      const keeper = browserDraftKeeper(draftKey(site, "editor"));
+      expect(await keeper.load()).toBeUndefined();
+      // The owner's draft on this site goes. Another site's are left for its own next sign-in, and the draft kept for
+      // nobody stays unread.
+      const signedIn = `\u0000signed-in ${site}`;
+      expect([...database.rows.keys()].sort()).toEqual(
+        ["\u0000signed-out", signedIn, site, draftKey(other, "owner"), draftKey(other, "editor")].sort(),
+      );
+      // The editor's own drafts go on being kept for them.
+      await keeper.save(draft);
+      expect(await keeper.load()).toEqual(draft);
+      expect(database.rows.get(draftKey(site, "editor"))).toEqual(draft);
+      // And the owner, signing in again on this computer later, finds nothing of the editor's.
+      const ownersKeeper = browserDraftKeeper(draftKey(site, "owner"));
+      expect(await ownersKeeper.load()).toBeUndefined();
+      expect(database.rows.has(draftKey(site, "editor"))).toBe(false);
+      expect(database.rows.get(signedIn)).toEqual({ person: "owner", turn: expect.any(String) });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("finds a person's own draft again once they sign in after their sign-in ran out", async () => {
+    const database = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      await browserDraftKeeper(draftKey(site, "owner")).save(draft);
+      expect(await browserDraftKeeper(draftKey(site, "owner")).load()).toEqual(draft);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("forgets everyone else's drafts where tabs can't take turns", async () => {
+    const database = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("navigator", {});
+    try {
+      database.rows.set(draftKey(site, "owner"), draft);
+      const keeper = browserDraftKeeper(draftKey(site, "editor"));
+      expect(await keeper.load()).toBeUndefined();
+      expect(database.rows.has(draftKey(site, "owner"))).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("leaves what's kept alone where nobody signs in, as in a demo or on the development servers", async () => {
+    const database = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      database.rows.set(draftKey(other, "owner"), draft);
+      const keeper = browserDraftKeeper(draftKey(site));
+      await keeper.save(draft);
+      expect(await keeper.load()).toEqual(draft);
+      expect(database.rows.get(draftKey(other, "owner"))).toEqual(draft);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("opens again only the draft this person was working in, and forgets which drafts anyone else was in", () => {
+    const storage = memoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    try {
+      rememberDraft(draftKey(site, "owner"), "20261209-owner");
+      rememberDraft(draftKey(other, "owner"), "20261209-owner");
+      rememberDraft(site, "20261208-before");
+      rememberDraft(draftKey(other, "editor"), "20261209-editor");
+      storage.setItem("goodfellow.ai", "{}");
+      expect(rememberedDraft(draftKey(site, "editor"))).toBeUndefined();
+      // Only the owner's on this site goes: another site's wait for its own next sign-in, and one remembered for nobody
+      // isn't this person's to forget.
+      expect(storage.keys().sort()).toEqual(
+        [
+          `goodfellow.draft:${draftKey(other, "owner")}`,
+          `goodfellow.draft:${site}`,
+          `goodfellow.draft:${draftKey(other, "editor")}`,
+          "goodfellow.ai",
+        ].sort(),
+      );
+      expect(rememberedDraft(draftKey(other, "editor"))).toBe("20261209-editor");
+      expect(storage.getItem(`goodfellow.draft:${draftKey(other, "owner")}`)).toBeNull();
+      expect(rememberedDraft(draftKey(site, "owner"))).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("leaves other sites' drafts at the same address alone, sites with no sign-in included", async () => {
+    const database = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      // A developer's draft from one project's development server, and their own on another full-stack site, signed
+      // in with another login.
+      const local = "http://localhost:3000/";
+      database.rows.set(local, draft);
+      database.rows.set(draftKey(other, "alice.smith"), draft);
+      rememberDraft(local, draft.name);
+      const keeper = browserDraftKeeper(draftKey(local, "alice"));
+      expect(await keeper.load()).toBeUndefined();
+      expect(rememberedDraft(draftKey(local, "alice"))).toBeUndefined();
+      expect(database.rows.get(local)).toEqual(draft);
+      expect(database.rows.get(draftKey(other, "alice.smith"))).toEqual(draft);
+      expect(rememberedDraft(local)).toBe(draft.name);
+      expect(await browserDraftKeeper(local).load()).toEqual(draft);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("finds a person's draft whatever letter case their login comes in", async () => {
+    const database = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    const storage = memoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      expect(draftKey(site, "Alice@Example.org")).toBe(draftKey(site, "alice@example.org"));
+      await browserDraftKeeper(draftKey(site, "Alice@Example.org")).save(draft);
+      rememberDraft(draftKey(site, "Alice@Example.org"), draft.name);
+      expect(await browserDraftKeeper(draftKey(site, "alice@example.org")).load()).toEqual(draft);
+      expect(rememberedDraft(draftKey(site, "alice@example.org"))).toBe(draft.name);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps nothing from a tab still open for the person before, once someone else has signed in", async () => {
+    const database = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      const owners = browserDraftKeeper(draftKey(site, "owner"));
+      await owners.save(draft);
+      // The owner's sign-in ends with their tab still open, and the editor signs in in another.
+      const editors = browserDraftKeeper(draftKey(site, "editor"));
+      expect(await editors.load()).toBeUndefined();
+      expect(database.rows.has(draftKey(site, "owner"))).toBe(false);
+      await expect(owners.save({ ...draft, version: 2 })).rejects.toBeInstanceOf(DraftError);
+      expect(database.rows.has(draftKey(site, "owner"))).toBe(false);
+      expect(await owners.load()).toBeUndefined();
+      // The editor's own go on being kept.
+      await editors.save(draft);
+      expect(await editors.load()).toEqual(draft);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps a stale keeper invalid after A → B → A sign-ins while reusing the generation for current keepers", async () => {
+    const database = fakeIndexedDB();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      const stale = browserDraftKeeper(draftKey(site, "owner"));
+      await stale.save(draft);
+      // B signs in, then A signs in again.
+      const otherKeeper = browserDraftKeeper(draftKey(site, "editor"));
+      expect(await otherKeeper.load()).toBeUndefined();
+      const fresh = browserDraftKeeper(draftKey(site, "owner"));
+      const freshDraft = { ...draft, version: 2 };
+      await fresh.save(freshDraft);
+      // Another keeper created for A in the current sign-in reuses the same generation.
+      const secondTab = browserDraftKeeper(draftKey(site, "owner"));
+      expect(await secondTab.load()).toEqual(freshDraft);
+      // The keeper made before B signed in stays invalid and cannot overwrite A's new draft.
+      await expect(stale.save({ ...draft, version: 99 })).rejects.toBeInstanceOf(DraftError);
+      expect(await stale.load()).toBeUndefined();
+      expect(await fresh.load()).toEqual(freshDraft);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("preserves the sign-in record when retrying an unfinished clear from a failed sign-out", async () => {
+    const database = fakeIndexedDB();
+    const storage = memoryStorage();
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", storage);
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      // A failed sign-out left a stale draft in the table and marked it uncleared.
+      database.rows.set(draftKey(site, "previous"), draft);
+      storage.setItem("goodfellow.drafts-uncleared", "1");
+      // A and B both create keepers before either loads; B records itself and invalidates A.
+      const first = browserDraftKeeper(draftKey(site, "owner"));
+      const second = browserDraftKeeper(draftKey(site, "editor"));
+      // B's load retries the unfinished clear, deleting stale drafts while keeping B's sign-in record.
+      expect(await second.load()).toBeUndefined();
+      expect(database.rows.has(draftKey(site, "previous"))).toBe(false);
+      expect(storage.getItem("goodfellow.drafts-uncleared")).toBeNull();
+      // A's keeper stays invalidated and cannot write after the retry.
+      await expect(first.save(draft)).rejects.toBeInstanceOf(DraftError);
+      expect(database.rows.has(draftKey(site, "owner"))).toBe(false);
+      // B's keeper still works normally.
+      await second.save(draft);
+      expect(await second.load()).toEqual(draft);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("retries sign-in recording when the initial sign-in transaction aborts on commit", async () => {
+    let abortNextWrite = true;
+    let aborted = false;
+    const database = fakeIndexedDB(undefined, {
+      abortWrite: () => {
+        if (!abortNextWrite) return false;
+        abortNextWrite = false;
+        return true;
+      },
+      onAbort: () => {
+        aborted = true;
+      },
+    });
+    vi.stubGlobal("indexedDB", database.indexedDB);
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      const keeper = browserDraftKeeper(draftKey(site, "owner"));
+      // After the initial sign-in transaction aborted on commit, a subsequent save retries and succeeds.
+      await keeper.save(draft);
+      expect(aborted).toBe(true);
+      expect(await keeper.load()).toEqual(draft);
+      expect(database.rows.get(`\u0000signed-in ${site}`)).toEqual({ person: "owner", turn: expect.any(String) });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps which draft it was where the list or the draft couldn't be read, as when the sign-in ran out", async () => {
+    vi.stubGlobal("localStorage", memoryStorage());
+    try {
+      const key = draftKey(site, "owner");
+      rememberDraft(key, "20261209-owner");
+      const expired = new SignInError("invalid", "Sign in again.");
+      const failing = { list: () => Promise.reject(expired), open: vi.fn() };
+      expect(await restoreDraft(failing, key, () => false)).toEqual({ names: [], opened: undefined });
+      expect(rememberedDraft(key)).toBe("20261209-owner");
+      const unopened = { list: async () => ["20261209-owner"], open: () => Promise.reject(expired) };
+      expect(await restoreDraft(unopened, key, () => false)).toEqual({ names: ["20261209-owner"], opened: undefined });
+      expect(rememberedDraft(key)).toBe("20261209-owner");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("carries the draft a browser was in over to the person where drafts are the host's, on shared branches", async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    try {
+      // Remembered before drafts were remembered for one person.
+      rememberDraft(site, "20261209-branch");
+      const opened = { name: "20261209-branch" };
+      const drafts = { list: async () => ["20261209-branch"], open: vi.fn(async () => opened as never) };
+      const key = draftKey(site, "owner");
+      expect(await restoreDraft(drafts, key, () => false, { shared: true })).toEqual({
+        names: ["20261209-branch"],
+        opened,
+      });
+      expect(rememberedDraft(key)).toBe("20261209-branch");
+      expect(storage.getItem(`goodfellow.draft:${site}`)).toBeNull();
+      // Where drafts are kept in this browser, nothing says whose it was, so it isn't carried over.
+      rememberDraft(site, "20261208-kept");
+      expect(rememberedDraft(draftKey(site, "editor"))).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("forgets nobody's draft where the person whose list was slow signed out before it came back", async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    try {
+      rememberDraft(draftKey(site, "editor"), "20261209-editor");
+      let listed: (names: string[]) => void = () => {};
+      const open = vi.fn();
+      const drafts = { list: () => new Promise<string[]>((resolve) => (listed = resolve)), open };
+      let cancelled = false;
+      const restoring = restoreDraft(drafts, draftKey(site, "owner"), () => cancelled);
+      cancelled = true;
+      listed(["20261209-editor"]);
+      expect(await restoring).toBeUndefined();
+      expect(open).not.toHaveBeenCalled();
+      expect(rememberedDraft(draftKey(site, "editor"))).toBe("20261209-editor");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("opens again the draft this person was working in, and forgets one that's gone", async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal("localStorage", storage);
+    try {
+      const key = draftKey(site, "owner");
+      const opened = { name: "20261209-owner" };
+      const drafts = { list: async () => ["20261209-owner"], open: vi.fn(async () => opened as never) };
+      rememberDraft(key, "20261209-owner");
+      expect(await restoreDraft(drafts, key, () => false)).toEqual({ names: ["20261209-owner"], opened });
+      rememberDraft(key, "20261208-gone");
+      expect(await restoreDraft(drafts, key, () => false)).toEqual({ names: ["20261209-owner"], opened: undefined });
+      expect(rememberedDraft(key)).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+/** Local storage kept in memory, as a browser's is. */
+function memoryStorage() {
+  const items = new Map<string, string>();
+  return {
+    get length() {
+      return items.size;
+    },
+    key: (index: number) => [...items.keys()][index] ?? null,
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+    keys: () => [...items.keys()],
+  };
+}
+
 /**
  * IndexedDB as far as the keeper uses it: one table, whose requests change it as they're made and answer a moment
  * later, and whose transactions complete once their requests have answered.
  */
-function fakeIndexedDB(firstOpen?: Promise<void>) {
+function fakeIndexedDB(firstOpen?: Promise<void>, options?: { abortWrite?: () => boolean; onAbort?: () => void }) {
   const rows = new Map<string, unknown>();
   let opens = 0;
-  const transaction = () => {
+  const transaction = (_store?: string, mode?: IDBTransactionMode) => {
     let pending = 0;
+    let finished = false;
+    const snapshot = mode === "readwrite" ? new Map(rows) : undefined;
     const tx: { oncomplete?: () => void; onabort?: () => void; onerror?: () => void; objectStore: () => unknown } = {
       objectStore: () => store,
     };
@@ -448,13 +812,23 @@ function fakeIndexedDB(firstOpen?: Promise<void>) {
         asked.onsuccess?.();
         pending--;
         setTimeout(() => {
-          if (pending === 0) tx.oncomplete?.();
+          if (pending !== 0 || finished) return;
+          finished = true;
+          if (snapshot && options?.abortWrite?.()) {
+            rows.clear();
+            for (const [k, v] of snapshot) rows.set(k, v);
+            options.onAbort?.();
+            tx.onabort?.();
+            return;
+          }
+          tx.oncomplete?.();
         });
       });
       return asked;
     };
     const store = {
       get: (key: string) => answer(rows.get(key)),
+      getAllKeys: () => answer([...rows.keys()]),
       put: (value: unknown, key: string) => answer(void rows.set(key, value)),
       delete: (key: string) => answer(void rows.delete(key)),
       clear: () => answer(void rows.clear()),

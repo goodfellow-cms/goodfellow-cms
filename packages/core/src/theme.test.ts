@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { colorSchemeScript } from "./color-scheme.js";
 import { isPartName, siteSettingsSchema } from "./content/schemas.js";
+import { contrastRatio } from "./contrast.js";
 import {
+  CONTROL_CONTRAST,
   codeStyle,
   colorSchemeMeta,
   DEFAULT_CODE_THEMES,
+  DEFAULT_DARK_THEME_COLORS,
+  DEFAULT_THEME_COLORS,
   escapeStyleText,
   googleFontsUrl,
   themeToCss,
@@ -38,6 +42,87 @@ describe("themeToCss", () => {
     expect(themeToCss(theme({ fonts: { heading: "Bangers", headingCategory: "display" } }))).toContain(
       '--gf-font-heading:"Bangers", ui-sans-serif',
     );
+  });
+});
+
+describe("form fields' edge", () => {
+  const field = (css: string, at = 0) => [...css.matchAll(/--gf-field:([^;}]+)/g)][at]?.[1];
+
+  it("has WCAG's 3:1 against the background, light and dark, with the default colors", () => {
+    const css = themeToCss(theme({ darkMode: true }));
+    for (const [at, colors] of [
+      [0, DEFAULT_THEME_COLORS],
+      [1, DEFAULT_DARK_THEME_COLORS],
+    ] as const) {
+      const edge = field(css, at);
+      expect(edge).toBeDefined();
+      expect(contrastRatio(edge ?? "", colors.background)).toBeGreaterThanOrEqual(CONTROL_CONTRAST);
+    }
+  });
+
+  it("keeps a border that already stands out, whatever the text's color", () => {
+    // A dark theme whose text passes 4.5:1, but where a mix of the text and background would barely show.
+    const colors = { background: "#000000", foreground: "#757575", border: "#ffffff" };
+    expect(field(themeToCss(theme({ colors })))).toBe("#ffffff");
+    const dark = themeToCss(theme({ darkMode: true, darkColors: colors }));
+    expect(field(dark, 1)).toBe("#ffffff");
+    expect(field(dark, 2)).toBe("#ffffff");
+  });
+
+  it("darkens or lightens a faint border only as far as 3:1", () => {
+    for (const [border, background] of [
+      ["#eeeeee", "#ffffff"],
+      ["#1a1a1a", "#000000"],
+      ["#fde68a", "#fffbeb"],
+    ] as const) {
+      const edge = field(themeToCss(theme({ colors: { border, background } }))) ?? "";
+      const ratio = contrastRatio(edge, background) ?? 0;
+      expect(ratio).toBeGreaterThanOrEqual(CONTROL_CONTRAST);
+      expect(ratio).toBeLessThan(CONTROL_CONTRAST + 0.2);
+    }
+  });
+
+  it("is left to the stylesheet where the theme's colors can't be read", () => {
+    expect(themeToCss(theme({ colors: { border: "silver" } }))).not.toContain("--gf-field");
+  });
+
+  it("is left to the stylesheet where the background lets what's behind it through", () => {
+    // Over the opaque #505050 a black border would be lightened to about #9e9e9e, which shows only 2.68:1 over the
+    // white that a transparent background actually shows.
+    expect(themeToCss(theme({ colors: { background: "#50505000", border: "#000000" } }))).not.toContain("--gf-field");
+    const css = themeToCss(
+      theme({
+        darkMode: true,
+        colors: { border: "#000000" },
+        darkColors: { background: "rgb(0 0 0 / 50%)", border: "#ffffff" },
+      }),
+    );
+    expect(field(css, 0)).toBe("#000000");
+    expect(field(css, 1)).toBe("initial");
+    expect(field(css, 2)).toBe("initial");
+  });
+
+  it("takes back the light colors' edge in dark mode where the dark colors can't be read", () => {
+    const css = themeToCss(
+      theme({
+        darkMode: true,
+        colors: { border: "#000000" },
+        darkColors: { background: "#000000", border: "silver" },
+      }),
+    );
+    expect(field(css, 0)).toBe("#000000");
+    expect(field(css, 1)).toBe("initial");
+    expect(field(css, 2)).toBe("initial");
+  });
+
+  it("is opaque, with 3:1, where the theme's border lets the background through", () => {
+    for (const border of ["#00000000", "#0000", "rgb(0 0 0 / 10%)", "rgba(0, 0, 0, 0.1)", "hsl(0 0% 0% / 0)"]) {
+      const edge = field(themeToCss(theme({ colors: { border, background: "#ffffff" } }))) ?? "";
+      expect(edge, border).toMatch(/^#[0-9a-f]{6}$/);
+      expect(contrastRatio(edge, "#ffffff") ?? 0, border).toBeGreaterThanOrEqual(CONTROL_CONTRAST);
+    }
+    // A translucent border that already stands out keeps the color it shows, made opaque.
+    expect(field(themeToCss(theme({ colors: { border: "#000000cc", background: "#ffffff" } })))).toBe("#333333");
   });
 });
 

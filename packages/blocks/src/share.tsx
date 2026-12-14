@@ -53,7 +53,7 @@ function ShareButtonsView({ label, sites, look, className, isEditing }: ShareBut
                 "gf-share-link",
                 look === "links"
                   ? "text-primary underline underline-offset-4"
-                  : "inline-flex h-9 items-center rounded-md border border-border px-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground",
+                  : "inline-flex h-9 items-center rounded-md border border-border px-3 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
               )}
               {...(site !== "email" && { target: "_blank", rel: "noopener noreferrer" })}
             >

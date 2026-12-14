@@ -91,6 +91,29 @@ test("moves the slideshow on by itself, and stops it with its button", async ({ 
   await expect(dot(3)).toHaveAttribute("aria-current", "true");
 });
 
+test("keeps the slideshow moving once the pointer leaves a dot it clicked, and holds it for the keyboard", async ({
+  page,
+  browserName,
+}) => {
+  await page.goto(PAGE, { waitUntil: "networkidle" });
+  const dot = (n: number) => page.getByRole("button", { name: new RegExp(`^Show picture ${n}`) });
+  // Chrome and Firefox focus the button a click lands on, which mustn't hold the pictures still.
+  await dot(3).click();
+  await expect(dot(3)).toHaveAttribute("aria-current", "true");
+  await page.getByRole("button", { name: "Q one" }).hover();
+  await expect(dot(1)).toHaveAttribute("aria-current", "true", { timeout: 5_000 });
+  // WebKit's Tab passes over buttons, as Safari's does unless it's set not to.
+  if (browserName === "webkit") return;
+  await dot(1).focus();
+  await page.keyboard.press("Tab");
+  await expect(dot(2)).toBeFocused();
+  const current = async () =>
+    (await Promise.all([1, 2, 3].map((n) => dot(n).getAttribute("aria-current")))).indexOf("true");
+  const held = await current();
+  await page.waitForTimeout(2_500);
+  expect(await current()).toBe(held);
+});
+
 test("counts down, loads Giscus once, and runs custom HTML's scripts", async ({ page }) => {
   await page.goto(PAGE, { waitUntil: "networkidle" });
   const clock = page.locator(".gf-countdown");

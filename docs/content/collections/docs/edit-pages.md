@@ -8,7 +8,7 @@ order: 1
 
 Open `/admin` on the site and sign in. The **Pages** screen lists every page with its address.
 
-![The Pages screen of a parish's site, listing each page with its address and buttons to edit, view, duplicate, schedule, and delete it](/screenshots/pages.png)
+![The Pages screen of a parish's site, listing each page with its address, buttons to edit and view it, and a menu of its other actions](/screenshots/pages.png)
 
 ## Edit a page
 
@@ -56,6 +56,8 @@ Select a block, and its **Style** settings are at the end of its settings:
 **Back to the block's own look** clears them all. They're kept as Tailwind classes in the block's `className`, such as `text-center bg-muted p-6 rounded-lg` (and `max-sm:hidden`, `sm:max-lg:hidden` and `lg:hidden` for hiding it), and come after the block's own and its [theme parts'](/docs/layout-and-settings#blocks-parts), so they win. Blocks that change their own size at wider screens, as headings do, keep doing so there. The site's build turns the classes into CSS, as it does every class the site's content uses, and the site's [app](/docs/apps#how-blocks-differ-in-apps) turns them into the phone's styles.
 
 ## Create, move, and delete pages
+
+**New page** is at the top of the Pages screen. **Duplicate**, **Change address**, and **Delete** are in each page's **More actions** menu (**⋯**), at the end of its row, with **Schedule** (see [Scheduled publishing](/docs/scheduling)).
 
 - **New page** asks for a title and suggests an address from it, such as `/mass-times` for "Mass Times". Addresses use lowercase letters, numbers, and hyphens, and folders such as `/about/staff` are fine. An address can't end in `/index` or be inside `/admin`: `/about/index` would be stored as the file of `/about` itself. The new page isn't on the site yet: it's saved, so other editors see it, but visitors don't until it's published (see [Not published yet](#not-published-yet)).
 - **Duplicate** makes a new page from a copy of one that's already there, with the same blocks and settings, so a page much like another needn't start from scratch. It suggests the title with "(copy)" after it, and an address beside the page it copies, which you can change. Like a new page, the copy isn't on the site until it's published, even if the page it copies is, and it isn't a translation of anything.

@@ -46,7 +46,7 @@ const Panel: ComponentConfig<PanelProps> = withParts(
         <div
           className={part(
             "gf-panel",
-            "flex h-full flex-col overflow-hidden rounded-md bg-background text-foreground shadow-md",
+            "flex h-full flex-col overflow-hidden rounded-md border border-border bg-card text-card-foreground shadow-sm",
             className,
           )}
         >
@@ -66,7 +66,7 @@ const Panel: ComponentConfig<PanelProps> = withParts(
               <SiteLink
                 href={buttonHref}
                 className={part("gf-panel-button", [
-                  "inline-block rounded-md px-5 py-2 text-sm font-semibold hover:opacity-90",
+                  "inline-block rounded-md px-5 py-2 text-sm font-semibold transition hover:opacity-90",
                   buttonClasses[tone],
                 ])}
               >

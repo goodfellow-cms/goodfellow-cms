@@ -197,7 +197,7 @@ describe("Site name and logo", () => {
   it("shows the site's description under its name when asked", async () => {
     const html = await render([{ type: "SiteBrand", props: { id: "b", show: "title", tagline: true, className: "" } }]);
     expect(html).toContain(
-      '<span class="gf-site-brand-text flex flex-col"><span class="gf-site-brand-name">St. Joseph</span><span class="gf-site-brand-tagline font-body text-sm font-normal text-muted-foreground">A parish in Springfield</span></span>',
+      '<span class="gf-site-brand-text flex flex-col"><span class="gf-site-brand-name">St. Joseph</span><span class="gf-site-brand-tagline font-sans text-sm font-normal text-muted-foreground">A parish in Springfield</span></span>',
     );
     const plain = await render([{ type: "SiteBrand", props: { id: "b", show: "title", className: "" } }]);
     expect(plain).not.toContain("gf-site-brand-tagline");

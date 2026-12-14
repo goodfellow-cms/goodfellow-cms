@@ -25,6 +25,7 @@ export function SlideshowPictures({
 }) {
   const [shown, setShown] = useState(0);
   const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [stopped, setStopped] = useState(false);
   const [still, setStill] = useState(false);
 
@@ -38,13 +39,13 @@ export function SlideshowPictures({
 
   const moving = slides.length > 1 && !still && !stopped;
   useEffect(() => {
-    if (!moving || hovered) return;
+    if (!moving || hovered || focused) return;
     const timer = window.setInterval(
       () => setShown((index) => (index + 1) % slides.length),
       Math.max(2, seconds) * 1000,
     );
     return () => window.clearInterval(timer);
-  }, [moving, hovered, slides.length, seconds]);
+  }, [moving, hovered, focused, slides.length, seconds]);
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: it only notices the pointer and the keyboard in it, to stop the pictures; its buttons are what visitors use
@@ -52,8 +53,12 @@ export function SlideshowPictures({
       className="absolute inset-0"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setHovered(true)}
-      onBlur={() => setHovered(false)}
+      // Chrome and Firefox also focus a button the pointer clicks, which shouldn't stop the pictures after the
+      // pointer leaves, so only the keyboard's focus, which shows, counts.
+      onFocus={(event) => setFocused(focusShows(event.target))}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+      }}
     >
       {slides.map((slide, index) => (
         <SiteImage
@@ -81,11 +86,29 @@ export function SlideshowPictures({
               aria-label={`${words.picture} ${index + 1}${slide.alt ? `: ${slide.alt}` : ""}`}
               aria-current={index === shown}
               onClick={() => setShown(index)}
-              className={`${classes.dot} ${index === shown ? "bg-white" : "bg-black/50 hover:bg-white/70"}`}
-            />
+              // The dot lights up wherever the pointer is on its button, not only over the dot.
+              className={`group ${classes.dot}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`size-3 rounded-full border border-white/80 ${index === shown ? "bg-white" : "bg-black/50 group-hover:bg-white/70"}`}
+              />
+            </button>
           ))}
         </div>
       )}
     </div>
   );
+}
+
+/**
+ * Whether the element's focus shows, as it does when the keyboard put it there.
+ * In a browser that doesn't know `:focus-visible`, any focus counts.
+ */
+function focusShows(element: Element): boolean {
+  try {
+    return element.matches(":focus-visible");
+  } catch {
+    return true;
+  }
 }

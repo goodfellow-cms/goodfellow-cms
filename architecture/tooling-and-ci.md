@@ -49,7 +49,12 @@ CodeRabbit, and Claude's review workflow. See [AGENTS.md](../AGENTS.md) for the 
   platform; a package added later whose install script is needed goes there as `true`, with why.
 - **Audit:** CI's `audit` job runs `pnpm audit` on every pull request and push, in a job of its own so a new advisory
   doesn't hide the other checks. Fix an advisory with an override to its fixed release; only where there's none, list it
-  in `auditConfig.ignoreGhsas` with why it can't reach sites, editors, or visitors.
+  in `auditConfig.ignoreGhsas` with why it can't reach sites, editors, or visitors. Neither `pnpm audit` nor any job
+  reads the repository's npm lockfiles, `.github/wrangler/` and the sign-in service's `packages/worker/deploy/`. Only
+  Dependabot's security alerts, from GitHub's dependency graph, cover them (`dependabot.yml` updates only actions).
+  Each `package.json` takes the `SITE_OVERRIDES` for the packages it installs (miniflare's ws, which wrangler brings),
+  which `updates.test.ts` checks against its lockfile. Anything else is a manual step: run `npm audit
+  --package-lock-only` in both folders when moving wrangler on, and when a Dependabot alert names either lockfile.
 - **Fresh sites:** `.github/workflows/fresh-site.yml` makes a full-stack site with this commit's create-goodfellow, as
   `npm create goodfellow -- --server cloudflare` does, which installs with npm and no lockfile, so it takes what the
   company example names by a range, and everything below what it names exactly, at today's newest releases, where the

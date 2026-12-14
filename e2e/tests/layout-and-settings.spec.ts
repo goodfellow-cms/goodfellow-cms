@@ -292,13 +292,13 @@ test("shows the admin panel light or dark, following the computer unless an edit
   const background = () => page.locator(".gfa-app").evaluate((app) => getComputedStyle(app).backgroundColor);
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/admin#/pages");
-  await expect.poll(background).toBe("rgb(248, 250, 252)");
+  await expect.poll(background).toBe("rgb(247, 246, 242)");
 
   const dark = page.getByRole("switch", { name: "Dark mode" });
   await expect(dark).not.toBeChecked();
   await dark.click();
   await expect(dark).toBeChecked();
-  await expect.poll(background).toBe("rgb(11, 17, 32)");
+  await expect.poll(background).toBe("rgb(17, 17, 16)");
   // Puck's own colors follow.
   await page.goto(`/admin#/pages/edit?path=${encodeURIComponent("/about")}`);
   await expect(canvas(page).getByRole("heading", { name: "About us" })).toBeVisible();
@@ -308,13 +308,13 @@ test("shows the admin panel light or dark, following the computer unless an edit
   // Remembered in this browser, whatever the computer says.
   await page.reload();
   await expect(dark).toBeChecked();
-  await expect.poll(background).toBe("rgb(11, 17, 32)");
+  await expect.poll(background).toBe("rgb(17, 17, 16)");
 
   // Turning it off, which is what the computer shows, follows the computer again.
   await dark.click();
-  await expect.poll(background).toBe("rgb(248, 250, 252)");
+  await expect.poll(background).toBe("rgb(247, 246, 242)");
   await page.emulateMedia({ colorScheme: "dark" });
-  await expect.poll(background).toBe("rgb(11, 17, 32)");
+  await expect.poll(background).toBe("rgb(17, 17, 16)");
   await expect(dark).toBeChecked();
 });
 

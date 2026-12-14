@@ -1,5 +1,28 @@
 # @goodfellow-cms/next
 
+## 0.17.0
+
+### Patch Changes
+
+- e3c0e07: New Next.js sites, and the company example, use Next.js 16.5.1, whose builds are faster. Goodfellow's own sharp moves to 0.35.6, the release Next.js 16.5 asks for, so a Next.js site installs one copy of it rather than two. Sites made before keep the Next.js they have until a developer moves it on.
+- 6ae3cee: Fix findings from a security review of full-stack sites' API, the token broker, and the GitHub, GitLab, and Bitbucket backends. Full-stack sites' API refuses two changes to one file in one write, and reviews of changes made from an older version of the site. The broker refuses paths that aren't plain. Backends refuse `.` and `..` wherever a value goes into the host's addresses, send sign-ins only to `https://` host addresses, and refuse writes to paths that aren't plain. GitHub's sign-in revokes tokens a renewal brings after signing out, its publishing app's token is never given out again once GitHub refuses it, and its setup takes only `https://` links. GitLab's backend publishes against the branch's newest commit, lists every open review, never counts "No one" as editors being able to publish, ends its OAuth sign-in at GitLab on sign-out, keeping nothing a renewal brings afterwards, passes tasks' input in base64 so GitLab can't read variables in it, and turns updates on only where the pipeline has an update job, keeping wildcard protections' levels, read from every page of the project's protections. GitLab Pages domains given with capitals are still taken. Bitbucket's sign-in needs write access, and its changed files are listed in full or not at all. Redirect sign-ins always take the code or token out of the address, even where what the tab kept can't be read.
+- 65a63ac: Fix findings from a security review of the Claude connector, the AI server, `next dev`, and the sign-in service's updates. The connector's screenshots load only the site's own address and public `https://` ones, never a development server's API but for what pages read, however its path is spelled, every request going through a proxy of the connector's own that resolves each host and refuses this computer and private networks before connecting, redirects included (the site's own address resolved once, as it starts, and asked over plain http only for what pages may read), with `isPrivateHost()` covering NAT64, 6to4, IPv4-compatible, benchmarking, multicast, and reserved addresses, block service workers and other windows, take no picture of a page redirected onto this computer or its network, hand a draft's files only to the site's own preview page, checked again as they're handed over, and start the browser with only the variables it needs. Its `publish` refuses drafts that change code, owners' settings, owners-only block settings (those of blocks only templates have included), or who can see a page, while publishing what `update_settings` writes where Site settings leaves out a setting with a default, and `delete_page` and `move_page` refuse pages only members see; `get_synced_block` checks its language against the draft's languages. The AI server sends answers on only as JSON, event streams, or plain text, with `nosniff`. `next dev`'s local backend checks every port `next dev` may answer on before answering, the one Next.js took read from its process whatever a request names. The sign-in service's updates check a release's provenance before unpacking it, and read attestations only from npm.
+- 2b2c52c: The jobs that publish nightly updates check what each file an update may change says, not only which files changed: in `package.json` only Goodfellow's and Puck's versions and plain overrides, in `package-lock.json` only packages from npm, each its own tarball for its name and version or an address the lockfile already had for that package, under the name its place in the tree gives unless the lockfile already had that alias, and the Next.js starter's admin pages and `vercel.json` only as the release the update installs writes them, which `@goodfellow-cms/next` now lists in `dist/site-files.json`. The plugin task workflow passes the task's description and answer between delimiters made for each step, and GitLab's publish job checks the server's SSH host key against `GOODFELLOW_SSH_KNOWN_HOSTS` where a project sets it. An existing site gets these checks once a developer brings its setup files up to date from a copy made for its host and template, as the Upgrading page's "Bringing setup files up to date" says, keeping their own changes: a Cloudflare, Netlify, or Bitbucket site's files are made for its host, which the starters' aren't.
+- Updated dependencies [c088d09]
+- Updated dependencies [c2e4390]
+- Updated dependencies [b1b6f43]
+- Updated dependencies [6ae3cee]
+- Updated dependencies [65a63ac]
+- Updated dependencies [ed34449]
+- Updated dependencies [7667ff8]
+- Updated dependencies [e3427ab]
+- Updated dependencies [fdecf67]
+- Updated dependencies [2b2c52c]
+  - @goodfellow-cms/core@0.17.0
+  - @goodfellow-cms/admin@0.17.0
+  - @goodfellow-cms/ai@0.17.0
+  - @goodfellow-cms/react@0.17.0
+
 ## 0.16.0
 
 ### Minor Changes

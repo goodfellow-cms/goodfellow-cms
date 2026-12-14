@@ -14,7 +14,7 @@ const alignClasses: Record<ScriptureProps["align"], string> = { left: "text-left
 export const Scripture: ComponentConfig<ScriptureProps> = {
   label: "Scripture quote",
   fields: {
-    text: { type: "textarea", label: "Quotation" },
+    text: { type: "textarea", label: "Quotation", contentEditable: true },
     reference: { type: "text", label: "Where it's from", placeholder: "Matthew 11:28" },
     align: {
       type: "radio",

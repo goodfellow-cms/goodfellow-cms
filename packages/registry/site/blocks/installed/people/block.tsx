@@ -79,9 +79,9 @@ const People: ComponentConfig<PeopleProps> = withParts(
     defaultProps: {
       heading: "Our team",
       people: [
-        { photo: "", name: "Name", role: "Role", bio: "", email: "", link: "" },
-        { photo: "", name: "Name", role: "Role", bio: "", email: "", link: "" },
-        { photo: "", name: "Name", role: "Role", bio: "", email: "", link: "" },
+        { photo: "", name: "Alex Rivera", role: "Director", bio: "", email: "", link: "" },
+        { photo: "", name: "Samira Patel", role: "Operations", bio: "", email: "", link: "" },
+        { photo: "", name: "Jordan Kim", role: "Communications", bio: "", email: "", link: "" },
       ],
       columns: "3",
       photos: "round",
@@ -94,7 +94,12 @@ const People: ComponentConfig<PeopleProps> = withParts(
       return (
         <section className={part("gf-people", "w-full", className)}>
           {heading && (
-            <h2 className={part("gf-people-heading", "mb-8 text-center font-heading text-3xl font-semibold")}>
+            <h2
+              className={part(
+                "gf-people-heading",
+                "mb-8 text-center font-heading text-3xl font-bold tracking-tight text-balance",
+              )}
+            >
               {heading}
             </h2>
           )}
@@ -137,7 +142,9 @@ const People: ComponentConfig<PeopleProps> = withParts(
                 {person.role && (
                   <p className={part("gf-people-role", "text-sm font-medium text-primary")}>{person.role}</p>
                 )}
-                {person.bio && <p className={part("gf-people-bio", "text-muted-foreground")}>{person.bio}</p>}
+                {person.bio && (
+                  <p className={part("gf-people-bio", "max-w-prose text-muted-foreground")}>{person.bio}</p>
+                )}
                 {person.email && (
                   <SiteLink
                     href={`mailto:${person.email.trim()}`}

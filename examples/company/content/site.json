@@ -1,27 +1,52 @@
 {
   "version": 1,
-  "description": "A website built with Goodfellow.",
+  "description": "Independent quarterly research and practical field guides for small institutions and member organizations.",
   "favicon": "/media/favicon.svg",
   "language": "en",
   "logo": {
-    "alt": "My site",
+    "alt": "Northbridge Brief",
     "src": "/media/logo.svg"
   },
   "theme": {
     "colors": {
-      "border": "#e2e8f0",
-      "muted": "#f1f5f9",
-      "mutedForeground": "#5e6e84",
-      "primary": "#1e3a8a",
-      "primaryForeground": "#ffffff"
+      "accent": "#e8edf3",
+      "accentForeground": "#14181f",
+      "background": "#ffffff",
+      "border": "#d8dee6",
+      "foreground": "#14181f",
+      "muted": "#f4f5f7",
+      "mutedForeground": "#525b68",
+      "primary": "#1e293b",
+      "primaryForeground": "#ffffff",
+      "secondary": "#e2e8f0",
+      "secondaryForeground": "#14181f"
     },
+    "darkColors": {
+      "accent": "#232d3b",
+      "accentForeground": "#edf1f5",
+      "background": "#10141a",
+      "border": "#2c3645",
+      "foreground": "#edf1f5",
+      "muted": "#171d26",
+      "mutedForeground": "#9aa5b4",
+      "primary": "#cbd5e1",
+      "primaryForeground": "#10141a",
+      "secondary": "#1e2631",
+      "secondaryForeground": "#edf1f5"
+    },
+    "darkMode": true,
     "fonts": {
       "body": "Inter",
       "bodyCategory": "sans-serif",
-      "heading": "Fraunces",
+      "heading": "Libre Baskerville",
       "headingCategory": "serif"
-    }
+    },
+    "parts": {
+      "gf-card": "rounded-lg border border-border bg-card",
+      "gf-heading": "tracking-tight"
+    },
+    "radius": "0.5rem"
   },
-  "title": "My site",
-  "titleTemplate": "%s | My site"
+  "title": "Northbridge Brief",
+  "titleTemplate": "%s | Northbridge Brief"
 }
