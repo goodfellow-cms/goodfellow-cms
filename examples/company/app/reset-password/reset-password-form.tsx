@@ -68,6 +68,7 @@ export function ResetPasswordForm() {
       <Confirmation>
         <p>
           If that address has an account here, we've sent it a link to choose a new password. It works for 30 minutes.
+          If nothing arrives, check your spam folder, try again later, or ask one of the site's admins for help.
         </p>
       </Confirmation>
     );

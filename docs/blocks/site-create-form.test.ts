@@ -66,6 +66,8 @@ describe("the setup page's problems before and after the site is made", () => {
   it("explains a sign-in that stopped working as a sign-in problem", () => {
     const error = new SignInError("invalid", "Bad credentials");
     expect(accountsFailure(error)).toEqual(signInFailure(error));
+    expect(createFailure(error)).toEqual(signInFailure(error));
+    expect(brokerFailure(error)).toEqual(signInFailure(error));
   });
 
   it("never says the site wasn't made when only its sign-in page wasn't, and keeps the cause", () => {

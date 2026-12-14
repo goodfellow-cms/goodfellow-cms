@@ -214,6 +214,7 @@ export function signInFailure(error: unknown): Problem {
 }
 
 export function createFailure(error: unknown): Problem {
+  if (error instanceof SignInError) return signInFailure(error);
   return { message: createMessage(error), details: unexpectedDetails(error) };
 }
 
@@ -232,6 +233,7 @@ export function accountsFailure(error: unknown): Problem {
  * so never that the site couldn't be made.
  */
 export function brokerFailure(error: unknown): Problem {
+  if (error instanceof SignInError) return signInFailure(error);
   if (error instanceof SetupError) return { message: createMessage(error) };
   return {
     message: "something went wrong, and the details below can help a developer.",

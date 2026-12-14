@@ -350,7 +350,7 @@
               "props": {
                 "id": "Flex-39",
                 "align": "center",
-                "className": "mx-auto mt-6 grid grid-cols-2 gap-3 sm:max-w-82.5",
+                "className": "mx-auto mt-6",
                 "direction": "row",
                 "gap": "md",
                 "items": [
@@ -358,7 +358,7 @@
                     "type": "Button",
                     "props": {
                       "id": "Button-37",
-                      "className": "w-full px-0",
+                      "className": "",
                       "href": "/docs/create-a-site",
                       "label": "Create a site",
                       "newTab": false,
@@ -370,7 +370,7 @@
                     "type": "Button",
                     "props": {
                       "id": "Button-38",
-                      "className": "w-full px-0",
+                      "className": "",
                       "href": "/docs/why-goodfellow#how-goodfellow-compares",
                       "label": "Compare with WordPress and others",
                       "newTab": false,
