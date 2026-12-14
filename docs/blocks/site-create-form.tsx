@@ -213,14 +213,21 @@ export function signInFailure(error: unknown): Problem {
   return { message: signInMessage(error), details: unexpectedDetails(error) };
 }
 
-export function createFailure(error: unknown): Problem {
-  if (error instanceof SignInError) return signInFailure(error);
+function sessionSignInFailure(error: SignInError, withToken = false): Problem {
+  if (error.problem === "invalid" && !withToken) {
+    return { message: "Your sign-in has expired. Choose Use another account above and sign in again." };
+  }
+  return signInFailure(error);
+}
+
+export function createFailure(error: unknown, withToken = false): Problem {
+  if (error instanceof SignInError) return sessionSignInFailure(error, withToken);
   return { message: createMessage(error), details: unexpectedDetails(error) };
 }
 
 /** Why the accounts to make the site in couldn't be listed, right after signing in, before anything is made. */
-export function accountsFailure(error: unknown): Problem {
-  if (error instanceof SignInError) return signInFailure(error);
+export function accountsFailure(error: unknown, withToken = false): Problem {
+  if (error instanceof SignInError) return sessionSignInFailure(error, withToken);
   return {
     message:
       "Your accounts couldn't be loaded. Try again, and if it keeps happening, the details below can help a developer.",
@@ -232,8 +239,8 @@ export function accountsFailure(error: unknown): Problem {
  * Why the sign-in page wasn't made, after the site was: said after "The site was made, but its sign-in page wasn't:",
  * so never that the site couldn't be made.
  */
-export function brokerFailure(error: unknown): Problem {
-  if (error instanceof SignInError) return signInFailure(error);
+export function brokerFailure(error: unknown, withToken = false): Problem {
+  if (error instanceof SignInError) return sessionSignInFailure(error, withToken);
   if (error instanceof SetupError) return { message: createMessage(error) };
   return {
     message: "something went wrong, and the details below can help a developer.",
@@ -453,8 +460,8 @@ function CreateSite({
         setOwners(found);
         setOwner(found[0]?.path ?? "");
       })
-      .catch((caught: unknown) => setError(accountsFailure(caught)));
-  }, [account]);
+      .catch((caught: unknown) => setError(accountsFailure(caught, withToken)));
+  }, [account, withToken]);
 
   const chosenOwner = owners.find((candidate) => candidate.path === owner);
   // The code's repository, where creating the content's failed after it: trying again carries on from it.
@@ -538,7 +545,7 @@ function CreateSite({
           );
           setBroker({ created: brokerCreated });
         } catch (caught) {
-          setBroker({ error: brokerFailure(caught) });
+          setBroker({ error: brokerFailure(caught, withToken) });
         }
       };
       if (!content) {
@@ -581,7 +588,7 @@ function CreateSite({
       await addBroker({ repo: content, code: code.repo });
       setCreated(result);
     } catch (caught) {
-      setError(createFailure(caught));
+      setError(createFailure(caught, withToken));
     } finally {
       setBusy(false);
       setStep(undefined);

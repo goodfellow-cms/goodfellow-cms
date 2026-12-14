@@ -261,8 +261,8 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
         const keptOwner = found.find((candidate) => kept?.repos[0]?.startsWith(`${candidate.path}/`));
         setOwner(keptOwner?.path ?? found[0]?.path ?? "");
       })
-      .catch((caught: unknown) => setError(accountsFailure(caught)));
-  }, [account]);
+      .catch((caught: unknown) => setError(accountsFailure(caught, withToken)));
+  }, [account, withToken]);
 
   const chosenOwner = owners.find((candidate) => candidate.path === owner);
   const validName = /^[A-Za-z0-9._-]+$/.test(name) && !/^[.-]/.test(name);
@@ -425,7 +425,7 @@ export function ServerSiteForm({ githubSignIn }: ServerSiteFormProps) {
         worker: workerName(answers.name),
       });
     } catch (caught) {
-      setError(createFailure(caught));
+      setError(createFailure(caught, withToken));
       // GitHub may have made the repository without the page hearing so, where its answer never came back.
       if (trying && !made.includes(trying.repo)) {
         const short = trying.repo.slice(chosenOwner.path.length + 1);

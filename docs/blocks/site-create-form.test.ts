@@ -65,9 +65,14 @@ describe("the setup page's problems before and after the site is made", () => {
 
   it("explains a sign-in that stopped working as a sign-in problem", () => {
     const error = new SignInError("invalid", "Bad credentials");
-    expect(accountsFailure(error)).toEqual(signInFailure(error));
-    expect(createFailure(error)).toEqual(signInFailure(error));
-    expect(brokerFailure(error)).toEqual(signInFailure(error));
+    for (const failure of [accountsFailure(error), createFailure(error), brokerFailure(error)]) {
+      expect(failure.message).toContain("sign in again");
+      expect(failure.message).not.toContain("token");
+      expect(failure.details).toBeUndefined();
+    }
+    expect(accountsFailure(error, true)).toEqual(signInFailure(error));
+    expect(createFailure(error, true)).toEqual(signInFailure(error));
+    expect(brokerFailure(error, true)).toEqual(signInFailure(error));
   });
 
   it("never says the site wasn't made when only its sign-in page wasn't, and keeps the cause", () => {
