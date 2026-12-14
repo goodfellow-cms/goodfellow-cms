@@ -671,64 +671,26 @@ describe("drafts kept for one person", () => {
   });
 
   it("retries sign-in recording when the initial sign-in transaction aborts on commit", async () => {
-    const database = fakeIndexedDB();
     let abortNextWrite = true;
-    const realOpen = database.indexedDB.open;
-    const wrappedDB = {
-      open: () => {
-        const opening = realOpen();
-        const origSuccess = () => {
-          const db = opening.result;
-          const origTx = db.transaction;
-          db.transaction = ((_store: string, mode?: IDBTransactionMode) => {
-            const tx = origTx();
-            if (mode === "readwrite" && abortNextWrite) {
-              abortNextWrite = false;
-              const snapshot = new Map(database.rows);
-              const origComplete = Object.getOwnPropertyDescriptor(tx, "oncomplete");
-              Object.defineProperty(tx, "oncomplete", {
-                configurable: true,
-                set() {
-                  // Simulate commit abort after all requests succeeded, rolling back writes.
-                  const check = setInterval(() => {
-                    if (
-                      database.rows.size !== snapshot.size ||
-                      [...database.rows.entries()].some(([k, v]) => snapshot.get(k) !== v)
-                    ) {
-                      clearInterval(check);
-                      database.rows.clear();
-                      for (const [k, v] of snapshot) database.rows.set(k, v);
-                      tx.onabort?.();
-                    }
-                  }, 1);
-                },
-                get: origComplete?.get,
-              });
-            }
-            return tx;
-          }) as typeof db.transaction;
-          handler?.();
-        };
-        let handler: (() => void) | undefined;
-        Object.defineProperty(opening, "onsuccess", {
-          configurable: true,
-          set(fn) {
-            handler = fn;
-          },
-          get() {
-            return origSuccess;
-          },
-        });
-        return opening;
+    let aborted = false;
+    const database = fakeIndexedDB(undefined, {
+      abortWrite: () => {
+        if (!abortNextWrite) return false;
+        abortNextWrite = false;
+        return true;
       },
-    };
-    vi.stubGlobal("indexedDB", wrappedDB);
+      onAbort: () => {
+        aborted = true;
+      },
+    });
+    vi.stubGlobal("indexedDB", database.indexedDB);
     vi.stubGlobal("localStorage", memoryStorage());
     vi.stubGlobal("navigator", { locks: sharedLocks() });
     try {
       const keeper = browserDraftKeeper(draftKey(site, "owner"));
       // After the initial sign-in transaction aborted on commit, a subsequent save retries and succeeds.
       await keeper.save(draft);
+      expect(aborted).toBe(true);
       expect(await keeper.load()).toEqual(draft);
       expect(database.rows.get(`\u0000signed-in ${site}`)).toEqual({ person: "owner", turn: expect.any(String) });
     } finally {
@@ -833,11 +795,13 @@ function memoryStorage() {
  * IndexedDB as far as the keeper uses it: one table, whose requests change it as they're made and answer a moment
  * later, and whose transactions complete once their requests have answered.
  */
-function fakeIndexedDB(firstOpen?: Promise<void>) {
+function fakeIndexedDB(firstOpen?: Promise<void>, options?: { abortWrite?: () => boolean; onAbort?: () => void }) {
   const rows = new Map<string, unknown>();
   let opens = 0;
-  const transaction = () => {
+  const transaction = (_store?: string, mode?: IDBTransactionMode) => {
     let pending = 0;
+    let finished = false;
+    const snapshot = mode === "readwrite" ? new Map(rows) : undefined;
     const tx: { oncomplete?: () => void; onabort?: () => void; onerror?: () => void; objectStore: () => unknown } = {
       objectStore: () => store,
     };
@@ -848,7 +812,16 @@ function fakeIndexedDB(firstOpen?: Promise<void>) {
         asked.onsuccess?.();
         pending--;
         setTimeout(() => {
-          if (pending === 0) tx.oncomplete?.();
+          if (pending !== 0 || finished) return;
+          finished = true;
+          if (snapshot && options?.abortWrite?.()) {
+            rows.clear();
+            for (const [k, v] of snapshot) rows.set(k, v);
+            options.onAbort?.();
+            tx.onabort?.();
+            return;
+          }
+          tx.oncomplete?.();
         });
       });
       return asked;
