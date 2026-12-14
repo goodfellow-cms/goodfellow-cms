@@ -12,6 +12,8 @@ export interface SearchBoxProps {
   placeholder: string;
   noResults: string;
   unavailable: string;
+  /** What screen readers hear once results show, with `{count}`. */
+  found?: string;
 }
 
 /**
@@ -21,9 +23,17 @@ export interface SearchBoxProps {
  * only then, so other sites' pages stay as they were), which
  * `searchScript()` from `@goodfellow-cms/core` makes work. What it needs is in
  * the HTML: its words, the site's address (`data-gf-base`, which builds give
- * the base path) and the classes of the results it adds.
+ * the base path) and the classes of the results it adds. A polite live region
+ * (`data-gf-search-status`) tells screen readers how many results there are,
+ * or that there are none.
  */
-export function SearchBox({ label, placeholder, noResults, unavailable }: SearchBoxProps) {
+export function SearchBox({
+  label,
+  placeholder,
+  noResults,
+  unavailable,
+  found = "Pages found: {count}",
+}: SearchBoxProps) {
   const { base, settings } = useSite();
   const part = useParts();
   const miniSearch = webSearchEngine(searchEngine(settings)) === "minisearch";
@@ -33,6 +43,7 @@ export function SearchBox({ label, placeholder, noResults, unavailable }: Search
       data-gf-base={withBase("/", base)}
       data-gf-no-results={noResults}
       data-gf-unavailable={unavailable}
+      data-gf-found={found}
       {...{ [SEARCH_BOX_ATTRIBUTE]: "" }}
       {...(miniSearch && { [SEARCH_ENGINE_ATTRIBUTE]: "minisearch" })}
     >
@@ -46,6 +57,7 @@ export function SearchBox({ label, placeholder, noResults, unavailable }: Search
           "w-full rounded-md border border-field bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
         )}
       />
+      <p className="sr-only" aria-live="polite" data-gf-search-status="" />
       <div
         hidden
         data-gf-search-results=""

@@ -54,6 +54,46 @@
     text-underline-offset: 2px;
   }
 
+  /* The theme's muted text color, before a Section set to the main color changes it. */
+  :root {
+    --gf-theme-muted-foreground: var(--muted-foreground);
+  }
+
+  /*
+   * Inside a Section set to the main color, the main color would hide links, and muted text would fade into it,
+   * so links take the Section's text color (keeping their underline) and muted text is a mix of it.
+   */
+  .gf-on-primary {
+    --muted-foreground: color-mix(in oklab, var(--primary-foreground) 80%, var(--primary));
+  }
+
+  /*
+   * Fields, cards, and panels inside it, such as Search's, have their own background, so keep the theme's muted text.
+   * So do ones whose background is see-through, such as the Code block's copy button (`bg-background/80`): matched
+   * where the class starts, so a background shown only on hover or on alternate rows doesn't count.
+   */
+  .gf-on-primary
+    :is(
+      .bg-background,
+      .bg-card,
+      .bg-popover,
+      .bg-muted,
+      [class^="bg-background/"],
+      [class*=" bg-background/"],
+      [class^="bg-card/"],
+      [class*=" bg-card/"],
+      [class^="bg-popover/"],
+      [class*=" bg-popover/"],
+      [class^="bg-muted/"],
+      [class*=" bg-muted/"]
+    ) {
+    --muted-foreground: var(--gf-theme-muted-foreground);
+  }
+
+  .gf-on-primary .gf-prose a {
+    color: inherit;
+  }
+
   .gf-prose ul {
     list-style: disc;
     padding-left: 1.5em;
@@ -73,7 +113,8 @@
     border-radius: 0 var(--radius-md) var(--radius-md) 0;
     background: color-mix(in oklab, var(--color-muted) 65%, transparent);
     padding: 0.75rem 1rem;
-    color: var(--color-muted-foreground);
+    /* Not --color-muted-foreground, which is set once on :root, so a Section set to the main color can change it. */
+    color: var(--muted-foreground);
   }
 
   .gf-prose hr {

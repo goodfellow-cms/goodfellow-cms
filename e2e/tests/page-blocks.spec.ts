@@ -79,3 +79,91 @@ test("opens a Gallery's pictures larger, and keeps an Announcement bar a visitor
   await expect(page.getByRole("region", { name: "Christmas Mass times are here" })).toBeHidden();
   await expect(page.getByText("Christmas Mass times are here")).toBeHidden();
 });
+
+test("keeps the theme's muted text in a Search box and on the copy button inside a Section set to the main color", async ({
+  page,
+}) => {
+  // Dark mode on, with its own muted text color, so both color schemes are checked.
+  const settings = JSON.parse(readSiteFile("content/site.json"));
+  settings.theme = {
+    ...settings.theme,
+    darkMode: true,
+    darkColors: { background: "#0f172a", foreground: "#f8fafc", mutedForeground: "#94a3b8" },
+  };
+  writeSiteFile("content/site.json", `${JSON.stringify(settings, null, 2)}\n`);
+  writeSiteFile(
+    "content/pages/find.json",
+    file({
+      root: { props: { title: "Find" } },
+      content: [
+        block("Section", "band", {
+          width: "normal",
+          padding: "md",
+          background: "primary",
+          backgroundImage: "",
+          content: [
+            block("Search", "search", {
+              placeholder: "Search",
+              label: "Search this site",
+              noResults: "No pages match “{query}”.",
+              unavailable: "Search works on the published site.",
+              found: "Pages found: {count}",
+            }),
+            block("Text", "quote", {
+              content: "<blockquote><p>Come and see.</p></blockquote>",
+              align: "left",
+              className: "",
+            }),
+            block("Code", "snippet", {
+              code: "npm create goodfellow",
+              language: "shell",
+              title: "",
+              colors: "page",
+              copyLabel: "Copy code",
+              copiedLabel: "Copied",
+              label: "Code",
+              className: "",
+            }),
+          ],
+        }),
+      ],
+    }),
+  );
+  await page.goto("/find");
+  // The page's own Section, not the starter header's.
+  const band = page.locator(".gf-section", { has: page.locator(".gf-search-input") });
+  await expect(band).toHaveClass(/\bgf-on-primary\b/);
+  const muted = (selector?: string) =>
+    (selector ? band.locator(selector).first() : band).evaluate((element) =>
+      getComputedStyle(element).getPropertyValue("--muted-foreground").trim().toLowerCase(),
+    );
+  const theme = () =>
+    page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--muted-foreground").trim().toLowerCase(),
+    );
+  for (const [scheme, color] of [
+    ["light", "#5e6e84"],
+    ["dark", "#94a3b8"],
+  ] as const) {
+    await page.evaluate((value) => document.documentElement.setAttribute("data-gf-color-scheme", value), scheme);
+    expect(await theme()).toBe(color);
+    // On the main color, muted text is a mix of the Section's text color; on the box's own background, the theme's.
+    expect(await muted()).not.toBe(await theme());
+    expect(await muted(".gf-search-input")).toBe(await theme());
+    expect(await muted(".gf-search-results")).toBe(await theme());
+    // So does the Code block's copy button, whose background is see-through.
+    expect(await muted(".gf-code-copy")).toBe(await theme());
+    // A quote's muted text follows the Section's, not the theme's set once on the page.
+    const quote = band.locator("blockquote");
+    expect(await quote.evaluate((element) => getComputedStyle(element).color)).toBe(
+      await band.evaluate((element) => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--muted-foreground)";
+        element.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+      }),
+    );
+  }
+});

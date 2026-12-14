@@ -69,6 +69,36 @@ describe("Form", () => {
     expect(html).not.toMatch(/<script(?! type="application\/ld\+json")/);
   });
 
+  it("keeps a form saved before its note about * and its lists' first choice as it was", async () => {
+    const { requiredText: _note, chooseText: _choose, ...saved } = blocks.Form.defaultProps as FormProps;
+    const page: Page = {
+      path: "/",
+      file: "content/pages/index.json",
+      content: {
+        version: 1,
+        data: {
+          root: { props: {} },
+          content: [
+            {
+              type: "Form",
+              props: {
+                id: "contact",
+                ...saved,
+                fields: [field("Mass", "select", { choices: "Saturday 5 pm\nSunday 9 am", required: true })],
+              },
+            },
+          ],
+        },
+      },
+    };
+    const whole = await renderPage(site({ accessKey: KEY }), page);
+    const html = whole.slice(whole.indexOf("<main"), whole.indexOf("</main>"));
+    // No English words on a site in another language that nobody wrote.
+    expect(html).not.toContain("gf-form-required-note");
+    expect(html).not.toContain("Choose one");
+    expect(html).toContain('<option value="" disabled="" selected="">—</option>');
+  });
+
   it("shows every kind of question", async () => {
     const html = await render(site({ accessKey: KEY }), {
       fields: [
@@ -89,7 +119,9 @@ describe("Form", () => {
     );
     expect(html).toMatch(/type="number" [^>]*name="Guests"/);
     expect(html).toMatch(/type="date" [^>]*name="Arriving"/);
-    expect(html).toContain('<option value="" disabled="" selected="">—</option><option value="Saturday 5 pm">');
+    expect(html).toContain(
+      '<option value="" disabled="" selected="">Choose one</option><option value="Saturday 5 pm">',
+    );
     expect(html.match(/<option value="Sunday 9 am">/g)).toHaveLength(1);
     expect(html).toContain('<legend class="gf-form-label font-medium">Ministry');
     expect(html).toMatch(/<input type="radio" required="" [^>]*name="Ministry" value="Choir"\/>/);

@@ -77,7 +77,7 @@ export function ColorSchemeControl({
       <span
         className={part(
           "gf-dark-mode-switch-track",
-          "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-border bg-muted",
+          "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-input bg-muted",
         )}
       >
         <span

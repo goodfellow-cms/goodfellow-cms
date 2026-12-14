@@ -2314,6 +2314,9 @@ export const strings: Strings = {
   "general.titleTemplate": "Título de la pestaña del navegador",
   "general.titleTemplateHint":
     "%s se sustituye por el título de la página, así que «%s | Mi sitio» muestra «Quiénes somos | Mi sitio».",
+  "general.skipLink": "Enlace para saltar",
+  "general.skipLinkHint":
+    "El enlace oculto que encuentran primero quienes usan el teclado o un lector de pantalla en cada página. Salta el menú y lleva al contenido.",
   "general.favicon": "Icono de la pestaña del navegador",
   "general.logo": "Logotipo",
   "general.logoAlt": "Descripción del logotipo",

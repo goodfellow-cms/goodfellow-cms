@@ -83,7 +83,7 @@ function Required() {
   );
 }
 
-function Question({ field, name, id }: { field: FormField; name: string; id: string }) {
+function Question({ field, name, id, choose }: { field: FormField; name: string; id: string; choose: string }) {
   const part = useParts();
   const inputClass = part("gf-form-input", INPUT_CLASSES);
   const choiceClass = part("gf-form-choice", "flex items-start gap-2");
@@ -168,7 +168,7 @@ function Question({ field, name, id }: { field: FormField; name: string; id: str
         className={inputClass}
       >
         <option value="" disabled={field.required}>
-          —
+          {choose}
         </option>
         {choices.map((choice) => (
           <option key={choice} value={choice}>
@@ -250,7 +250,9 @@ function FormView({ isEditing, id, ...stored }: FormProps & { isEditing: boolean
   const part = useParts();
   // Stored props can leave settings out, such as an AI assistant's answer.
   const given = Object.fromEntries(Object.entries(stored).filter(([, value]) => value !== undefined));
-  const props = { ...Form.defaultProps, ...given, fields: stored.fields ?? [] } as FormProps;
+  // Not the words that a form saved before them goes without (see `formFields`).
+  const { requiredText: _note, chooseText: _choose, ...defaults } = Form.defaultProps as FormProps;
+  const props = { ...defaults, ...given, fields: stored.fields ?? [] } as FormProps;
   const { className } = props;
 
   if (props.source === "google") {
@@ -326,8 +328,20 @@ function FormView({ isEditing, id, ...stored }: FormProps & { isEditing: boolean
             aria-hidden="true"
           />
         )}
+        {props.fields.some((field) => field.required) && props.requiredText && (
+          // The * beside a question is hidden from screen readers, which say "required" themselves.
+          <p aria-hidden="true" className={part("gf-form-required-note", "text-sm text-muted-foreground")}>
+            {props.requiredText}
+          </p>
+        )}
         {props.fields.map((field, index) => (
-          <Question key={names[index]} field={field} name={names[index] ?? ""} id={`${id}-${index}`} />
+          <Question
+            key={names[index]}
+            field={field}
+            name={names[index] ?? ""}
+            id={`${id}-${index}`}
+            choose={props.chooseText || "—"}
+          />
         ))}
         {"captcha" in target &&
           target.captcha &&
@@ -383,6 +397,14 @@ const formFields: Fields<FormProps> = {
     label: "In the site's app: what it says once the answers are sent, without a thank-you page",
   },
   failedText: { type: "text", label: "In the site's app: what it says when the answers couldn't be sent" },
+  // Forms saved before these words existed keep how they looked, rather than showing the English defaults on
+  // a site in another language: no note about *, and "—" as a list's first choice.
+  requiredText: {
+    type: "text",
+    label: "Note that says what * means, when a question must be answered",
+    metadata: { noDefault: true },
+  },
+  chooseText: { type: "text", label: "A list's first choice, before one is picked", metadata: { noDefault: true } },
   google: {
     type: "textarea",
     label: "The Google form's embed code (in Google Forms: Send, then the <> tab)",
@@ -411,6 +433,8 @@ export const Form: ComponentConfig<FormProps> = withParts(
       thankYou: "",
       sentText: "Thank you. Your answers were sent.",
       failedText: "Your answers couldn't be sent. Check your connection and try again.",
+      requiredText: "* Required",
+      chooseText: "Choose one",
       google: "",
       height: 800,
       className: "",
@@ -423,6 +447,8 @@ export const Form: ComponentConfig<FormProps> = withParts(
         delete resolved.thankYou;
         delete resolved.sentText;
         delete resolved.failedText;
+        delete resolved.requiredText;
+        delete resolved.chooseText;
         resolved.title = { type: "text", label: "The form's name, for screen readers" };
         // The embed code says how tall the form is.
         const form = googleFormUrl(props.google ?? "");

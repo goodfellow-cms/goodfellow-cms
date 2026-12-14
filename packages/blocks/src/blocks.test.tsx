@@ -148,7 +148,7 @@ describe("built-in blocks", () => {
       },
     ]);
 
-    expect(html).toContain('<section class="gf-section py-20 bg-primary text-primary-foreground hero">');
+    expect(html).toContain('<section class="gf-section py-20 gf-on-primary bg-primary text-primary-foreground hero">');
     expect(html).toContain('class="gf-section-content mx-auto w-full px-4 max-w-2xl"');
     expect(html).toContain('class="gf-columns grid grid-cols-1 md:grid-cols-3 gap-3"');
     expect(html).toMatch(/<h1 class="[^"]*text-center text-red-500" id="hi">Hi<\/h1>/);
@@ -307,13 +307,13 @@ describe("built-in blocks", () => {
   it("draws a code block's focus inside it, since the box around the code hides what's outside it", async () => {
     const code = { id: "c", code: "let a = 1;", language: "javascript", title: "", copyLabel: "", className: "" };
     const html = await render([{ type: "Code", props: { ...code, colors: "page" } }]);
-    expect(html).toMatch(/<div tabindex="0" class="[^"]*focus-visible:-outline-offset-2[^"]*"/);
+    expect(html).toMatch(/<div tabindex="0"[^>]* class="[^"]*focus-visible:-outline-offset-2[^"]*"/);
   });
 
   it("draws a code block's focus over the code, in the text's and background's colors, which the code's own colors can match", async () => {
     const code = { id: "c", code: "let a = 1;", language: "javascript", title: "", copyLabel: "", className: "" };
     const html = await render([{ type: "Code", props: { ...code, colors: "page" } }]);
-    const scroller = html.match(/<div tabindex="0" class="([^"]*)"/)?.[1]?.split(" ") ?? [];
+    const scroller = html.match(/<div tabindex="0"[^>]* class="([^"]*)"/)?.[1]?.split(" ") ?? [];
     expect(scroller).toContain("focus-visible:outline-transparent");
     expect(scroller).toContain("focus-visible:shadow-none");
     // The code's <pre> can have a background of its own, which would cover a shadow on the box it scrolls in.
@@ -573,6 +573,28 @@ describe("built-in blocks", () => {
     expect(html).toContain('<p class="gf-collection-list-empty text-muted-foreground">No events planned</p>');
   });
 
+  it("tells editors why a list is empty: no entries yet, or none that fit its settings", () => {
+    const shown = (collection: Collection) =>
+      renderToStaticMarkup(
+        <SiteProvider value={{ settings: content.settings, menus: {}, path: "/", collections: [collection] }}>
+          {blocks.CollectionList.render({
+            ...blocks.CollectionList.defaultProps,
+            id: "l",
+            collection: "events",
+            dateField: "date",
+            show: "upcoming",
+            emptyText: "",
+            puck: { isEditing: true, renderDropZone: () => null, dragRef: null, metadata: {} },
+            editMode: false,
+          } as never)}
+        </SiteProvider>,
+      );
+    // Every event in the fixture is in the past.
+    expect(shown(events)).toContain("None of the entries in Events fit this list&#x27;s settings right now.");
+    expect(shown(events)).not.toContain("Add entries to Events");
+    expect(shown({ ...events, entries: [] })).toContain("Add entries to Events and they&#x27;ll show here.");
+  });
+
   it("filters and orders entries by date", () => {
     const options = { dateField: "date", order: "default", show: "upcoming", limit: 0 } as const;
     expect(listedEntries(events, options, "2026-05-01").map((e) => e.slug)).toEqual(["picnic"]);
@@ -715,7 +737,18 @@ describe("built-in blocks", () => {
         template: {
           root: { props: { title: "{title}" } },
           content: [
-            { type: "EntryField", props: { id: "b", field: "body", style: "text", copyLabel: "Copy", className: "" } },
+            {
+              type: "EntryField",
+              props: {
+                id: "b",
+                field: "body",
+                style: "text",
+                copyLabel: "Copy",
+                copiedLabel: "Copied to the clipboard",
+                codeLabel: "Shell command",
+                className: "",
+              },
+            },
           ],
         },
       }),
@@ -754,6 +787,9 @@ describe("built-in blocks", () => {
     // Light-only sites' code needs only the light colors.
     expect(main).toContain('<pre class="shiki github-light"');
     expect(main).toContain('aria-label="Copy"');
+    // Its code says what it is and that it was copied in the words given, as the Code block's does.
+    expect(main).toContain('data-gf-copied-label="Copied to the clipboard"');
+    expect(main).toContain('aria-label="Shell command"');
     expect(main).not.toMatch(/<script|href="javascript/);
   });
 

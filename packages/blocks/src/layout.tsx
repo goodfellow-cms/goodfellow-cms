@@ -44,7 +44,8 @@ const paddingClasses: Record<Padding, string> = { none: "", sm: "py-6", md: "py-
 const backgroundClasses: Record<Background, string> = {
   none: "",
   muted: "bg-muted",
-  primary: "bg-primary text-primary-foreground",
+  // gf-on-primary keeps links and muted text inside readable on the main color (styles.css).
+  primary: "gf-on-primary bg-primary text-primary-foreground",
   secondary: "bg-secondary text-secondary-foreground",
 };
 

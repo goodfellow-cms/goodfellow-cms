@@ -11,6 +11,9 @@ interface Slide {
 export interface CarouselProps {
   slides: Slide[];
   loop: boolean;
+  /** What screen readers call the buttons, in the site's language. */
+  previousLabel?: string;
+  nextLabel?: string;
   className: string;
 }
 
@@ -38,10 +41,18 @@ const Carousel: ComponentConfig<CarouselProps> = withParts(
           { label: "No", value: false },
         ],
       },
+      previousLabel: { type: "text", label: "Previous button, for screen readers" },
+      nextLabel: { type: "text", label: "Next button, for screen readers" },
       className: classNameField,
     },
-    defaultProps: { slides: [], loop: true, className: "" },
-    render: ({ slides, loop, className, puck }) => {
+    defaultProps: {
+      slides: [],
+      loop: true,
+      previousLabel: "Previous picture",
+      nextLabel: "Next picture",
+      className: "",
+    },
+    render: ({ slides, loop, previousLabel, nextLabel, className, puck }) => {
       const part = useParts();
       const shown = slides.filter((slide) => slide.image);
       if (shown.length === 0 && !puck?.isEditing) return <></>;
@@ -52,6 +63,7 @@ const Carousel: ComponentConfig<CarouselProps> = withParts(
             <ImageCarousel
               slides={shown}
               loop={loop}
+              labels={{ previous: previousLabel || "Previous picture", next: nextLabel || "Next picture" }}
               classes={{
                 image,
                 caption: part("gf-shadcn-carousel-caption", "mt-2 text-center text-sm text-muted-foreground"),

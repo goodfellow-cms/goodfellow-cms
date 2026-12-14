@@ -11,6 +11,7 @@ import type { ComponentConfig } from "@puckeditor/core";
 import { buttonVariants } from "@/components/ui/button";
 
 type Layout = "centered" | "beside";
+type HeadingLevel = "h1" | "h2";
 
 export interface HeroProps {
   title: string;
@@ -18,6 +19,8 @@ export interface HeroProps {
   image: string;
   imageAlt: string;
   layout: Layout;
+  /** The page's main heading, or a section's, where the page has its own main heading above. */
+  headingLevel?: HeadingLevel;
   primaryLabel: string;
   primaryLink: string;
   secondaryLabel: string;
@@ -42,6 +45,14 @@ const Hero: ComponentConfig<HeroProps> = withParts(
           { label: "Picture beside the text", value: "beside" },
         ],
       },
+      headingLevel: {
+        type: "radio",
+        label: "Kind of heading",
+        options: [
+          { label: "The page's main heading", value: "h1" },
+          { label: "A section heading", value: "h2" },
+        ],
+      },
       primaryLabel: { type: "text", label: "Main button" },
       primaryLink: { type: "text", label: "Main button links to" },
       secondaryLabel: { type: "text", label: "Second button (optional)" },
@@ -54,6 +65,7 @@ const Hero: ComponentConfig<HeroProps> = withParts(
       image: "",
       imageAlt: "",
       layout: "centered",
+      headingLevel: "h1",
       primaryLabel: "Find out more",
       primaryLink: "/about",
       secondaryLabel: "",
@@ -66,6 +78,7 @@ const Hero: ComponentConfig<HeroProps> = withParts(
       image,
       imageAlt,
       layout,
+      headingLevel,
       primaryLabel,
       primaryLink,
       secondaryLabel,
@@ -74,6 +87,7 @@ const Hero: ComponentConfig<HeroProps> = withParts(
     }) => {
       const part = useParts();
       const beside = layout === "beside";
+      const Heading = headingLevel === "h2" ? "h2" : "h1";
       return (
         <section className={part("gf-shadcn-hero", "mx-auto w-full max-w-6xl px-4 py-16 md:py-24", className)}>
           <div
@@ -90,11 +104,11 @@ const Hero: ComponentConfig<HeroProps> = withParts(
                 beside ? "md:flex-1" : "max-w-3xl items-center",
               )}
             >
-              <h1
+              <Heading
                 className={part("gf-shadcn-hero-heading", "text-4xl font-bold tracking-tight text-balance md:text-6xl")}
               >
                 {title}
-              </h1>
+              </Heading>
               {text && (
                 <p className={part("gf-shadcn-hero-intro", "text-lg text-muted-foreground md:text-xl")}>{text}</p>
               )}

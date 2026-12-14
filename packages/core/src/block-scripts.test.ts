@@ -45,6 +45,8 @@ function open(body: string, scripts: string[]) {
 }
 
 const tick = () => new Promise((done) => setTimeout(done, 0));
+/** Long enough for what a script says a moment after a click. */
+const settle = () => new Promise((done) => setTimeout(done, 150));
 
 describe("the built-in blocks' scripts", () => {
   it("are added only to pages with their blocks, each once", () => {
@@ -66,7 +68,7 @@ describe("the built-in blocks' scripts", () => {
 
   it("copy a code block's text, and show they did for a moment", async () => {
     const { window, find } = open(
-      `<figure><div><pre><code><span>npm create</span>\n<span>goodfellow</span></code></pre></div><button type="button" ${COPY_ATTRIBUTE}=""><svg></svg></button></figure>`,
+      `<figure><div><pre><code><span>npm create</span>\n<span>goodfellow</span></code></pre></div><button type="button" ${COPY_ATTRIBUTE}="" data-gf-copied-label="Copied"><svg></svg></button><span aria-live="polite" data-gf-copy-status=""></span></figure>`,
       [copyScript(), copyScript()],
     );
     let copied: string[] = [];
@@ -78,10 +80,23 @@ describe("the built-in blocks' scripts", () => {
     // Once, though the page ran the script twice.
     expect(copied).toEqual(["npm create\ngoodfellow"]);
     expect(find("button").hasAttribute("data-gf-copied")).toBe(true);
+    // And screen readers hear it, a moment later.
+    const status = find("[data-gf-copy-status]");
+    const said: string[] = [];
+    new window.MutationObserver(() => said.push(status.textContent ?? "")).observe(status, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    await settle();
+    expect(status.textContent).toBe("Copied");
     copied = [];
     find("svg").dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
     await tick();
     expect(copied).toEqual(["npm create\ngoodfellow"]);
+    // A second copy empties it first, since live regions read only what changes.
+    await settle();
+    expect(said.slice(-2)).toEqual(["", "Copied"]);
   });
 
   it("make the Dark mode switch work, keeping the choice for other pages", () => {
@@ -131,8 +146,8 @@ describe("the built-in blocks' scripts", () => {
 
   it("show the Search box's results only while it's in use, saying so where search isn't available", async () => {
     const { window, document, find } = open(
-      `<search ${SEARCH_BOX_ATTRIBUTE}="" data-gf-base="/" data-gf-no-results="Nothing matches “{query}”." data-gf-unavailable="Search works on the published site.">
-<input type="search"><div hidden data-gf-search-results=""><p hidden data-gf-search-message=""></p><ul data-gf-search-list=""></ul></div></search>`,
+      `<search ${SEARCH_BOX_ATTRIBUTE}="" data-gf-base="/" data-gf-no-results="Nothing matches “{query}”." data-gf-unavailable="Search works on the published site." data-gf-found="Pages found: {count}">
+<input type="search"><p aria-live="polite" data-gf-search-status=""></p><div hidden data-gf-search-results=""><p hidden data-gf-search-message=""></p><ul data-gf-search-list=""></ul></div></search>`,
       [searchScript()],
     );
     const input = find<HTMLInputElement>("input");
@@ -150,9 +165,72 @@ describe("the built-in blocks' scripts", () => {
     document.body.dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true }));
     expect(results.hidden).toBe(true);
 
+    // A new search clears the last count, so the same count is said again once it's found.
+    const status = find("[data-gf-search-status]");
+    status.textContent = "Pages found: 3";
+    input.value = "pagefinder";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(status.textContent).toBe("");
+
     input.value = "  ";
     input.dispatchEvent(new window.Event("input", { bubbles: true }));
     expect(results.hidden).toBe(true);
+    expect(find("[data-gf-search-status]").textContent).toBe("");
+  });
+
+  it("announces repeated search counts in a later task and ignores superseded counts", async () => {
+    const { window, find } = open(
+      `<search ${SEARCH_BOX_ATTRIBUTE}="" data-gf-base="/" data-gf-no-results="Nothing matches “{query}”." data-gf-unavailable="Unavailable" data-gf-found="Pages found: {count}">
+<input type="search"><p aria-live="polite" data-gf-search-status=""></p><div hidden data-gf-search-results=""><p hidden data-gf-search-message=""></p><ul data-gf-search-list=""></ul></div></search>`,
+      [],
+    );
+    const engine = {
+      options: () => Promise.resolve(),
+      destroy: () => Promise.resolve(),
+      debouncedSearch: (q: string) =>
+        Promise.resolve({
+          results: [{ data: () => Promise.resolve({ url: `/${q}`, meta: { title: q }, excerpt: q }) }],
+        }),
+    };
+    (window as unknown as { __gfImport: () => Promise<typeof engine> }).__gfImport = () => Promise.resolve(engine);
+    window.eval(searchScript().replaceAll("import(", "window.__gfImport("));
+    const input = find<HTMLInputElement>("input");
+    const status = find("[data-gf-search-status]");
+    const seen: string[] = [];
+    new window.MutationObserver(() => seen.push(status.textContent ?? "")).observe(status, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+
+    input.value = "alpha";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await expect.poll(() => status.textContent).toBe("Pages found: 1");
+
+    // Second search returns the same count from a cached promise: clearing must survive until a later task.
+    input.value = "beta";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    expect(status.textContent).toBe("");
+    for (let i = 0; i < 10 && find("[data-gf-search-list]").textContent !== "betabeta"; i++) {
+      await Promise.resolve();
+    }
+    expect(find("[data-gf-search-list]").textContent).toBe("betabeta");
+    expect(status.textContent).toBe("");
+    await expect.poll(() => status.textContent).toBe("Pages found: 1");
+    expect(seen).toEqual(["Pages found: 1", "", "Pages found: 1"]);
+
+    // Clearing the input before the deferred count runs prevents stale text from being written.
+    input.value = "gamma";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    for (let i = 0; i < 10 && find("[data-gf-search-list]").textContent !== "gammagamma"; i++) {
+      await Promise.resolve();
+    }
+    expect(find("[data-gf-search-list]").textContent).toBe("gammagamma");
+    input.value = "";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await tick();
+    await tick();
+    expect(status.textContent).toBe("");
   });
 
   it("open a Gallery's pictures larger, move between them, and give the focus back when closed", () => {

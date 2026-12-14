@@ -10,10 +10,12 @@ export const worksWithPreact = true;
 export function ImageCarousel({
   slides,
   loop,
+  labels,
   classes,
 }: {
   slides: Array<{ image: string; alt: string; caption: string }>;
   loop: boolean;
+  labels: { previous: string; next: string };
   classes: { image: string; caption: string };
 }) {
   return (
@@ -29,8 +31,8 @@ export function ImageCarousel({
           </CarouselItem>
         ))}
       </CarouselContent>
-      <CarouselPrevious className="left-2 sm:-left-12" />
-      <CarouselNext className="right-2 sm:-right-12" />
+      <CarouselPrevious aria-label={labels.previous} className="left-2 sm:-left-12" />
+      <CarouselNext aria-label={labels.next} className="right-2 sm:-right-12" />
     </Carousel>
   );
 }

@@ -2403,6 +2403,9 @@ export const defaultStrings = {
   "general.timeZoneUseMine": "Use {zone}",
   "general.titleTemplate": "Browser tab title",
   "general.titleTemplateHint": '%s is replaced by the page title, so "%s | My site" shows "About | My site".',
+  "general.skipLink": "Skip link",
+  "general.skipLinkHint":
+    "The hidden link that keyboard and screen reader visitors find first on every page. It jumps past the menu to the page's content.",
   "general.favicon": "Browser tab icon",
   "general.logo": "Logo",
   "general.logoAlt": "Logo description",

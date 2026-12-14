@@ -90,6 +90,8 @@ The **Donate button** links to your giving page, such as a Stripe payment link, 
 
 **Share buttons** link to share the page on Facebook, X, Bluesky, LinkedIn, or WhatsApp, or by email, with the page's title, in the order you list them, as buttons or plain links. They're only links, so the page loads nothing from those sites and they can't follow visitors. They need the **Site address** in Site Settings, which says where the page is.
 
+Share buttons other than email and the Donate button open in a new tab, and screen readers say so after each one. Those words are in each block's settings, to put in the page's language.
+
 ## Table
 
 Select a Table block to edit its cells in a grid in the block's settings: type in each cell, and add or remove rows and columns. **First row is headings** makes the first row the columns' headings, and **Last row is a footer** sets the last row apart, such as for totals. Words in a cell can be bold or italic, or a link: select them, then choose **Bold**, **Italic**, or **Link** above the grid (or press Ctrl+B or Ctrl+I), and press Enter for a new line in the same cell. The table scrolls sideways on phones when it's wider than the screen.
@@ -98,7 +100,7 @@ Tables made before cells could be formatted keep their text exactly as it was ty
 
 ## Gallery
 
-With **Open pictures larger when clicked**, which new Galleries start with, clicking a picture shows it larger over the page, with its caption. The arrow keys, the **Previous** and **Next** buttons, and swiping move between the Gallery's pictures, and Escape, **Close**, or a click beside the picture closes it. The buttons' names, which screen readers say, are in the block's settings, so you can put them in the page's language. Without JavaScript, or with a key held down, clicking a picture opens its file. Galleries made before this keep showing their pictures as they were until you turn it on. In the site's [app](/docs/apps), pictures open full screen.
+With **Open pictures larger when clicked**, which new Galleries start with, clicking a picture shows it larger over the page, with its caption. The arrow keys, the **Previous** and **Next** buttons, and swiping move between the Gallery's pictures, and Escape, **Close**, or a click beside the picture closes it. The buttons' names, which screen readers say, are in the block's settings, so you can put them in the page's language. Pictures without a description are named for screen readers by their place, such as "Open image 2 of 5", in words the block's settings can change. Without JavaScript, or with a key held down, clicking a picture opens its file. Galleries made before this keep showing their pictures as they were until you turn it on. In the site's [app](/docs/apps), pictures open full screen.
 
 ## Questions and answers
 
@@ -122,7 +124,7 @@ A Section with a background picture can be a cover, like WordPress's Cover block
 
 ## Code
 
-The Code block highlights code when the site is built, so visitors' browsers don't have to. It knows Bash, CSS, diffs, HTML, JavaScript, JSON, JSX, Markdown, Python, TSX, TypeScript, and YAML, in colors like the page's (light, or dark when the site's [dark mode](/docs/layout-and-settings#dark-mode) shows it dark), or always light or dark. Which colors those are is a site setting, [Code colors](/docs/layout-and-settings#code-colors). The copy button's label is the block's to set, so sites in other languages can translate it; leave it empty for no button.
+The Code block highlights code when the site is built, so visitors' browsers don't have to. It knows Bash, CSS, diffs, HTML, JavaScript, JSON, JSX, Markdown, Python, TSX, TypeScript, and YAML, in colors like the page's (light, or dark when the site's [dark mode](/docs/layout-and-settings#dark-mode) shows it dark), or always light or dark. Which colors those are is a site setting, [Code colors](/docs/layout-and-settings#code-colors). The copy button's label is the block's to set, so sites in other languages can translate it; leave it empty for no button. Screen readers hear **Copied** once the code is copied, and code without a title is named **Code** for them; both are in the block's settings. Wide code, and wide tables, can be scrolled with the keyboard. A table without a caption is named **Table** for screen readers, in words its settings can change.
 
 ## Menus on phones
 
@@ -157,7 +159,7 @@ On a site in [several languages](/docs/languages), the Language switch links to 
 
 ## Search
 
-The Search block searches the whole site in the visitor's browser, with [Pagefind](https://pagefind.app) or, where Site Settings chooses it, MiniSearch, so no search service is needed. When a site has a Search block, its build makes a search index of every page's main content; headers, footers, "Page not found", and pages whose settings leave them out of the site's search are left out. Search only works on the built site, so in the editor the box says so. See [Search](/docs/search) for details.
+The Search block searches the whole site in the visitor's browser, with [Pagefind](https://pagefind.app) or, where Site Settings chooses it, MiniSearch, so no search service is needed. When a site has a Search block, its build makes a search index of every page's main content; headers, footers, "Page not found", and pages whose settings leave them out of the site's search are left out. Search only works on the built site, so in the editor the box says so. Screen readers hear how many pages were found, or that none were, in words the block's settings can change. See [Search](/docs/search) for details.
 
 ## Newsletter signup
 

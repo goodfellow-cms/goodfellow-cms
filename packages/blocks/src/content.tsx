@@ -151,7 +151,7 @@ export const Button: ComponentConfig<ButtonProps> = withParts(
   {
     label: "Button",
     fields: {
-      label: { type: "text", label: "Label", contentEditable: true },
+      label: { type: "text", label: "Label: say where it goes, such as See service times", contentEditable: true },
       href: { type: "text", label: "Link to" },
       variant: {
         type: "select",
@@ -162,7 +162,14 @@ export const Button: ComponentConfig<ButtonProps> = withParts(
       newTab: { type: "radio", label: "Open in a new tab", options: yesNo },
       className: classNameField,
     },
-    defaultProps: { label: "Read more", href: "/", variant: "primary", size: "md", newTab: false, className: "" },
+    defaultProps: {
+      label: "Go to the home page",
+      href: "/",
+      variant: "primary",
+      size: "md",
+      newTab: false,
+      className: "",
+    },
     render: ({ label, href, variant, size, newTab, className }) => {
       const part = useParts();
       return (
