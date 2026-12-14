@@ -10,6 +10,7 @@ import {
   type ContentSource,
   dueChanges,
   loadSiteContent,
+  oneLine,
   type ScheduledChange,
   type SiteContent,
   upcomingChanges,
@@ -84,9 +85,10 @@ export async function scheduleDue(options: DueOptions = {}): Promise<DueResult> 
   };
 }
 
+/** A change for the log, its title and address an editor's, on one line (`oneLine()`). */
 function describe(change: ScheduledChange): string {
-  const where = change.path ? ` (${change.path})` : "";
-  return `${change.kind === "show" ? "show" : "hide"} "${change.title}"${where} at ${change.time}`;
+  const where = change.path ? ` (${oneLine(change.path)})` : "";
+  return `${change.kind === "show" ? "show" : "hide"} "${oneLine(change.title)}"${where} at ${change.time}`;
 }
 
 /**
