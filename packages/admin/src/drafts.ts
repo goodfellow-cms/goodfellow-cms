@@ -171,28 +171,43 @@ export function browserDraftKeeper(key: string): DraftKeeper {
   // changes do (`kept-edits.ts`), rather than going when it's needed most.
   const person = personOf(key);
   const signedIn = signedInKey(siteOf(key));
-  const forgetOthers = async (): Promise<string | undefined> => {
+  const forgetOthers = async (retry = false, expectedSignedOut?: unknown): Promise<string | undefined> => {
     if (person === undefined) return undefined;
     try {
-      const store = await table("readwrite");
+      const transaction = (await open()).transaction(TABLE, "readwrite");
+      const committed = new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error ?? new Error("The sign-in record couldn't be saved."));
+        transaction.onerror = () => reject(transaction.error);
+      });
+      committed.catch(() => {});
+      const store = transaction.objectStore(TABLE);
+      if (retry && (await request(store.get(SIGNED_OUT))) !== expectedSignedOut) return undefined;
       const [keys, existing] = await Promise.all([request(store.getAllKeys()), request(store.get(signedIn))]);
+      if (
+        retry &&
+        existing !== undefined &&
+        (isSignedInRecord(existing) ? existing.person !== person : existing !== person)
+      ) {
+        return undefined;
+      }
       const same = isSignedInRecord(existing) && existing.person === person;
       const turn = same ? existing.turn : `${Date.now()}-${Math.random()}`;
       const writes: Promise<unknown>[] = keys
         .filter((kept) => someoneElses(kept, key))
         .map((kept) => request(store.delete(kept)));
       if (!same) writes.push(request(store.put({ person, turn } satisfies SignedInRecord, signedIn)));
-      await Promise.all(writes);
+      await Promise.all([...writes, committed]);
       return turn;
     } catch {
       return undefined;
     }
   };
-  const ready = new Promise<{ signedOut: unknown; turn: string | undefined }>((resolve, reject) => {
+  let capturedTurn: string | undefined;
+  const ready = new Promise<unknown>((resolve, reject) => {
     const init = async () => {
-      const turn = await forgetOthers();
-      const signedOut = await read();
-      return { signedOut, turn };
+      capturedTurn = await forgetOthers();
+      return read();
     };
     webLock(async () => {
       await init().then(resolve, reject);
@@ -203,28 +218,33 @@ export function browserDraftKeeper(key: string): DraftKeeper {
   ready.catch(() => {});
   /**
    * Whether no sign-out has come since the keeper was made, and nobody else has signed in on the site since, read in
-   * the transaction that goes on to use the table. Comparing the captured sign-in generation (`turn`) keeps an older
-   * keeper for A invalid even after A → B → A sign-ins, while keepers created for the current person reuse the same
-   * generation.
+   * the transaction that goes on to use the table. Comparing the captured sign-in generation (`capturedTurn`) keeps an
+   * older keeper for A invalid even after A → B → A sign-ins, while keepers created for the current person reuse the
+   * same generation.
    */
-  const unchanged = async (store: IDBObjectStore) => {
-    const { signedOut, turn } = await ready;
+  const unchanged = async (store: IDBObjectStore, signedOut: unknown) => {
     if ((await request(store.get(SIGNED_OUT))) !== signedOut) return false;
     if (person === undefined) return true;
     const last = await request(store.get(signedIn));
-    if (turn !== undefined) return isSignedInRecord(last) && last.person === person && last.turn === turn;
+    if (capturedTurn !== undefined) {
+      return isSignedInRecord(last) && last.person === person && last.turn === capturedTurn;
+    }
     return last === undefined || (isSignedInRecord(last) ? last.person === person : last === person);
   };
   return closedOnSignOut({
     load: async () => {
-      await ready;
+      const signedOut = await ready;
+      if (person !== undefined && capturedTurn === undefined) capturedTurn = await forgetOthers(true, signedOut);
       const store = await table("readonly");
-      return (await unchanged(store)) ? ((await request(store.get(key))) as KeptDraft | undefined) : undefined;
+      return (await unchanged(store, signedOut))
+        ? ((await request(store.get(key))) as KeptDraft | undefined)
+        : undefined;
     },
     save: async (draft) => {
-      await ready;
+      const signedOut = await ready;
+      if (person !== undefined && capturedTurn === undefined) capturedTurn = await forgetOthers(true, signedOut);
       const store = await table("readwrite");
-      if (!(await unchanged(store))) {
+      if (!(await unchanged(store, signedOut))) {
         if (draft) throw forgottenDraft();
         return;
       }

@@ -670,6 +670,72 @@ describe("drafts kept for one person", () => {
     }
   });
 
+  it("retries sign-in recording when the initial sign-in transaction aborts on commit", async () => {
+    const database = fakeIndexedDB();
+    let abortNextWrite = true;
+    const realOpen = database.indexedDB.open;
+    const wrappedDB = {
+      open: () => {
+        const opening = realOpen();
+        const origSuccess = () => {
+          const db = opening.result;
+          const origTx = db.transaction;
+          db.transaction = ((_store: string, mode?: IDBTransactionMode) => {
+            const tx = origTx();
+            if (mode === "readwrite" && abortNextWrite) {
+              abortNextWrite = false;
+              const snapshot = new Map(database.rows);
+              const origComplete = Object.getOwnPropertyDescriptor(tx, "oncomplete");
+              Object.defineProperty(tx, "oncomplete", {
+                configurable: true,
+                set() {
+                  // Simulate commit abort after all requests succeeded, rolling back writes.
+                  const check = setInterval(() => {
+                    if (
+                      database.rows.size !== snapshot.size ||
+                      [...database.rows.entries()].some(([k, v]) => snapshot.get(k) !== v)
+                    ) {
+                      clearInterval(check);
+                      database.rows.clear();
+                      for (const [k, v] of snapshot) database.rows.set(k, v);
+                      tx.onabort?.();
+                    }
+                  }, 1);
+                },
+                get: origComplete?.get,
+              });
+            }
+            return tx;
+          }) as typeof db.transaction;
+          handler?.();
+        };
+        let handler: (() => void) | undefined;
+        Object.defineProperty(opening, "onsuccess", {
+          configurable: true,
+          set(fn) {
+            handler = fn;
+          },
+          get() {
+            return origSuccess;
+          },
+        });
+        return opening;
+      },
+    };
+    vi.stubGlobal("indexedDB", wrappedDB);
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubGlobal("navigator", { locks: sharedLocks() });
+    try {
+      const keeper = browserDraftKeeper(draftKey(site, "owner"));
+      // After the initial sign-in transaction aborted on commit, a subsequent save retries and succeeds.
+      await keeper.save(draft);
+      expect(await keeper.load()).toEqual(draft);
+      expect(database.rows.get(`\u0000signed-in ${site}`)).toEqual({ person: "owner", turn: expect.any(String) });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("keeps which draft it was where the list or the draft couldn't be read, as when the sign-in ran out", async () => {
     vi.stubGlobal("localStorage", memoryStorage());
     try {
