@@ -35,9 +35,9 @@ const Timeline: ComponentConfig<TimelineProps> = withParts(
     defaultProps: {
       heading: "Our history",
       moments: [
-        { when: "1902", title: "The first church is built", text: "" },
-        { when: "1958", title: "The school opens", text: "" },
-        { when: "2002", title: "A hundred years", text: "" },
+        { when: "2010", title: "Getting started", text: "" },
+        { when: "2018", title: "Opening our new space", text: "" },
+        { when: "2025", title: "Reaching a new milestone", text: "" },
       ],
       className: "",
     },
@@ -47,7 +47,14 @@ const Timeline: ComponentConfig<TimelineProps> = withParts(
       return (
         <section className={part("gf-timeline", "w-full", className)}>
           {heading && (
-            <h2 className={part("gf-timeline-heading", "mb-8 font-heading text-3xl font-semibold")}>{heading}</h2>
+            <h2
+              className={part(
+                "gf-timeline-heading",
+                "mb-8 font-heading text-3xl font-bold tracking-tight text-balance",
+              )}
+            >
+              {heading}
+            </h2>
           )}
           <ol className={part("gf-timeline-list", "relative space-y-8 border-l-2 border-border pl-8")}>
             {(moments ?? []).map((moment, index) => (
@@ -67,7 +74,7 @@ const Timeline: ComponentConfig<TimelineProps> = withParts(
                   {moment.title}
                 </Title>
                 {moment.text && (
-                  <p className={part("gf-timeline-text", "mt-1 whitespace-pre-line text-muted-foreground")}>
+                  <p className={part("gf-timeline-text", "mt-1 max-w-prose whitespace-pre-line text-muted-foreground")}>
                     {moment.text}
                   </p>
                 )}

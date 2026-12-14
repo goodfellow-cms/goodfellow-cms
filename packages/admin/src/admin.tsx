@@ -724,25 +724,32 @@ function Shell() {
           <AccountMenu />
           <LanguageMenu />
         </div>
-        <DeployIndicator />
-        <DarkModeSwitch />
-        <button
-          type="button"
-          ref={menu.button}
-          className="gfa-menu-button"
-          aria-expanded={menu.open}
-          aria-controls="gfa-topbar-menu"
-          aria-label={t("nav.menu")}
-          onClick={() => menu.setOpen(!menu.open)}
-        >
-          {menu.open ? <X size={20} aria-hidden="true" /> : <MenuIcon size={20} aria-hidden="true" />}
-        </button>
+        <div className="gfa-topbar-utilities">
+          <DeployIndicator />
+          <DarkModeSwitch />
+          <button
+            type="button"
+            ref={menu.button}
+            className="gfa-menu-button"
+            aria-expanded={menu.open}
+            aria-controls="gfa-topbar-menu"
+            aria-label={t("nav.menu")}
+            onClick={() => menu.setOpen(!menu.open)}
+          >
+            {menu.open ? <X size={20} aria-hidden="true" /> : <MenuIcon size={20} aria-hidden="true" />}
+          </button>
+        </div>
       </header>
       <DemoBanner />
       <DraftBanner />
       <NewerBanner />
       <main className="gfa-content">
-        {state.status === "loading" && <p className="gfa-screen">{t("loading")}</p>}
+        {state.status === "loading" && (
+          <div className="gfa-screen gfa-loading-screen" role="status">
+            <div className="gfa-spinner" aria-hidden="true" />
+            <span>{t("loading")}</span>
+          </div>
+        )}
         {state.status === "error" && <LoadError error={state.error} />}
         {/* Opening a draft, or leaving one, starts the screen again with what it has, including forms that copied it. */}
         {state.status === "ready" && (

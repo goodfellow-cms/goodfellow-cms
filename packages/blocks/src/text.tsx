@@ -71,7 +71,7 @@ export const Pullquote: ComponentConfig<PullquoteProps> = withParts(
         <figure
           className={part(
             "gf-pullquote",
-            "my-8 border-y-4 border-primary py-8",
+            "my-8 border-y border-border py-8",
             align === "center" ? "text-center" : "text-left",
             className,
           )}
@@ -82,7 +82,7 @@ export const Pullquote: ComponentConfig<PullquoteProps> = withParts(
             <p>{quote}</p>
           </blockquote>
           {citation && (
-            <figcaption className={part("gf-pullquote-citation", "mt-4 text-sm text-muted-foreground uppercase")}>
+            <figcaption className={part("gf-pullquote-citation", "mt-4 text-sm font-medium text-muted-foreground")}>
               {citation}
             </figcaption>
           )}

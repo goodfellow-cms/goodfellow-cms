@@ -29,9 +29,21 @@ export const DocsLayout: ComponentConfig<DocsLayoutProps> = {
         className,
       )}
     >
-      {/* Above the page on small screens too, kept short there so the page starts close below. */}
-      <Sidebar className="max-lg:max-h-72 max-lg:overflow-y-auto max-lg:border-b max-lg:border-border max-lg:pb-4 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto" />
-      <Content className="min-w-0" />
+      <div
+        id="docs-nav"
+        className="max-lg:order-last max-lg:border-t max-lg:border-border max-lg:pt-8 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto"
+      >
+        <Sidebar />
+      </div>
+      <div className="min-w-0 max-w-[68ch]">
+        <a
+          href="#docs-nav"
+          className="mb-6 inline-flex items-center rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-muted lg:hidden"
+        >
+          Browse docs
+        </a>
+        <Content />
+      </div>
       <Aside className="hidden lg:sticky lg:top-6 lg:block lg:max-h-[calc(100vh-3rem)] lg:self-start lg:overflow-y-auto" />
     </div>
   ),

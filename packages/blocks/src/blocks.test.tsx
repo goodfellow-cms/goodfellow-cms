@@ -149,7 +149,7 @@ describe("built-in blocks", () => {
     ]);
 
     expect(html).toContain('<section class="gf-section py-20 gf-on-primary bg-primary text-primary-foreground hero">');
-    expect(html).toContain('class="gf-section-content mx-auto px-4 max-w-2xl"');
+    expect(html).toContain('class="gf-section-content mx-auto w-full px-4 max-w-2xl"');
     expect(html).toContain('class="gf-columns grid grid-cols-1 md:grid-cols-3 gap-3"');
     expect(html).toMatch(/<h1 class="[^"]*text-center text-red-500" id="hi">Hi<\/h1>/);
     expect(html).not.toContain('<div class="hero"');
@@ -302,6 +302,30 @@ describe("built-in blocks", () => {
     } finally {
       content.settings = saved;
     }
+  });
+
+  it("draws a code block's focus inside it, since the box around the code hides what's outside it", async () => {
+    const code = { id: "c", code: "let a = 1;", language: "javascript", title: "", copyLabel: "", className: "" };
+    const html = await render([{ type: "Code", props: { ...code, colors: "page" } }]);
+    expect(html).toMatch(/<div tabindex="0"[^>]* class="[^"]*focus-visible:-outline-offset-2[^"]*"/);
+  });
+
+  it("draws a code block's focus over the code, in the text's and background's colors, which the code's own colors can match", async () => {
+    const code = { id: "c", code: "let a = 1;", language: "javascript", title: "", copyLabel: "", className: "" };
+    const html = await render([{ type: "Code", props: { ...code, colors: "page" } }]);
+    const scroller = html.match(/<div tabindex="0"[^>]* class="([^"]*)"/)?.[1]?.split(" ") ?? [];
+    expect(scroller).toContain("focus-visible:outline-transparent");
+    expect(scroller).toContain("focus-visible:shadow-none");
+    // The code's <pre> can have a background of its own, which would cover a shadow on the box it scrolls in.
+    const figure =
+      html
+        .match(/<figure class="([^"]*)"/)?.[1]
+        ?.replaceAll("&gt;", ">")
+        .split(" ") ?? [];
+    expect(figure).toEqual(expect.arrayContaining(["after:pointer-events-none", "after:absolute", "after:inset-0"]));
+    expect(figure).toContain(
+      "has-[>div:focus-visible]:after:shadow-[inset_0_0_0_2px_var(--color-foreground),inset_0_0_0_4px_var(--color-background)]",
+    );
   });
 
   it("colors code like the page by default, with Shiki's dark colors on sites with dark mode", async () => {

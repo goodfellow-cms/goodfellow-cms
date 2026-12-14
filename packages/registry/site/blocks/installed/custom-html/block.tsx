@@ -6,7 +6,7 @@ import {
   consentSource,
   endsHeldTemplate,
 } from "@goodfellow-cms/core";
-import { classNameField, sanitizeHtml, useParts, useSite, withParts } from "@goodfellow-cms/react";
+import { classNameField, sanitizeHtml, useParts, useSite, withKeywords, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 import { HtmlPreview } from "./html-preview";
 import { HtmlWithScripts } from "./html-scripts";
@@ -242,4 +242,4 @@ const CustomHtml: ComponentConfig<CustomHtmlProps> = withParts(
   },
 );
 
-export default CustomHtml;
+export default withKeywords(CustomHtml, ["html", "embed", "code", "widget", "iframe", "script"]);

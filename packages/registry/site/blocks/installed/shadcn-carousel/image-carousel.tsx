@@ -19,7 +19,7 @@ export function ImageCarousel({
   classes: { image: string; caption: string };
 }) {
   return (
-    <Carousel opts={{ loop }}>
+    <Carousel aria-label="Image carousel" opts={{ loop }}>
       <CarouselContent>
         {slides.map((slide, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: pictures have no ids of their own
@@ -31,8 +31,8 @@ export function ImageCarousel({
           </CarouselItem>
         ))}
       </CarouselContent>
-      <CarouselPrevious aria-label={labels.previous} />
-      <CarouselNext aria-label={labels.next} />
+      <CarouselPrevious aria-label={labels.previous} className="left-2 sm:-left-12" />
+      <CarouselNext aria-label={labels.next} className="right-2 sm:-right-12" />
     </Carousel>
   );
 }

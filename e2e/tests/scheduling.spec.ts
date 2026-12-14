@@ -26,10 +26,9 @@ test("schedules a page on GitLab, which rebuilds the site at that time", async (
   await page.getByLabel("Access token").fill("glpat-test");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
-  await page
-    .getByRole("row", { name: /About us/ })
-    .getByRole("button", { name: "Schedule" })
-    .click();
+  const aboutRow = page.getByRole("row", { name: /About us/ });
+  await aboutRow.getByRole("button", { name: "More actions" }).click();
+  await aboutRow.getByRole("menuitem", { name: "Schedule" }).click();
   const dialog = page.getByRole("dialog", { name: "When “About us” is on the site" });
   await dialog.getByLabel("Show from").fill("2099-11-29T09:00");
   await expect(dialog).toContainText(
@@ -62,7 +61,8 @@ test("schedules a page on GitLab, which rebuilds the site at that time", async (
     ]);
 
   // Taking the schedule away removes the pipeline schedule too.
-  await row.getByRole("button", { name: "Schedule" }).click();
+  await row.getByRole("button", { name: "More actions" }).click();
+  await row.getByRole("menuitem", { name: "Schedule" }).click();
   await dialog.getByLabel("Show from").fill("");
   await dialog.getByRole("button", { name: "Publish" }).click();
   await expect(comingUp).toHaveCount(0);

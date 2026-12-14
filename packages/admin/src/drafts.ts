@@ -1,10 +1,12 @@
 import {
+  type Draft,
   DraftError,
   type DraftKeeper,
   type FileChange,
   type KeptDraft,
   memoryKeeper,
   SignInError,
+  type SiteDrafts,
 } from "@goodfellow-cms/core";
 import type { LoadState } from "./admin-context.js";
 
@@ -25,6 +27,66 @@ const SIGN_OUT_KEY = "goodfellow.drafts-sign-out";
  * put a draft back after it. Its key is no site's, since sites' keys are addresses.
  */
 const SIGNED_OUT = "\u0000signed-out";
+
+/**
+ * What the admin panel keeps a site's browser draft, and the draft it was working in, under: the site's address, and
+ * who signed in (`person`, their `login`) where anyone did, so someone else signing in on the same computer, after a
+ * sign-in ran out or a sign-out this browser never saw, never opens what another person kept. A space parts them,
+ * since addresses never have one. Logins are compared in any letter case, as `limitsFor()` and the reviewers' list
+ * compare them, so a person who signs in again as `Alice@example.org` rather than `alice@example.org` still finds
+ * theirs. Backends with no sign-in, such as demos and the development servers, give no one.
+ */
+export function draftKey(site: string, person?: string): string {
+  return person === undefined ? site : `${site} ${person.toLowerCase()}`;
+}
+
+/** The site's address in a key from `draftKey()`. */
+function siteOf(key: string): string {
+  const space = key.indexOf(" ");
+  return space === -1 ? key : key.slice(0, space);
+}
+
+/** Who a key from `draftKey()` was kept for, or `undefined` for a site with no sign-in or a key from before keys had one. */
+function personOf(key: string): string | undefined {
+  const space = key.indexOf(" ");
+  return space === -1 ? undefined : key.slice(space + 1);
+}
+
+/**
+ * Whether what's kept under `kept` is the same site's as `key` but someone else's, which a keeper for `key` forgets as
+ * it's made. Other sites served from the same address are left alone, since their next sign-in forgets them in turn,
+ * and so is what's kept for nobody (a site with no sign-in, such as the development servers, or a key from before
+ * keys had a person), which no keeper for a person ever reads.
+ */
+function someoneElses(kept: IDBValidKey, key: string): boolean {
+  if (typeof kept !== "string" || kept.startsWith("\u0000") || siteOf(kept) !== siteOf(key)) return false;
+  const person = personOf(kept);
+  return person !== undefined && person !== personOf(key);
+}
+
+/**
+ * The table's record of who last signed in on a site (the person in their key) and which sign-in generation (`turn`)
+ * it is, which their keeper writes as it forgets everyone else's drafts there. A keeper made for someone else before
+ * then, or made for the same person before someone else signed in between (A → B → A), keeps nothing after it. Its key
+ * is no site's, as `SIGNED_OUT`'s isn't.
+ */
+function signedInKey(site: string): string {
+  return `\u0000signed-in ${site}`;
+}
+
+interface SignedInRecord {
+  person: string;
+  turn: string;
+}
+
+function isSignedInRecord(value: unknown): value is SignedInRecord {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as SignedInRecord).person === "string" &&
+    typeof (value as SignedInRecord).turn === "string"
+  );
+}
 
 type MarkStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -69,9 +131,15 @@ function request<T>(pending: IDBRequest<T>): Promise<T> {
  * Keeps the draft of a site whose backend has no drafts of its own (a
  * full-stack site's server, a demo, the development servers) in the browser's
  * IndexedDB, which can hold uploads too large for local storage, so it stays
- * when the tab closes. `key` tells apart sites served from the same address.
- * Where the browser keeps nothing, such as in some private windows, it's kept
- * only while the page is open.
+ * when the tab closes. `key` (`draftKey()`) tells apart sites served from the
+ * same address, and who signed in. Where it names someone, the keeper forgets
+ * every draft kept on the site for anyone else as it's made, and keepers made
+ * for anyone else before it keep nothing more, so a draft doesn't wait
+ * in this browser for the next person to sign in after the sign-in it was kept
+ * under ran out, or after a sign-out this browser never saw (the site's own, or
+ * one whose site gives no address to sign out at). Where the browser keeps
+ * nothing, such as in some private windows, it's kept only while the page is
+ * open.
  */
 export function browserDraftKeeper(key: string): DraftKeeper {
   if (typeof indexedDB === "undefined") return closedOnSignOut(memoryKeeper());
@@ -92,26 +160,91 @@ export function browserDraftKeeper(key: string): DraftKeeper {
   // (only at an `http://` address other than this computer's), it's read straight away, and only local storage tells
   // a keeper made just before another tab's sign-out of it.
   const read = async () => request((await table("readonly")).get(SIGNED_OUT));
-  const signedOutAs = new Promise<unknown>((resolve, reject) => {
+  // Everyone else's drafts on this site go in the same turn, before this keeper reads or writes anything, and the
+  // site's record of who signed in (`signedInKey()`) becomes this person, so keepers made for anyone else before now
+  // keep nothing more. It's done as well as the browser lets it: where it can't, they stay in the table, but under
+  // keys no keeper of this person's ever reads. The trade-offs: two people signed in on one site in one browser at once
+  // lose each other's drafts, and a draft kept before drafts were kept for one person (under the site's address alone)
+  // is no longer opened, rather than given to whoever signs in first, since nothing says whose it was: it stays in the
+  // table, unread, until someone signs out here, which empties it (`forgetBrowserDrafts()`). Where nobody signs in on
+  // this computer after a sign-in ran out, the draft stays for its own person to sign in again and find, as kept
+  // changes do (`kept-edits.ts`), rather than going when it's needed most.
+  const person = personOf(key);
+  const signedIn = signedInKey(siteOf(key));
+  const forgetOthers = async (retry = false, expectedSignedOut?: unknown): Promise<string | undefined> => {
+    if (person === undefined) return undefined;
+    try {
+      const transaction = (await open()).transaction(TABLE, "readwrite");
+      const committed = new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error ?? new Error("The sign-in record couldn't be saved."));
+        transaction.onerror = () => reject(transaction.error);
+      });
+      committed.catch(() => {});
+      const store = transaction.objectStore(TABLE);
+      if (retry && (await request(store.get(SIGNED_OUT))) !== expectedSignedOut) return undefined;
+      const [keys, existing] = await Promise.all([request(store.getAllKeys()), request(store.get(signedIn))]);
+      if (
+        retry &&
+        existing !== undefined &&
+        (isSignedInRecord(existing) ? existing.person !== person : existing !== person)
+      ) {
+        return undefined;
+      }
+      const same = isSignedInRecord(existing) && existing.person === person;
+      const turn = same ? existing.turn : `${Date.now()}-${Math.random()}`;
+      const writes: Promise<unknown>[] = keys
+        .filter((kept) => someoneElses(kept, key))
+        .map((kept) => request(store.delete(kept)));
+      if (!same) writes.push(request(store.put({ person, turn } satisfies SignedInRecord, signedIn)));
+      await Promise.all([...writes, committed]);
+      return turn;
+    } catch {
+      return undefined;
+    }
+  };
+  let capturedTurn: string | undefined;
+  const ready = new Promise<unknown>((resolve, reject) => {
+    const init = async () => {
+      capturedTurn = await forgetOthers();
+      return read();
+    };
     webLock(async () => {
-      await read().then(resolve, reject);
+      await init().then(resolve, reject);
     }).then((tookTurn) => {
-      if (!tookTurn) read().then(resolve, reject);
+      if (!tookTurn) init().then(resolve, reject);
     }, reject);
   });
-  signedOutAs.catch(() => {});
-  /** Whether no sign-out has come since the keeper was made, read in the transaction that goes on to use the table. */
-  const unchanged = async (store: IDBObjectStore) => (await request(store.get(SIGNED_OUT))) === (await signedOutAs);
+  ready.catch(() => {});
+  /**
+   * Whether no sign-out has come since the keeper was made, and nobody else has signed in on the site since, read in
+   * the transaction that goes on to use the table. Comparing the captured sign-in generation (`capturedTurn`) keeps an
+   * older keeper for A invalid even after A → B → A sign-ins, while keepers created for the current person reuse the
+   * same generation.
+   */
+  const unchanged = async (store: IDBObjectStore, signedOut: unknown) => {
+    if ((await request(store.get(SIGNED_OUT))) !== signedOut) return false;
+    if (person === undefined) return true;
+    const last = await request(store.get(signedIn));
+    if (capturedTurn !== undefined) {
+      return isSignedInRecord(last) && last.person === person && last.turn === capturedTurn;
+    }
+    return last === undefined || (isSignedInRecord(last) ? last.person === person : last === person);
+  };
   return closedOnSignOut({
     load: async () => {
-      await signedOutAs;
+      const signedOut = await ready;
+      if (person !== undefined && capturedTurn === undefined) capturedTurn = await forgetOthers(true, signedOut);
       const store = await table("readonly");
-      return (await unchanged(store)) ? ((await request(store.get(key))) as KeptDraft | undefined) : undefined;
+      return (await unchanged(store, signedOut))
+        ? ((await request(store.get(key))) as KeptDraft | undefined)
+        : undefined;
     },
     save: async (draft) => {
-      await signedOutAs;
+      const signedOut = await ready;
+      if (person !== undefined && capturedTurn === undefined) capturedTurn = await forgetOthers(true, signedOut);
       const store = await table("readwrite");
-      if (!(await unchanged(store))) {
+      if (!(await unchanged(store, signedOut))) {
         if (draft) throw forgottenDraft();
         return;
       }
@@ -122,11 +255,15 @@ export function browserDraftKeeper(key: string): DraftKeeper {
 }
 
 /**
- * What a keeper made before a sign-out gives where it's asked to keep a draft after it: an error, so the editor isn't
- * told it was saved. Throwing a draft away (`save(undefined)`) isn't refused, since nothing is kept either way.
+ * What a keeper made before a sign-out, or before someone else signed in on its site, gives where it's asked to keep a
+ * draft after it: an error, so the editor isn't told it was saved. Throwing a draft away (`save(undefined)`) isn't
+ * refused, since nothing is kept either way.
  */
 function forgottenDraft(): DraftError {
-  return new DraftError("not-found", "The drafts kept in this browser were forgotten when someone signed out.");
+  return new DraftError(
+    "not-found",
+    "The drafts kept in this browser were forgotten when someone signed out, or someone else signed in.",
+  );
 }
 
 /** Counts sign-outs, so a keeper made before one keeps nothing after it. */
@@ -249,11 +386,13 @@ async function clearDraftTable(signOut = false): Promise<void> {
         store.put(`${Date.now()}-${Math.random()}`, SIGNED_OUT);
         return;
       }
-      const reading = store.get(SIGNED_OUT);
-      reading.onsuccess = () => {
-        const last = reading.result;
-        store.clear();
-        if (last !== undefined) store.put(last, SIGNED_OUT);
+      // Keep metadata records (`\u0000`-prefixed: `SIGNED_OUT` and per-site `signedInKey()` records) so retrying an
+      // unfinished clear deletes only drafts and preserves who signed in since.
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => {
+        for (const key of keys.result) {
+          if (typeof key !== "string" || !key.startsWith("\u0000")) store.delete(key);
+        }
       };
     });
   } finally {
@@ -336,19 +475,82 @@ function localStorageOrNone(): Storage | undefined {
   }
 }
 
-/** The draft this browser was working in on a site, so it opens again when the admin panel does. */
-export function rememberedDraft(site: string): string | undefined {
+/**
+ * The draft this browser was working in on a site, so it opens again when the admin panel does, under `key`
+ * (`draftKey()`): only for the person who was working in it. Where `key` names someone, which drafts anyone else was
+ * working in on the site is forgotten, as `browserDraftKeeper()` forgets their drafts. `shared` says the drafts are
+ * the host's own, on branches every editor of the site sees: there the draft remembered before drafts were remembered
+ * for one person (under the site's address alone) is carried over to this person rather than forgotten, since it only
+ * names a branch they can open anyway.
+ */
+export function rememberedDraft(key: string, { shared = false }: { shared?: boolean } = {}): string | undefined {
   try {
-    return localStorage.getItem(`${CURRENT_KEY}:${site}`) ?? undefined;
+    const person = personOf(key);
+    if (person !== undefined) {
+      const site = siteOf(key);
+      const before = localStorage.getItem(`${CURRENT_KEY}:${site}`);
+      if (shared && before) {
+        if (localStorage.getItem(`${CURRENT_KEY}:${key}`) === null)
+          localStorage.setItem(`${CURRENT_KEY}:${key}`, before);
+        localStorage.removeItem(`${CURRENT_KEY}:${site}`);
+      }
+      const others: string[] = [];
+      for (let index = 0; index < localStorage.length; index++) {
+        const stored = localStorage.key(index);
+        if (stored?.startsWith(`${CURRENT_KEY}:`) && someoneElses(stored.slice(CURRENT_KEY.length + 1), key)) {
+          others.push(stored);
+        }
+      }
+      for (const stored of others) localStorage.removeItem(stored);
+    }
+    return localStorage.getItem(`${CURRENT_KEY}:${key}`) ?? undefined;
   } catch {
     return undefined;
   }
 }
 
-export function rememberDraft(site: string, name: string | undefined): void {
+/**
+ * Opens again the draft this browser was working in on a site under `key` (`rememberedDraft()`, with `shared` as it
+ * takes it), where it's still there, with the names of the site's drafts, or `undefined` where `cancelled` says the
+ * admin panel has moved on, such as to someone else's sign-in. `cancelled` is asked as soon as the list comes back,
+ * before `rememberedDraft()` forgets which drafts anyone else was working in, so a person who signed out while their
+ * list was slow never forgets the draft of whoever signed in after them, and again once the draft has opened. Which
+ * draft it was is forgotten only where the list came back without it: where listing or opening failed, as where the
+ * sign-in ran out or the network did, it's kept, to open once the person has signed in again.
+ */
+export async function restoreDraft(
+  drafts: Pick<SiteDrafts, "list" | "open">,
+  key: string,
+  cancelled: () => boolean,
+  options: { shared?: boolean } = {},
+): Promise<{ names: string[]; opened: Draft | undefined } | undefined> {
+  let names: string[] = [];
+  let listed = true;
   try {
-    if (name) localStorage.setItem(`${CURRENT_KEY}:${site}`, name);
-    else localStorage.removeItem(`${CURRENT_KEY}:${site}`);
+    names = await drafts.list();
+  } catch {
+    listed = false;
+  }
+  if (cancelled()) return undefined;
+  const remembered = rememberedDraft(key, options);
+  let opened: Draft | undefined;
+  let gone = listed;
+  if (remembered && names.includes(remembered)) {
+    try {
+      opened = await drafts.open(remembered);
+    } catch {
+      gone = false;
+    }
+  }
+  if (cancelled()) return undefined;
+  if (!opened && gone) rememberDraft(key, undefined);
+  return { names, opened };
+}
+
+export function rememberDraft(key: string, name: string | undefined): void {
+  try {
+    if (name) localStorage.setItem(`${CURRENT_KEY}:${key}`, name);
+    else localStorage.removeItem(`${CURRENT_KEY}:${key}`);
   } catch {
     // Without storage, the draft is still listed, and can be opened again.
   }

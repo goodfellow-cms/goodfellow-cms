@@ -10,8 +10,10 @@
  * lockfile jobs); a theme's is checked as the site builds (`checkEarlyTheme()`).
  */
 import { execFile, spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { join, win32 } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, win32 } from "node:path";
 import { promisify } from "node:util";
 import { INSTALLED_PLUGINS_FILE, THEME_FILE } from "./content/paths.js";
 import type { FileChange } from "./content/store.js";
@@ -24,6 +26,7 @@ import {
   earlyInstallsIn,
   type ProvenanceProblem,
 } from "./early-installs.js";
+import { hasLegacyPeerDeps, type LegacyPeerDepsOptions } from "./lockfile-check.js";
 import { getPackageJson, oldEnough, type PackageFetch, packageMetadataUrl, RELEASE_AGE_DAYS } from "./npm-packages.js";
 import { parseInstalledPlugins } from "./plugin-packages.js";
 import {
@@ -281,15 +284,59 @@ function lockedRelease(lock: Record<string, unknown> | undefined, name: string):
   return typeof entry?.version === "string" ? entry.version : undefined;
 }
 
-/** Whether the lockfile has every package and range `package.json` names, as `LOCKFILE_CHECK` asks. */
-export function lockfileMatches(site: Record<string, unknown>, lock: Record<string, unknown> | undefined): boolean {
-  const root = (lock?.packages as Record<string, Record<string, unknown>> | undefined)?.[""];
+/**
+ * Whether the lockfile has every package and range `package.json` names, as
+ * `LOCKFILE_CHECK` asks: in its root's entry, and each as an entry of its own
+ * under `node_modules/`, but for a peer npm doesn't install (one marked
+ * optional, or any where npm's effective config — environment, `npmrc`, user,
+ * or global config — sets `legacy-peer-deps`).
+ */
+export function lockfileMatches(
+  site: Record<string, unknown>,
+  lock: Record<string, unknown> | undefined,
+  npmrc = "",
+  options?: LegacyPeerDepsOptions,
+): boolean {
+  const packages = (lock?.packages ?? {}) as Record<string, Record<string, unknown>>;
+  const root = packages[""];
   if (!root) return false;
   const same = (a: unknown, b: unknown) =>
     JSON.stringify(Object.entries((a as object) ?? {}).sort()) ===
     JSON.stringify(Object.entries((b as object) ?? {}).sort());
-  return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].every((key) =>
-    same(site[key], root[key]),
+  const env = options?.env ?? process.env;
+  const home = options?.home ?? env.HOME ?? env.USERPROFILE ?? homedir();
+  const globalPrefix =
+    options?.globalPrefix ??
+    (process.platform === "win32"
+      ? env.APPDATA
+        ? join(env.APPDATA, "npm")
+        : dirname(process.execPath)
+      : env.PREFIX || dirname(dirname(process.execPath)));
+  const readConfig =
+    options?.readFile ??
+    ((filePath: string) => {
+      try {
+        return readFileSync(filePath, "utf8");
+      } catch {
+        return undefined;
+      }
+    });
+  const legacy = hasLegacyPeerDeps(npmrc, {
+    ...options,
+    env,
+    home,
+    globalPrefix,
+    readFile: readConfig,
+  });
+  const meta = (site.peerDependenciesMeta ?? {}) as Record<string, { optional?: unknown } | undefined>;
+  const unneeded = (key: string, name: string) =>
+    key === "peerDependencies" && (legacy || meta[name]?.optional === true);
+  return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].every(
+    (key) =>
+      same(site[key], root[key]) &&
+      Object.keys((site[key] as object) ?? {}).every(
+        (name) => unneeded(key, name) || Object.hasOwn(packages, `node_modules/${name}`),
+      ),
   );
 }
 
@@ -313,7 +360,8 @@ export async function writeEarlyLockfile(
   const packageText = await readFile(packagePath, "utf8");
   const site = JSON.parse(packageText) as Record<string, unknown> & { dependencies?: Record<string, string> };
   const lock = await readJson(join(root, "package-lock.json"));
-  if (lockfileMatches(site, lock)) return { written: false, early: [] };
+  const npmrc = await readFile(join(root, ".npmrc"), "utf8").catch(() => "");
+  if (lockfileMatches(site, lock, npmrc)) return { written: false, early: [] };
 
   const record = parseInstalledPlugins(
     await readFile(join(root, INSTALLED_PLUGINS_FILE), "utf8").catch(() => undefined),

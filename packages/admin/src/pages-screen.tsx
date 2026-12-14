@@ -27,7 +27,7 @@ import { navigate, pageEditorHref } from "./router.js";
 import { ComingUp, ScheduleFields, ScheduleStatus, scheduleSettingsChanges } from "./schedule.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { PageTranslations, unlinkTranslations } from "./translations.js";
-import { Button, Dialog, TextField } from "./ui.js";
+import { ActionMenu, type ActionMenuItem, Button, Dialog, TextField } from "./ui.js";
 
 const addressErrors: Record<AddressProblem, StringKey> = {
   invalid: "address.invalid",
@@ -331,7 +331,12 @@ export function PagesScreen() {
       <ComingUp content={content} />
 
       {content.pages.length === 0 ? (
-        <p>{t("pages.empty")}</p>
+        <div className="gfa-empty-state">
+          <p>{t("pages.empty")}</p>
+          <Button variant="primary" onClick={() => setDialog({ type: "new" })}>
+            {t("pages.new")}
+          </Button>
+        </div>
       ) : (
         <table className="gfa-table">
           <thead>
@@ -347,6 +352,38 @@ export function PagesScreen() {
             {content.pages.map((page) => {
               // Pages outside what someone may change open to be looked at, without the rest.
               const changeable = mayChange(content, limits, { kind: "page", path: page.path });
+              const menuItems: ActionMenuItem[] = [
+                ...(changeable
+                  ? [
+                      {
+                        label: t("pages.move"),
+                        onSelect: () => setDialog({ type: "move", page }),
+                        disabled: page.path === "/",
+                      },
+                    ]
+                  : []),
+                {
+                  label: t("pages.duplicate"),
+                  onSelect: () => setDialog({ type: "duplicate", page }),
+                },
+                ...(changeable
+                  ? [
+                      {
+                        label: t("pages.schedule"),
+                        onSelect: () => setDialog({ type: "schedule", page }),
+                        disabled: page.path === "/",
+                      },
+                      {
+                        label: t("pages.delete"),
+                        onSelect: () => setDialog({ type: "delete", page }),
+                        disabled: page.path === "/",
+                        danger: true,
+                        dividerBefore: true,
+                        title: page.path === "/" ? t("pages.homeCantDelete") : undefined,
+                      },
+                    ]
+                  : []),
+              ];
               return (
                 <tr key={page.path}>
                   <td>
@@ -375,37 +412,7 @@ export function PagesScreen() {
                         {t("pages.view")}
                       </a>
                     )}
-                    {changeable && (
-                      <Button
-                        variant="ghost"
-                        onClick={() => setDialog({ type: "move", page })}
-                        disabled={page.path === "/"}
-                      >
-                        {t("pages.move")}
-                      </Button>
-                    )}
-                    <Button variant="ghost" onClick={() => setDialog({ type: "duplicate", page })}>
-                      {t("pages.duplicate")}
-                    </Button>
-                    {changeable && (
-                      <>
-                        <Button
-                          variant="ghost"
-                          onClick={() => setDialog({ type: "schedule", page })}
-                          disabled={page.path === "/"}
-                        >
-                          {t("pages.schedule")}
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          onClick={() => setDialog({ type: "delete", page })}
-                          disabled={page.path === "/"}
-                          title={page.path === "/" ? t("pages.homeCantDelete") : undefined}
-                        >
-                          {t("pages.delete")}
-                        </Button>
-                      </>
-                    )}
+                    <ActionMenu label={t("action.more")} items={menuItems} />
                   </td>
                 </tr>
               );

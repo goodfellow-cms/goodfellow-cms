@@ -1,5 +1,6 @@
 import { COLOR_SCHEME_ATTRIBUTE } from "./color-scheme.js";
 import { type FontCategory, THEME_COLORS, type Theme, type ThemeColor } from "./content/schemas.js";
+import { colorAlpha, ensureContrast, overBackground } from "./contrast.js";
 import { customFont, customFontFaces, fontCategory } from "./custom-fonts.js";
 
 /** The theme used for anything a site doesn't set. Neutral grays, so any brand color works on top. */
@@ -18,7 +19,7 @@ export const DEFAULT_THEME_COLORS: Record<ThemeColor, string> = {
   border: "#e5e5e5",
 };
 
-/** The dark mode colors used for anything a site doesn't set: shadcn/ui's neutral dark theme. */
+/** The dark mode colors used for anything a site doesn't set: neutral dark surfaces with visible borders. */
 export const DEFAULT_DARK_THEME_COLORS: Record<ThemeColor, string> = {
   background: "#0a0a0a",
   foreground: "#fafafa",
@@ -26,11 +27,11 @@ export const DEFAULT_DARK_THEME_COLORS: Record<ThemeColor, string> = {
   primaryForeground: "#171717",
   secondary: "#262626",
   secondaryForeground: "#fafafa",
-  muted: "#262626",
+  muted: "#171717",
   mutedForeground: "#a3a3a3",
   accent: "#262626",
   accentForeground: "#fafafa",
-  border: "#262626",
+  border: "#3f3f46",
 };
 
 /**
@@ -184,9 +185,9 @@ export function themeToCss(
     fontFaces?: boolean;
   } = {},
 ): string {
-  const declarations = THEME_COLORS.map(
-    (name) => `--${kebab(name)}:${theme.colors[name] ?? DEFAULT_THEME_COLORS[name]}`,
-  );
+  const color = (name: ThemeColor) => theme.colors[name] ?? DEFAULT_THEME_COLORS[name];
+  const declarations = THEME_COLORS.map((name) => `--${kebab(name)}:${color(name)}`);
+  declarations.push(...fieldEdge(color("border"), color("background")));
   const darkRules = theme.darkMode ? darkModeCss(theme) : "";
   declarations.push(`--radius:${theme.radius ?? DEFAULT_RADIUS}`);
   const { heading, body } = theme.fonts;
@@ -200,6 +201,23 @@ export function themeToCss(
   return escapeStyleText(`${faces}${standIns?.css ?? ""}:root{${declarations.join(";")}}${darkRules}`);
 }
 
+/** The contrast WCAG asks for between a control's edge and what's around it (1.4.11, non-text contrast). */
+export const CONTROL_CONTRAST = 3;
+
+/**
+ * `--gf-field`, form fields' edge (`border-field` in `@goodfellow-cms/react/theme.css`): the theme's border color as
+ * it shows over the background (opaque, where it lets the background through), made only as much darker or lighter as
+ * WCAG's 3:1 against the background needs, so a border that already stands out stays as it is. Where either color
+ * can't be read, such as a color name, or the background lets what's behind it through, so the color fields show over
+ * isn't known, it's left out, so the stylesheet's own mix of the text and background colors is used instead, or, given `otherwise`, set to that: dark mode's rules give `initial`, which takes back the light
+ * colors' value, so the stylesheet's mix is used there too.
+ */
+function fieldEdge(border: string, background: string, otherwise?: string): string[] {
+  const edge = colorAlpha(background) === 1 ? overBackground(border, background) : undefined;
+  if (edge === undefined) return otherwise === undefined ? [] : [`--gf-field:${otherwise}`];
+  return [`--gf-field:${ensureContrast(edge, background, CONTROL_CONTRAST)}`];
+}
+
 /** A color in dark mode: the site's own, or the default. */
 export function darkThemeColor(theme: Theme, name: ThemeColor): string {
   return theme.darkColors?.[name] ?? DEFAULT_DARK_THEME_COLORS[name];
@@ -210,7 +228,11 @@ export function darkThemeColor(theme: Theme, name: ThemeColor): string {
  * preview shows the site light, and whenever a preview shows it dark.
  */
 function darkModeCss(theme: Theme): string {
-  const colors = THEME_COLORS.map((name) => `--${kebab(name)}:${darkThemeColor(theme, name)}`).join(";");
+  const color = (name: ThemeColor) => darkThemeColor(theme, name);
+  const colors = [
+    ...THEME_COLORS.map((name) => `--${kebab(name)}:${color(name)}`),
+    ...fieldEdge(color("border"), color("background"), "initial"),
+  ].join(";");
   const attribute = (value: string) => `[${COLOR_SCHEME_ATTRIBUTE}="${value}"]`;
   return [
     `:root{color-scheme:light dark}`,

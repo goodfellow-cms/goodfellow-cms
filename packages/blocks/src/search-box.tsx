@@ -54,7 +54,7 @@ export function SearchBox({
         placeholder={placeholder}
         className={part(
           "gf-search-input",
-          "w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-2 focus:outline-primary",
+          "w-full rounded-md border border-field bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
         )}
       />
       <p className="sr-only" aria-live="polite" data-gf-search-status="" />

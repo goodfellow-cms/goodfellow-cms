@@ -85,17 +85,40 @@ export const MEDIA_FOLDER = "media/";
  * control characters, which a store reading it as an address or a path on the
  * phone could take for a way out of its folder, or an address for another file
  * than the one it's kept as (`apiAddress()` would ask for `a` for `a#b.json`),
- * and never the manifest's own name.
+ * and never the manifest's own name, nor in a folder of that name, in any case
+ * or spelling (`folded()`), since a phone's files can be case-insensitive,
+ * where `Manifest.json` is the same file, and a folder there would leave no
+ * room for the manifest.
  */
 export function isKeptName(name: unknown): name is string {
   return (
     typeof name === "string" &&
-    name !== MANIFEST_FILE &&
     name.length <= 1024 &&
+    folded(name).split("/")[0] !== MANIFEST_FILE &&
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses.
     !/[\\%:?#\u0000-\u001f\u007f]/.test(name) &&
     name.split("/").every((part) => part !== "" && part !== "." && part !== "..")
   );
+}
+
+/**
+ * A name as a case-insensitive file system may compare it, or more strictly: its compatibility form (so `ſ` is `s`,
+ * as case folding has it), in lower case.
+ */
+function folded(name: string): string {
+  return name.normalize("NFKC").toLowerCase();
+}
+
+/** The media folder's own name, without its slash. */
+const MEDIA_NAME = MEDIA_FOLDER.slice(0, -1);
+
+/**
+ * Whether `name` is a content API file the app may keep (`isKeptName()`), and neither the media folder nor in it, in
+ * any case, where it could take the place of a downloaded picture or of the folder they're kept in, or be removed as a
+ * picture no page shows. The content API never puts its files there.
+ */
+export function isContentName(name: unknown): name is string {
+  return isKeptName(name) && folded(name).split("/")[0] !== MEDIA_NAME;
 }
 
 /** The content API's address on the site: `/api/` under its address. */
@@ -114,9 +137,25 @@ function languageOf(manifest: ApiManifest, language: string): ApiManifest["langu
   return Object.hasOwn(manifest.languages, language) ? manifest.languages[language] : undefined;
 }
 
-/** Whether every file a manifest names is one the app may keep (`isKeptName()`), so none can reach outside its copy. */
+/**
+ * Whether every file a manifest names is one the app may keep (`isContentName()`), so none can reach outside its copy
+ * or take the place of its manifest or pictures, and whether a phone can keep them all: no two the same but for case
+ * or spelling (`folded()`), which a case-insensitive file system keeps as one file, and none named as a folder another
+ * is in (`a` and `a/b.json`), where a file and a folder can't both be.
+ */
 function namesKeptFiles(manifest: ApiManifest): boolean {
-  return [...hashes(manifest).keys()].every(isKeptName);
+  const names = [...hashes(manifest).keys()];
+  if (!names.every(isContentName)) return false;
+  const files = new Set<string>();
+  const folders = new Set<string>();
+  for (const name of names) {
+    const parts = folded(name).split("/");
+    const file = parts.join("/");
+    if (files.has(file) || folders.has(file)) return false;
+    files.add(file);
+    for (let at = 1; at < parts.length; at++) folders.add(parts.slice(0, at).join("/"));
+  }
+  return [...files].every((file) => !folders.has(file));
 }
 
 /**
@@ -305,19 +344,86 @@ export async function syncSite(options: SyncOptions): Promise<SyncResult> {
   } catch {
     return { ...(kept && { manifest: kept }), changed: [], removed: [], problem: "offline" };
   }
-  for (const [name, text] of texts) {
-    await storage.write(name, text);
-    stored.add(name);
-    changed.push(name);
-  }
-  // Then files the site no longer has, or whose content changed and that weren't downloaded again.
+  // Files the site no longer has, or whose content changed and that weren't downloaded again: only those whose path
+  // conflicts with a new write (such as `pages/About.json` renamed `pages/about.json` on a case-insensitive file
+  // system, or a file where a folder is now needed) go before writing; unrelated removals wait until every new write
+  // succeeds. Conflicting files are backed up before removal and restored if writing fails, so a failed sync leaves
+  // the old manifest with all of its pages intact.
+  const pathMatcher = (names: Iterable<string>): ((candidate: string) => boolean) => {
+    const files = new Set<string>();
+    const folders = new Set<string>();
+    for (const name of names) {
+      const parts = folded(name).split("/");
+      files.add(parts.join("/"));
+      for (let at = 1; at < parts.length; at++) folders.add(parts.slice(0, at).join("/"));
+    }
+    return (candidate: string) => {
+      const parts = folded(candidate).split("/");
+      const file = parts.join("/");
+      if (files.has(file) || folders.has(file)) return true;
+      for (let at = 1; at < parts.length; at++) {
+        if (files.has(parts.slice(0, at).join("/"))) return true;
+      }
+      return false;
+    };
+  };
+  const conflictsWithWrite = pathMatcher(texts.keys());
+  const earlyRemovals: string[] = [];
+  const deferredRemovals: string[] = [];
   for (const name of [...stored]) {
     if (name === MANIFEST_FILE || name.startsWith(MEDIA_FOLDER) || texts.has(name)) continue;
     if (after.get(name) !== before.get(name)) {
+      if (conflictsWithWrite(name)) earlyRemovals.push(name);
+      else deferredRemovals.push(name);
+    }
+  }
+  const earlyBackups = new Map<string, string>();
+  for (const name of earlyRemovals) {
+    const text = await storage.read(name);
+    if (text !== undefined) earlyBackups.set(name, text);
+  }
+  const removedEarly: string[] = [];
+  const writtenNew: string[] = [];
+  try {
+    for (const name of earlyRemovals) {
       await storage.remove(name);
+      removedEarly.push(name);
       removed.push(name);
       stored.delete(name);
     }
+    for (const [name, text] of texts) {
+      await storage.write(name, text);
+      if (!before.has(name)) writtenNew.push(name);
+      stored.add(name);
+      changed.push(name);
+    }
+  } catch (error) {
+    if (removedEarly.length > 0) {
+      const conflictsWithBackup = pathMatcher(removedEarly);
+      for (const name of writtenNew) {
+        if (!conflictsWithBackup(name)) continue;
+        try {
+          await storage.remove(name);
+        } catch {
+          // Best-effort rollback: keep restoring the rest and surface the original write error.
+        }
+      }
+      for (const name of removedEarly) {
+        const backup = earlyBackups.get(name);
+        if (backup === undefined) continue;
+        try {
+          await storage.write(name, backup);
+        } catch {
+          // Best-effort rollback: surface the original write error.
+        }
+      }
+    }
+    throw error;
+  }
+  for (const name of deferredRemovals) {
+    await storage.remove(name);
+    removed.push(name);
+    stored.delete(name);
   }
 
   /** Replaced media whose new file couldn't be downloaded, which keep their old hash so the next sync tries again. */
@@ -339,25 +445,38 @@ export async function syncSite(options: SyncOptions): Promise<SyncResult> {
       const now = manifest.media?.[address];
       return kept?.media !== undefined && now !== undefined && was !== now;
     };
-    await inTurn(
-      [...shown].filter((file) => !stored.has(file) || replaced(file)),
-      async (file) => {
-        try {
-          await download(siteAddress(site, manifest, `/media/${file.slice(MEDIA_FOLDER.length)}`), file);
-          changed.push(file);
-        } catch {
-          // A picture that can't be downloaded shows from the site while the app is online.
-          const address = `/media/${file.slice(MEDIA_FOLDER.length)}`;
-          const was = kept?.media?.[address];
-          if (stored.has(file) && was !== undefined) stale.set(address, was);
-        }
-      },
-    );
-    for (const file of stored) {
+    const toDownload = [...shown].filter((file) => !stored.has(file) || replaced(file));
+    // Remove only media aliases that conflict with files about to be downloaded (e.g. case-only renames), and defer
+    // unrelated removals until downloads finish so the displayed copy keeps its local images while downloads wait.
+    const conflictsWithDownload = pathMatcher(toDownload);
+    const earlyMediaRemovals: string[] = [];
+    const deferredMediaRemovals: string[] = [];
+    for (const file of [...stored]) {
       if (file.startsWith(MEDIA_FOLDER) && !shown.has(file)) {
-        await storage.remove(file);
-        removed.push(file);
+        if (conflictsWithDownload(file)) earlyMediaRemovals.push(file);
+        else deferredMediaRemovals.push(file);
       }
+    }
+    for (const file of earlyMediaRemovals) {
+      await storage.remove(file);
+      removed.push(file);
+      stored.delete(file);
+    }
+    await inTurn(toDownload, async (file) => {
+      try {
+        await download(siteAddress(site, manifest, `/media/${file.slice(MEDIA_FOLDER.length)}`), file);
+        changed.push(file);
+      } catch {
+        // A picture that can't be downloaded shows from the site while the app is online.
+        const address = `/media/${file.slice(MEDIA_FOLDER.length)}`;
+        const was = kept?.media?.[address];
+        if (stored.has(file) && was !== undefined) stale.set(address, was);
+      }
+    });
+    for (const file of deferredMediaRemovals) {
+      await storage.remove(file);
+      removed.push(file);
+      stored.delete(file);
     }
   }
 
@@ -380,7 +499,7 @@ export interface SiteFiles {
 
 /** A kept file, or `undefined` where it's missing or can't be read, as a corrupt one would be, so it's downloaded again. */
 async function readJson<T>(storage: ContentStorage, name: string): Promise<T | undefined> {
-  if (name !== MANIFEST_FILE && !isKeptName(name)) return undefined;
+  if (name !== MANIFEST_FILE && !isContentName(name)) return undefined;
   try {
     const text = await storage.read(name);
     return text ? (JSON.parse(text) as T) : undefined;
@@ -479,7 +598,7 @@ export async function loadPage(
   path: string,
 ): Promise<ApiPageFile | undefined> {
   const page = findPage(manifest, path);
-  if (!page || !isKeptName(page.file)) return undefined;
+  if (!page || !isContentName(page.file)) return undefined;
   const kept = await readJson<ApiPageFile>(options.storage, page.file);
   if (kept) return kept;
   try {
