@@ -23,12 +23,28 @@ const ROOT = join(import.meta.dirname, "../../..");
 const NODE_TIMEOUT = 180_000;
 
 describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
-  async function check(site: unknown, lock?: unknown): Promise<boolean> {
+  async function check(
+    site: unknown,
+    lock?: unknown,
+    npmrc?: string,
+    env?: Record<string, string | undefined>,
+  ): Promise<boolean> {
     const dir = await mkdtemp(join(tmpdir(), "goodfellow-lockfile-"));
     try {
       await writeFile(join(dir, "package.json"), JSON.stringify(site));
+      if (npmrc !== undefined) await writeFile(join(dir, ".npmrc"), npmrc);
       if (lock !== undefined) await writeFile(join(dir, "package-lock.json"), JSON.stringify(lock));
-      execFileSync(process.execPath, ["-e", LOCKFILE_CHECK], { cwd: dir, stdio: "ignore" });
+      const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^npm_config_/i.test(k)));
+      execFileSync(process.execPath, ["-e", LOCKFILE_CHECK], {
+        cwd: dir,
+        stdio: "ignore",
+        env: {
+          ...cleanEnv,
+          npm_config_userconfig: join(dir, ".no-user-npmrc"),
+          npm_config_globalconfig: join(dir, ".no-global-npmrc"),
+          ...env,
+        },
+      });
       return true;
     } catch {
       return false;
@@ -50,6 +66,9 @@ describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
           dependencies: { clsx: "2.1.1", react: "19.3.0" },
           devDependencies: { goodfellow: "0.40.0" },
         },
+        "node_modules/clsx": { version: "2.1.1" },
+        "node_modules/react": { version: "19.3.0" },
+        "node_modules/goodfellow": { version: "0.40.0" },
       },
     };
     expect(await check(site, lock)).toBe(true);
@@ -58,6 +77,73 @@ describe("the lockfile check", { timeout: NODE_TIMEOUT }, () => {
     ).toBe(false);
     expect(await check({ ...site, devDependencies: { goodfellow: "0.40.1" } }, lock)).toBe(false);
     expect(await check(site)).toBe(false);
+  });
+
+  it("fails where a package package.json names has no entry of its own, so the lockfile is written again", async () => {
+    const site = { name: "site", dependencies: { react: "19.3.0" } };
+    const root = { name: "site", dependencies: { react: "19.3.0" } };
+    expect(await check(site, { packages: { "": root } })).toBe(false);
+    expect(await check(site, { packages: { "": root, "node_modules/react": { version: "19.3.0" } } })).toBe(true);
+  });
+
+  it("needs no entry for a peer npm doesn't install: one marked optional, or any with legacy-peer-deps", async () => {
+    const peers = { name: "site", peerDependencies: { react: "19.3.0" } };
+    const lock = { packages: { "": peers } };
+    // npm installs a required peer, so its entry is needed.
+    expect(await check(peers, lock)).toBe(false);
+    expect(await check({ ...peers, peerDependenciesMeta: { react: { optional: true } } }, lock)).toBe(true);
+    expect(await check(peers, lock, "fund=false\nlegacy-peer-deps = true\n")).toBe(true);
+    expect(await check(peers, lock, 'legacy-peer-deps="true"\n')).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps='true'\n")).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps=true # comment\n")).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps=true ; comment\n")).toBe(true);
+    expect(await check(peers, lock, 'legacy-peer-deps="true" # comment\r\n')).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps\n")).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps=\n")).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps=false\nlegacy-peer-deps=true\n")).toBe(true);
+    expect(await check(peers, lock, "legacy-peer-deps=false\n")).toBe(false);
+    expect(await check(peers, lock, 'legacy-peer-deps="false"\n')).toBe(false);
+    expect(await check(peers, lock, "legacy-peer-deps='false'\n")).toBe(false);
+    expect(await check(peers, lock, "legacy-peer-deps=false # comment\n")).toBe(false);
+    expect(await check(peers, lock, "legacy-peer-deps=true\nlegacy-peer-deps=false\n")).toBe(false);
+    expect(await check(peers, lock, "# legacy-peer-deps=true\n")).toBe(false);
+    expect(await check(peers, lock, "[section]\nlegacy-peer-deps=true\n")).toBe(false);
+    expect(LOCKFILE_CHECK).not.toContain("'");
+    expect(LOCKFILE_CHECK).not.toContain("$");
+
+    // npm precedence: env > project > user > global.
+    const cfgDir = await mkdtemp(join(tmpdir(), "goodfellow-npmrc-"));
+    try {
+      const userRc = join(cfgDir, "user.npmrc");
+      const globalRc = join(cfgDir, "global.npmrc");
+      await writeFile(userRc, "legacy-peer-deps=true\n");
+      await writeFile(globalRc, "legacy-peer-deps=true\n");
+      expect(await check(peers, lock, "", { npm_config_legacy_peer_deps: "true" })).toBe(true);
+      expect(await check(peers, lock, "legacy-peer-deps=true\n", { NPM_CONFIG_LEGACY_PEER_DEPS: "false" })).toBe(false);
+      expect(await check(peers, lock, "", { npm_config_userconfig: userRc })).toBe(true);
+      expect(await check(peers, lock, "legacy-peer-deps=false\n", { npm_config_userconfig: userRc })).toBe(false);
+      expect(
+        await check(peers, lock, "", {
+          npm_config_userconfig: join(cfgDir, "missing"),
+          npm_config_globalconfig: globalRc,
+        }),
+      ).toBe(true);
+      await writeFile(userRc, "legacy-peer-deps=false\n");
+      expect(await check(peers, lock, "", { npm_config_userconfig: userRc, npm_config_globalconfig: globalRc })).toBe(
+        false,
+      );
+      // Interpolates ${NAME} in userconfig paths before ~/ expansion, leaving undefined vars unchanged.
+      await writeFile(userRc, "legacy-peer-deps=true\n");
+      expect(
+        await check(peers, lock, "", { npm_config_userconfig: `\${NPM_CFG_DIR}/user.npmrc`, NPM_CFG_DIR: cfgDir }),
+      ).toBe(true);
+      expect(await check(peers, lock, "", { npm_config_userconfig: `\${UNSET_NPM_CFG_DIR}/user.npmrc` })).toBe(false);
+      // Matches npm's boolean conversion-before-interpolation order: interpolated "false" stays truthy, "" is falsy.
+      expect(await check(peers, lock, `legacy-peer-deps=\${LEGACY}\n`, { LEGACY: "false" })).toBe(true);
+      expect(await check(peers, lock, `legacy-peer-deps=\${LEGACY}\n`, { LEGACY: "" })).toBe(false);
+    } finally {
+      await rm(cfgDir, { recursive: true, force: true });
+    }
   });
 });
 
