@@ -423,7 +423,7 @@ checks, and media. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   with `readBytes()` so the canvas may read them back, and saves them through the usual upload (`useUploadMedia()`) as a
   new image (`croppedName()`) or in place of the original. Its arithmetic is `crop.ts` (`fittedBox()`, `movedBox()`,
   `resizedBox()`, `cropPixels()`), with no DOM.
-- **Deleting several:** the Media screen's **Select files** chooses files to delete together, in one publish, through
+- **Deleting several:** the Media screen's **Select** chooses files to delete together, in one publish, through
   the same `DeleteMediaDialog` as one file.
 - **Previews** never use `/media/` addresses as they are: `showMediaInPreview()` adds the site's base path, shows new
   uploads from memory, and reads files the live site doesn't have yet from the repository, in render frames, the

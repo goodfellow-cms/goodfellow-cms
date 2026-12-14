@@ -18,6 +18,7 @@ import {
   sourceState,
   withEdits,
 } from "./admin-text-sources.js";
+import { usePublishErrorMessage } from "./publish-failure.js";
 import { useUnsavedChanges } from "./router.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { Button, ErrorMessage, PublishedNotice } from "./ui.js";
@@ -34,7 +35,9 @@ const TABLE_NAMES: Record<NonNullable<AdminTextSource["table"]>, StringKey> = {
   labels: "adminText.table.labels",
 };
 
-type Status = { type: "idle" | "publishing" | "done" } | { type: "failed"; reason: string; error: unknown };
+type Status =
+  | { type: "idle" | "publishing" | "done" }
+  | { type: "failed"; reason: "conflict" | "error" | "checks"; error: unknown };
 
 export function AdminTextEditor({
   code,
@@ -54,6 +57,7 @@ export function AdminTextEditor({
   builtIn: boolean;
 }) {
   const t = useStrings();
+  const publishMessage = usePublishErrorMessage();
   const { publish } = useAdmin();
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<SourceFilter>("all");
@@ -123,10 +127,7 @@ export function AdminTextEditor({
         <ErrorMessage message={t("adminText.editor.problems", { count: String(problems.length) })} />
       )}
       {status.type === "failed" && status.reason !== "checks" && (
-        <ErrorMessage
-          message={t(status.reason === "conflict" ? "publish.conflict" : "publish.error")}
-          error={status.error}
-        />
+        <ErrorMessage message={publishMessage(status.reason, status.error)} error={status.error} />
       )}
 
       <div className="gfa-row-actions">

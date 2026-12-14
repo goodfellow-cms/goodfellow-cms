@@ -28,6 +28,7 @@ import {
 } from "./admin-language.js";
 import { AdminLanguagesScreen } from "./admin-languages-screen.js";
 import { forgetAiKeys } from "./ai-settings.js";
+import { LiveRegion } from "./announce.js";
 import { appServer } from "./app-server.js";
 import { AppSignInGate } from "./app-sign-in.js";
 import { BlocksScreen } from "./blocks-screen.js";
@@ -47,12 +48,14 @@ import { EntryEditorScreen } from "./entry-editor.js";
 import type { FrameSource } from "./frame/host.js";
 import { ImportScreen } from "./import-screen.js";
 import { forgetKeptEdits } from "./kept-edits.js";
+import { LeaveDialog } from "./leave-dialog.js";
 import { useEditorTellsOfNewer } from "./live-changes.js";
 import { MediaScreen } from "./media-library.js";
 import { PagesScreen } from "./pages-screen.js";
 import { PluginScreenFrame } from "./plugin-frames.js";
 import { PluginsScreen } from "./plugins-screen.js";
 import { hasUnsavedChanges, SETTINGS_SECTIONS, useRoute } from "./router.js";
+import { useScreenTitle } from "./screen-title.js";
 import { SecurityScreen } from "./security-screen.js";
 import { SETTINGS_TABS, SettingsScreen, type SettingsTab } from "./settings-screen.js";
 import { type SettingsPlace, SettingsSidebar } from "./settings-sidebar.js";
@@ -673,6 +676,13 @@ function Shell() {
   const owner = useCanChangeSettings();
   const { segments, params } = useRoute();
   const menu = useTopbarMenu();
+  const siteTitle = state.status === "ready" ? state.content.settings.title : t("app.title");
+  // The tab says which screen is open, and moving to another screen puts focus on its heading.
+  const main = useRef<HTMLElement>(null);
+  const screenKey = [segments.join("/"), ...["path", "slug", "name", "file"].map((key) => params.get(key) ?? "")].join(
+    "\u0000",
+  );
+  useScreenTitle(main, screenKey, (screen) => t("app.documentTitle", { screen, site: siteTitle }), siteTitle);
   const [section] = segments;
   const current =
     section === "versions"
@@ -689,7 +699,7 @@ function Shell() {
   return (
     <div className="gfa-app">
       <header className="gfa-topbar">
-        <span className="gfa-brand">{state.status === "ready" ? state.content.settings.title : t("app.title")}</span>
+        <span className="gfa-brand">{siteTitle}</span>
         <div id="gfa-topbar-menu" className="gfa-topbar-menu" data-open={menu.open || undefined} ref={menu.panel}>
           <nav className="gfa-nav" aria-label={t("app.title")}>
             <AppLink href="#/pages" aria-current={current === "pages" ? "page" : undefined}>
@@ -720,6 +730,7 @@ function Shell() {
           </nav>
           <a className="gfa-topbar-link" href={siteUrl} target="_blank" rel="noreferrer">
             {t("app.viewSite")}
+            <span className="gfa-visually-hidden"> {t("app.opensNewTab")}</span>
           </a>
           <AccountMenu />
           <LanguageMenu />
@@ -743,7 +754,7 @@ function Shell() {
       <DemoBanner />
       <DraftBanner />
       <NewerBanner />
-      <main className="gfa-content">
+      <main className="gfa-content" ref={main}>
         {state.status === "loading" && (
           <div className="gfa-screen gfa-loading-screen" role="status">
             <div className="gfa-spinner" aria-hidden="true" />
@@ -758,6 +769,8 @@ function Shell() {
           </ShortcutsProvider>
         )}
       </main>
+      <LiveRegion />
+      <LeaveDialog />
     </div>
   );
 }

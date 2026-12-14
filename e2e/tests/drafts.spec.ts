@@ -128,8 +128,8 @@ plain("won't publish a draft over someone else's change to the same page, and th
   expect(fake.repo.files().get("content/pages/about.json")).toContain("Theirs");
   expect(draftBranches(fake)).toHaveLength(1);
 
-  await banner.getByRole("button", { name: "Throw away" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Throw away" }).click();
+  await banner.getByRole("button", { name: "Discard draft" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Discard draft" }).click();
   await expect(banner).toHaveCount(0);
   expect(draftBranches(fake)).toEqual([]);
   // The editor shows the live site again.

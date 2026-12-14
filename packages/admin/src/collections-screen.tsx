@@ -9,7 +9,7 @@ import {
   slugify,
 } from "./changes.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
-import { collectionHref, navigate } from "./router.js";
+import { collectionHref, leave } from "./router.js";
 import { useStrings } from "./strings.js";
 import { Button, Dialog, TextField } from "./ui.js";
 
@@ -73,7 +73,7 @@ function NewCollectionDialog({ onClose }: { onClose: () => void }) {
     setBusy(false);
     if (result.ok) {
       onClose();
-      navigate(collectionHref(id), () => true);
+      leave(collectionHref(id));
     } else {
       setFailure(result);
     }
@@ -162,7 +162,7 @@ export function CollectionsScreen() {
       <p className="gfa-hint">{t("collections.intro")}</p>
 
       {content.collections.length === 0 ? (
-        <p>{t("collections.empty")}</p>
+        <p>{t(owner ? "collections.empty" : "collections.emptyEditor")}</p>
       ) : (
         <table className="gfa-table">
           <thead>

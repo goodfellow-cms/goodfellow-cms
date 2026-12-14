@@ -48,7 +48,8 @@ test("shows a draft's page, from the files it's handed, without signing in", asy
     path: "/about",
   });
   expect(result).toEqual({ ok: true, status: 200 });
-  const frame = page.frameLocator("iframe[title=Preview]");
+  // The frame is named after the page it shows.
+  const frame = page.frameLocator('iframe[title="Preview of /about"]');
   await expect(frame.getByRole("heading", { name: "About St. Joseph" })).toBeVisible();
   // With the site's header and its styles.
   await expect(frame.locator("header.gf-header")).toBeVisible();

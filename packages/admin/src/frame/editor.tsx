@@ -46,6 +46,7 @@ import {
 } from "@puckeditor/core";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAdmin, useSiteContent } from "../admin-context.js";
+import { LiveRegion } from "../announce.js";
 import { storedData } from "../changes.js";
 import { withBlocksInPlace } from "../editor-change.js";
 import { useEditorText } from "../editor-text.js";
@@ -60,6 +61,7 @@ import { useCanvasStyles } from "./canvas-styles.js";
 import type { Channel } from "./channel.js";
 import { entryConfig } from "./entry-fields.js";
 import { useAdminClient, useFrameCode } from "./frame-site.js";
+import { useKeyboardEditor, withMoveButtons } from "./keyboard.js";
 import { withLabels } from "./labels.js";
 import { withOwnersOnlyLocked } from "./owners-only.js";
 import { PageFields } from "./page-fields.js";
@@ -159,6 +161,8 @@ function describeConfig(config: Config): Config {
  */
 function Bridge({ channel, settings }: { channel: Channel; settings: ShownSettings }) {
   const getPuck = useGetPuck();
+  // Adding, choosing, and moving blocks, and Puck's tabs, from the keyboard.
+  useKeyboardEditor();
   const data = usePuck((state) => state.appState.data);
   const selected = usePuck((state) => state.selectedItem);
   const past = usePuck((state) => state.history.hasPast);
@@ -489,14 +493,13 @@ export function FrameEditor({ open, onOpened }: { open: EditorOpen; onOpened: (o
       ),
       drawerItem,
       fieldTypes: { text: TextFieldWithMedia },
-      // A page's own settings, and a template's, in groups, ending with how links to the page look when shared.
-      ...((kind === "page" || kind === "template") && {
-        fields: (props: {
-          children: ReactNode;
-          itemSelector?: unknown;
-          fields?: Partial<Record<string, ReactNode>>;
-        }) => <PageFields {...props} path={kind === "page" ? path : undefined} />,
-      }),
+      // A chosen block's settings start with Move up and Move down. A page's own settings, and a template's, are
+      // in groups, ending with how links to the page look when shared.
+      fields: withMoveButtons(
+        kind === "page" || kind === "template"
+          ? (props) => <PageFields {...props} path={kind === "page" ? path : undefined} />
+          : undefined,
+      ),
     }),
     [client, settings, kind, path, searchable, drawerItem],
   );
@@ -521,6 +524,7 @@ export function FrameEditor({ open, onOpened }: { open: EditorOpen; onOpened: (o
           onChange={updateView}
         />
       </SiteProvider>
+      <LiveRegion />
     </div>
   );
 }

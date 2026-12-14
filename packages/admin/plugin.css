@@ -21,8 +21,9 @@
   --gfa-text-faint: light-dark(#9a938a, #6e6961);
   --gfa-border: light-dark(rgb(28 25 23 / 0.1), rgb(250 248 245 / 0.09));
   --gfa-border-subtle: light-dark(rgb(28 25 23 / 0.06), rgb(250 248 245 / 0.05));
-  --gfa-input-border: light-dark(rgb(28 25 23 / 0.18), rgb(250 248 245 / 0.18));
-  --gfa-input-border-hover: light-dark(rgb(28 25 23 / 0.3), rgb(250 248 245 / 0.3));
+  /* At least 3:1 against every surface it sits on, light and dark, so fields can be found (WCAG 1.4.11). */
+  --gfa-input-border: light-dark(#857f77, #78716c);
+  --gfa-input-border-hover: light-dark(#6b655e, #9a938a);
   --gfa-accent: light-dark(#1d4ed8, #60a5fa);
   --gfa-accent-hover: light-dark(#1e40af, #93c5fd);
   --gfa-accent-text: light-dark(#ffffff, #0c1220);

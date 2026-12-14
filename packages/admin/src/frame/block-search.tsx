@@ -9,6 +9,7 @@ import { blockKeywords } from "@goodfellow-cms/react";
 import { type Config, Drawer } from "@puckeditor/core";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { useStrings } from "../strings.js";
+import { AddBlockHint } from "./keyboard.js";
 
 /** What a block is found by. */
 export interface SearchableBlock {
@@ -93,6 +94,7 @@ export function BlockSearch({
   const found = query.trim() ? searchBlocks(query, blocks) : undefined;
   return (
     <div className="gfa-block-search">
+      <AddBlockHint />
       <div className="gfa-block-search-box">
         <input
           id={id}

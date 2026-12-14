@@ -14,7 +14,8 @@ import {
   withStoredFiles,
 } from "@goodfellow-cms/core";
 import { createContext, type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
-import { useAdmin, useSiteContent } from "./admin-context.js";
+import { useAdmin, useCanChangeSettings, useSiteContent } from "./admin-context.js";
+import { announce } from "./announce.js";
 import { withoutMediaDetails } from "./changes.js";
 import { useMayChange } from "./limits.js";
 import {
@@ -73,6 +74,7 @@ export function MediaThumb({ url, className }: { url: string; className?: string
 /** A button that opens the file chooser. */
 export function UploadButton({
   label,
+  name,
   multiple = true,
   accept,
   disabled,
@@ -80,6 +82,8 @@ export function UploadButton({
   onFiles,
 }: {
   label: string;
+  /** What screen readers call the button where several say `label`, such as "Replace photo.jpg". */
+  name?: string;
   multiple?: boolean;
   accept?: string;
   disabled?: boolean;
@@ -89,7 +93,7 @@ export function UploadButton({
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <Button variant={variant} disabled={disabled} onClick={() => input.current?.click()}>
+      <Button variant={variant} disabled={disabled} aria-label={name} onClick={() => input.current?.click()}>
         {label}
       </Button>
       <input
@@ -305,7 +309,7 @@ export function useUploadMedia() {
 
 function DeleteMediaDialog({ urls, onClose }: { urls: string[]; onClose: (deleted?: boolean) => void }) {
   const t = useStrings();
-  const { publish } = useAdmin();
+  const { publish, versions } = useAdmin();
   const { content } = useSiteContent();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
@@ -325,6 +329,8 @@ function DeleteMediaDialog({ urls, onClose }: { urls: string[]; onClose: (delete
     .filter((use) => use.places.length > 0);
 
   const { storage, client } = useMediaStorage();
+  const owner = useCanChangeSettings();
+  const canRestore = Boolean(versions) && owner && !(storage && first && isStoredMedia(content, first));
 
   const onDelete = async () => {
     const stored = storage ? urls.filter((url) => isStoredMedia(content, url)) : [];
@@ -359,7 +365,7 @@ function DeleteMediaDialog({ urls, onClose }: { urls: string[]; onClose: (delete
     >
       <p>
         {urls.length === 1
-          ? t("media.deleteBody", { name })
+          ? t(canRestore ? "media.deleteBodyWithHistory" : "media.deleteBody", { name })
           : t("media.deleteManyBody", { count: String(urls.length) })}
       </p>
       {urls.length === 1 ? (
@@ -878,11 +884,16 @@ export function MediaScreen() {
                   <span className="gfa-badge">{t("media.stored", { plugin: content.mediaStorage?.plugin ?? "" })}</span>
                 )}
                 <div className="gfa-media-actions" hidden={Boolean(selected)}>
+                  {/* Each card's buttons say which file they're for, since every card has the same ones. */}
                   <Button
                     variant="ghost"
+                    aria-label={copied === url ? undefined : t("media.copyFile", { name: fileName(url) })}
                     onClick={() =>
                       void navigator.clipboard?.writeText(url).then(
-                        () => setCopied(url),
+                        () => {
+                          setCopied(url);
+                          announce(t("media.copiedAnnounced", { name: fileName(url) }));
+                        },
                         () => setCopied(null),
                       )
                     }
@@ -893,16 +904,25 @@ export function MediaScreen() {
                     <>
                       <UploadButton
                         label={t("media.replace")}
+                        name={t("media.replaceFile", { name: fileName(url) })}
                         variant="secondary"
                         multiple={false}
                         accept={replacementAccept(url)}
                         disabled={status.type === "uploading"}
                         onFiles={(files) => void run(files.slice(0, 1), mediaPath(url))}
                       />
-                      <Button variant="ghost" onClick={() => setDetailing(url)}>
+                      <Button
+                        variant="ghost"
+                        aria-label={t("media.detailsFile", { name: fileName(url) })}
+                        onClick={() => setDetailing(url)}
+                      >
                         {t("media.details")}
                       </Button>
-                      <Button variant="ghost" onClick={() => setDeleting([url])}>
+                      <Button
+                        variant="ghost"
+                        aria-label={t("media.deleteFile", { name: fileName(url) })}
+                        onClick={() => setDeleting([url])}
+                      >
                         {t("media.delete")}
                       </Button>
                     </>

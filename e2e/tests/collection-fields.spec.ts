@@ -48,7 +48,7 @@ test("ticks yes or no and links to other items, which the page shows by their ti
   await sidebar(page).getByLabel("Featured").check();
   await sidebar(page).getByPlaceholder("Search News").fill("open");
   await sidebar(page).getByRole("button", { name: "Open house this Saturday" }).click();
-  await expect(sidebar(page).getByRole("button", { name: "Take out Open house this Saturday" })).toBeVisible();
+  await expect(sidebar(page).getByRole("button", { name: "Remove Open house this Saturday" })).toBeVisible();
   await expect(canvas(page).getByRole("link", { name: "Open house this Saturday" })).toBeVisible();
   await expect(canvas(page).getByText("9:00")).toBeVisible();
 

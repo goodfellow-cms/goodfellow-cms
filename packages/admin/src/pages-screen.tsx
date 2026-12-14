@@ -23,7 +23,7 @@ import {
 } from "./changes.js";
 import { mayChange } from "./limits.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
-import { navigate, pageEditorHref } from "./router.js";
+import { leave, pageEditorHref } from "./router.js";
 import { ComingUp, ScheduleFields, ScheduleStatus, scheduleSettingsChanges } from "./schedule.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { PageTranslations, unlinkTranslations } from "./translations.js";
@@ -91,7 +91,7 @@ function NewPageDialog({ from, onClose }: { from?: Page; onClose: () => void }) 
     setBusy(false);
     if (result.ok) {
       onClose();
-      navigate(pageEditorHref(check.path), () => true);
+      leave(pageEditorHref(check.path));
     } else {
       setFailure(result);
     }
@@ -272,7 +272,8 @@ function SchedulePageDialog({ page, onClose }: { page: Page; onClose: () => void
 
 function DeletePageDialog({ page, onClose }: { page: Page; onClose: () => void }) {
   const t = useStrings();
-  const { publish } = useAdmin();
+  const { publish, versions } = useAdmin();
+  const owner = useCanChangeSettings();
   const { content } = useSiteContent();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
@@ -292,7 +293,7 @@ function DeletePageDialog({ page, onClose }: { page: Page; onClose: () => void }
 
   return (
     <Dialog title={t("deletePage.title", { title })} onClose={onClose}>
-      <p>{t("deletePage.body", { path: page.path })}</p>
+      <p>{t(versions && owner ? "deletePage.bodyWithHistory" : "deletePage.body", { path: page.path })}</p>
       <PublishFailure failure={failure} />
       <div className="gfa-dialog-actions">
         <Button onClick={onClose}>{t("action.cancel")}</Button>
@@ -344,7 +345,7 @@ export function PagesScreen() {
               <th>{t("pages.column.title")}</th>
               <th>{t("pages.column.address")}</th>
               <th>
-                <span className="gfa-visually-hidden">{t("pages.edit")}</span>
+                <span className="gfa-visually-hidden">{t("pages.actions")}</span>
               </th>
             </tr>
           </thead>
@@ -379,7 +380,6 @@ export function PagesScreen() {
                         disabled: page.path === "/",
                         danger: true,
                         dividerBefore: true,
-                        title: page.path === "/" ? t("pages.homeCantDelete") : undefined,
                       },
                     ]
                   : []),
@@ -392,6 +392,7 @@ export function PagesScreen() {
                     </a>
                     <ScheduleStatus schedule={page.content} content={content} />
                     <PageTranslations page={page} />
+                    {page.path === "/" && changeable && <p className="gfa-hint">{t("pages.homeFixed")}</p>}
                   </td>
                   <td>
                     <code>{page.path}</code>
