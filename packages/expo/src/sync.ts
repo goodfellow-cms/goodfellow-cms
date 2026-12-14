@@ -445,28 +445,39 @@ export async function syncSite(options: SyncOptions): Promise<SyncResult> {
       const now = manifest.media?.[address];
       return kept?.media !== undefined && now !== undefined && was !== now;
     };
-    // Pictures no longer shown go first, as text files do, so one renamed by case alone isn't removed once downloaded.
+    const toDownload = [...shown].filter((file) => !stored.has(file) || replaced(file));
+    // Remove only media aliases that conflict with files about to be downloaded (e.g. case-only renames), and defer
+    // unrelated removals until downloads finish so the displayed copy keeps its local images while downloads wait.
+    const conflictsWithDownload = pathMatcher(toDownload);
+    const earlyMediaRemovals: string[] = [];
+    const deferredMediaRemovals: string[] = [];
     for (const file of [...stored]) {
       if (file.startsWith(MEDIA_FOLDER) && !shown.has(file)) {
-        await storage.remove(file);
-        removed.push(file);
-        stored.delete(file);
+        if (conflictsWithDownload(file)) earlyMediaRemovals.push(file);
+        else deferredMediaRemovals.push(file);
       }
     }
-    await inTurn(
-      [...shown].filter((file) => !stored.has(file) || replaced(file)),
-      async (file) => {
-        try {
-          await download(siteAddress(site, manifest, `/media/${file.slice(MEDIA_FOLDER.length)}`), file);
-          changed.push(file);
-        } catch {
-          // A picture that can't be downloaded shows from the site while the app is online.
-          const address = `/media/${file.slice(MEDIA_FOLDER.length)}`;
-          const was = kept?.media?.[address];
-          if (stored.has(file) && was !== undefined) stale.set(address, was);
-        }
-      },
-    );
+    for (const file of earlyMediaRemovals) {
+      await storage.remove(file);
+      removed.push(file);
+      stored.delete(file);
+    }
+    await inTurn(toDownload, async (file) => {
+      try {
+        await download(siteAddress(site, manifest, `/media/${file.slice(MEDIA_FOLDER.length)}`), file);
+        changed.push(file);
+      } catch {
+        // A picture that can't be downloaded shows from the site while the app is online.
+        const address = `/media/${file.slice(MEDIA_FOLDER.length)}`;
+        const was = kept?.media?.[address];
+        if (stored.has(file) && was !== undefined) stale.set(address, was);
+      }
+    });
+    for (const file of deferredMediaRemovals) {
+      await storage.remove(file);
+      removed.push(file);
+      stored.delete(file);
+    }
   }
 
   // Last, so the manifest never names a copy the app doesn't have yet.

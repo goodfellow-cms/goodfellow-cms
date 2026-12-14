@@ -413,6 +413,35 @@ describe("syncSite", () => {
     await syncSite({ site: SITE, storage, fetch: site.fetch });
     expect(storage.downloaded).toEqual([]);
   });
+
+  it("keeps unrelated old media on disk until new media downloads finish", async () => {
+    const site = fakeSite();
+    site.put("pages/about.json", {
+      path: "/about",
+      data: { content: [{ type: "Image", props: { src: "/media/a.jpg" } }] },
+    });
+    site.manifest();
+    const storage = storageWithMedia();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(storage.files.has("media/a.jpg")).toBe(true);
+
+    site.put("pages/about.json", {
+      path: "/about",
+      data: { content: [{ type: "Image", props: { src: "/media/new-photo.jpg" } }] },
+    });
+    site.manifest();
+    let oldPresentDuringDownload = false;
+    const origDownload = storage.download;
+    if (!origDownload) throw new Error("No download");
+    storage.download = async (url, name) => {
+      if (name === "media/new-photo.jpg") oldPresentDuringDownload = storage.files.has("media/a.jpg");
+      return origDownload(url, name);
+    };
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(oldPresentDuringDownload).toBe(true);
+    expect(storage.files.has("media/a.jpg")).toBe(false);
+    expect(storage.files.has("media/new-photo.jpg")).toBe(true);
+  });
 });
 
 describe("names an earlier release kept", () => {
