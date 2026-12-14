@@ -242,6 +242,9 @@ describe("blocks", () => {
       '<!-- Widget by "Acme" --><p>Hi</p><!-- end -->',
       '<!DOCTYPE html><p>5 < 6</p><?note "x"?>',
       '<svg viewBox="0 0 2 2"><title>A "square"</title><path d="M0 0h2v2z"/></svg>',
+      '<svg><title /><circle r="2" /></svg>',
+      '<svg viewBox="0 0 2 2"><path d="M0 0h2v2z"/></svg><textarea><b>Example</b></textarea>',
+      "<template><p>Draft</p></template><p>Visible</p>",
       '<form><textarea name="m">Say "hi"</textarea><button>Send</button></form>',
     ]) {
       expect(await render({ html }), html).toContain(`<div class="gf-custom-html">${html}</div>`);
@@ -307,7 +310,10 @@ describe("blocks", () => {
     for (const html of [
       '<svg><title><x a="</title><animate onbegin="track()" attributeName="x" dur="1s"/></svg>',
       '<svg><![CDATA[<x a="]]><animate onbegin="track()" attributeName="x" dur="1s"/></svg>',
+      "<svg><p></svg><textarea><b>Example</b></textarea>",
+      "<textarea/><b>Example</b>",
       "<template><p>Hi</p>",
+      '<template><p onclick="track()">Draft</p></template><p>Visible</p>',
       "<p>Hi</p><!-- left open",
       "<p>Hi</p><!x left open",
       "<form><textarea>left open",
@@ -319,7 +325,7 @@ describe("blocks", () => {
       expect(page, html).not.toContain(html);
       expect(page, html).not.toContain("<template data-gf-consent-code");
       expect(page, html).toContain(`<div class="gf-custom-html">${sanitizeHtml(html)}</div>`);
-      expect(page, html).not.toMatch(/ontoggle|onbegin|<[a-z][^>]*tracker\.example/);
+      expect(page, html).not.toMatch(/ontoggle|onbegin|onclick|<[a-z][^>]*tracker\.example/);
     }
     // What still loads once it's made safe waits, closed, so the note and button follow the template.
     const leftOpen = await render({ html: '<img src="https://tracker.example/pixel.gif" alt=""><!-- left open' });

@@ -52,6 +52,66 @@ const TEXT_ELEMENTS = new Set([
   "plaintext",
 ]);
 
+/**
+ * Tags that can exit foreign content or switch back to HTML parsing inside `<svg>` or `<math>` (HTML5 breakout tags
+ * and integration points). Seeing one in foreign content makes the parsing context uncertain.
+ */
+const FOREIGN_BREAKOUT = new Set([
+  "annotation-xml",
+  "b",
+  "big",
+  "blockquote",
+  "body",
+  "br",
+  "center",
+  "code",
+  "dd",
+  "desc",
+  "div",
+  "dl",
+  "dt",
+  "em",
+  "embed",
+  "font",
+  "foreignobject",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "head",
+  "hr",
+  "i",
+  "img",
+  "li",
+  "listing",
+  "menu",
+  "meta",
+  "mi",
+  "mn",
+  "mo",
+  "ms",
+  "mtext",
+  "nobr",
+  "ol",
+  "p",
+  "pre",
+  "ruby",
+  "s",
+  "small",
+  "span",
+  "strong",
+  "strike",
+  "sub",
+  "sup",
+  "table",
+  "tt",
+  "u",
+  "ul",
+  "var",
+]);
+
 /** `<` followed by what starts a tag, an end tag, or a comment. */
 const MARKUP = /<[a-z!?/]/i;
 
@@ -69,11 +129,11 @@ function commentEnd(html: string, start: number): number {
 
 /**
  * A tag's attributes from `from`, just after its name, as the HTML standard's attribute states read them: the `>`
- * that ends it, or -1 where it never does, and the names of the attributes given a value. A value is quoted only where
- * its first character after `=` is a quote; an `=` where a name starts is the name's, as is a quote inside a name; and
- * an unquoted value runs to a space or `>`, so an `=` or a quote inside it starts nothing.
+ * that ends it, or -1 where it never does, the names of the attributes given a value, and whether `/>` closed it. A
+ * value is quoted only where its first character after `=` is a quote; an `=` where a name starts is the name's, as is
+ * a quote inside a name; and an unquoted value runs to a space or `>`, so an `=` or a quote inside it starts nothing.
  */
-function readAttributes(html: string, from: number): { end: number; names: string[] } {
+function readAttributes(html: string, from: number): { end: number; names: string[]; selfClosing: boolean } {
   const names: string[] = [];
   let state: "before" | "name" | "after" | "slash" | "beforeValue" | "unquoted" | "afterQuoted" = "before";
   let name = "";
@@ -83,21 +143,21 @@ function readAttributes(html: string, from: number): { end: number; names: strin
       if (isHtmlSpace(c)) continue;
       if (c === '"' || c === "'") {
         const close = html.indexOf(c, j + 1);
-        if (close === -1) return { end: -1, names };
+        if (close === -1) return { end: -1, names, selfClosing: false };
         j = close;
         state = "afterQuoted";
         continue;
       }
-      if (c === ">") return { end: j, names };
+      if (c === ">") return { end: j, names, selfClosing: false };
       state = "unquoted";
       continue;
     }
     if (state === "unquoted") {
-      if (c === ">") return { end: j, names };
+      if (c === ">") return { end: j, names, selfClosing: false };
       if (isHtmlSpace(c)) state = "before";
       continue;
     }
-    if (c === ">") return { end: j, names };
+    if (c === ">") return { end: j, names, selfClosing: state === "slash" };
     switch (state) {
       case "slash":
       case "afterQuoted":
@@ -137,7 +197,7 @@ function readAttributes(html: string, from: number): { end: number; names: strin
         break;
     }
   }
-  return { end: -1, names };
+  return { end: -1, names, selfClosing: false };
 }
 
 interface ScannedTag {
@@ -212,31 +272,35 @@ function textEnd(lower: string, name: string, from: number): number {
  * times, so any length of HTML takes as long as reading it.
  *
  * `unclear` is true where a browser could read it another way, or where it leaves something open that changes how
- * what follows it on the page reads: after a drawing's start (`<svg>`, `<math>`), where a `<title>` or a `<style>`
- * holds markup and `<![CDATA[` is text to `]]>`, an element whose content is text, or `<![CDATA[`, holding what could
- * be markup; `<plaintext>`, which never ends; a `<template>`, which a held template's end would close instead; or a
- * comment, tag, or element left open to the end. Before any drawing, the HTML is read as HTML, as the block's own
- * element holds it.
+ * what follows it on the page reads: inside a drawing (`<svg>`, `<math>`), or after a foreign-content breakout makes
+ * the context uncertain, where a `<title>` or a `<style>` holds markup and `<![CDATA[` is text to `]]>`, an element
+ * whose content is text, or `<![CDATA[`, holding what could be markup; `<plaintext>`, which never ends; an unbalanced
+ * `<template>`; or a comment, tag, drawing, or text element left open to the end. `hasTemplate` reports any
+ * `<template>` tag so `unsafeToHold()` still refuses to nest templates inside the consent wrapper.
  */
-function scanHtml(html: string): { tags: ScannedTag[]; unclear: boolean } {
+function scanHtml(html: string): { tags: ScannedTag[]; unclear: boolean; hasTemplate: boolean } {
   const tags: ScannedTag[] = [];
-  const unclear = { tags, unclear: true };
   const lower = html.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
-  let drawing = false;
+  const foreign: ("svg" | "math")[] = [];
+  let foreignUncertain = false;
+  let templateDepth = 0;
+  let hasTemplate = false;
+  const unclear = () => ({ tags, unclear: true, hasTemplate });
+  const inForeign = () => foreign.length > 0 || foreignUncertain;
   let at = html.indexOf("<");
   while (at !== -1) {
     if (html.startsWith("<!--", at)) {
       const end = commentEnd(html, at);
-      if (end === -1) return unclear;
+      if (end === -1) return unclear();
       at = html.indexOf("<", end);
       continue;
     }
-    if (drawing && html.startsWith("<![CDATA[", at)) {
+    if (inForeign() && html.startsWith("<![CDATA[", at)) {
       const comment = html.indexOf(">", at + 2);
       const cdata = html.indexOf("]]>", at + 9);
-      if (comment === -1 || cdata === -1) return unclear;
+      if (comment === -1 || cdata === -1) return unclear();
       const end = Math.max(comment + 1, cdata + 3);
-      if (MARKUP.test(html.slice(at + 1, end))) return unclear;
+      if (MARKUP.test(html.slice(at + 1, end))) return unclear();
       at = html.indexOf("<", end);
       continue;
     }
@@ -250,7 +314,7 @@ function scanHtml(html: string): { tags: ScannedTag[]; unclear: boolean } {
         (closing && nameStart < html.length && html[nameStart] !== ">")
       ) {
         const end = html.indexOf(">", at + 2);
-        if (end === -1) return unclear;
+        if (end === -1) return unclear();
         at = html.indexOf("<", end + 1);
       } else at = html.indexOf("<", at + 1);
       continue;
@@ -260,23 +324,42 @@ function scanHtml(html: string): { tags: ScannedTag[]; unclear: boolean } {
       nameEnd++;
     }
     const name = lower.slice(nameStart, nameEnd);
-    const { end, names } = readAttributes(html, nameEnd);
+    const { end, names, selfClosing } = readAttributes(html, nameEnd);
     tags.push({ start: at, end: end === -1 ? html.length : end, names });
-    if (end === -1) return unclear;
-    if (!closing) {
-      if (name === "svg" || name === "math") drawing = true;
-      if (name === "template" || name === "plaintext") return unclear;
-      if (TEXT_ELEMENTS.has(name)) {
+    if (end === -1) return unclear();
+    if (closing) {
+      if (name === "svg" || name === "math") {
+        if (!foreignUncertain && foreign[foreign.length - 1] === name) foreign.pop();
+        else if (inForeign()) foreignUncertain = true;
+      } else if (name === "template") {
+        hasTemplate = true;
+        if (inForeign() || templateDepth === 0) return unclear();
+        templateDepth--;
+      }
+    } else {
+      if (name === "plaintext") return unclear();
+      if (name === "template") {
+        hasTemplate = true;
+        if (inForeign()) return unclear();
+        templateDepth++;
+      } else if (name === "svg" || name === "math") {
+        if (!selfClosing) foreign.push(name);
+      } else if (foreign.length > 0 && FOREIGN_BREAKOUT.has(name)) {
+        foreignUncertain = true;
+      }
+      const confirmedForeign = foreign.length > 0 && !foreignUncertain;
+      if (TEXT_ELEMENTS.has(name) && !(confirmedForeign && selfClosing)) {
         const close = textEnd(lower, name, end + 1);
-        if (close === -1) return unclear;
-        if (drawing && MARKUP.test(html.slice(end + 1, close))) return unclear;
+        if (close === -1) return unclear();
+        if (inForeign() && MARKUP.test(html.slice(end + 1, close))) return unclear();
         at = close;
         continue;
       }
     }
     at = html.indexOf("<", end + 1);
   }
-  return { tags, unclear: false };
+  if (templateDepth !== 0 || foreign.length > 0) return unclear();
+  return { tags, unclear: false, hasTemplate };
 }
 
 /**
@@ -339,11 +422,15 @@ function asCssReads(html: string): string {
 }
 
 /**
- * HTML the consent template can't hold as written: HTML that would end it early, or that `scanHtml()` can't read one
- * way, which may leave a comment, a value, or a text element open, so the browser reads the template's end, the note
- * and button, and the rest of the page as part of it.
+ * HTML the consent template can't hold as written: HTML that would end it early, contains a `<template>` of its own,
+ * or that `scanHtml()` can't read one way, which may leave a comment, a value, or a text element open, so the browser
+ * reads the template's end, the note and button, and the rest of the page as part of it.
  */
-const unsafeToHold = (html: string) => endsHeldTemplate(html) || scanHtml(html).unclear;
+const unsafeToHold = (html: string) => {
+  if (endsHeldTemplate(html)) return true;
+  const { unclear, hasTemplate } = scanHtml(html);
+  return unclear || hasTemplate;
+};
 
 /**
  * HTML that loads or runs something, which a site that asks visitors first holds back. CSS is looked for only in
