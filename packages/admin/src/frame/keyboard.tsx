@@ -86,10 +86,11 @@ function zoneTakes(api: Api, zone: string, type: string): boolean {
     zone.slice(split + 1),
   );
   if (field?.type !== "slot") return false;
-  // In Puck, an explicit `allow` entry overrides the same entry in `disallow`.
-  if (field.allow?.includes(type)) return true;
-  if (field.allow) return false;
-  return !field.disallow?.includes(type);
+  // Match Puck's `isComponentAllowed`: when `disallow` is set, reject only entries not overridden by `allow`;
+  // otherwise `allow` restricts to its entries alone.
+  if (field.disallow) return !field.disallow.includes(type) || Boolean(field.allow?.includes(type));
+  if (field.allow) return field.allow.includes(type);
+  return true;
 }
 
 /**

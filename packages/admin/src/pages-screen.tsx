@@ -273,6 +273,7 @@ function SchedulePageDialog({ page, onClose }: { page: Page; onClose: () => void
 function DeletePageDialog({ page, onClose }: { page: Page; onClose: () => void }) {
   const t = useStrings();
   const { publish, versions } = useAdmin();
+  const owner = useCanChangeSettings();
   const { content } = useSiteContent();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
@@ -292,7 +293,7 @@ function DeletePageDialog({ page, onClose }: { page: Page; onClose: () => void }
 
   return (
     <Dialog title={t("deletePage.title", { title })} onClose={onClose}>
-      <p>{t(versions ? "deletePage.bodyWithHistory" : "deletePage.body", { path: page.path })}</p>
+      <p>{t(versions && owner ? "deletePage.bodyWithHistory" : "deletePage.body", { path: page.path })}</p>
       <PublishFailure failure={failure} />
       <div className="gfa-dialog-actions">
         <Button onClick={onClose}>{t("action.cancel")}</Button>

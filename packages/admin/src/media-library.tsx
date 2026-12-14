@@ -14,7 +14,7 @@ import {
   withStoredFiles,
 } from "@goodfellow-cms/core";
 import { createContext, type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
-import { useAdmin, useSiteContent } from "./admin-context.js";
+import { useAdmin, useCanChangeSettings, useSiteContent } from "./admin-context.js";
 import { announce } from "./announce.js";
 import { withoutMediaDetails } from "./changes.js";
 import { useMayChange } from "./limits.js";
@@ -329,7 +329,8 @@ function DeleteMediaDialog({ urls, onClose }: { urls: string[]; onClose: (delete
     .filter((use) => use.places.length > 0);
 
   const { storage, client } = useMediaStorage();
-  const canRestore = Boolean(versions) && !(storage && first && isStoredMedia(content, first));
+  const owner = useCanChangeSettings();
+  const canRestore = Boolean(versions) && owner && !(storage && first && isStoredMedia(content, first));
 
   const onDelete = async () => {
     const stored = storage ? urls.filter((url) => isStoredMedia(content, url)) : [];

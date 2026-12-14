@@ -15,7 +15,8 @@ const config = {
       label: "Columns",
       fields: {
         left: { type: "slot", disallow: ["Columns"] },
-        both: { type: "slot", allow: ["Text"], disallow: ["Text"] },
+        both: { type: "slot", allow: ["Text"], disallow: ["Text", "Columns"] },
+        only: { type: "slot", allow: ["Text"] },
         columns: { type: "array", arrayFields: { content: { type: "slot", disallow: ["Columns"] } } },
       },
     },
@@ -96,10 +97,27 @@ describe("placeForNewBlock", () => {
       zone: "Columns-1:columns[1].content",
       index: 1,
     });
-    // Explicit allow overrides the same type in disallow.
+    // Explicit allow overrides the same type in disallow, and types in neither list stay allowed when disallow is set.
     expect(placeForNewBlock(api({ zone: "Columns-1:both", index: 0 }), "Text")).toEqual({
       zone: "Columns-1:both",
       index: 1,
+    });
+    expect(placeForNewBlock(api({ zone: "Columns-1:both", index: 0 }), "Heading")).toEqual({
+      zone: "Columns-1:both",
+      index: 1,
+    });
+    expect(placeForNewBlock(api({ zone: "Columns-1:both", index: 0 }), "Columns")).toEqual({
+      zone: ROOT_ZONE,
+      index: 2,
+    });
+    // When only allow is set, only listed types stay in the slot.
+    expect(placeForNewBlock(api({ zone: "Columns-1:only", index: 0 }), "Text")).toEqual({
+      zone: "Columns-1:only",
+      index: 1,
+    });
+    expect(placeForNewBlock(api({ zone: "Columns-1:only", index: 0 }), "Heading")).toEqual({
+      zone: ROOT_ZONE,
+      index: 2,
     });
   });
 });
