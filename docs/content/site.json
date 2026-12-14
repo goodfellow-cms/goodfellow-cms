@@ -21,13 +21,13 @@
       "light": "everforest-light"
     },
     "colors": {
-      "accent": "#f5ece2",
+      "accent": "#efe3d4",
       "border": "#e7e5e4",
       "muted": "#f5ece2",
       "mutedForeground": "#57534e",
       "primary": "#153823",
       "primaryForeground": "#ffffff",
-      "secondary": "#f5ece2"
+      "secondary": "#ebe0d1"
     },
     "darkColors": {
       "accent": "#18241d",
@@ -50,7 +50,7 @@
       "headingCategory": "serif"
     },
     "parts": {
-      "gf-donate-button": "h-9 px-4 text-sm"
+      "gf-donate-button": "h-9 px-4 text-sm border border-border bg-transparent text-foreground hover:bg-accent hover:text-accent-foreground hover:opacity-100"
     }
   },
   "title": "Goodfellow CMS",
