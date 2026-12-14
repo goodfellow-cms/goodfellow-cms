@@ -103,8 +103,14 @@ function SectionView({
     <section
       className={part(
         "gf-section",
-        [image && "bg-cover", image && focusClasses[focus], tinted && "relative isolate", minHeightClasses[minHeight]],
-        paddingClasses[padding],
+        [
+          image && "bg-cover",
+          image && focusClasses[focus],
+          tinted && "relative isolate",
+          minHeightClasses[minHeight],
+          padding === "md" && paddingClasses.md,
+        ],
+        padding !== "md" && paddingClasses[padding],
         backgroundClasses[background],
         tinted && overlayTextClasses[overlay],
         className,
@@ -117,7 +123,7 @@ function SectionView({
           className={part("gf-section-overlay", ["absolute inset-0 -z-10", overlayClasses[overlay][overlayStrength]])}
         />
       )}
-      <Content className={part("gf-section-content", "mx-auto px-4", widthClasses[width])} />
+      <Content className={part("gf-section-content", "mx-auto w-full px-4", widthClasses[width])} />
     </section>
   );
 }

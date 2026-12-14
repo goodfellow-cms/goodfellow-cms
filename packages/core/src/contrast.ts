@@ -120,6 +120,39 @@ export function parseColor(color: string): Rgb | undefined {
   return undefined;
 }
 
+/** A color's alpha from 0 to 1 (1 where it gives none), or `undefined` for one this can't read. */
+export function colorAlpha(color: string): number | undefined {
+  const text = color.trim().toLowerCase();
+  if (!parseColor(text)) return undefined;
+  if (text.startsWith("#")) {
+    const digits = text.slice(1);
+    const alpha = digits.length === 4 ? digits.slice(3).repeat(2) : digits.length === 8 ? digits.slice(6) : "ff";
+    return Number.parseInt(alpha, 16) / 255;
+  }
+  const inside = /^[a-z]+\(([^)]*)\)$/i.exec(text)?.[1] ?? "";
+  const [channels = "", slash] = inside.split("/");
+  // Modern syntax gives alpha after `/`; `rgba(0, 0, 0, 0.5)` gives it as a fourth argument.
+  const legacy = channels
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const written = slash?.trim() ?? (legacy.length === 4 ? legacy[3] : undefined);
+  if (written === undefined) return 1;
+  const value = amount(written, 1);
+  return value === undefined ? undefined : clamp(value);
+}
+
+/**
+ * `color` as it shows over `background`: itself where it's opaque, and where it lets the background through, the
+ * opaque color the two make, blended in sRGB as browsers paint it. `undefined` where either can't be read.
+ */
+export function overBackground(color: string, background: string): string | undefined {
+  const [fg, bg, alpha] = [parseColor(color), parseColor(background), colorAlpha(color)];
+  if (!fg || !bg || alpha === undefined) return undefined;
+  if (alpha >= 1) return color;
+  return toHex(fg.map((channel, at) => channel * alpha + (bg[at] ?? 0) * (1 - alpha)) as Rgb);
+}
+
 function toLinear(channel: number): number {
   return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 }

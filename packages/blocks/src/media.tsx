@@ -6,7 +6,16 @@ import {
   mediaKind,
   withBase,
 } from "@goodfellow-cms/core";
-import { classNameField, mediaField, SiteImage, SiteLink, useParts, useSite, withParts } from "@goodfellow-cms/react";
+import {
+  classNameField,
+  cx,
+  mediaField,
+  SiteImage,
+  SiteLink,
+  useParts,
+  useSite,
+  withParts,
+} from "@goodfellow-cms/react";
 import type { ComponentConfig, Slot, SlotComponent } from "@puckeditor/core";
 import { type DocumentProps, documentAddress, documentHeight, isFramedDocument } from "./media-data.js";
 import { options, yesNo } from "./options.js";
@@ -66,7 +75,7 @@ function FileView({ file, label, button, buttonLabel, className, isEditing }: Fi
           download=""
           className={part(
             "gf-file-button",
-            "inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90",
+            "inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:opacity-90",
           )}
         >
           {buttonLabel || "Download"}
@@ -239,14 +248,16 @@ function MediaTextView({
   rounded,
   content: Content,
   className,
-}: Omit<MediaTextProps, "content"> & { content: SlotComponent }) {
+  isEditing,
+}: Omit<MediaTextProps, "content"> & { content: SlotComponent; isEditing: boolean }) {
   const { base } = useSite();
   const part = useParts();
-  const corners = rounded ? "rounded-lg" : "rounded-none";
+  const defaultCorners = rounded ? "rounded-lg" : "";
+  const chosenCorners = rounded ? "" : "rounded-none";
   const mediaClass = part(
     "gf-media-text-media",
-    "w-full object-cover",
-    corners,
+    ["w-full object-cover", defaultCorners],
+    chosenCorners,
     position === "right" && "md:order-last",
   );
   return (
@@ -254,20 +265,22 @@ function MediaTextView({
       className={part(
         "gf-media-text",
         "grid grid-cols-1 gap-6 md:gap-10",
-        mediaTextColumns[position][width],
+        media || isEditing ? mediaTextColumns[position][width] : undefined,
         verticalAlignClasses[align],
         className,
       )}
     >
       {!media ? (
-        <div
-          className={part(
-            "gf-media-text-media",
-            "aspect-video w-full bg-muted",
-            corners,
-            position === "right" && "md:order-last",
-          )}
-        />
+        isEditing ? (
+          <div
+            className={part(
+              "gf-media-text-media",
+              ["aspect-video w-full bg-muted", defaultCorners],
+              chosenCorners,
+              position === "right" && "md:order-last",
+            )}
+          />
+        ) : null
       ) : mediaKind(media) === "video" ? (
         // biome-ignore lint/a11y/useMediaCaption: an uploaded video's captions are the Video block's to add
         <video controls preload="metadata" src={withBase(media, base)} className={mediaClass} />
@@ -311,7 +324,7 @@ export const MediaText: ComponentConfig<MediaTextProps> = withParts(
       content: [],
       className: "",
     },
-    render: (props) => <MediaTextView {...props} />,
+    render: (props) => <MediaTextView {...props} isEditing={props.puck?.isEditing === true} />,
   },
   MEDIA_TEXT_PARTS,
 );
@@ -422,11 +435,12 @@ function GalleryView({
   if (shown.length === 0) {
     return isEditing ? <EditorPlaceholder text="Add pictures to the gallery" className={className} /> : null;
   }
-  const corners = rounded ? "rounded-lg" : "rounded-none";
+  const defaultCorners = rounded ? "rounded-lg" : "";
+  const chosenCorners = rounded ? "" : "rounded-none";
   const larger = lightbox === true;
   const button = part(
     "gf-gallery-lightbox-button",
-    "flex size-10 shrink-0 items-center justify-center rounded-full bg-background/90 text-xl text-foreground hover:bg-background",
+    "flex size-10 shrink-0 items-center justify-center rounded-full bg-background/90 text-xl text-foreground transition hover:bg-background",
   );
   return (
     <figure className={part("gf-gallery", "my-6", className)} {...(larger && { [LIGHTBOX_ATTRIBUTE]: "" })}>
@@ -437,7 +451,12 @@ function GalleryView({
               src={image.src}
               alt={image.alt}
               loading="lazy"
-              className={part("gf-gallery-picture", "w-full", crop ? "aspect-square object-cover" : "", corners)}
+              className={part(
+                "gf-gallery-picture",
+                ["w-full", defaultCorners],
+                crop ? "aspect-square object-cover" : "",
+                chosenCorners,
+              )}
             />
           );
           return (
@@ -518,7 +537,7 @@ function GalleryView({
           <button
             type="button"
             aria-label={closeLabel}
-            className={`${button} fixed top-4 right-4`}
+            className={cx(button, "fixed top-4 right-4")}
             data-gf-lightbox-close=""
           >
             <span aria-hidden="true">×</span>
