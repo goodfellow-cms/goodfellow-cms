@@ -302,10 +302,17 @@ function FormsSettings({
 }
 
 /** Validation problems keyed by field path, such as `theme.colors.primary`. */
-function validate(draft: SiteSettings): { settings?: SiteSettings; errors: Record<string, string> } {
+export function validate(draft: SiteSettings): { settings?: SiteSettings; errors: Record<string, string> } {
   const result = siteSettingsSchema.safeParse(cleanSettings(draft));
   if (result.success) return { settings: result.data, errors: {} };
   return { errors: Object.fromEntries(result.error.issues.map((issue) => [issue.path.join("."), issue.message])) };
+}
+
+/** Translated validation message for the `sameAs` profiles field, if any. */
+export function sameAsError(errors: Record<string, string>, t: ReturnType<typeof useStrings>): string | undefined {
+  if (errors.sameAs) return t("general.sameAsTooMany");
+  if (Object.keys(errors).some((key) => key.startsWith("sameAs."))) return t("general.sameAsInvalid");
+  return undefined;
 }
 
 /**
@@ -464,17 +471,7 @@ function GeneralTab({
         value={draft.contact?.email ?? ""}
         onChange={(email) => onChange({ ...draft, contact: { ...draft.contact, email } })}
       />
-      <Field
-        label={t("general.sameAs")}
-        hint={t("general.sameAsHint")}
-        error={
-          errors.sameAs
-            ? t("general.sameAsTooMany")
-            : Object.keys(errors).some((key) => key.startsWith("sameAs."))
-              ? t("general.sameAsInvalid")
-              : undefined
-        }
-      >
+      <Field label={t("general.sameAs")} hint={t("general.sameAsHint")} error={sameAsError(errors, t)}>
         {(props) => (
           <textarea
             {...props}
