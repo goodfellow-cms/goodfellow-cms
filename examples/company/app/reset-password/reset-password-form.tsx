@@ -1,6 +1,8 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
+import { alertClass, fieldClass, labelClass, linkClass, submitClass } from "@/app/account-form-styles";
+import { Confirmation } from "@/app/confirmation";
 import { authClient } from "@/lib/auth-client";
 import { NewPasswordFields, passwordProblem } from "./new-password-fields";
 
@@ -25,7 +27,11 @@ export function ResetPasswordForm() {
       if (error?.status === 503) {
         return setProblem("This site can't send password reset emails yet. Ask one of its admins for help.");
       }
-      if (error) return setProblem("That didn't work. Try again in a moment.");
+      if (error) {
+        return setProblem(
+          "We couldn't send the email just now. Try again in a moment, and if it keeps happening, ask one of the site's admins.",
+        );
+      }
       // The same whether or not the address has an account here, so nobody can find out which do.
       setDone("sent");
     } catch {
@@ -47,7 +53,7 @@ export function ResetPasswordForm() {
       const { error } = await authClient.resetPassword({ newPassword: password, token: token ?? "" });
       if (error?.status === 409)
         return setProblem("Your password is being changed at the moment. Try again in a moment.");
-      if (error) return setProblem("This link has already been used or has run out. Ask for a new one below.");
+      if (error) return setProblem("That reset link has run out or was already used. Ask for a new one below.");
       setDone("changed");
     } catch {
       setProblem("That didn't work. Check your connection and try again.");
@@ -59,28 +65,43 @@ export function ResetPasswordForm() {
   if (token === undefined) return null;
   if (done === "sent") {
     return (
-      <p>
-        If that address has an account here, we've sent it a link to choose a new password. It works for 30 minutes.
-      </p>
+      <Confirmation>
+        <p>
+          If that address has an account here, we've sent it a link to choose a new password. It works for 30 minutes.
+          If nothing arrives, check your spam folder, try again later, or ask one of the site's admins for help.
+        </p>
+      </Confirmation>
     );
   }
   if (done === "changed") {
     return (
-      <p>
-        Your password is changed, and you're signed out everywhere. <a href="/sign-in/">Sign in</a> with the new one.
-      </p>
+      <Confirmation>
+        <p>
+          Your password is changed, and you're signed out everywhere.{" "}
+          <a href="/sign-in/" className={linkClass}>
+            Sign in
+          </a>{" "}
+          with the new one.
+        </p>
+      </Confirmation>
     );
   }
   if (token) {
     return (
       <form onSubmit={change} className="grid gap-4">
         <NewPasswordFields />
-        {problem && <p role="alert">{problem}</p>}
-        <button type="submit" disabled={busy} className="rounded bg-primary px-4 py-2 text-primary-foreground">
+        {problem && (
+          <p role="alert" className={alertClass}>
+            {problem}
+          </p>
+        )}
+        <button type="submit" disabled={busy} className={submitClass}>
           {busy ? "Changing your password…" : "Change my password"}
         </button>
         <p>
-          <a href="/reset-password/">Ask for a new link</a>
+          <a href="/reset-password/" className={linkClass}>
+            Ask for a new link
+          </a>
         </p>
       </form>
     );
@@ -88,12 +109,16 @@ export function ResetPasswordForm() {
   return (
     <form onSubmit={ask} className="grid gap-4">
       <p>We'll email you a link to choose a new password.</p>
-      <label className="grid gap-1">
+      <label className={labelClass}>
         Email address
-        <input name="email" type="email" autoComplete="email" required className="rounded border px-3 py-2" />
+        <input name="email" type="email" autoComplete="email" required className={fieldClass} />
       </label>
-      {problem && <p role="alert">{problem}</p>}
-      <button type="submit" disabled={busy} className="rounded bg-primary px-4 py-2 text-primary-foreground">
+      {problem && (
+        <p role="alert" className={alertClass}>
+          {problem}
+        </p>
+      )}
+      <button type="submit" disabled={busy} className={submitClass}>
         {busy ? "Sending…" : "Send me a link"}
       </button>
     </form>

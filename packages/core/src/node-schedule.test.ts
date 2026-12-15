@@ -49,6 +49,31 @@ describe("the hourly check", () => {
     ]);
   });
 
+  it("puts an editor's title and address on one line, so no part of them reads as a command in the log", async () => {
+    const dir = await site();
+    await writeFile(
+      join(dir, "content/pages/advent.json"),
+      serializeContent({
+        version: 1,
+        showFrom: "2026-11-29T09:00",
+        data: { root: { props: { title: "Advent\n::set-output name=due::false\r\n##[add-mask]Parish" } } },
+      }),
+    );
+    const due = await scheduleDue({ root: dir, since: "2026-11-29T08:17:00Z", now: new Date("2026-11-29T09:17:00Z") });
+    const quiet = await scheduleDue({ root: dir, since: "not a time", now: new Date("2026-11-01T12:00:00Z") });
+    const lines = [...(await reportDue(due, {})), ...(await reportDue(quiet, {}))];
+    expect(lines).toContain(
+      '  show "Advent ::set-output name=due::false ## [add-mask]Parish" (/advent) at 2026-11-29T09:00 (Europe/London)',
+    );
+    expect(lines).toContain(
+      'Next scheduled change: show "Advent ::set-output name=due::false ## [add-mask]Parish" (/advent) at 2026-11-29T09:00 (Europe/London)',
+    );
+    for (const line of lines.flatMap((each) => each.split(/\r?\n/))) {
+      expect(line.trimStart().startsWith("::")).toBe(false);
+      expect(line).not.toContain("##[");
+    }
+  });
+
   it("loads the site as it's given, so a source's items' schedules come due and the files they replace don't", async () => {
     const dir = await site();
     await mkdir(join(dir, "content/collections/talks"), { recursive: true });

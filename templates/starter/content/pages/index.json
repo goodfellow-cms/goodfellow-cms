@@ -55,8 +55,8 @@
                     "props": {
                       "id": "Button-secondary",
                       "className": "",
-                      "href": "/about",
-                      "label": "Contact",
+                      "href": "/news",
+                      "label": "Latest news",
                       "newTab": false,
                       "size": "lg",
                       "variant": "outline"

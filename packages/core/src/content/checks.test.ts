@@ -298,7 +298,7 @@ describe("contrast", () => {
         file: "content/site.json",
         text: "mutedForeground",
         background: "muted",
-        ratio: 1.1,
+        ratio: 1.4,
         dark: true,
       },
     ]);

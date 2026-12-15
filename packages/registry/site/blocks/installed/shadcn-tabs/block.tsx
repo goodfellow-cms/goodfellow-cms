@@ -1,4 +1,4 @@
-import { classNameField, useParts, withParts } from "@goodfellow-cms/react";
+import { classNameField, useParts, withKeywords, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig, RichText } from "@puckeditor/core";
 import { TabsView } from "./tabs-view";
 
@@ -43,9 +43,16 @@ const Tabs: ComponentConfig<TabsProps> = withParts(
           <TabsView
             tabs={tabs.map(({ label, content }) => ({ label, content }))}
             classes={{
-              list: part("gf-shadcn-tabs-list", "flex-wrap"),
+              list: part("gf-shadcn-tabs-list", "h-auto min-h-9 flex-wrap"),
               tab: part("gf-shadcn-tabs-tab"),
-              content: part("gf-shadcn-tabs-content", "pt-4", "data-[state=inactive]:hidden"),
+              content: part(
+                "gf-shadcn-tabs-content",
+                [
+                  "pt-4",
+                  "rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
+                ],
+                "data-[state=inactive]:hidden",
+              ),
             }}
           />
         </section>
@@ -60,4 +67,4 @@ const Tabs: ComponentConfig<TabsProps> = withParts(
   },
 );
 
-export default Tabs;
+export default withKeywords(Tabs, ["tabs", "panels", "sections", "switcher"]);

@@ -129,7 +129,7 @@ describe("blocks", () => {
         },
       },
     });
-    expect(html).toContain('<main class="gf-main" data-pagefind-body="">');
+    expect(html).toContain('<main id="gf-main" tabindex="-1" class="gf-main" data-pagefind-body="">');
     expect(html).not.toContain("<!--$!-->");
   });
 
@@ -419,6 +419,8 @@ describe("the parish site's blocks", () => {
       ],
     });
     expect(html).toContain(">Pause</button>");
+    // A dot's button is bigger than the dot, which lights up wherever the pointer is on the button.
+    expect(html).toMatch(/<button [^>]*class="group [^"]*"[^>]*><span [^>]*class="[^"]*group-hover:bg-white\/70/);
     expect(html).toContain('alt="The church at dawn"');
     expect(html).toMatch(
       /<img[^>]*aria-hidden="true"[^>]*src="\/media\/b.jpg"|<img[^>]*src="\/media\/b.jpg"[^>]*aria-hidden="true"/,
@@ -464,6 +466,41 @@ describe("people, numbers, timelines, countdowns, and comments", () => {
     return html.slice(html.indexOf("<main"), html.indexOf("</main>"));
   };
 
+  it("says what kind of notice it is in words, but not on one saved before it had them", async () => {
+    const notice = (await import("../site/blocks/installed/shadcn-notice/block.js")).default as ComponentConfig;
+    const { kindWords: _words, ...saved } = notice.defaultProps as Record<string, unknown>;
+    const fresh = await render("shadcn-notice", { kind: "warning", title: "Horarios de Navidad" });
+    expect(fresh).toContain("Warning: </span>Horarios de Navidad");
+    // Without its words, a notice saved earlier gets no English ones on a site in another language.
+    const html = await createPageRenderer({ blocks: { "shadcn-notice": notice } })(
+      {
+        settings: { ...base, language: "es" },
+        menus: {},
+        header: { version: 1, data: { root: {}, content: [] } },
+        footer: { version: 1, data: { root: {}, content: [] } },
+        pages: [],
+        collections: [],
+        customCss: "",
+      },
+      {
+        path: "/",
+        file: "content/pages/index.json",
+        content: {
+          version: 1,
+          data: {
+            root: { props: {} },
+            content: [
+              { type: "shadcn-notice", props: { id: "n", ...saved, kind: "warning", title: "Horarios de Navidad" } },
+            ],
+          },
+        },
+      },
+    );
+    expect(html).toContain("Horarios de Navidad");
+    expect(html).not.toContain("Warning");
+    expect(html).not.toContain("gf-shadcn-notice-kind");
+  });
+
   it("puts people's names a level under the heading, with their photos hidden from screen readers", async () => {
     const people = [
       { photo: "/media/ann.jpg", name: "Ann Lee", role: "Secretary", bio: "", email: "ann@example.org", link: "" },
@@ -484,13 +521,28 @@ describe("people, numbers, timelines, countdowns, and comments", () => {
 
   it("gives each number the words it counts as its term", async () => {
     const html = await render("numbers", {});
-    expect(html).toMatch(/<dt [^>]*>Families<\/dt><dd [^>]*>1,200<\/dd>/);
+    expect(html).toMatch(/<dt [^>]*>Members<\/dt><dd [^>]*>1,200<\/dd>/);
   });
 
   it("lists a timeline's moments in order", async () => {
     const html = await render("timeline", {});
-    expect(html).toMatch(/<ol [^>]*>.*1902.*The first church is built.*1958.*2002.*<\/ol>/s);
-    expect(html).toMatch(/<h3 [^>]*>The school opens<\/h3>/);
+    expect(html).toMatch(/<ol [^>]*>.*2010.*Getting started.*2018.*2025.*<\/ol>/s);
+    expect(html).toMatch(/<h3 [^>]*>Opening our new space<\/h3>/);
+  });
+
+  it("keeps wrapped Tabs inside their container, hides empty Carousel on live pages, and gives Notices role note", async () => {
+    const tabs = await render("shadcn-tabs", {});
+    expect(tabs).toContain("h-auto min-h-9 flex-wrap");
+    const emptyCarousel = await render("shadcn-carousel", { slides: [{ image: "", alt: "", caption: "" }] });
+    expect(emptyCarousel).not.toContain("gf-shadcn-carousel");
+    const infoNotice = await render("shadcn-notice", { kind: "info", title: "Note", text: "<p>Hi</p>" });
+    expect(infoNotice).toContain('role="note"');
+    const urgentNotice = await render("shadcn-notice", { kind: "urgent", title: "Closed", text: "<p>Today</p>" });
+    expect(urgentNotice).toContain('role="note"');
+    const cards = await render("shadcn-cards", { title: "Features" });
+    expect(cards).toMatch(/<h3[^>]*>First<\/h3>/);
+    const panel = await render("panel", { title: "Info" });
+    expect(panel).toContain("border-border");
   });
 
   it("counts down to a moment in the site's time zone, saying when it is before it starts counting", async () => {
@@ -499,6 +551,11 @@ describe("people, numbers, timelines, countdowns, and comments", () => {
     expect(countdownInstant("2027-12-24", "", "America/Chicago")?.toISOString()).toBe("2027-12-24T06:00:00.000Z");
     expect(countdownInstant("24/12/2027", "18:00", "America/Chicago")).toBeUndefined();
     expect(countdownInstant("2027-12-24", "6pm", "America/Chicago")).toBeUndefined();
+    const { pauseWords } = await import("../site/blocks/installed/countdown/block.js");
+    // A countdown saved before its pause button had words gets them in the page's language, where there are some.
+    expect(pauseWords("es-MX")).toEqual({ pause: "Pausar la cuenta atrás", resume: "Reanudar la cuenta atrás" });
+    expect(pauseWords("fr")).toEqual({ pause: "Pause countdown", resume: "Resume countdown" });
+    expect(pauseWords(undefined).pause).toBe("Pause countdown");
     const future = await render("countdown", { date: "2099-12-24", time: "18:00" });
     expect(future).toContain('<time dateTime="2099-12-25T00:00:00.000Z"');
     expect(future).toContain("Thursday, December 24, 2099 at 6:00");

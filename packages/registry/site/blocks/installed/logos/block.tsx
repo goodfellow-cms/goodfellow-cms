@@ -45,7 +45,8 @@ function LogosView({ heading, logos, size, gray, className, puck }: LogosProps &
   const imageClass = part("gf-logos-image", [
     "w-auto max-w-40 object-contain",
     sizeClasses[size] ?? sizeClasses.medium,
-    gray && "opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0",
+    gray &&
+      "opacity-70 grayscale transition hover:opacity-100 hover:grayscale-0 group-focus-visible:opacity-100 group-focus-visible:grayscale-0",
   ]);
   return (
     <section className={part("gf-logos", "w-full", className)}>
@@ -57,7 +58,7 @@ function LogosView({ heading, logos, size, gray, className, puck }: LogosProps &
           // biome-ignore lint/suspicious/noArrayIndexKey: the same logo can be shown twice
           <li key={index} className={part("gf-logos-logo", "flex items-center")}>
             {logo.link ? (
-              <SiteLink href={logo.link} className="inline-flex">
+              <SiteLink href={logo.link} className="group inline-flex rounded-sm">
                 <SiteImage src={logo.image} alt={logo.name} className={imageClass} />
               </SiteLink>
             ) : (

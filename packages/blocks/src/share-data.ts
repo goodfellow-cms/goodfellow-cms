@@ -20,6 +20,8 @@ export interface ShareButtonsProps {
   label: string;
   sites: Array<{ site: ShareSite }>;
   look: "buttons" | "links";
+  /** Hidden words after each link that opens a new tab, for screen readers. "(opens in a new tab)" where it's missing. */
+  newTabText?: string;
   className: string;
 }
 
@@ -63,6 +65,8 @@ export interface DonateProps {
   /** Says where people give, such as "You'll give on Stripe's secure page." */
   showNote: boolean;
   align: "left" | "center";
+  /** Hidden words after the button, which opens a new tab, for screen readers. "(opens in a new tab)" where it's missing. */
+  newTabText?: string;
   className: string;
 }
 

@@ -7,6 +7,7 @@ import {
   pathLanguage,
   type SiteContent,
   type SiteSettings,
+  skipLinkDefault,
 } from "@goodfellow-cms/core";
 import { useMemo } from "react";
 import { CONSENT_WORDS, ConsentWordField, shownConsentWords } from "./consent-settings.js";
@@ -46,6 +47,7 @@ export function cleanLanguages(draft: SiteSettings): Pick<SiteSettings, "languag
         ...(optional(own?.title) && { title: optional(own?.title) }),
         ...(optional(own?.description) && { description: optional(own?.description) }),
         ...(optional(own?.titleTemplate) && { titleTemplate: optional(own?.titleTemplate) }),
+        ...(optional(own?.skipLink) && { skipLink: optional(own?.skipLink) }),
       };
       const consent = Object.fromEntries(
         CONSENT_WORDS.flatMap((word) =>
@@ -185,6 +187,13 @@ export function LanguagesTab({
               placeholder={draft.titleTemplate}
               value={own?.titleTemplate ?? ""}
               onChange={(value) => setTranslation(code, "titleTemplate", value)}
+            />
+            <TextField
+              label={t("general.skipLink")}
+              hint={t("general.skipLinkHint")}
+              placeholder={code ? skipLinkDefault(code) : ""}
+              value={own?.skipLink ?? ""}
+              onChange={(value) => setTranslation(code, "skipLink", value)}
             />
             {draft.consent &&
               shownConsentWords(draft.consent).map((word) => (

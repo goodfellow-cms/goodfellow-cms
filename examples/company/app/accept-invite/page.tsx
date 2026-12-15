@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: "Choose your password", robots: { ind
 export default function AcceptInvitePage() {
   return (
     <main className="mx-auto max-w-sm px-6 py-16">
-      <h1 className="mb-6 text-2xl font-semibold">Choose your password</h1>
+      <h1 className="mb-6 font-heading text-2xl font-semibold">Choose your password</h1>
       <AcceptInviteForm />
     </main>
   );

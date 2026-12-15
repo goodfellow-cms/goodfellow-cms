@@ -211,7 +211,7 @@ test("deletes several files at once", async ({ page }) => {
   ]);
   await expect(page.getByText("Uploaded.", { exact: false })).toBeVisible();
 
-  await page.getByRole("button", { name: "Select files" }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByLabel("Select bulletin.pdf").check();
   await page.getByLabel("Select rota.pdf").check();
   await page.getByRole("button", { name: "Delete selected (2)" }).click();
@@ -222,7 +222,7 @@ test("deletes several files at once", async ({ page }) => {
   expect(existsSync(join(site, "public/media/bulletin.pdf"))).toBe(false);
   expect(existsSync(join(site, "public/media/rota.pdf"))).toBe(false);
   // Choosing ends with the delete.
-  await expect(page.getByRole("button", { name: "Select files" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Select", exact: true })).toBeVisible();
 });
 
 test("keeps an image's focal point in view, and tags files to find them by", async ({ page }) => {
@@ -261,7 +261,7 @@ test("keeps an image's focal point in view, and tags files to find them by", asy
 
 test("tags several files at once", async ({ page }) => {
   await page.goto("/admin#/media");
-  await page.getByRole("button", { name: "Select files" }).click();
+  await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByLabel("Select logo.svg").check();
   await page.getByLabel("Select placeholder.svg").check();
   await page.getByRole("button", { name: "Tag selected (2)" }).click();

@@ -10,14 +10,16 @@ export const worksWithPreact = true;
 export function ImageCarousel({
   slides,
   loop,
+  labels,
   classes,
 }: {
   slides: Array<{ image: string; alt: string; caption: string }>;
   loop: boolean;
+  labels: { previous: string; next: string };
   classes: { image: string; caption: string };
 }) {
   return (
-    <Carousel opts={{ loop }}>
+    <Carousel aria-label="Image carousel" opts={{ loop }}>
       <CarouselContent>
         {slides.map((slide, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: pictures have no ids of their own
@@ -29,8 +31,8 @@ export function ImageCarousel({
           </CarouselItem>
         ))}
       </CarouselContent>
-      <CarouselPrevious />
-      <CarouselNext />
+      <CarouselPrevious aria-label={labels.previous} className="left-2 sm:-left-12" />
+      <CarouselNext aria-label={labels.next} className="right-2 sm:-right-12" />
     </Carousel>
   );
 }

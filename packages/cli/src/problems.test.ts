@@ -65,6 +65,37 @@ describe("site checks", () => {
       "::warning file=content/site.json,title=Could be better::content/site.json: primaryForeground on primary has a contrast of 1.5 to 1, below 4.5 to 1.",
     ]);
   });
+
+  it("puts what an editor wrote, such as a link's address or a heading's text, on one line", () => {
+    const lines = reportSiteProblems(
+      [
+        {
+          kind: "missing-page",
+          severity: "error",
+          file: "content/pages/about.json",
+          target: "/vist\n::add-mask::Parish",
+        },
+        {
+          kind: "skipped-heading",
+          severity: "warning",
+          file: "content/pages/about.json",
+          path: "/about",
+          level: 3,
+          text: "Times\r\n##[error]spoofed",
+        },
+      ],
+      { GITHUB_ACTIONS: "true" },
+    );
+    expect(lines.slice(1, 3)).toEqual([
+      "  error: content/pages/about.json links to /vist ::add-mask::Parish, which isn't a page or item on the site.",
+      '  warning: content/pages/about.json (/about) starts with a level 3 heading, "Times ## [error]spoofed".',
+    ]);
+    for (const line of lines.flatMap((each) => each.split(/\r?\n/))) {
+      if (line.startsWith("::error file=") || line.startsWith("::warning file=")) continue;
+      expect(line.trimStart().startsWith("::")).toBe(false);
+      expect(line).not.toContain("##[");
+    }
+  });
 });
 
 describe("oneLine", () => {

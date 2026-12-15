@@ -24,7 +24,7 @@ Each file on the Media screen has **Details**, which publishes what the site kno
 
 - **Focal point:** click the part of an image that must stay in view wherever it's cut to fit, such as a face. Cards, wide banners, galleries, and section backgrounds then cut it around that point, not its middle. A Section's own **Keep in view** setting, where it's set to anything but the middle, comes first. Apps don't use focal points yet.
 - **Description:** say what an image shows, for people who can't see it, such as "Children singing in the choir at the Christmas service". Wherever a block leaves an image's own description empty, such as an Image block's **Description for screen readers**, it uses the media library's, so an image described once is described everywhere, and changing it changes it everywhere. A block's own description, where it has one, comes first, and images only there to look nice, such as a card's picture beside its title, stay undescribed. On a site in [several languages](/docs/languages), each language has a box of its own; one left empty uses the main language's.
-- **Tags:** words to find files by, such as "Events" or "Staff", which visitors never see. Buttons above the files, and in the picker that **Choose image** opens, show only the files with a tag. **Select files**, then **Tag selected**, adds tags to several files at once, or takes them off.
+- **Tags:** words to find files by, such as "Events" or "Staff", which visitors never see. Buttons above the files, and in the picker that **Choose image** opens, show only the files with a tag. **Select**, then **Tag selected**, adds tags to several files at once, or takes them off.
 
 The Media screen's search looks in descriptions and tags as well as names. All of it is kept in `content/media.json`, and apps get descriptions through the [content API](/docs/content-api).
 
@@ -38,7 +38,7 @@ The Media screen's search looks in descriptions and tags as well as names. All o
 
 Replacing a file keeps its address, so everything that uses it shows the new version. The new file has to be the same kind as the one it replaces, such as a `.jpg` for a `.jpg`, since it's saved under the same name. Deleting a file first lists everything that uses it, and can't be published until they use another file (see [Site checks](/docs/publishing#site-checks)). Replacing or deleting a file also removes its description, focal point, and credit, since they were for that file; a replaced file keeps its tags.
 
-To delete several files at once, choose **Select files**, tick them (or **Select all shown**, after a search), then **Delete selected**. They go in one publish, with the same list of what uses each.
+To delete several files at once, choose **Select**, tick them (or **Select all shown**, after a search), then **Delete selected**. They go in one publish, with the same list of what uses each.
 
 ## Media kept in a storage service
 

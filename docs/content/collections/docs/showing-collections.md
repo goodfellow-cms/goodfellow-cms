@@ -10,6 +10,8 @@ Two blocks show a collection's items on other pages: **Collection list**, ready 
 
 ## Collection list
 
+When there's nothing to show, new Collection lists and Collection loops say **Nothing here yet.**, which their settings can change. In the editor, an empty Collection list also says whether the collection has no items yet or none of them fit the list's settings.
+
 Collection list shows items as a list or as cards, with each item's picture, date, and summary, linking to its page if the collection gives items pages. Its settings choose:
 
 - **Heading**, and a **link beside the heading**, such as "See all" to the page with every item, for a home page section like "Parish news".

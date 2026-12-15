@@ -121,7 +121,7 @@ describe("renderPage", () => {
     expect(html).toContain("family=Cinzel:wght@");
     expect(html).toContain("--primary:#1e3a8a");
     expect(html).toContain(
-      '<main class="gf-main page-about" data-pagefind-body=""><div><h1>About us</h1></div></main>',
+      '<main id="gf-main" tabindex="-1" class="gf-main page-about" data-pagefind-body=""><div><h1>About us</h1></div></main>',
     );
     expect(html).not.toContain("<header");
   });
@@ -129,12 +129,12 @@ describe("renderPage", () => {
   it("leaves a page out of the site's search where its settings say so", async () => {
     const heading = [{ type: "Heading", props: { id: "h", text: "Staff only" } }];
     const left = await renderPage(makeContent(), makePage(heading, { title: "Staff", noSearch: true }));
-    expect(left).toContain('<main class="gf-main"><div><h1>Staff only</h1></div></main>');
+    expect(left).toContain('<main id="gf-main" tabindex="-1" class="gf-main"><div><h1>Staff only</h1></div></main>');
     const found = await renderPage(makeContent(), makePage(heading, { title: "Staff", noSearch: false }));
-    expect(found).toContain('<main class="gf-main" data-pagefind-body="">');
+    expect(found).toContain('<main id="gf-main" tabindex="-1" class="gf-main" data-pagefind-body="">');
     // Members' pages too, whose words anyone could read in the index.
     const members = await renderPage(makeContent(), makePage(heading, { title: "Staff", visibility: "members" }));
-    expect(members).toContain('<main class="gf-main"><div><h1>Staff only</h1></div></main>');
+    expect(members).toContain('<main id="gf-main" tabindex="-1" class="gf-main"><div><h1>Staff only</h1></div></main>');
   });
 
   it("leaves a collection's items out of the site's search where its template says so", async () => {
@@ -167,7 +167,7 @@ describe("renderPage", () => {
       entry: { collection: "minutes", slug: "march" },
     });
     expect(html).toContain("<title>March | St. Joseph</title>");
-    expect(html).toContain('<main class="gf-main"><div></div></main>');
+    expect(html).toContain('<main id="gf-main" tabindex="-1" class="gf-main"><div></div></main>');
   });
 
   it("writes a long page whole, with what a block waited for in its place, never moved to the end", async () => {
@@ -406,7 +406,7 @@ describe("renderPage", () => {
       ]),
     );
     expect(html).toContain(
-      '<main class="gf-main" data-pagefind-body=""><div><h1>Welcome</h1><p>resolved inside</p></div></main>',
+      '<main id="gf-main" tabindex="-1" class="gf-main" data-pagefind-body=""><div><h1>Welcome</h1><p>resolved inside</p></div></main>',
     );
     expect(html).toContain('<footer class="gf-footer"><div><h1>Welcome</h1><p>resolved inside</p></div></footer>');
   });
@@ -420,7 +420,7 @@ describe("renderPage", () => {
       ]),
     );
     expect(html).toContain(
-      '<main class="gf-main" data-pagefind-body=""><div><h1>Plain</h1><div class="text-center mt-4"><h1>Styled</h1></div></div></main>',
+      '<main id="gf-main" tabindex="-1" class="gf-main" data-pagefind-body=""><div><h1>Plain</h1><div class="text-center mt-4"><h1>Styled</h1></div></div></main>',
     );
   });
 

@@ -44,7 +44,8 @@ const paddingClasses: Record<Padding, string> = { none: "", sm: "py-6", md: "py-
 const backgroundClasses: Record<Background, string> = {
   none: "",
   muted: "bg-muted",
-  primary: "bg-primary text-primary-foreground",
+  // gf-on-primary keeps links and muted text inside readable on the main color (styles.css).
+  primary: "gf-on-primary bg-primary text-primary-foreground",
   secondary: "bg-secondary text-secondary-foreground",
 };
 
@@ -103,8 +104,14 @@ function SectionView({
     <section
       className={part(
         "gf-section",
-        [image && "bg-cover", image && focusClasses[focus], tinted && "relative isolate", minHeightClasses[minHeight]],
-        paddingClasses[padding],
+        [
+          image && "bg-cover",
+          image && focusClasses[focus],
+          tinted && "relative isolate",
+          minHeightClasses[minHeight],
+          padding === "md" && paddingClasses.md,
+        ],
+        padding !== "md" && paddingClasses[padding],
         backgroundClasses[background],
         tinted && overlayTextClasses[overlay],
         className,
@@ -117,7 +124,7 @@ function SectionView({
           className={part("gf-section-overlay", ["absolute inset-0 -z-10", overlayClasses[overlay][overlayStrength]])}
         />
       )}
-      <Content className={part("gf-section-content", "mx-auto px-4", widthClasses[width])} />
+      <Content className={part("gf-section-content", "mx-auto w-full px-4", widthClasses[width])} />
     </section>
   );
 }

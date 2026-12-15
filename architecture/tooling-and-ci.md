@@ -35,8 +35,8 @@ CodeRabbit, and Claude's review workflow. See [AGENTS.md](../AGENTS.md) for the 
   with Puck 0.23 needs), which `sitePackageJson()` adds to new sites and `update()` to older ones
   (`withSiteOverrides()`), leaving out the lockfile's copies of what an added override replaces, since npm keeps them
   otherwise. The Claude Desktop extension is zipped with `fflate` rather than Anthropic's `mcpb` tool for the same
-  reason. They also pin what a dependency names by a dist-tag, which moves: Puck 0.24.1's `@puckeditor/cli` at `latest`,
-  which no page, build, or admin panel runs, is the release that was `latest` when 0.24.1 was published, in both
+  reason. They also pin what a dependency names by a dist-tag, which moves: Puck 0.24.3's `@puckeditor/cli` at `latest`,
+  which no page, build, or admin panel runs, is the release that was `latest` when 0.24.3 was published, in both
   (`PUCK_CLI`, which a test keeps the same), and a Puck upgrade checks it again. `withSiteOverrides()` keeps every
   override a site has, but replaces a value an earlier release wrote, pins and ranges alike (`EARLIER_SITE_OVERRIDES`,
   where a release that changes an override puts the one before, and which a test requires beside every override,

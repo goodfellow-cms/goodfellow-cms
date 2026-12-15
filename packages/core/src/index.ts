@@ -79,7 +79,9 @@ export {
   BLOCK_SCRIPTS,
   blockScriptsFor,
   COPIED_ATTRIBUTE,
+  COPIED_LABEL_ATTRIBUTE,
   COPY_ATTRIBUTE,
+  COPY_STATUS_ATTRIBUTE,
   copyScript,
   DARK_MODE_ATTRIBUTE,
   DARK_MODE_READY_ATTRIBUTE,
@@ -165,6 +167,7 @@ export {
   buildStepFor,
   findBuildCause,
   formatBuildCause,
+  oneLine,
 } from "./build-problems.js";
 export {
   BUILD_RECORD_PATH,
@@ -780,6 +783,7 @@ export {
   type SiteSettings,
   type SyncedBlockFile,
   siteSettingsSchema,
+  skipLinkDefault,
   syncedBlockFileSchema,
   THEME_COLORS,
   type Theme,
@@ -1049,7 +1053,9 @@ export {
   type SiteFilesRecord,
   UPDATE_CHECK,
   UPDATE_FILES,
+  UPDATE_LOCKFILE,
   UPDATE_REGISTRY,
+  updateLockfileScript,
 } from "./github-workflows.js";
 export {
   BUILD_DECISION,

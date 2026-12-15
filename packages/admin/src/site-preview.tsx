@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { PreviewOptions } from "./admin-context.js";
 import { type FrameServices, FrameServicesProvider, type FrameSource, useFrame } from "./frame/host.js";
 import { createMediaPreviews } from "./media-previews.js";
-import { useStringTable } from "./strings.js";
+import { useStrings, useStringTable } from "./strings.js";
 import { useThemeChoice } from "./theme.js";
 
 /** The admin panel's address for the preview page. */
@@ -102,8 +102,11 @@ export function SitePreview({
 }
 
 function PreviewPage() {
+  const t = useStrings();
   const { client, frameProps } = useFrame({ mode: "render" });
   const [height, setHeight] = useState(800);
+  // Which page the frame shows, which its name says.
+  const [shownPath, setShownPath] = useState<string>();
 
   useEffect(() => {
     if (!client) return;
@@ -117,6 +120,7 @@ function PreviewPage() {
       }
       const shown = await client.call("render.show", { content, path, scheme: dark === true ? "dark" : "light" });
       if (!shown.ok) return shown;
+      setShownPath(path);
       setHeight(Math.max(shown.height, 200));
       // Once the frame is as tall as the page, two frames later so it's been laid out too.
       await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
@@ -128,5 +132,11 @@ function PreviewPage() {
     };
   }, [client]);
 
-  return <iframe title="Preview" {...frameProps} style={{ display: "block", width: "100%", height, border: 0 }} />;
+  return (
+    <iframe
+      title={shownPath ? t("preview.frameTitlePage", { path: shownPath }) : t("preview.frameTitle")}
+      {...frameProps}
+      style={{ display: "block", width: "100%", height, border: 0 }}
+    />
+  );
 }

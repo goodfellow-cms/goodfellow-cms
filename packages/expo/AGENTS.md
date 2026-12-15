@@ -8,15 +8,18 @@ repo-wide rules. Biome enforces `noReactNativeRawText` in `packages/expo/src/**/
 
 - **What it is:** `@goodfellow-cms/expo` (`packages/expo`) shows a site natively in an Expo app from its content API,
   with no server. `syncSite()` (`sync.ts`, no React Native, so it's tested in Node) reads the manifest, keeping the copy
-  it has where the manifest names a file `isKeptName()` refuses (anything but plain paths within the copy, which
-  `fileStorage()` refuses too), downloads the files whose hash changed into a `ContentStorage` (`fileStorage()` from
-  `@goodfellow-cms/expo/file-system`, expo-file-system's documents; `memoryStorage()`), removes what the site no longer
-  has, and keeps the pictures kept files show (`mediaAddresses()`, images only, since videos and sound would fill the
-  phone), downloading one again when the manifest's `media` hash for it changes (once the kept manifest has hashes too).
-  It keeps its old copy offline, where the site has no API (`no-api`), and where `readsContent()` says the site's
-  content versions are newer than the app's core reads (`newer-content`). Hermes has no Web Crypto, so sync trusts the
-  manifest's hashes, comparing them with the kept manifest's. `keep` chooses the pages kept ahead; `loadPage()`
-  downloads the rest when they're opened.
+  it has where the manifest names a file `isContentName()` refuses (anything but plain paths within the copy, never
+  `manifest.json` or `media` or in folders of those names, in any case) or files a case-insensitive phone can't keep
+  side by side (`About.json` and `about.json`, or `a` and `a/b.json`). `fileStorage()` refuses what `isKeptName()` does
+  and checks each file's address stays in its folder. Sync removes old files before writing new ones, so a file renamed
+  by case alone isn't removed once written. It downloads the files whose hash changed into a `ContentStorage`
+  (`fileStorage()` from `@goodfellow-cms/expo/file-system`, expo-file-system's documents; `memoryStorage()`), removes
+  what the site no longer has, and keeps the pictures kept files show (`mediaAddresses()`, images only, since videos and
+  sound would fill the phone), downloading one again when the manifest's `media` hash for it changes (once the kept
+  manifest has hashes too). It keeps its old copy offline, where the site has no API (`no-api`), and where
+  `readsContent()` says the site's content versions are newer than the app's core reads (`newer-content`). Hermes has no
+  Web Crypto, so sync trusts the manifest's hashes, comparing them with the kept manifest's. `keep` chooses the pages
+  kept ahead; `loadPage()` downloads the rest when they're opened.
 - **Rendering:** `<GoodfellowSite>` (`site.tsx`) keeps the copy up to date on start and on `AppState` `active`;
   `<GoodfellowPage>` (`page.tsx`) draws a page with its header and footer and its photo credits; `<GoodfellowApp>`
   (`app.tsx`) is both with a history and Android's back button. Blocks read `useNativeSite()` (`NativeSite`: settings,

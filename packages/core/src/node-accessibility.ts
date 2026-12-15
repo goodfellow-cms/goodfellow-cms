@@ -24,6 +24,7 @@ import {
   formatSiteProblem,
   GOODFELLOW_VERSION,
   HEADER_FILE,
+  oneLine,
   problemKey,
   type RemoteFetch,
   readRemoteText,
@@ -749,7 +750,8 @@ export function reportSiteProblems(problems: SiteProblem[], env: NodeJS.ProcessE
     return found > 0 ? [`${found} ${name}${found === 1 ? "" : "s"}`] : [];
   };
   const lines = [`Site checks found ${[...count("error", "error"), ...count("warning", "warning")].join(" and ")}:`];
-  for (const problem of problems) lines.push(`  ${problem.severity}: ${formatSiteProblem(problem)}`);
+  // Each on one line, since what a problem names, such as a link's address or a heading's text, is an editor's.
+  for (const problem of problems) lines.push(`  ${problem.severity}: ${oneLine(formatSiteProblem(problem))}`);
   if (problems.some((problem) => BUILT_PAGE_CHECKS.has(problem.kind))) {
     lines.push(
       "  Automated checks find only some accessibility problems. Try the site with a keyboard and a screen reader too.",

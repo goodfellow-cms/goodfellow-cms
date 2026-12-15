@@ -18,7 +18,7 @@ test("saves a block as a synced block, changes it once for every page, then deta
     .click({ position: { x: 4, y: 4 } });
   await page.getByRole("button", { name: "Save as synced block" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("Welcome band");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save as synced block" }).click();
 
   // The synced block is published at once; the page places it once the page is published.
   // Published first, with the site checks, then put in the block's place.

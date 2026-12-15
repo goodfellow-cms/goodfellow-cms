@@ -38,6 +38,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin, useCanChangeSettings, useSiteContent } from "./admin-context.js";
 import { fetchOutside } from "./outside-fetch.js";
 import { PreviewFrame } from "./preview.js";
+import { usePublishErrorMessage } from "./publish-failure.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { Button, Dialog, ErrorMessage, Field, TextField } from "./ui.js";
 
@@ -255,6 +256,7 @@ function InstalledTheme({
   onPublished: (message: string) => void;
 }) {
   const t = useStrings();
+  const publishMessage = usePublishErrorMessage();
   const { publish } = useAdmin();
   const { content } = useSiteContent();
   const { choice } = useThemeChoice(record.name);
@@ -299,7 +301,7 @@ function InstalledTheme({
           {t("themes.remove")}
         </Button>
       </span>
-      {error !== undefined && <ErrorMessage message={t("publish.error")} error={error} />}
+      {error !== undefined && <ErrorMessage message={publishMessage("error", error)} error={error} />}
       {removing && (
         <Dialog title={t("themes.removeTitle", { title: record.title })} onClose={() => setRemoving(undefined)}>
           <p>{t("themes.removeBody")}</p>
@@ -331,6 +333,7 @@ function ThemeDetails({
   onPublished: (message: string) => void;
 }) {
   const t = useStrings();
+  const publishMessage = usePublishErrorMessage();
   const { publish, site, demo, account } = useAdmin();
   const { content } = useSiteContent();
   const { choice, error: choiceError, retry } = useThemeChoice(name);
@@ -584,7 +587,9 @@ function ThemeDetails({
               <PreviewFrame title={t("themes.preview", { title })} show={show} />
             </div>
           )}
-          {publishError !== undefined && <ErrorMessage message={t("publish.error")} error={publishError} />}
+          {publishError !== undefined && (
+            <ErrorMessage message={publishMessage("error", publishError)} error={publishError} />
+          )}
           <div className="gfa-dialog-actions">
             <Button variant="primary" disabled={!plan || busy || sameRelease} onClick={() => void install()}>
               {busy

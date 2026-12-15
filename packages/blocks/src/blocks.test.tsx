@@ -11,6 +11,8 @@ import {
 } from "@goodfellow-cms/core";
 import { blockIcon, blockKeywords, createPuckConfig, SiteProvider } from "@goodfellow-cms/react";
 import { createPageRenderer } from "@goodfellow-cms/react/server";
+import type { Field, Fields } from "@puckeditor/core";
+import type { ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CODE_THEME_LOADERS } from "./highlight.js";
@@ -148,8 +150,8 @@ describe("built-in blocks", () => {
       },
     ]);
 
-    expect(html).toContain('<section class="gf-section py-20 bg-primary text-primary-foreground hero">');
-    expect(html).toContain('class="gf-section-content mx-auto px-4 max-w-2xl"');
+    expect(html).toContain('<section class="gf-section py-20 gf-on-primary bg-primary text-primary-foreground hero">');
+    expect(html).toContain('class="gf-section-content mx-auto w-full px-4 max-w-2xl"');
     expect(html).toContain('class="gf-columns grid grid-cols-1 md:grid-cols-3 gap-3"');
     expect(html).toMatch(/<h1 class="[^"]*text-center text-red-500" id="hi">Hi<\/h1>/);
     expect(html).not.toContain('<div class="hero"');
@@ -302,6 +304,30 @@ describe("built-in blocks", () => {
     } finally {
       content.settings = saved;
     }
+  });
+
+  it("draws a code block's focus inside it, since the box around the code hides what's outside it", async () => {
+    const code = { id: "c", code: "let a = 1;", language: "javascript", title: "", copyLabel: "", className: "" };
+    const html = await render([{ type: "Code", props: { ...code, colors: "page" } }]);
+    expect(html).toMatch(/<div tabindex="0"[^>]* class="[^"]*focus-visible:-outline-offset-2[^"]*"/);
+  });
+
+  it("draws a code block's focus over the code, in the text's and background's colors, which the code's own colors can match", async () => {
+    const code = { id: "c", code: "let a = 1;", language: "javascript", title: "", copyLabel: "", className: "" };
+    const html = await render([{ type: "Code", props: { ...code, colors: "page" } }]);
+    const scroller = html.match(/<div tabindex="0"[^>]* class="([^"]*)"/)?.[1]?.split(" ") ?? [];
+    expect(scroller).toContain("focus-visible:outline-transparent");
+    expect(scroller).toContain("focus-visible:shadow-none");
+    // The code's <pre> can have a background of its own, which would cover a shadow on the box it scrolls in.
+    const figure =
+      html
+        .match(/<figure class="([^"]*)"/)?.[1]
+        ?.replaceAll("&gt;", ">")
+        .split(" ") ?? [];
+    expect(figure).toEqual(expect.arrayContaining(["after:pointer-events-none", "after:absolute", "after:inset-0"]));
+    expect(figure).toContain(
+      "has-[>div:focus-visible]:after:shadow-[inset_0_0_0_2px_var(--color-foreground),inset_0_0_0_4px_var(--color-background)]",
+    );
   });
 
   it("colors code like the page by default, with Shiki's dark colors on sites with dark mode", async () => {
@@ -551,6 +577,28 @@ describe("built-in blocks", () => {
     expect(html).toContain('<p class="gf-collection-list-empty text-muted-foreground">No events planned</p>');
   });
 
+  it("tells editors why a list is empty: no entries yet, or none that fit its settings", () => {
+    const shown = (collection: Collection) =>
+      renderToStaticMarkup(
+        <SiteProvider value={{ settings: content.settings, menus: {}, path: "/", collections: [collection] }}>
+          {blocks.CollectionList.render({
+            ...blocks.CollectionList.defaultProps,
+            id: "l",
+            collection: "events",
+            dateField: "date",
+            show: "upcoming",
+            emptyText: "",
+            puck: { isEditing: true, renderDropZone: () => null, dragRef: null, metadata: {} },
+            editMode: false,
+          } as never)}
+        </SiteProvider>,
+      );
+    // Every event in the fixture is in the past.
+    expect(shown(events)).toContain("None of the entries in Events fit this list&#x27;s settings right now.");
+    expect(shown(events)).not.toContain("Add entries to Events");
+    expect(shown({ ...events, entries: [] })).toContain("Add entries to Events and they&#x27;ll show here.");
+  });
+
   it("filters and orders entries by date", () => {
     const options = { dateField: "date", order: "default", show: "upcoming", limit: 0 } as const;
     expect(listedEntries(events, options, "2026-05-01").map((e) => e.slug)).toEqual(["picnic"]);
@@ -693,7 +741,18 @@ describe("built-in blocks", () => {
         template: {
           root: { props: { title: "{title}" } },
           content: [
-            { type: "EntryField", props: { id: "b", field: "body", style: "text", copyLabel: "Copy", className: "" } },
+            {
+              type: "EntryField",
+              props: {
+                id: "b",
+                field: "body",
+                style: "text",
+                copyLabel: "Copy",
+                copiedLabel: "Copied to the clipboard",
+                codeLabel: "Shell command",
+                className: "",
+              },
+            },
           ],
         },
       }),
@@ -732,6 +791,9 @@ describe("built-in blocks", () => {
     // Light-only sites' code needs only the light colors.
     expect(main).toContain('<pre class="shiki github-light"');
     expect(main).toContain('aria-label="Copy"');
+    // Its code says what it is and that it was copied in the words given, as the Code block's does.
+    expect(main).toContain('data-gf-copied-label="Copied to the clipboard"');
+    expect(main).toContain('aria-label="Shell command"');
     expect(main).not.toMatch(/<script|href="javascript/);
   });
 
@@ -866,5 +928,65 @@ describe("themes' headers and footers", () => {
     }
     expect(loaded.length).toBeGreaterThan(0);
     for (const name of loaded) expect(THEME_LOADED_PROPS, name).toContain(name);
+  });
+});
+
+describe("Blocks in the editor", () => {
+  const settings = siteSettingsSchema.parse({ version: 1, title: "Test" });
+  const puck = { isEditing: true, renderDropZone: () => null, dragRef: null, metadata: {} };
+  /** What Puck's editor gives a block for words typed into on the page (`contentEditable`): the box, not the text. */
+  const typedIn = (value: unknown) => <span data-typed-in="">{typeof value === "string" ? value : ""}</span>;
+  const typedInto = (field: Field) =>
+    (field.type === "text" || field.type === "textarea" || field.type === "richtext") && field.contentEditable === true;
+
+  /** A block's props as the editor gives them: its words typed in on the page as boxes, and its slots as components. */
+  function asInEditor(fields: Fields, props: Record<string, unknown>): Record<string, unknown> {
+    const shown: Record<string, unknown> = { ...props };
+    for (const [name, field] of Object.entries(fields)) {
+      if (typedInto(field)) shown[name] = typedIn(props[name]);
+      else if (field.type === "slot") shown[name] = () => null;
+    }
+    return shown;
+  }
+
+  function editing(name: keyof typeof blocks, props: Record<string, unknown> = {}): string {
+    const config = blocks[name];
+    const Block = config.render as unknown as ComponentType<Record<string, unknown>>;
+    const shown = asInEditor((config.fields ?? {}) as Fields, { id: "b", ...config.defaultProps, ...props });
+    return renderToStaticMarkup(
+      <SiteProvider value={{ settings, menus: {}, path: "/", collections: [] }}>
+        <Block {...shown} puck={puck} editMode={false} />
+      </SiteProvider>,
+    );
+  }
+
+  it("draws every block whose words are typed in on the page, with the boxes they're typed into", () => {
+    const typed = (Object.keys(blocks) as Array<keyof typeof blocks>).filter((name) =>
+      Object.values(blocks[name].fields ?? {}).some(typedInto),
+    );
+    expect(typed).toContain("AnnouncementBar");
+    // Blocks that show a note until something is chosen.
+    const chosen: Partial<Record<keyof typeof blocks, Record<string, unknown>>> = {
+      File: { file: "/media/rota.pdf" },
+      Donate: { url: "https://donate.stripe.com/test" },
+    };
+    for (const name of typed) expect(editing(name, chosen[name]), name).toContain("data-typed-in");
+  });
+
+  it("shows an Announcement bar in the editor with its message's box, even before it has a message", () => {
+    for (const message of ["Midnight Mass is at 10 this year", ""]) {
+      const html = editing("AnnouncementBar", { message, closable: true, href: "/christmas", linkLabel: "See" });
+      expect(html).toContain('<p class="gf-announcement-message m-0"><span data-typed-in="">');
+      expect(html).toContain(">See</a>");
+      // Only the published bar, with its text, is remembered when closed and named for screen readers.
+      expect(html).not.toContain("data-gf-announcement=");
+      expect(html).not.toMatch(/<section[^>]*aria-label=/);
+    }
+  });
+
+  it("leaves out an Announcement bar whose message isn't text, rather than stopping the page", async () => {
+    const bar = { ...blocks.AnnouncementBar.defaultProps, id: "a", message: 42 };
+    const html = await render([{ type: "AnnouncementBar", props: bar }]);
+    expect(html).not.toContain("gf-announcement");
   });
 });

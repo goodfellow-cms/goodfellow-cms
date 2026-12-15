@@ -12,6 +12,9 @@ import { RELEASE_AGE_DAYS } from "./npm-packages.js";
 
 export { LOCKFILE_CHECK, LOCKFILE_WAIT_STEP } from "./lockfile-check.js";
 
+/** The commits GitLab's prepare job made, as `git format-patch` writes them, for the publish job. */
+export const PUBLISH_PATCH = "goodfellow-publish.patch";
+
 /** The job that writes the lockfile, and the job that publishes it without running any of the site's code. */
 export const LOCKFILE_JOB = "lockfile";
 export const PUBLISH_LOCKFILE_JOB = "publish-lockfile";
@@ -189,7 +192,11 @@ export const GITLAB_LOCKFILE_VARIABLES = `variables:
 /**
  * The GitLab script of the prepare job (`gitlabPrepareJob()`), before `npm
  * ci`: writes the lockfile and commits it, for the publish job to check and
- * publish, since this job reads the site's packages. With `build`, the pages
+ * publish, since this job reads the site's packages. Where it writes the
+ * lockfile, the job ends there, leaving it as `PUBLISH_PATCH`, so none of the
+ * site's code runs after it and the publish job can publish the lockfile as it
+ * was written (`gitlabPublishJob({ lockfile })`); the update waits for the
+ * next pipeline, as GitHub's does (`LOCKFILE_WAIT_STEP`). With `build`, the pages
  * job's, which writes it where the publish job couldn't publish it, and
  * builds the site with it all the same, as sites' builds did before; only
  * where the job builds (`reused` is `false`), so a lockfile it can't write
@@ -205,7 +212,15 @@ export function gitlabLockfileScript({ build = false }: { build?: boolean } = {}
         # and the job fails if it doesn't check out.
         if node -e "$EARLY_CHECK"; then ${LOCKFILE_COMMAND}; else ${EARLY_COMMAND}; fi
         node -e "$LOCKFILE_REGISTRY_CHECK"
-        git ${COMMIT_AS} commit -m "${COMMIT_MESSAGE}" package-lock.json
+        git ${COMMIT_AS} commit -m "${COMMIT_MESSAGE}" package-lock.json${
+          build
+            ? ""
+            : `
+        # The rest of this job runs the site's code, which could change what it left, so it ends here: the publish
+        # job publishes the lockfile, and the update waits for the next pipeline.
+        git format-patch --binary --stdout "$CI_COMMIT_SHA..HEAD" > ${PUBLISH_PATCH}
+        exit 0`
+        }
       fi
 `;
 }

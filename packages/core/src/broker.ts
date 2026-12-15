@@ -16,6 +16,7 @@ import { DomainError } from "./domains.js";
 import { DraftError } from "./drafts.js";
 import { EditorsError } from "./editors.js";
 import { GitApiError, type GitBackend, SignInError } from "./git.js";
+import { RateLimitError } from "./rate-limits.js";
 import { ScheduledBuildsError } from "./scheduled-builds.js";
 import { UpdatesError } from "./updates.js";
 
@@ -518,6 +519,7 @@ function sendError(error: unknown): SentError {
   for (const [key, value] of Object.entries(error)) {
     if (["string", "number", "boolean"].includes(typeof value)) fields[key] = value;
   }
+  if (error instanceof RateLimitError && error.resetsAt) fields.resetsAt = error.resetsAt.toISOString();
   return { name: error.name, message: error.message, fields };
 }
 
@@ -531,6 +533,13 @@ function receiveError({ name, message, fields }: SentError): Error {
       return new SignInError(problem, message, fields.link as string | undefined);
     case "GitApiError":
       return new GitApiError(Number(fields.status), message);
+    case "RateLimitError": {
+      const parsed = typeof fields.resetsAt === "string" ? new Date(fields.resetsAt) : undefined;
+      const resetsAt = parsed && !Number.isNaN(parsed.getTime()) ? parsed : undefined;
+      return Object.assign(new RateLimitError(Number(fields.status), resetsAt, ""), { message });
+    }
+    case "TypeError":
+      return new TypeError(message);
     case "DomainError":
       return new DomainError(problem, message);
     case "CommentsError":

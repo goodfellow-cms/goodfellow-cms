@@ -27,7 +27,7 @@ import { useAdmin, useCollectionSource, useSiteContent } from "./admin-context.j
 import { collectionSettingsChanges, deleteCollectionChanges, slugify, uniqueName } from "./changes.js";
 import { CollectionLayout } from "./collection-screen.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
-import { navigate, useUnsavedChanges } from "./router.js";
+import { leave, useUnsavedChanges } from "./router.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { Button, Dialog, ErrorMessage, Field, PublishedNotice, TextField } from "./ui.js";
 
@@ -611,7 +611,7 @@ function DeleteCollectionDialog({ collection, onClose }: { collection: Collectio
     setBusy(false);
     if (result.ok) {
       onClose();
-      navigate("#/collections", () => true);
+      leave("#/collections");
     } else {
       setFailure(result);
     }

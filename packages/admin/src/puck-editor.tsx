@@ -33,6 +33,7 @@ import {
   useEditorChoice,
 } from "./plugin-editor.js";
 import { PreviewSchemeSwitch } from "./preview.js";
+import { usePublishErrorMessage } from "./publish-failure.js";
 import { useUnsavedChanges } from "./router.js";
 import { useShortcutHandlers } from "./shortcuts-provider.js";
 import { type Translate, useStrings } from "./strings.js";
@@ -130,6 +131,7 @@ export function PuckEditor({
   language,
 }: PuckEditorProps) {
   const t = useStrings();
+  const publishMessage = usePublishErrorMessage();
   const { state: loadState, site, siteUrl, publish, reload, drafts, account, newer } = useAdmin();
   const editable = useMayChange(
     kind === "page"
@@ -590,7 +592,7 @@ export function PuckEditor({
             <PanelIcon side="right" />
           </Button>
         </div>
-        <h2 className="gfa-editor-title">
+        <h1 className="gfa-editor-title">
           {title}
           {(kind === "page" || kind === "entry") && path && (
             <>
@@ -598,7 +600,7 @@ export function PuckEditor({
               <code>{path}</code>
             </>
           )}
-        </h2>
+        </h1>
         {editors.plugins.length > 0 && (
           <label className="gfa-inline-field gfa-editor-choice">
             {t("editor.choose")}
@@ -733,7 +735,7 @@ export function PuckEditor({
           )}
           {status.type === "failed" && (
             <ErrorMessage
-              message={t(status.reason === "conflict" ? "publish.conflict" : "publish.error")}
+              message={publishMessage(status.reason, status.error)}
               error={status.error}
               action={
                 status.reason === "conflict" ? (

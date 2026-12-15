@@ -5,7 +5,7 @@ test("sets up redirects in Site Settings, which send visitors on from old addres
   await expect(page.getByText("There are no redirects yet.")).toBeVisible();
   const before = readSiteFile("content/site.json");
 
-  await page.getByRole("button", { name: "Add redirect" }).click();
+  await page.getByRole("button", { name: "New redirect" }).click();
   await page.getByLabel("Old address").fill("https://old.example.org/index.php?page_id=5");
   await page.getByLabel("Send visitors to").fill("/about");
   await page.getByRole("button", { name: "Publish" }).click();
@@ -15,8 +15,8 @@ test("sets up redirects in Site Settings, which send visitors on from old addres
   // A full address copied from the old site gives its path.
   await page.getByLabel("Old address").fill("https://old.example.org/who-we-are/");
   // An empty row is left out.
-  await page.getByRole("button", { name: "Add redirect" }).click();
-  await page.getByRole("button", { name: "Add redirect" }).click();
+  await page.getByRole("button", { name: "New redirect" }).click();
+  await page.getByRole("button", { name: "New redirect" }).click();
   await page.getByLabel("Old address").nth(1).fill("/about");
   await page.getByLabel("Send visitors to").nth(1).fill("/");
   await expect(

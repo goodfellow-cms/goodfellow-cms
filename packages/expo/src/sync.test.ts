@@ -4,6 +4,7 @@ import {
   apiAddress,
   type ContentStorage,
   findPage,
+  isContentName,
   isKeptName,
   isSitePath,
   keptMedia,
@@ -100,6 +101,31 @@ function storageWithMedia(): ContentStorage & { files: Map<string, string>; down
       return `file:///${name}`;
     },
     fileUri: async (name) => (storage.files.has(name) ? `file:///${name}` : undefined),
+  };
+}
+
+/**
+ * Storage on a case-insensitive file system, as a phone's can be: `About.json` and `about.json` are one file, listed
+ * by the name it was first written with.
+ */
+function caseInsensitiveStorage(): ContentStorage & { has(name: string): boolean } {
+  const files = new Map<string, { name: string; text: string }>();
+  const key = (name: string) => name.toLowerCase();
+  return {
+    has: (name) => files.has(key(name)),
+    read: async (name) => files.get(key(name))?.text,
+    write: async (name, text) => {
+      files.set(key(name), { name: files.get(key(name))?.name ?? name, text });
+    },
+    remove: async (name) => {
+      files.delete(key(name));
+    },
+    list: async () => [...files.values()].map((file) => file.name),
+    download: async (url, name) => {
+      files.set(key(name), { name: files.get(key(name))?.name ?? name, text: url });
+      return `file:///${name}`;
+    },
+    fileUri: async (name) => (files.has(key(name)) ? `file:///${name}` : undefined),
   };
 }
 
@@ -250,6 +276,17 @@ describe("syncSite", () => {
       "pages\\..\\x.json",
       "pages/%2e%2e/x.json",
       "c:/x.json",
+      // The manifest's own name in another case, which a case-insensitive file system reads as the same file.
+      "Manifest.json",
+      "MANIFEST.JSON",
+      // A text file where the app keeps pictures, which could take one's place or be removed as one no page shows.
+      "media/church.jpg",
+      "Media/x.json",
+      // A folder in the manifest's or the pictures' place, which would leave no room for them.
+      "manifest.json/a.json",
+      "Manifest.json/a.json",
+      "media",
+      "Media",
     ]) {
       site.put(file, { path: "/x", data: { content: [] } });
       site.manifest({
@@ -265,6 +302,106 @@ describe("syncSite", () => {
     }
   });
 
+  it("follows no manifest naming files a phone can't keep side by side, and keeps the copy it has", async () => {
+    const site = fakeSite();
+    const storage = storageWithMedia();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    const kept = new Map(storage.files);
+    for (const files of [
+      // The same file on a case-insensitive file system.
+      ["pages/news.json", "pages/News.json"],
+      // A file where another needs a folder.
+      ["pages/news.json", "pages/news.json/a.json"],
+      ["pages/news", "pages/news/a.json"],
+      ["pages/News", "pages/news/a.json"],
+    ]) {
+      site.manifest({
+        pages: files.map((file, index) => ({ file, hash: file, path: `/x${index}`, language: "en" })),
+      });
+      for (const file of files) site.put(file, { path: "/x", data: { content: [] } });
+      const result = await syncSite({ site: SITE, storage, fetch: site.fetch });
+      expect(result.problem, files.join()).toBe("no-api");
+      expect(storage.files, files.join()).toEqual(kept);
+      for (const file of files) site.files.delete(file);
+    }
+  });
+
+  it("keeps a page and a picture renamed by case alone on a case-insensitive file system", async () => {
+    const site = fakeSite();
+    site.files.delete("pages/about.json");
+    site.put("pages/About.json", {
+      path: "/About",
+      data: { content: [{ type: "Image", props: { src: "/media/Bell.jpg" } }] },
+    });
+    site.manifest();
+    const storage = caseInsensitiveStorage();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(await storage.list()).toContain("pages/About.json");
+    expect(await storage.list()).toContain("media/Bell.jpg");
+    site.files.delete("pages/About.json");
+    site.put("pages/about.json", {
+      path: "/about",
+      data: { content: [{ type: "Image", props: { src: "/media/bell.jpg" } }] },
+    });
+    site.manifest();
+    const result = await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(result.problem).toBeUndefined();
+    expect(await storage.read("pages/about.json")).toContain('"/about"');
+    expect(await storage.fileUri?.("media/bell.jpg")).toBe("file:///media/bell.jpg");
+    expect(await storage.list()).toContain("media/bell.jpg");
+  });
+
+  it("keeps an unrelated old page when writing its replacement fails", async () => {
+    const site = fakeSite();
+    const storage = storageWithMedia();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    site.files.delete("pages/about.json");
+    site.put("pages/news.json", { path: "/news", data: { content: [] } });
+    site.manifest();
+    const write = storage.write;
+    storage.write = async (name, text) => {
+      if (name === "pages/news.json") throw new Error("disk full");
+      await write(name, text);
+    };
+    await expect(syncSite({ site: SITE, storage, fetch: site.fetch })).rejects.toThrow("disk full");
+    const kept = await readManifest(storage);
+    expect(kept).toBeDefined();
+    site.offline();
+    expect(await loadPage({ site: SITE, storage, fetch: site.fetch }, kept as ApiManifest, "/about")).toBeDefined();
+  });
+
+  it("restores a conflicting old page when writing its case-renamed replacement fails", async () => {
+    const site = fakeSite();
+    site.files.delete("pages/about.json");
+    site.put("pages/About.json", { path: "/About", data: { content: [] } });
+    site.manifest();
+    const storage = caseInsensitiveStorage();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    site.files.delete("pages/About.json");
+    site.put("pages/about.json", { path: "/about", data: { content: [] } });
+    site.manifest();
+    const write = storage.write;
+    let failReplacement = true;
+    storage.write = async (name, text) => {
+      if (failReplacement && name === "pages/about.json") throw new Error("disk full");
+      await write(name, text);
+    };
+    await expect(syncSite({ site: SITE, storage, fetch: site.fetch })).rejects.toThrow("disk full");
+    const kept = await readManifest(storage);
+    expect(kept).toBeDefined();
+    expect(await storage.list()).toContain("pages/About.json");
+    const offline = (() => Promise.reject(new TypeError("offline"))) as typeof fetch;
+    expect(await loadPage({ site: SITE, storage, fetch: offline }, kept as ApiManifest, "/About")).toMatchObject({
+      path: "/About",
+    });
+    // A later sync once storage recovers replaces the old page cleanly.
+    failReplacement = false;
+    const result = await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(result.problem).toBeUndefined();
+    expect(await storage.list()).toContain("pages/about.json");
+    expect(await storage.read("pages/about.json")).toContain('"/about"');
+  });
+
   it("keeps no picture whose address leads out of the media folder", async () => {
     const site = fakeSite();
     site.put("pages/index.json", {
@@ -275,6 +412,35 @@ describe("syncSite", () => {
     const storage = storageWithMedia();
     await syncSite({ site: SITE, storage, fetch: site.fetch });
     expect(storage.downloaded).toEqual([]);
+  });
+
+  it("keeps unrelated old media on disk until new media downloads finish", async () => {
+    const site = fakeSite();
+    site.put("pages/about.json", {
+      path: "/about",
+      data: { content: [{ type: "Image", props: { src: "/media/a.jpg" } }] },
+    });
+    site.manifest();
+    const storage = storageWithMedia();
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(storage.files.has("media/a.jpg")).toBe(true);
+
+    site.put("pages/about.json", {
+      path: "/about",
+      data: { content: [{ type: "Image", props: { src: "/media/new-photo.jpg" } }] },
+    });
+    site.manifest();
+    let oldPresentDuringDownload = false;
+    const origDownload = storage.download;
+    if (!origDownload) throw new Error("No download");
+    storage.download = async (url, name) => {
+      if (name === "media/new-photo.jpg") oldPresentDuringDownload = storage.files.has("media/a.jpg");
+      return origDownload(url, name);
+    };
+    await syncSite({ site: SITE, storage, fetch: site.fetch });
+    expect(oldPresentDuringDownload).toBe(true);
+    expect(storage.files.has("media/a.jpg")).toBe(false);
+    expect(storage.files.has("media/new-photo.jpg")).toBe(true);
   });
 });
 
@@ -314,9 +480,33 @@ describe("kept names", () => {
       "pages/a#b.json",
       "a?b",
       MANIFEST_FILE,
+      "Manifest.json",
+      "MANIFEST.JSON",
+      "manifeſt.json",
+      "ｍanifest.json",
+      "manifest.json/a.json",
+      "Manifest.json/a.json",
       5,
     ]) {
       expect(isKeptName(name), String(name)).toBe(false);
+    }
+  });
+
+  it("of content files are never in the media folder, in any case", () => {
+    expect(isContentName("pages/media/about.json")).toBe(true);
+    expect(isContentName("media.json")).toBe(true);
+    expect(isKeptName("media/church.jpg")).toBe(true);
+    for (const name of [
+      "media",
+      "Media",
+      "media/church.jpg",
+      "Media/x.json",
+      "MEDIA/x.json",
+      "ｍedia/x.json",
+      "Manifest.json",
+      "../x.json",
+    ]) {
+      expect(isContentName(name), name).toBe(false);
     }
   });
 

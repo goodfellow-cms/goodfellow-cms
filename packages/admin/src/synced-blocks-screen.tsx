@@ -30,7 +30,7 @@ import type { EditorChange, EditorState } from "./frame/protocol.js";
 import { useMayChange } from "./limits.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { PuckEditor } from "./puck-editor.js";
-import { navigate, syncedBlockEditorHref } from "./router.js";
+import { leave, navigate, syncedBlockEditorHref } from "./router.js";
 import { type Translate, useStrings } from "./strings.js";
 import { Button, Dialog, TextField } from "./ui.js";
 import { AppLink } from "./use-link.js";
@@ -185,7 +185,7 @@ export function SyncedBlocksScreen() {
     setBusy(false);
     if (!result.ok) return setFailure(result);
     close();
-    navigate(syncedBlockEditorHref(name), () => true);
+    leave(syncedBlockEditorHref(name));
   };
   // Renaming changes only the title: content places a synced block by its name, which never changes.
   const rename = async (block: SyncedBlock, title: string) => {

@@ -309,7 +309,8 @@ test("lets readers sign up, and admins give them a subscription by hand and take
   await page.getByLabel("Your name").fill("Rita Reader");
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Sign up" }).click();
-  await expect(page.getByRole("status")).toContainText(`We've sent a link to ${email}`);
+  // The confirmation takes the keyboard's focus from the form it replaces, so screen readers read it out.
+  await expect(page.locator(":focus")).toContainText(`We've sent a link to ${email}`);
 
   const readerSignIn = async () => {
     await page.goto(`${SITE}/sign-in/?next=${encodeURIComponent("/handbook/")}`);
@@ -329,7 +330,7 @@ test("lets readers sign up, and admins give them a subscription by hand and take
   await page.getByLabel("New password").fill(password);
   await page.getByLabel("The same password again").fill(password);
   await page.getByRole("button", { name: "Set my password" }).click();
-  await expect(page.getByText("Your password is set.")).toBeVisible();
+  await expect(page.locator(":focus")).toContainText("Your password is set.");
   await page.getByRole("link", { name: "Sign in" }).click();
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
@@ -451,7 +452,7 @@ test("lets admins invite editors, who choose a password, and lets anyone choose 
   await page.getByLabel("New password").fill("ivy's first password");
   await page.getByLabel("The same password again").fill("ivy's first password");
   await page.getByRole("button", { name: "Set my password" }).click();
-  await expect(page.getByText("Your password is set.")).toBeVisible();
+  await expect(page.locator(":focus")).toContainText("Your password is set.");
   // The link works once.
   await page.goto(invitation);
   await page.getByLabel("New password").fill("another long password");
@@ -464,14 +465,14 @@ test("lets admins invite editors, who choose a password, and lets anyone choose 
   await page.getByRole("link", { name: "Forgot your password?" }).click();
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Send me a link" }).click();
-  await expect(page.getByText("If that address has an account here")).toBeVisible();
+  await expect(page.locator(":focus")).toContainText("If that address has an account here");
   const reset = await emailedLink(email, "/reset-password/");
   expect(reset).toMatch(new RegExp(`^${SITE}/reset-password/\\?token=`));
   await page.goto(reset);
   await page.getByLabel("New password").fill("ivy's second password");
   await page.getByLabel("The same password again").fill("ivy's second password");
   await page.getByRole("button", { name: "Change my password" }).click();
-  await expect(page.getByText("Your password is changed")).toBeVisible();
+  await expect(page.locator(":focus")).toContainText("Your password is changed");
 
   await page.goto(`${SITE}/sign-in/?next=%2Fadmin%2Feditors%2F`);
   await page.getByLabel("Email address").fill(email);

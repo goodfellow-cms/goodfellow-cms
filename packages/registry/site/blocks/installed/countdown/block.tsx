@@ -10,7 +10,7 @@ export interface CountdownProps {
   time: string;
   /** What it says once the moment has come. */
   finished: string;
-  words: { days: string; hours: string; minutes: string; seconds: string };
+  words: { days: string; hours: string; minutes: string; seconds: string; pause?: string; resume?: string };
   className: string;
 }
 
@@ -34,6 +34,22 @@ function whenText(instant: Date, language: string | undefined, timeZone: string 
   } catch {
     return new Intl.DateTimeFormat("en", options).format(instant);
   }
+}
+
+/**
+ * The pause button's words, for a countdown saved before it had them: in the
+ * page's language where there are words for it, otherwise in English. The
+ * button is always there, since a count that runs on must be able to stop.
+ */
+const PAUSE_WORDS: Record<string, { pause: string; resume: string }> = {
+  en: { pause: "Pause countdown", resume: "Resume countdown" },
+  es: { pause: "Pausar la cuenta atrás", resume: "Reanudar la cuenta atrás" },
+};
+
+/** The pause button's words in a language (`es`, `es-MX`), or in English where there are none in it. */
+export function pauseWords(language: string | undefined): { pause: string; resume: string } {
+  const code = language?.toLowerCase().split("-")[0];
+  return (code && PAUSE_WORDS[code]) || (PAUSE_WORDS.en as { pause: string; resume: string });
 }
 
 function CountdownView({
@@ -73,7 +89,11 @@ function CountdownView({
           iso={instant.toISOString()}
           when={whenText(instant, settings.language, settings.timeZone)}
           finished={finished}
-          words={words}
+          words={{
+            ...words,
+            pause: words.pause || pauseWords(settings.language).pause,
+            resume: words.resume || pauseWords(settings.language).resume,
+          }}
           classes={{
             when: part("gf-countdown-when", "text-lg text-muted-foreground"),
             units: part("gf-countdown-units", "flex flex-wrap justify-center gap-3"),
@@ -83,6 +103,10 @@ function CountdownView({
             ),
             number: part("gf-countdown-number", "font-heading text-4xl font-bold tabular-nums"),
             label: part("gf-countdown-label", "text-sm text-muted-foreground"),
+            pause: part(
+              "gf-countdown-pause",
+              "min-h-6 rounded-md px-2 py-1 text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+            ),
             finished: finishedClass,
           }}
         />
@@ -112,16 +136,25 @@ const Countdown: ComponentConfig<CountdownProps> = withParts(
           hours: { type: "text", label: "Hours" },
           minutes: { type: "text", label: "Minutes" },
           seconds: { type: "text", label: "Seconds" },
+          pause: { type: "text", label: "Button that stops the count" },
+          resume: { type: "text", label: "Button that starts it again" },
         },
       },
       className: classNameField,
     },
     defaultProps: {
-      heading: "Christmas is coming",
+      heading: "Opening day",
       date: "",
       time: "",
       finished: "It's here!",
-      words: { days: "Days", hours: "Hours", minutes: "Minutes", seconds: "Seconds" },
+      words: {
+        days: "Days",
+        hours: "Hours",
+        minutes: "Minutes",
+        seconds: "Seconds",
+        pause: "Pause countdown",
+        resume: "Resume countdown",
+      },
       className: "",
     },
     render: (props) => <CountdownView {...props} />,
@@ -134,6 +167,7 @@ const Countdown: ComponentConfig<CountdownProps> = withParts(
     "gf-countdown-unit": "Number with its word",
     "gf-countdown-number": "Number",
     "gf-countdown-label": "Word under the number",
+    "gf-countdown-pause": "Pause button",
     "gf-countdown-finished": "What it says once the moment has come",
   },
 );

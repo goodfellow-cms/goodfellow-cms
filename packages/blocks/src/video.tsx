@@ -1,4 +1,4 @@
-import { withBase } from "@goodfellow-cms/core";
+import { languageName, withBase } from "@goodfellow-cms/core";
 import { ConsentFrame, classNameField, cx, mediaField, useParts, useSite, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig, Fields } from "@puckeditor/core";
 import type { ReactNode } from "react";
@@ -38,8 +38,9 @@ function VideoView({ isEditing, ...props }: VideoProps & { isEditing: boolean })
   const { settings, base } = useSite();
   const { source, shape, caption, rounded, className } = props;
   const part = useParts();
-  // Square corners are a choice, so they win over a theme's rounded ones.
-  const corners = rounded ? "rounded-lg" : "rounded-none";
+  // Default rounded corners belong in `own` so themes can override them; square corners are a choice so they win.
+  const defaultCorners = rounded ? "rounded-lg" : "";
+  const chosenCorners = rounded ? "" : "rounded-none";
 
   let player: ReactNode;
   if (source === "upload") {
@@ -50,7 +51,8 @@ function VideoView({ isEditing, ...props }: VideoProps & { isEditing: boolean })
         className={cx("block w-full", shape !== "auto" && "absolute inset-0 h-full object-contain")}
         src={withBase(props.file, base)}
         {...(props.poster && { poster: withBase(props.poster, base) })}
-        {...(props.title && { "aria-label": props.title })}
+        // Its title, or where it has none its caption, names it for screen readers.
+        {...((props.title || caption) && { "aria-label": props.title || caption })}
         controls
         preload="metadata"
         playsInline
@@ -64,7 +66,8 @@ function VideoView({ isEditing, ...props }: VideoProps & { isEditing: boolean })
             kind="captions"
             src={withBase(props.captions, base)}
             srcLang={settings.language}
-            label={props.captionsLabel || settings.language}
+            // The language's own name, such as "English", rather than its code, where the label is left empty.
+            label={props.captionsLabel || settings.languageName || languageName(settings.language)}
             default
           />
         )}
@@ -81,7 +84,7 @@ function VideoView({ isEditing, ...props }: VideoProps & { isEditing: boolean })
       <ConsentFrame
         className="absolute inset-0 h-full w-full border-0"
         src={address.url}
-        title={props.title || "Video"}
+        title={props.title || caption || "Video"}
         loading="lazy"
         allow={ALLOW}
         allowFullScreen
@@ -97,9 +100,9 @@ function VideoView({ isEditing, ...props }: VideoProps & { isEditing: boolean })
       <div
         className={part(
           "gf-video-player",
-          "relative w-full overflow-hidden bg-muted",
+          ["relative w-full overflow-hidden bg-muted", defaultCorners],
           (source !== "upload" || shape !== "auto") && shapeClasses[shape],
-          corners,
+          chosenCorners,
         )}
       >
         {player}

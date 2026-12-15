@@ -14,6 +14,7 @@ import {
   formTarget,
   HeadCodeError,
   type Menus,
+  mainLanguage,
   menusFileSchema,
   parseHeadCode,
   type Redirect,
@@ -27,6 +28,7 @@ import {
   searchEngine,
   serializeContent,
   siteSettingsSchema,
+  skipLinkDefault,
   storedRedirects,
   THEME_COLORS,
   type ThemeColor,
@@ -52,6 +54,7 @@ import { MenusTab } from "./menus-editor.js";
 import { type AddedFontFiles, OwnFonts, useOwnFontsShown } from "./own-fonts.js";
 import { PartsEditor } from "./parts-editor.js";
 import { InlinePreviewFrame, PreviewFrame, type PreviewScheme, PreviewSchemeSwitch } from "./preview.js";
+import { usePublishErrorMessage } from "./publish-failure.js";
 import { filledRedirects, RedirectsEditor } from "./redirects-editor.js";
 import { type SettingsSection, sectionId, useUnsavedChanges } from "./router.js";
 import { useSignInExposed } from "./security-screen.js";
@@ -114,6 +117,7 @@ function cleanSettings(draft: SiteSettings): unknown {
     // Pagefind, the default, isn't written down.
     search: draft.search && draft.search.engine !== "pagefind" ? draft.search : undefined,
     timeZone: optional(draft.timeZone),
+    skipLink: optional(draft.skipLink),
     favicon: optional(draft.favicon),
     socialImage: optional(draft.socialImage),
     logo: draft.logo?.src.trim()
@@ -364,7 +368,7 @@ function GeneralTab({
   onChange: (draft: SiteSettings) => void;
 }) {
   const t = useStrings();
-  const text = (key: "title" | "description" | "url" | "titleTemplate" | "favicon" | "socialImage") => ({
+  const text = (key: "title" | "description" | "url" | "titleTemplate" | "skipLink" | "favicon" | "socialImage") => ({
     value: draft[key] ?? "",
     error: errors[key],
     onChange: (value: string) => onChange({ ...draft, [key]: value }),
@@ -391,6 +395,12 @@ function GeneralTab({
       </label>
       <p className="gfa-hint">{t("general.externalLinksInNewTabHint")}</p>
       <TextField label={t("general.titleTemplate")} hint={t("general.titleTemplateHint")} {...text("titleTemplate")} />
+      <TextField
+        label={t("general.skipLink")}
+        hint={t("general.skipLinkHint")}
+        placeholder={skipLinkDefault(mainLanguage(draft))}
+        {...text("skipLink")}
+      />
       <TimeZoneField value={draft.timeZone ?? ""} onChange={(timeZone) => onChange({ ...draft, timeZone })} />
       <MediaField
         label={t("general.logo")}
@@ -903,6 +913,7 @@ export function SettingsScreen({ tab, section }: { tab: SettingsTab; section?: S
     heading?.focus({ preventScroll: true });
   }, [tab, section]);
   const t = useStrings();
+  const publishMessage = usePublishErrorMessage();
   const { publish, reload, mediaPreviews } = useAdmin();
   const { content } = useSiteContent();
   // One history for every tab, so undo takes back the last change wherever it was made.
@@ -1068,7 +1079,7 @@ export function SettingsScreen({ tab, section }: { tab: SettingsTab; section?: S
         {status.type === "invalid" && <ErrorMessage message={t("publish.invalid")} />}
         {status.type === "failed" && (
           <ErrorMessage
-            message={t(status.reason === "conflict" ? "publish.conflict" : "publish.error")}
+            message={publishMessage(status.reason, status.error)}
             error={status.error}
             action={
               status.reason === "conflict" ? (
