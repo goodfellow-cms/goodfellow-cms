@@ -118,4 +118,50 @@ describe("llmsTxt", () => {
     const pages = [page("/guide", { title: "Path C:\\docs [beta]" })];
     expect(llmsTxt(site(), pages)).toContain("- [Path C:\\\\docs \\[beta\\]](https://parish.example/guide/)");
   });
+
+  it("percent-encodes Markdown destination delimiters in standalone and collection links", () => {
+    const pages: Page[] = [
+      page("/about", { title: "About" }),
+      page("/news/fair", { title: "Autumn Fair" }, { entry: { collection: "news", slug: "fair" } }),
+    ];
+    const txt = llmsTxt(site({}, { url: "https://example.org/a)b" }), pages);
+    expect(txt).toContain("- [About](https://example.org/a%29b/about/)");
+    expect(txt).toContain("- [Autumn Fair](https://example.org/a%29b/news/fair/): Food and games on the lawn.");
+  });
+
+  it("resolves entry placeholders in collection template descriptions when no summary field exists", () => {
+    const base = site();
+    const guides = {
+      id: "guides",
+      file: "content/collections/guides/_collection.json",
+      settings: {
+        version: 1 as const,
+        name: "Guides",
+        entryName: "Guide",
+        path: "/guides/{slug}",
+        fields: [{ name: "title", label: "Title", type: "text" as const, required: true }],
+        template: { root: { props: { description: "Information about {title}" } }, content: [] },
+      },
+      entries: [
+        {
+          collection: "guides",
+          slug: "start",
+          path: "/guides/start",
+          file: "content/collections/guides/start.json",
+          content: { version: 1 as const, fields: { title: "Getting Started" } },
+        },
+      ],
+    };
+    const pages: Page[] = [
+      page(
+        "/guides/start",
+        { title: "Getting Started", description: "Information about {title}" },
+        { entry: { collection: "guides", slug: "start" } },
+      ),
+    ];
+    const txt = llmsTxt({ ...base, collections: [guides] }, pages);
+    expect(txt).toContain(
+      "- [Getting Started](https://parish.example/guides/start/): Information about Getting Started",
+    );
+  });
 });

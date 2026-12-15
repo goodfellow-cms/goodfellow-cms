@@ -70,6 +70,7 @@ const RESERVED_PREFIXES = [
   "/goodfellow-build.json",
   "/sitemap.xml",
   "/robots.txt",
+  "/llms.txt",
 ];
 
 /** Characters a part of an old address can't have, since builds write a folder named after it. */

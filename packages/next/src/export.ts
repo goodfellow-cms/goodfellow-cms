@@ -164,16 +164,41 @@ export async function writeFeedFiles(outDir: string, root = process.cwd()): Prom
   return files.length;
 }
 
+const LLMS_TXT_RECORD = "node_modules/.goodfellow/generated-llms-txt";
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+async function readLlmsRecord(dir: string): Promise<Record<string, string>> {
+  try {
+    const parsed = JSON.parse(await readFile(join(dir, LLMS_TXT_RECORD), "utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function saveLlmsRecord(dir: string, record: Record<string, string>): Promise<void> {
+  const path = join(dir, LLMS_TXT_RECORD);
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, `${JSON.stringify(record)}\n`);
+}
+
 /**
  * Writes `/llms.txt` into the export, as `goodfellow build` does, unless the
- * site already provides one in `public/llms.txt` or `outDir/llms.txt`.
+ * site provides its own custom `llms.txt`. Tracks generated files by digest so
+ * repeated server builds refresh them when pages change and remove them when
+ * generation no longer applies, while preserving custom or hand-edited files.
  */
 export async function writeLlmsTxt(outDir: string, root = process.cwd()): Promise<boolean> {
   const dir = resolve(root);
-  const target = join(outDir, "llms.txt");
+  const target = resolve(outDir, "llms.txt");
+  const key = relative(dir, target);
+  const record = await readLlmsRecord(dir);
+  let ownedExisting = false;
   try {
-    await access(target);
-    return false;
+    const existing = await readFile(target, "utf8");
+    if (record[key] !== sha256(existing)) return false;
+    ownedExisting = true;
   } catch {
     // Not present yet.
   }
@@ -181,9 +206,18 @@ export async function writeLlmsTxt(outDir: string, root = process.cwd()): Promis
   const content = await exportedSite(dir);
   const pages = sitePages(content, todayIn(content.settings.timeZone), config.blocks);
   const txt = llmsTxt(content, pages);
-  if (!txt) return false;
-  await mkdir(outDir, { recursive: true });
+  if (!txt) {
+    if (ownedExisting) {
+      await rm(target, { force: true });
+      delete record[key];
+      await saveLlmsRecord(dir, record);
+    }
+    return false;
+  }
+  await mkdir(dirname(target), { recursive: true });
   await writeFile(target, txt);
+  record[key] = sha256(txt);
+  await saveLlmsRecord(dir, record);
   return true;
 }
 

@@ -5,9 +5,14 @@
  * pages, and block-added pagination views are left out.
  */
 import { pageHead, pageUrl } from "../head.js";
+import { type Collection, type Entry, formatFieldValue } from "./collections.js";
 import { entryDetails } from "./entry-details.js";
+import { itemTitleIn } from "./item-links.js";
 import { findEntry, type Page, type SiteContent } from "./load.js";
 import { isMembersOnly } from "./visibility.js";
+
+/** `{title}`, `{event-date}`: a field's name in braces, as `applyEntry()` fills it. */
+const PLACEHOLDER = /\{([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\}/g;
 
 function cleanLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
@@ -15,6 +20,22 @@ function cleanLine(text: string): string {
 
 function escapeLinkLabel(label: string): string {
   return cleanLine(label).replace(/[\\[\]]/g, "\\$&");
+}
+
+function escapeLinkDestination(href: string): string {
+  return href.replace(/[()<>\\\s]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+}
+
+function resolveEntryText(text: string, collection: Collection, entry: Entry, content: SiteContent): string {
+  const fields = new Map(collection.settings.fields.map((field) => [field.name, field]));
+  const itemTitle = itemTitleIn(content.collections);
+  return text.replace(PLACEHOLDER, (whole, name: string) => {
+    const field = fields.get(name);
+    if (!field) return whole;
+    return formatFieldValue(field, entry.content.fields[name], content.settings.language, content.settings.timeZone, {
+      itemTitle,
+    });
+  });
 }
 
 function pageTitle(page: Page, fallback: string): string {
@@ -43,7 +64,7 @@ export function llmsTxt(content: SiteContent, pages: readonly Page[]): string | 
   const byCollection = new Map<string, { name: string; lines: string[] }>();
 
   for (const page of listed) {
-    const href = pageUrl(settings, siteUrl, page.path);
+    const href = escapeLinkDestination(pageUrl(settings, siteUrl, page.path));
     const head = pageHead(content, page);
     if (!page.entry) {
       const label = escapeLinkLabel(pageTitle(page, page.path === "/" ? settings.title : page.path));
@@ -56,7 +77,11 @@ export function llmsTxt(content: SiteContent, pages: readonly Page[]): string | 
     if (!found) continue;
     const details = entryDetails(found.collection, found.entry);
     const label = escapeLinkLabel(details.title || page.entry.slug);
-    const desc = cleanLine(details.summary ?? (head.description !== settings.description ? head.description : ""));
+    const fallbackDesc =
+      head.description !== settings.description
+        ? resolveEntryText(head.description, found.collection, found.entry, content)
+        : "";
+    const desc = cleanLine(details.summary ?? fallbackDesc);
     const note = desc ? `: ${desc}` : "";
     let group = byCollection.get(found.collection.id);
     if (!group) {

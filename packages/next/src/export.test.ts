@@ -21,6 +21,7 @@ import {
   writeExportHeaders,
   writeFeedFiles,
   writeImageFiles,
+  writeLlmsTxt,
   writePluginFiles,
   writeRedirectFiles,
 } from "./export.js";
@@ -549,6 +550,69 @@ describe("blockPageRender", () => {
       expect(html).toContain("<p>Hello, <!-- -->Ann</p>");
     } finally {
       await rm(site, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("writeLlmsTxt", () => {
+  it("refreshes generated llms.txt on repeated server builds, removes it on noIndex, and preserves custom files", async () => {
+    const dirs: string[] = [];
+    const makeDir = async () => {
+      const dir = await mkdtemp(join(import.meta.dirname, "../.llms-site-"));
+      dirs.push(dir);
+      return dir;
+    };
+    const site1 = await makeDir();
+    out = join(site1, "out");
+    try {
+      await mkdir(join(site1, "content/pages"), { recursive: true });
+      await writeFile(join(site1, "package.json"), '{ "name": "llms-site", "type": "module" }');
+      await writeFile(
+        join(site1, "goodfellow.config.tsx"),
+        'import { defineConfig } from "@goodfellow-cms/core";\nexport default defineConfig({ blocks: {} });\n',
+      );
+      await writeFile(
+        join(site1, "content/site.json"),
+        `${JSON.stringify({ version: 1, title: "St. Joseph", url: "https://parish.example" })}\n`,
+      );
+      await writeFile(
+        join(site1, "content/pages/index.json"),
+        `${JSON.stringify({ version: 1, data: { root: { props: { title: "Home" } }, content: [] } })}\n`,
+      );
+
+      expect(await writeLlmsTxt(join(site1, "public"), site1)).toBe(true);
+      expect(await readFile(join(site1, "public/llms.txt"), "utf8")).toContain("- [Home](https://parish.example/)");
+
+      // Repeated server build after adding a page refreshes the previously generated public/llms.txt.
+      const site2 = await makeDir();
+      await cp(site1, site2, { recursive: true });
+      await writeFile(
+        join(site2, "content/pages/about.json"),
+        `${JSON.stringify({ version: 1, data: { root: { props: { title: "About" } }, content: [] } })}\n`,
+      );
+      expect(await writeLlmsTxt(join(site2, "public"), site2)).toBe(true);
+      expect(await readFile(join(site2, "public/llms.txt"), "utf8")).toContain(
+        "- [About](https://parish.example/about/)",
+      );
+
+      // Repeated server build after enabling noIndex removes the generated file.
+      const site3 = await makeDir();
+      await cp(site2, site3, { recursive: true });
+      await writeFile(
+        join(site3, "content/site.json"),
+        `${JSON.stringify({ version: 1, title: "St. Joseph", url: "https://parish.example", noIndex: true })}\n`,
+      );
+      expect(await writeLlmsTxt(join(site3, "public"), site3)).toBe(false);
+      expect(existsSync(join(site3, "public/llms.txt"))).toBe(false);
+
+      // A custom public/llms.txt is preserved across builds.
+      const site4 = await makeDir();
+      await cp(site1, site4, { recursive: true });
+      await writeFile(join(site4, "public/llms.txt"), "# Custom llms.txt\n");
+      expect(await writeLlmsTxt(join(site4, "public"), site4)).toBe(false);
+      expect(await readFile(join(site4, "public/llms.txt"), "utf8")).toBe("# Custom llms.txt\n");
+    } finally {
+      await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })));
     }
   });
 });

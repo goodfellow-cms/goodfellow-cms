@@ -88,13 +88,14 @@ describe("redirectProblems", () => {
     ).toEqual(["reserved", "reserved", "reserved", "reserved", "loop", "loop", "loop", undefined]);
   });
 
-  it("keeps old addresses off the sitemap and robots.txt, which builds write", () => {
+  it("keeps old addresses off the sitemap, robots.txt, and llms.txt, which builds write", () => {
     expect(
       redirectProblems([
         { from: "/sitemap.xml", to: "/" },
         { from: "/robots.txt", to: "/" },
+        { from: "/llms.txt", to: "/" },
       ]),
-    ).toEqual(["reserved", "reserved"]);
+    ).toEqual(["reserved", "reserved", "reserved"]);
   });
 
   it("stores them spelled one way", () => {
