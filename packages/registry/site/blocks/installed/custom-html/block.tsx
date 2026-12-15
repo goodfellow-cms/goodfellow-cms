@@ -53,11 +53,10 @@ const TEXT_ELEMENTS = new Set([
 ]);
 
 /**
- * Tags that can exit foreign content or switch back to HTML parsing inside `<svg>` or `<math>` (HTML5 breakout tags
- * and integration points). Seeing one in foreign content makes the parsing context uncertain.
+ * Tags that break out of foreign content (`<svg>`, `<math>`) in the HTML5 tree builder. Seeing one in foreign content
+ * makes the parsing context uncertain.
  */
 const FOREIGN_BREAKOUT = new Set([
-  "annotation-xml",
   "b",
   "big",
   "blockquote",
@@ -66,14 +65,12 @@ const FOREIGN_BREAKOUT = new Set([
   "center",
   "code",
   "dd",
-  "desc",
   "div",
   "dl",
   "dt",
   "em",
   "embed",
   "font",
-  "foreignobject",
   "h1",
   "h2",
   "h3",
@@ -88,11 +85,6 @@ const FOREIGN_BREAKOUT = new Set([
   "listing",
   "menu",
   "meta",
-  "mi",
-  "mn",
-  "mo",
-  "ms",
-  "mtext",
   "nobr",
   "ol",
   "p",
@@ -111,6 +103,12 @@ const FOREIGN_BREAKOUT = new Set([
   "ul",
   "var",
 ]);
+
+/**
+ * Foreign-content integration points (`<svg>` HTML integration points other than `<title>`, and `<math>` text/HTML
+ * integration points). A text-only body preserves the enclosing foreign context; nested markup makes it uncertain.
+ */
+const FOREIGN_INTEGRATION = new Set(["annotation-xml", "desc", "foreignobject", "mi", "mn", "mo", "ms", "mtext"]);
 
 /** `<` followed by what starts a tag, an end tag, or a comment. */
 const MARKUP = /<[a-z!?/]/i;
@@ -346,6 +344,15 @@ function scanHtml(html: string): { tags: ScannedTag[]; unclear: boolean; hasTemp
         if (!selfClosing) foreign.push(name);
       } else if (foreign.length > 0 && FOREIGN_BREAKOUT.has(name)) {
         foreignUncertain = true;
+      } else if (foreign.length > 0 && !foreignUncertain && FOREIGN_INTEGRATION.has(name)) {
+        if (!selfClosing) {
+          const close = textEnd(lower, name, end + 1);
+          if (close !== -1 && !MARKUP.test(html.slice(end + 1, close))) {
+            at = close;
+            continue;
+          }
+          foreignUncertain = true;
+        }
       }
       const confirmedForeign = foreign.length > 0 && !foreignUncertain;
       if (TEXT_ELEMENTS.has(name) && !(confirmedForeign && selfClosing)) {
