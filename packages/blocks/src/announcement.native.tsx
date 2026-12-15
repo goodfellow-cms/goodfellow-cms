@@ -18,7 +18,7 @@ export function AnnouncementBar({
 }: AnnouncementBarProps) {
   const site = useNativeSite();
   const [closed, setClosed] = useState(false);
-  const text = message?.trim() ?? "";
+  const text = typeof message === "string" ? message.trim() : "";
   if (!text || closed || !announcementShown({ showFrom, hideAfter }, todayIn(site.settings.timeZone)).shown)
     return null;
   const { colors: theme } = site.theme;

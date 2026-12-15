@@ -114,7 +114,7 @@ The On this page block lists the page's Heading blocks, linking to each, with **
 
 ## Announcement bar
 
-Put an Announcement bar at the top of the header, in the Header & Footer editor, for news every page should carry, such as a change of Mass times. It shows from its **First day it shows** to its **Last day it shows**, in the site's time zone; leave either empty for no limit. The site is built again on the days it starts and stops showing, so it appears and goes on time without anyone publishing (see [Rebuilding overnight](/docs/updates#rebuilding-overnight)). The editor shows it outside its days too, faded.
+Put an Announcement bar at the top of the header, in the Header & Footer editor, for news every page should carry, such as a change of Mass times. It shows from its **First day it shows** to its **Last day it shows**, in the site's time zone; leave either empty for no limit. The site is built again on the days it starts and stops showing, so it appears and goes on time without anyone publishing (see [Rebuilding overnight](/docs/updates#rebuilding-overnight)). The editor shows it outside its days too, faded, and while its message is empty, so you can type the message on the page; published pages leave out a bar with no message.
 
 With **Visitors can close it**, the bar has a close button, and a visitor who closes it doesn't see it again in that browser until its message or link changes. Their choice is kept only in their own browser.
 

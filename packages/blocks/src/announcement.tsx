@@ -7,6 +7,7 @@ import {
 } from "@goodfellow-cms/core";
 import { classNameField, SiteLink, useParts, useSite, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
+import type { ReactNode } from "react";
 import { announcementHash, announcementShown } from "./announcement-data.js";
 import { options, yesNo } from "./options.js";
 import { ANNOUNCEMENT_PARTS } from "./parts.js";
@@ -45,11 +46,14 @@ function AnnouncementBarView({
   closeLabel = "Close",
   className,
   isEditing,
-}: AnnouncementBarProps & { isEditing: boolean }) {
+}: Omit<AnnouncementBarProps, "message"> & { message: ReactNode; isEditing: boolean }) {
   const part = useParts();
   const { settings } = useSite();
-  const text = message?.trim() ?? "";
-  if (!text) return null;
+  // The editor gives the message as the box it's typed into on the page, not as text (Puck's `contentEditable`), so
+  // there the bar always shows, for it to be written in, and has no text to read out or be remembered by.
+  const text = typeof message === "string" ? message.trim() : "";
+  const typed = isEditing && message !== null && typeof message === "object";
+  if (!text && !typed) return null;
   const { shown, changes } = announcementShown({ showFrom, hideAfter }, todayIn(settings.timeZone));
   // Builds leave it out outside its days, and are built again the day that changes.
   if (!isEditing && typeof document === "undefined") changesOn(changes);
@@ -63,7 +67,7 @@ function AnnouncementBarView({
         <script dangerouslySetInnerHTML={{ __html: announcementHideScript() }} />
       )}
       <section
-        aria-label={text}
+        aria-label={text || undefined}
         className={part(
           "gf-announcement",
           "flex w-full items-center justify-center gap-3 px-4 py-2 text-center text-sm",
@@ -71,10 +75,10 @@ function AnnouncementBarView({
           !shown ? "opacity-50" : "",
           className,
         )}
-        {...(closable && { [ANNOUNCEMENT_ATTRIBUTE]: announcementHash(text, href ?? "") })}
+        {...(closable && text ? { [ANNOUNCEMENT_ATTRIBUTE]: announcementHash(text, href ?? "") } : {})}
       >
         <p className={part("gf-announcement-message", "m-0")}>
-          {text}
+          {typed ? message : text}
           {href?.trim() && linkLabel?.trim() && (
             <>
               {" "}
@@ -109,7 +113,7 @@ function AnnouncementBarView({
  * keep to, and visitors can close it until its message changes, which a
  * small script remembers (`announcementScript()`), and hides before the page
  * shows (`announcementHideScript()`, which it renders just before itself). The editor shows it outside its days
- * too, faded.
+ * too, faded, and with no message yet, for one to be typed in.
  */
 export const AnnouncementBar: ComponentConfig<AnnouncementBarProps> = withParts(
   {
