@@ -168,16 +168,23 @@ const LLMS_TXT_RECORD = "node_modules/.goodfellow/generated-llms-txt";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
-async function readLlmsRecord(dir: string): Promise<Record<string, string>> {
+type LlmsRecord = Record<string, string | string[]>;
+
+async function readLlmsRecord(dir: string): Promise<LlmsRecord> {
   try {
     const parsed = JSON.parse(await readFile(join(dir, LLMS_TXT_RECORD), "utf8"));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as LlmsRecord) : {};
   } catch {
     return {};
   }
 }
 
-async function saveLlmsRecord(dir: string, record: Record<string, string>): Promise<void> {
+function ownsDigest(entry: string | string[] | undefined, digest: string): boolean {
+  if (typeof entry === "string") return entry === digest;
+  return Array.isArray(entry) && entry.includes(digest);
+}
+
+async function saveLlmsRecord(dir: string, record: LlmsRecord): Promise<void> {
   const path = join(dir, LLMS_TXT_RECORD);
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, `${JSON.stringify(record)}\n`);
@@ -194,11 +201,12 @@ export async function writeLlmsTxt(outDir: string, root = process.cwd()): Promis
   const target = resolve(outDir, "llms.txt");
   const key = relative(dir, target);
   const record = await readLlmsRecord(dir);
-  let ownedExisting = false;
+  let ownedDigest: string | undefined;
   try {
     const existing = await readFile(target, "utf8");
-    if (record[key] !== sha256(existing)) return false;
-    ownedExisting = true;
+    const digest = sha256(existing);
+    if (!ownsDigest(record[key], digest)) return false;
+    ownedDigest = digest;
   } catch {
     // Not present yet.
   }
@@ -207,17 +215,24 @@ export async function writeLlmsTxt(outDir: string, root = process.cwd()): Promis
   const pages = sitePages(content, todayIn(content.settings.timeZone), config.blocks);
   const txt = llmsTxt(content, pages);
   if (!txt) {
-    if (ownedExisting) {
+    if (ownedDigest !== undefined) {
       await rm(target, { force: true });
       delete record[key];
-      await saveLlmsRecord(dir, record);
+      await saveLlmsRecord(dir, record).catch(() => {});
     }
     return false;
   }
+  const nextDigest = sha256(txt);
+  // Record the new digest alongside any existing owned digest before writing the target, so a failure either during
+  // the write or while pruning the record afterward never orphans the generated file.
+  record[key] = ownedDigest && ownedDigest !== nextDigest ? [ownedDigest, nextDigest] : [nextDigest];
+  await saveLlmsRecord(dir, record);
   await mkdir(dirname(target), { recursive: true });
   await writeFile(target, txt);
-  record[key] = sha256(txt);
-  await saveLlmsRecord(dir, record);
+  if (ownedDigest && ownedDigest !== nextDigest) {
+    record[key] = [nextDigest];
+    await saveLlmsRecord(dir, record).catch(() => {});
+  }
   return true;
 }
 

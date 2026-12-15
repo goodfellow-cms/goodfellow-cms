@@ -8,6 +8,7 @@ import { pageHead, pageUrl } from "../head.js";
 import { type Collection, type Entry, formatFieldValue } from "./collections.js";
 import { entryDetails } from "./entry-details.js";
 import { itemTitleIn } from "./item-links.js";
+import { contentForPage } from "./languages.js";
 import { findEntry, type Page, type SiteContent } from "./load.js";
 import { isMembersOnly } from "./visibility.js";
 
@@ -79,7 +80,7 @@ export function llmsTxt(content: SiteContent, pages: readonly Page[]): string | 
     const label = escapeLinkLabel(details.title || page.entry.slug);
     const fallbackDesc =
       head.description !== settings.description
-        ? resolveEntryText(head.description, found.collection, found.entry, content)
+        ? resolveEntryText(head.description, found.collection, found.entry, contentForPage(content, page))
         : "";
     const desc = cleanLine(details.summary ?? fallbackDesc);
     const note = desc ? `: ${desc}` : "";

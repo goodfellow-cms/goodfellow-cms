@@ -164,4 +164,42 @@ describe("llmsTxt", () => {
       "- [Getting Started](https://parish.example/guides/start/): Information about Getting Started",
     );
   });
+
+  it("formats entry placeholders in the entry page's language", () => {
+    const base = site({}, { language: "en", languages: [{ code: "es", label: "Español" }] });
+    const news = {
+      id: "news",
+      file: "content/collections/news/_collection.json",
+      settings: {
+        version: 1 as const,
+        name: "News",
+        entryName: "Story",
+        path: "/news/{slug}",
+        fields: [
+          { name: "title", label: "Title", type: "text" as const, required: true },
+          { name: "date", label: "Date", type: "date" as const },
+        ],
+        template: { root: { props: { description: "Publicado el {date}" } }, content: [] },
+      },
+      entries: [
+        {
+          collection: "news",
+          slug: "feria",
+          path: "/es/news/feria",
+          file: "content/collections/news/feria.json",
+          content: { version: 1 as const, fields: { title: "Feria de Otoño", date: "2026-05-03" } },
+        },
+      ],
+    };
+    const pages: Page[] = [
+      page(
+        "/es/news/feria",
+        { title: "Feria de Otoño", description: "Publicado el {date}" },
+        { entry: { collection: "news", slug: "feria" } },
+      ),
+    ];
+    const txt = llmsTxt({ ...base, collections: [news] }, pages);
+    expect(txt).toContain("mayo");
+    expect(txt).not.toContain("May");
+  });
 });
