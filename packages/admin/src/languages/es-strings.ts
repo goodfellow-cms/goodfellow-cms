@@ -2346,6 +2346,8 @@ export const strings: Strings = {
   "general.sameAs": "Otros perfiles",
   "general.sameAsHint":
     "Direcciones de tu organización en otros sitios (como GitHub, LinkedIn o Wikipedia), una por línea. Los buscadores y las herramientas de IA las usan para reconocer tu organización.",
+  "general.sameAsInvalid": "Escribe direcciones web completas que empiecen por https:// o http://, una por línea.",
+  "general.sameAsTooMany": "Escribe como máximo 20 direcciones de perfiles.",
   "forms.title": "Formularios",
   "forms.hint":
     "Adónde van las respuestas a los formularios del sitio. El servicio de formularios te las envía por correo: nunca se guardan con las páginas del sitio.",

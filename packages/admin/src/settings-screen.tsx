@@ -467,7 +467,13 @@ function GeneralTab({
       <Field
         label={t("general.sameAs")}
         hint={t("general.sameAsHint")}
-        error={Object.entries(errors).find(([key]) => key === "sameAs" || key.startsWith("sameAs."))?.[1]}
+        error={
+          errors.sameAs
+            ? t("general.sameAsTooMany")
+            : Object.keys(errors).some((key) => key.startsWith("sameAs."))
+              ? t("general.sameAsInvalid")
+              : undefined
+        }
       >
         {(props) => (
           <textarea
