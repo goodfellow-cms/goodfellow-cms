@@ -816,17 +816,48 @@ export function planWordPressImport(
   const menuItems = (menu: WordPressMenu): MenuItem[] => {
     const ids = new Set(menu.items.map((item) => item.id));
     const byOrder = [...menu.items].sort((a, b) => a.order - b.order);
-    const topOf = (item: WordPressMenu["items"][number], seen = new Set<number>()): number => {
-      const parent = menu.items.find((candidate) => candidate.id === item.parent);
-      return parent && !seen.has(parent.id) ? topOf(parent, new Set([...seen, item.id])) : item.id;
+    const byItemId = new Map<number, WordPressMenu["items"][number]>();
+    for (const item of menu.items) if (!byItemId.has(item.id)) byItemId.set(item.id, item);
+    // Each item's top-level item, found once along each chain of parents, stopping where the chain comes back on itself.
+    const tops = new Map<number, number>();
+    const topOf = (item: WordPressMenu["items"][number]): number => {
+      const path: number[] = [];
+      const seen = new Set<number>();
+      let current = item;
+      let top: number;
+      for (;;) {
+        const known = tops.get(current.id);
+        if (known !== undefined) {
+          top = known;
+          break;
+        }
+        seen.add(current.id);
+        path.push(current.id);
+        const parent = current.parent ? byItemId.get(current.parent) : undefined;
+        if (!parent || seen.has(parent.id)) {
+          top = current.id;
+          break;
+        }
+        current = parent;
+      }
+      for (const id of path) tops.set(id, top);
+      return top;
     };
+    const below = new Map<number, WordPressMenu["items"]>();
+    for (const item of byOrder) {
+      const top = topOf(item);
+      if (top === item.id) continue;
+      const items = below.get(top);
+      if (items) items.push(item);
+      else below.set(top, [item]);
+    }
     return byOrder
       .filter((item) => !item.parent || !ids.has(item.parent))
       .flatMap((top): MenuItem[] => {
         const href = menuHref(top);
         const label = menuLabel(top);
-        const children = byOrder
-          .filter((item) => item.id !== top.id && topOf(item) === top.id)
+        const children = (below.get(top.id) ?? [])
+          .filter((item) => item.id !== top.id)
           .flatMap((item) => {
             const childHref = menuHref(item);
             const childLabel = menuLabel(item);
