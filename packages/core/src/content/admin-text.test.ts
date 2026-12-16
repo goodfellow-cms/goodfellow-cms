@@ -109,6 +109,8 @@ describe("the admin panel's text in a site's languages", () => {
     ).toEqual({ "header-publish": "Publier", "viewport-switch": "Ver {label}" });
     // Keys are only the base's own, never what every object has.
     expect(adminTextOverlay({ constructor: { text: "Constructeur" } }, {})).toEqual({ constructor: "Constructeur" });
+    const proto = adminTextOverlay(JSON.parse('{ "__proto__": { "text": "Prototype" } }'), {});
+    expect(Object.getOwnPropertyDescriptor(proto, "__proto__")?.value).toBe("Prototype");
   });
 
   it("reads the site's languages, leaving out files that can't be read rather than failing", async () => {

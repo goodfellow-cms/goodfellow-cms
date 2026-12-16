@@ -225,9 +225,13 @@ describe("filling in an item's values", () => {
     // A value can't end a comment where the owners' HTML goes on with a >.
     for (const value of ["--", "--!", "-"]) {
       expect(fill("<!-- {path}> <script src=old.js></script> -->", { path: value })).toBe(
-        `<!-- ${value.replace(/-/g, "&#45;")}> <script src=old.js></script> -->`,
+        `<!-- ${value.replace(/-/g, "&#45;").replace(/!/g, "&#33;")}> <script src=old.js></script> -->`,
       );
     }
+    // Nor with a ! after the owners' own dashes, as --!> ends one.
+    expect(fill("<!-- --{path}> <script src=old.js></script> -->", { path: "!" })).toBe(
+      "<!-- --&#33;> <script src=old.js></script> -->",
+    );
     // But <!--!> and <!---!> don't end one: their --!> takes the opening's dashes, so the next --> does.
     for (const comment of ["<!--!>", "<!---!>"]) {
       expect(fill(`${comment} <a title="--> <img src=x onerror={path}> ">`, { path: "alert(1)" })).toBe(

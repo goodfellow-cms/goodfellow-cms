@@ -186,7 +186,10 @@ export function adminTextOverlay(
   const table: Record<string, string> = { ...base };
   for (const [key, entry] of Object.entries(entries ?? {})) {
     const english = options.keyedByEnglish ? key : Object.hasOwn(base, key) ? base[key] : undefined;
-    if (!adminTextProblem(entry.text, english)) table[key] = entry.text;
+    // Defined rather than set, so a key such as `__proto__`, which JSON makes an own key, is kept like any other.
+    if (!adminTextProblem(entry.text, english)) {
+      Object.defineProperty(table, key, { value: entry.text, enumerable: true, writable: true, configurable: true });
+    }
   }
   return table;
 }
