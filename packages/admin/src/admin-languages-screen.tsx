@@ -94,7 +94,7 @@ export function AdminLanguagesScreen() {
   const revision = state.status === "ready" ? state.revision : undefined;
   const [files, setFiles] = useState<Record<string, AdminTextFile>>();
   const [sources, setSources] = useState<Awaited<ReturnType<typeof siteSources>>>();
-  const [status, setStatus] = useState<StatusMessage>({ type: "idle" });
+  const [status, setStatus] = useState<Status>({ type: "idle" });
   const [failure, setFailure] = useState<Failure>(null);
   const [instruction, setInstruction] = useState("");
   const [code, setCode] = useState("");

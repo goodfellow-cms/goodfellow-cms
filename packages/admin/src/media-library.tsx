@@ -452,11 +452,7 @@ function UploadStatus({ status }: { status: Status }) {
     );
   }
   if (status.type === "done") {
-    return (
-      <StatusMessage className="gfa-notice gfa-notice-success">
-        {t("media.uploaded")}
-      </StatusMessage>
-    );
+    return <StatusMessage className="gfa-notice gfa-notice-success">{t("media.uploaded")}</StatusMessage>;
   }
   if (status.type === "failed") {
     if (status.failure) return <PublishFailure failure={status.failure} />;
@@ -474,7 +470,7 @@ function UploadStatus({ status }: { status: Status }) {
 function useUploads() {
   const upload = useUploadMedia();
   const { storage, client } = useMediaStorage();
-  const [status, setStatus] = useState<StatusMessage>({ type: "idle" });
+  const [status, setStatus] = useState<Status>({ type: "idle" });
   const run = async (files: File[], replace?: string) => {
     // A plugin's task takes about a minute, which the notice says.
     const waits = storage && client?.plugin.tasks?.length && (!replace || isStorableAddress(mediaUrl(replace)));
@@ -806,11 +802,7 @@ export function MediaScreen() {
         </p>
       )}
       {mayChange && <StorageSection onDone={setMoved} />}
-      {moved && (
-        <StatusMessage className="gfa-notice gfa-notice-success">
-          {moved}
-        </StatusMessage>
-      )}
+      {moved && <StatusMessage className="gfa-notice gfa-notice-success">{moved}</StatusMessage>}
       <UploadStatus status={status} />
 
       {media.length > 0 && (

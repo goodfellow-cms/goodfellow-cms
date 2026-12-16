@@ -319,9 +319,7 @@ export function BlocksScreen() {
       )}
 
       {notice?.type === "published" && (
-        <StatusMessage className="gfa-notice gfa-notice-success">
-          {t("blocks.publishedNotice")}
-        </StatusMessage>
+        <StatusMessage className="gfa-notice gfa-notice-success">{t("blocks.publishedNotice")}</StatusMessage>
       )}
       {notice?.type === "submitted" && (
         <StatusMessage className="gfa-notice gfa-notice-success">

@@ -762,11 +762,7 @@ function PluginDetails({
           <h3 className="gfa-section-title">{t("plugins.code")}</h3>
           <p className="gfa-hint">{t("plugins.code.intro")}</p>
           <CodeReview reviews={reviews} />
-          {!reviewed && (
-            <StatusMessage className="gfa-hint">
-              {t("plugins.code.reading")}
-            </StatusMessage>
-          )}
+          {!reviewed && <StatusMessage className="gfa-hint">{t("plugins.code.reading")}</StatusMessage>}
           {reviewFailed && <ErrorMessage message={t("plugins.code.failed")} />}
 
           {error !== undefined && (

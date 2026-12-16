@@ -90,9 +90,7 @@ function Current({ text, remove }: { text: string; remove?: () => Promise<void> 
   const [error, setError] = useState<unknown>();
   return (
     <div className="gfa-form">
-      <StatusMessage className="gfa-notice gfa-notice-success">
-        {text}
-      </StatusMessage>
+      <StatusMessage className="gfa-notice gfa-notice-success">{text}</StatusMessage>
       {error !== undefined && <ErrorMessage message={t("signInSetup.error")} error={error} />}
       {remove && (
         <div>

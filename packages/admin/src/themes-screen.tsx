@@ -137,11 +137,7 @@ export function ThemesScreen() {
         <h1>{t("settings.tab.themes")}</h1>
       </div>
       <p className="gfa-hint">{t("themes.intro")}</p>
-      {published && (
-        <StatusMessage className="gfa-notice gfa-notice-success">
-          {published}
-        </StatusMessage>
-      )}
+      {published && <StatusMessage className="gfa-notice gfa-notice-success">{published}</StatusMessage>}
       {recordError !== undefined && <ErrorMessage message={t("themes.error.record")} error={recordError} />}
 
       <h2 className="gfa-section-title">{t("themes.installed")}</h2>

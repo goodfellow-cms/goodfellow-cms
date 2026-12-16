@@ -140,9 +140,7 @@ export function MarkdownExportSection() {
       )}
       {result && (
         <>
-          <StatusMessage className="gfa-notice gfa-notice-success">
-            {t("markdownExport.done")}
-          </StatusMessage>
+          <StatusMessage className="gfa-notice gfa-notice-success">{t("markdownExport.done")}</StatusMessage>
           <ul className="gfa-import-summary">
             <li>{t("export.summary.pages", { count: String(result.summary.pages) })}</li>
             <li>{t("markdownExport.summary.items", { count: String(result.summary.items) })}</li>

@@ -146,9 +146,7 @@ function ExportSection() {
       </p>
       {result && (
         <>
-          <StatusMessage className="gfa-notice gfa-notice-success">
-            {t("export.done")}
-          </StatusMessage>
+          <StatusMessage className="gfa-notice gfa-notice-success">{t("export.done")}</StatusMessage>
           <ul className="gfa-import-summary">
             <li>{t("export.summary.pages", { count: String(result.summary.pages) })}</li>
             <li>{t("export.summary.posts", { count: String(result.summary.posts) })}</li>

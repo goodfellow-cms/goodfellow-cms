@@ -64,7 +64,7 @@ export function AdminTextEditor({
   const [show, setShow] = useState<SourceFilter>("all");
   const [shown, setShown] = useState(PAGE);
   const [edits, setEdits] = useState<Map<string, AdminTextEdit>>(new Map());
-  const [status, setStatus] = useState<StatusMessage>({ type: "idle" });
+  const [status, setStatus] = useState<Status>({ type: "idle" });
   const dirty = edits.size > 0;
   useUnsavedChanges(dirty);
   const hidePublished = useCallback(() => setStatus((now) => (now.type === "done" ? { type: "idle" } : now)), []);

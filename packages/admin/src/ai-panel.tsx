@@ -448,7 +448,7 @@ export function AiPanel({ context, editor }: { context: AiContext; editor: AiEdi
   const [instruction, setInstruction] = useState("");
   const [reply, setReply] = useState("");
   const [copied, setCopied] = useState(false);
-  const [status, setStatus] = useState<StatusMessage>({ type: "idle" });
+  const [status, setStatus] = useState<Status>({ type: "idle" });
   const controller = useRef<AbortController | null>(null);
 
   const mode: Mode = context.kind === "entry" ? "fill" : selected ? "edit" : "add";
@@ -737,11 +737,7 @@ export function AiPanel({ context, editor }: { context: AiContext; editor: AiEdi
           {status.characters > 0 ? t("ai.progress", { count: String(status.characters) }) : t("ai.working")}
         </StatusMessage>
       )}
-      {status.type === "photos" && (
-        <StatusMessage className="gfa-notice">
-          {t("ai.photos.finding")}
-        </StatusMessage>
-      )}
+      {status.type === "photos" && <StatusMessage className="gfa-notice">{t("ai.photos.finding")}</StatusMessage>}
       {status.type === "done" && (
         <>
           <StatusMessage className="gfa-notice gfa-notice-success">

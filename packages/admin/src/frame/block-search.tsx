@@ -113,9 +113,7 @@ export function BlockSearch({
       {found === undefined ? (
         children
       ) : found.length === 0 ? (
-        <StatusMessage className="gfa-block-search-none">
-          {t("editor.blockSearchNone")}
-        </StatusMessage>
+        <StatusMessage className="gfa-block-search-none">{t("editor.blockSearchNone")}</StatusMessage>
       ) : (
         <section className="gfa-block-search-results" aria-label={t("editor.blockSearchFound")}>
           <Drawer>

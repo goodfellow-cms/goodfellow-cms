@@ -412,9 +412,7 @@ function StyleControls({
         onChange={(color) => change("background", color)}
       />
       {ratio !== undefined && ratio < MINIMUM_CONTRAST && (
-        <StatusMessage className="gfa-hint gfa-style-warning">
-          {t("style.contrast")}
-        </StatusMessage>
+        <StatusMessage className="gfa-hint gfa-style-warning">{t("style.contrast")}</StatusMessage>
       )}
       <SidesChoice
         label={t("style.padding")}
