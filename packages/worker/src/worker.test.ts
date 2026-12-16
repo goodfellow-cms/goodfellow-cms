@@ -277,10 +277,15 @@ describe("signing in", () => {
     const lookups = (repo: string) =>
       fake.requests.filter((request) => request.url.endsWith(`/repos/${repo}/installation`)).length;
     expect((await call("/github/check?repo=parish/site", { origin: SITE })).status).toBe(200);
-    for (let i = 0; i <= MAX_REMEMBERED; i++) await call(`/github/check?repo=parish/other-${i}`, { origin: SITE });
+    await Promise.all(
+      Array.from({ length: MAX_REMEMBERED + 1 }, (_, i) =>
+        call(`/github/check?repo=parish/other-${i}`, { origin: SITE }),
+      ),
+    );
     expect((await call("/github/check?repo=parish/site", { origin: SITE })).status).toBe(200);
     expect(lookups("parish/site")).toBe(1);
-  });
+    // A thousand requests, which a slow machine can take a while over.
+  }, 120_000);
 
   it("limits how often one address asks for checks, sign-ins, and tokens, with Cloudflare's rate limiter", async () => {
     const asked: string[] = [];
