@@ -350,7 +350,9 @@ export function lockfileMatches(
  * everything else with releases `RELEASE_AGE_DAYS` old, as ever, with those
  * plugins at the releases they update, and each is installed at its release
  * with nothing published after it, so its packages can't bring anything newer
- * than it. Returns whether it wrote the lockfile, and the plugins it installed early.
+ * than it; and anything else it brings has to be `RELEASE_AGE_DAYS` old, as
+ * anything an install adds does, or it throws. Returns whether it wrote the
+ * lockfile, and the plugins it installed early.
  */
 export async function writeEarlyLockfile(
   root: string,
@@ -391,6 +393,7 @@ export async function writeEarlyLockfile(
     if ((await npm(["install", ...LOCK_ONLY, `--before=${before}`], root)) !== 0) {
       throw new Error("npm couldn't write package-lock.json.");
     }
+    const waited = lockedReleases(await readJson(join(root, "package-lock.json")));
     for (const { install, published } of young) {
       const code = await npm(
         ["install", `${install.name}@${install.release}`, "--save-exact", ...LOCK_ONLY, `--before=${published}`],
@@ -398,11 +401,55 @@ export async function writeEarlyLockfile(
       );
       if (code !== 0) throw new Error(`npm couldn't install ${install.name} ${install.release}.`);
     }
+    if (young.length > 0) {
+      // What the plugins brought besides themselves was taken as of their own releases: each has to be as old as
+      // anything else an install adds.
+      const plugins = new Set(young.map(({ install }) => `${install.name}@${install.release}`));
+      const added = [...lockedReleases(await readJson(join(root, "package-lock.json")))].filter(
+        (release) => !waited.has(release) && !plugins.has(release),
+      );
+      const tooNew = await youngReleases(added, now, options);
+      if (tooNew.length > 0) {
+        throw new Error(
+          `${young.map(({ install }) => `${install.name} ${install.release}`).join(", ")} ${young.length === 1 ? "brings" : "bring"} ${tooNew.join(", ")}, published less than ${RELEASE_AGE_DAYS} days ago, so the lockfile wasn't written. It can be once ${tooNew.length === 1 ? "it's" : "they're"} ${RELEASE_AGE_DAYS} days old.`,
+        );
+      }
+    }
   } finally {
     // npm writes package.json too: it's put back as it was, which names the same releases.
     await writeFile(packagePath, packageText);
   }
   return { written: true, early: young.map(({ install }) => install) };
+}
+
+/** Every release a lockfile installs, as `name@version`. */
+function lockedReleases(lock: unknown): Set<string> {
+  const packages = (lock as { packages?: Record<string, { name?: unknown; version?: unknown; link?: unknown }> })
+    ?.packages;
+  const releases = new Set<string>();
+  for (const [path, entry] of Object.entries(packages ?? {})) {
+    if (!path || entry?.link || typeof entry?.version !== "string") continue;
+    const name = typeof entry.name === "string" ? entry.name : path.slice(path.lastIndexOf("node_modules/") + 13);
+    releases.add(`${name}@${entry.version}`);
+  }
+  return releases;
+}
+
+/** Those of `releases` (`name@version`) npm says were published less than `RELEASE_AGE_DAYS` before `now`, or doesn't say when. */
+async function youngReleases(releases: string[], now: Date, options: ProvenanceOptions): Promise<string[]> {
+  const fetcher = options.fetch ?? ((url) => fetch(url));
+  const young: string[] = [];
+  for (const release of releases) {
+    const at = release.lastIndexOf("@");
+    const name = release.slice(0, at);
+    const version = release.slice(at + 1);
+    const metadata = (await getPackageJson(packageMetadataUrl(name), fetcher).catch(() => undefined)) as
+      | { time?: Record<string, unknown> }
+      | undefined;
+    const published = metadata?.time?.[version];
+    if (typeof published !== "string" || !oldEnough({ published }, now)) young.push(`${name} ${version}`);
+  }
+  return young;
 }
 
 const run = promisify(execFile);
