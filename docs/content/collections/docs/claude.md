@@ -81,7 +81,7 @@ Claude never changes the live site straight away. The first change it makes star
 
 Where an owner has [limited what you can change](/docs/sign-in#limiting-what-editors-can-change), Claude keeps to the same limits: it won't publish a draft that changes anything outside them, and submits it for review instead.
 
-Claude publishes only the kinds of change its own tools make. A draft that someone else's changes have made into more, such as changes to the site's code, to settings only owners change, to block settings only owners choose, or to who can see a page, goes for review instead, and Claude won't delete or move a page only members see.
+Claude publishes only the kinds of change its own tools make. A draft that someone else's changes have made into more, such as changes to the site's code, to settings only owners change, to block settings only owners choose, to who can see a page, or to redirects other than the ones its own page moves add, goes for review instead, and Claude won't delete or move a page only members see.
 
 Before publishing, Claude runs the admin panel's checks, and won't publish a draft that would break a link or use a file the site doesn't have; Claude on a [connector service](/docs/claude-connector) skips them, since they read the whole site, and the site's build checks it instead. If someone publishes changes to the same pages in the admin panel while Claude's draft is open, publishing the draft stops rather than overwriting them, and Claude says so. It can make its changes again on top of theirs in a new draft.
 

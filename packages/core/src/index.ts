@@ -708,6 +708,7 @@ export {
   redirectProblems,
   redirectSchema,
   redirectsFileSchema,
+  redirectsFollowMoves,
   redirectTarget,
   storedRedirects,
 } from "./content/redirects.js";
