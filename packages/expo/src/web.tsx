@@ -1,7 +1,7 @@
-import type { ComponentProps } from "react";
+import { type ComponentProps, useRef } from "react";
 import { type StyleProp, View, type ViewStyle } from "react-native";
 import { WebView } from "react-native-webview";
-import { FRAME_ORIGINS, frameRequest, isFramedAddress } from "./frames.js";
+import { FRAME_ORIGINS, frameRequest, isFramedAddress, wasTapped } from "./frames.js";
 import { useNativeSite } from "./site.js";
 
 /** An HTML attribute's value, escaped. */
@@ -14,7 +14,7 @@ type LoadRequest = Parameters<NonNullable<ComponentProps<typeof WebView>["onShou
 /**
  * Another site's page in a frame of the app's own, such as a video player or a
  * Google form, as tall as `height` or as wide as `aspect` says. It stays on
- * that site: links elsewhere open in the phone's browser.
+ * that site: links elsewhere open in the phone's browser when they're tapped.
  */
 export function WebFrame({
   uri,
@@ -31,14 +31,19 @@ export function WebFrame({
   style?: StyleProp<ViewStyle>;
 }) {
   const site = useNativeSite();
+  // When the person last touched the frame, so only a page they tapped through to opens in the browser.
+  const touchedAt = useRef<number | undefined>(undefined);
   const stay = (request: LoadRequest) => {
-    const go = frameRequest(uri, request);
+    const go = frameRequest(uri, request, wasTapped(request, touchedAt.current));
     if (go === "open") site.open(request.url);
     return go === "stay";
   };
   return (
     <View
       accessibilityLabel={title}
+      onTouchStart={() => {
+        touchedAt.current = Date.now();
+      }}
       style={[
         {
           width: "100%",

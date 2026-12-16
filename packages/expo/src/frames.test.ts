@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FRAME_ORIGINS, frameRequest, isFramedAddress } from "./frames.js";
+import { FRAME_ORIGINS, frameRequest, isFramedAddress, TAP_WINDOW, wasTapped } from "./frames.js";
 
 describe("frameRequest", () => {
   it("is asked about every address, since the WebView sends any outside its whitelist to the phone unasked", () => {
@@ -15,9 +15,23 @@ describe("frameRequest", () => {
     expect(frameRequest(player, { url: "https://ads.example.com/", isTopFrame: false })).toBe("stay");
   });
 
-  it("opens other web pages in the browser, Android included", () => {
-    expect(frameRequest(player, { url: "https://www.youtube.com/watch?v=abc" })).toBe("open");
-    expect(frameRequest(player, { url: "https://www.youtube.com/watch?v=abc", isTopFrame: true })).toBe("open");
+  it("opens other web pages in the browser where they were tapped, Android included", () => {
+    expect(frameRequest(player, { url: "https://www.youtube.com/watch?v=abc" }, true)).toBe("open");
+    expect(frameRequest(player, { url: "https://www.youtube.com/watch?v=abc", isTopFrame: true }, true)).toBe("open");
+  });
+
+  it("never sends the phone to its browser by itself", () => {
+    expect(frameRequest(player, { url: "https://www.youtube.com/watch?v=abc" })).toBe("refuse");
+    expect(frameRequest(player, { url: "https://phish.example/", isTopFrame: true }, false)).toBe("refuse");
+  });
+
+  it("counts a tapped link on iOS, or a touch on the frame a moment before on Android, as the person's", () => {
+    const now = 1_000_000;
+    expect(wasTapped({ navigationType: "click" }, undefined, now)).toBe(true);
+    expect(wasTapped({ navigationType: "other" }, now - 200, now)).toBe(true);
+    expect(wasTapped({ navigationType: "other" }, now - TAP_WINDOW - 1, now)).toBe(false);
+    expect(wasTapped({ navigationType: "other" }, undefined, now)).toBe(false);
+    expect(wasTapped({}, now + 10, now)).toBe(false);
   });
 
   it("refuses to call, write, or open other apps", () => {
