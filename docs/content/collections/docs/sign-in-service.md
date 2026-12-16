@@ -84,7 +84,7 @@ To run it from your own computer instead, which developers may prefer, you need 
 3. **List your sites' addresses** in `wrangler.jsonc`'s `ALLOWED_ORIGINS`, separated by commas: each Site address, and each admin address and token broker's address. It's optional, but recommended: without it, the service gives tokens to the addresses the sites' own files name, which their editors can change (see [Where it works](#where-it-works)). Run `pnpm run deploy` again after changing it, and add a site's new address there before publishing it as the Site address.
 4. **Use it** for each site under **Site Settings → Security**, or with `npx goodfellow sign-in service <its address>`, which writes it in the site's config: `github({ repo: "your-name/your-site", signIn: "https://sign-in.your-name.workers.dev" })`.
 
-Run `pnpm run setup` again to change the setup page's address, or to replace the apps. It keeps the service's key for sealing sessions, since a new one would sign everyone out.
+Run `pnpm run setup` again to change the setup page's address, or to replace the apps. It keeps the service's key for sealing sessions, since a new one would sign everyone out, unless you replace the apps, which signs everyone out anyway: then it makes a new key too.
 
 ### Setting it up by hand
 
