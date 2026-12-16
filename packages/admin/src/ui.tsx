@@ -212,7 +212,9 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   const ref = useRef<HTMLDialogElement>(null);
   // Its own id, since a dialog can open over another, such as the site checks' over a delete dialog.
   const titleId = useId();
-  useEffect(() => {
+  // Opened at layout time, before the effects of what's in it, so a status message drawn with the dialog is shown, and
+  // said, at once.
+  useLayoutEffect(() => {
     ref.current?.showModal();
   }, []);
   return (
