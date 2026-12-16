@@ -78,9 +78,20 @@ export function normalizedRepository(url: string): string {
     .toLowerCase();
 }
 
-/** A tag's form, without its numbers or a prerelease's or build's suffix: `refs/tags/v2.1.0-beta.1` → `refs/tags/vN.N.N`. */
-function tagForm(ref: string): string {
-  return ref.replace(/[-+][0-9A-Za-z.-]*$/, "").replace(/\d+/g, "N");
+/** The characters a prerelease's and build's suffixes are made of, with their `-` and `+`. */
+const SUFFIX_CHARACTER = /^[0-9A-Za-z.+-]$/;
+
+/**
+ * A tag's form, without its numbers or a prerelease's or build's suffix: `refs/tags/v2.1.0-beta.1` → `refs/tags/vN.N.N`.
+ * The suffix is found from the end in one pass, since a ref is the release's word.
+ */
+export function tagForm(ref: string): string {
+  // Where the run of suffix characters at the end starts: the suffix starts at its first `-` or `+`.
+  let start = ref.length;
+  while (start > 0 && SUFFIX_CHARACTER.test(ref.charAt(start - 1))) start--;
+  let cut = start;
+  while (cut < ref.length && ref[cut] !== "-" && ref[cut] !== "+") cut++;
+  return ref.slice(0, cut).replace(/\d+/g, "N");
 }
 
 /**
