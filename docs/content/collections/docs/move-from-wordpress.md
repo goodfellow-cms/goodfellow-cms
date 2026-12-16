@@ -22,7 +22,7 @@ Nothing changes on the WordPress site, and you can keep it running until the new
 3. Check what will come across: how many pages and posts, where the posts will be, which of the site's pages will be replaced, and anything that couldn't come across as it was.
 4. Click **Import**. Goodfellow copies the media, then publishes everything in one go.
 
-Most WordPress sites don't let other websites download their files, and a browser can only copy media from those that do. Media that can't be copied stays where it is: pages show it from the WordPress site, and the import lists it, so you can upload it on the [Media screen](/docs/media) before you turn the WordPress site off. Importing from the command line copies every file.
+Most WordPress sites don't let other websites download their files, and a browser can only copy media from those that do. Media that can't be copied, including a file over 50 MB or one that takes more than a minute to download, stays where it is: pages show it from the WordPress site, and the import lists it, so you can upload it on the [Media screen](/docs/media) before you turn the WordPress site off. Importing from the command line copies every file.
 
 On a [full-stack Next.js site](/docs/full-stack-nextjs), only owners can import, since an import changes Site Settings and menus too.
 
