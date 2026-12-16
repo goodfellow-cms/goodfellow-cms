@@ -11,7 +11,7 @@
  */
 import { execFile, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import { promisify } from "node:util";
@@ -36,7 +36,7 @@ import {
   provenanceAttestation,
   sameSource,
 } from "./provenance.js";
-import { compareReleases } from "./updates.js";
+import { compareReleases, NPM_REGISTRY } from "./updates.js";
 
 /** Who must have signed a statement: the OpenID issuer and the workflow's identity in the certificate. */
 export interface SignerIdentity {
@@ -351,8 +351,9 @@ export function lockfileMatches(
  * plugins at the releases they update, and each is installed at its release
  * with nothing published after it, so its packages can't bring anything newer
  * than it; and anything else it brings has to be `RELEASE_AGE_DAYS` old, as
- * anything an install adds does, or it throws. Returns whether it wrote the
- * lockfile, and the plugins it installed early.
+ * anything an install adds does, or it throws, putting the lockfile back as it
+ * was. Returns whether it wrote the lockfile, and the plugins it installed
+ * early.
  */
 export async function writeEarlyLockfile(
   root: string,
@@ -388,6 +389,8 @@ export async function writeEarlyLockfile(
   // release it updates, since npm won't take a release newer than --before.
   const waiting = structuredClone(site);
   for (const { install } of young) if (waiting.dependencies) waiting.dependencies[install.name] = install.early.from;
+  const lockPath = join(root, "package-lock.json");
+  const lockText = await readFile(lockPath, "utf8").catch(() => undefined);
   await writeFile(packagePath, `${JSON.stringify(waiting, null, 2)}\n`);
   try {
     if ((await npm(["install", ...LOCK_ONLY, `--before=${before}`], root)) !== 0) {
@@ -415,6 +418,11 @@ export async function writeEarlyLockfile(
         );
       }
     }
+  } catch (error) {
+    // npm wrote the lockfile on the way: it's put back as it was, so nothing is written.
+    if (lockText === undefined) await rm(lockPath, { force: true });
+    else await writeFile(lockPath, lockText);
+    throw error;
   } finally {
     // npm writes package.json too: it's put back as it was, which names the same releases.
     await writeFile(packagePath, packageText);
@@ -422,20 +430,37 @@ export async function writeEarlyLockfile(
   return { written: true, early: young.map(({ install }) => install) };
 }
 
-/** Every release a lockfile installs, as `name@version`. */
+/** A lockfile's entry, as far as `lockedReleases()` reads it. */
+interface LockEntry {
+  name?: unknown;
+  version?: unknown;
+  link?: unknown;
+  inBundle?: unknown;
+  resolved?: unknown;
+}
+
+/**
+ * Every release a lockfile installs from npm's registry, as `name@version`: not the site's own folders, links, or
+ * what a package brings inside its own tarball (`inBundle`), and not packages from other registries or elsewhere,
+ * whose publishing dates npm's registry doesn't have.
+ */
 function lockedReleases(lock: unknown): Set<string> {
-  const packages = (lock as { packages?: Record<string, { name?: unknown; version?: unknown; link?: unknown }> })
-    ?.packages;
+  const packages = (lock as { packages?: Record<string, LockEntry> })?.packages;
   const releases = new Set<string>();
   for (const [path, entry] of Object.entries(packages ?? {})) {
-    if (!path || entry?.link || typeof entry?.version !== "string") continue;
-    const name = typeof entry.name === "string" ? entry.name : path.slice(path.lastIndexOf("node_modules/") + 13);
+    const at = path.lastIndexOf("node_modules/");
+    if (at === -1 || entry?.link || entry?.inBundle || typeof entry?.version !== "string") continue;
+    if (typeof entry.resolved !== "string" || !entry.resolved.startsWith(`${NPM_REGISTRY}/`)) continue;
+    const name = typeof entry.name === "string" ? entry.name : path.slice(at + "node_modules/".length);
     releases.add(`${name}@${entry.version}`);
   }
   return releases;
 }
 
-/** Those of `releases` (`name@version`) npm says were published less than `RELEASE_AGE_DAYS` before `now`, or doesn't say when. */
+/**
+ * Those of `releases` (`name@version`) npm says were published less than `RELEASE_AGE_DAYS` before `now`, or doesn't
+ * say when; throwing where npm's registry can't be asked.
+ */
 async function youngReleases(releases: string[], now: Date, options: ProvenanceOptions): Promise<string[]> {
   const fetcher = options.fetch ?? ((url) => fetch(url));
   const young: string[] = [];
@@ -443,9 +468,14 @@ async function youngReleases(releases: string[], now: Date, options: ProvenanceO
     const at = release.lastIndexOf("@");
     const name = release.slice(0, at);
     const version = release.slice(at + 1);
-    const metadata = (await getPackageJson(packageMetadataUrl(name), fetcher).catch(() => undefined)) as
-      | { time?: Record<string, unknown> }
-      | undefined;
+    let metadata: { time?: Record<string, unknown> } | undefined;
+    try {
+      metadata = (await getPackageJson(packageMetadataUrl(name), fetcher)) as typeof metadata;
+    } catch (error) {
+      throw new Error(
+        `npm couldn't say when ${name} ${version} was published, so the lockfile wasn't written: ${(error as Error).message}`,
+      );
+    }
     const published = metadata?.time?.[version];
     if (typeof published !== "string" || !oldEnough({ published }, now)) young.push(`${name} ${version}`);
   }

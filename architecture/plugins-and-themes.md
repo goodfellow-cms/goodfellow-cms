@@ -116,8 +116,9 @@ for repo-wide rules.
   `EARLY_COMMAND`, `npm exec` at the release of core the site names, never from its own packages, when `EARLY_CHECK`
   finds an early record) writes the lockfile with the rest at three days old and each early plugin with `--before` its
   own publish time, then checks that every other release those installs added is three days old too (`youngReleases()`,
-  from npm's `time`), failing loudly and changing nothing otherwise; the starters' build jobs don't run after the
-  lockfile job failed. Themes have no lockfile, so `goodfellow build` and `goodfellow-next finish` run
+  from npm's `time`, for releases from npm's registry that aren't in a package's own tarball, `lockedReleases()`),
+  failing loudly, with the lockfile put back, where one isn't or the registry can't say; the starters' build jobs don't
+  run after the lockfile job failed. Themes have no lockfile, so `goodfellow build` and `goodfellow-next finish` run
   `checkEarlyTheme()`, which reads the release before from git's history, and stops a build whose checkout is too
   shallow to have it while the release is still young. `appApi()` checks early installs in `write` and `review`
   (`earlyInstallsIn()` in core's `early-installs.ts`, then `AppApiOptions.provenance`, an `EarlyInstallCheck` such as
