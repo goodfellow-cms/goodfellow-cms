@@ -442,7 +442,9 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
     const changes: ICAL.Event[] = [];
     for (const component of calendar.getAllSubcomponents("vevent")) {
       try {
-        const event = new ICAL.Event(component);
+        // No exceptions given, since ical.js would otherwise look through every event in the calendar for each one,
+        // which takes time with the square of their number; changed occurrences are related below, by UID.
+        const event = new ICAL.Event(component, { exceptions: [] });
         // Checks its start can be read, since ical.js reads times only when they're asked for.
         if (!event.startDate) continue;
         (event.isRecurrenceException() ? changes : events).push(event);
@@ -463,7 +465,7 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
       if (event) safely(() => event.relateException(change), undefined);
       else events.push(change);
     }
-    all.push(...events);
+    for (const event of events) all.push(event);
   }
 
   const add = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time) => {

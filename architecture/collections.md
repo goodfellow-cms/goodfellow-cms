@@ -221,7 +221,9 @@ Detailed reference for collections, sourced collections, synced blocks, calendar
   and `keepLeapDay()` spell such rules out (`BYMONTH=2;BYMONTHDAY=29`). It follows no more than `MAX_FEED_STEPS` repeats
   from one file, events that don't repeat first, then repeating ones by `repeatCost()`, cheapest first, and keeps its
   earliest `MAX_FEED_OCCURRENCES` occurrences, and `fetchFeed()` keeps up to `FEED_CACHE_SIZE` feeds for
-  `FEED_CACHE_MS`. A feed that can't be read leaves the page without it, with a warning.
+  `FEED_CACHE_MS`. Each event is made with no exceptions given, since ical.js would otherwise look through the whole
+  calendar for each one, and a changed occurrence goes only to the first repeating event with its UID. A feed that
+  can't be read leaves the page without it, with a warning.
 - **The admin panel** edits events with `EventField` (`event-field.tsx`), which the AI assistant fills in through the
   `event` hint (`AiFieldHint`): `start` and `end`, checked with `eventValueProblem()`, while `toValues()` keeps the
   event's `repeat`, or the whole event where the new times don't fit it. New collections can start from

@@ -191,6 +191,54 @@ describe("reading calendar files", () => {
     expect(found.filter(({ title }) => title === "Short series")).toHaveLength(3);
   }, 120_000);
 
+  it("reads a file with more events than a function call can take as arguments", () => {
+    const events = Array.from(
+      { length: 150_000 },
+      (_, index) => `BEGIN:VEVENT\r\nUID:e${index}\r\nDTSTART:20261007T090000Z\r\nSUMMARY:Visit\r\nEND:VEVENT`,
+    );
+    const text = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Test//EN", ...events, "END:VCALENDAR", ""].join("\r\n");
+    const found = readCalendar(text, { from: "2026-10-01", to: "2026-10-31", timeZone: "UTC" });
+    expect(found.length).toBeGreaterThan(0);
+    expect(found[0]).toMatchObject({ title: "Visit", start: "2026-10-07T09:00" });
+  }, 60_000);
+
+  it("changes an occurrence only in the event with its UID", () => {
+    const text = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Test//EN",
+      "BEGIN:VEVENT",
+      "UID:a",
+      "DTSTART:20261005T090000Z",
+      "RRULE:FREQ=DAILY;COUNT=3",
+      "SUMMARY:Standup",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:b",
+      "DTSTART:20261005T090000Z",
+      "RRULE:FREQ=DAILY;COUNT=3",
+      "SUMMARY:Gym",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:a",
+      "RECURRENCE-ID:20261006T090000Z",
+      "DTSTART:20261006T100000Z",
+      "SUMMARY:Standup moved",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
+    const found = readCalendar(text, { from: "2026-10-01", to: "2026-10-31", timeZone: "UTC" });
+    expect(found.filter(({ title }) => title === "Gym").map(({ start }) => start)).toEqual([
+      "2026-10-05T09:00",
+      "2026-10-06T09:00",
+      "2026-10-07T09:00",
+    ]);
+    expect(found.filter(({ title }) => title === "Standup moved")).toEqual([
+      expect.objectContaining({ start: "2026-10-06T10:00" }),
+    ]);
+  });
+
   it("leaves out an event whose UID can't be read, and keeps the rest of its file", () => {
     const text = [
       "BEGIN:VCALENDAR",
