@@ -126,6 +126,34 @@ describe("ServiceSettings' list of models", () => {
     await act(async () => root.unmount());
   });
 
+  it("asks with the address as it was at Enter while typing goes on, and not at an input method's Enter", async () => {
+    vi.useFakeTimers();
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        asked.push(String(url));
+        return new Response(JSON.stringify({ data: [{ id: "model-a" }] }), { status: 200 });
+      }),
+    );
+    const { root, container } = await draw();
+    const address = field(container, 'input[type="url"]');
+    await focus(address);
+    await type(address, "https://ai.ex");
+    await press(address, "Enter", { isComposing: true });
+    await type(address, "https://ai.exa");
+    expect(asked).toEqual(["https://ai.example.org/v1/models"]);
+    await press(address, "Enter");
+    await type(address, "https://ai.exam");
+    expect(asked).toEqual(["https://ai.example.org/v1/models", "https://ai.exa/models"]);
+    await leave(address);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(asked).toEqual(["https://ai.example.org/v1/models", "https://ai.exa/models", "https://ai.exam/models"]);
+    await act(async () => root.unmount());
+  });
+
   it("sends a key typed by hand only once the field is left, never part of it", async () => {
     vi.useFakeTimers();
     const keys: string[] = [];
@@ -185,6 +213,15 @@ async function focus(input: HTMLInputElement) {
   await act(async () => {
     input.focus();
     input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  });
+}
+
+async function press(input: HTMLInputElement, key: string, init: KeyboardEventInit = {}) {
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
   });
 }
 

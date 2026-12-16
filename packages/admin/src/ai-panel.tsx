@@ -248,8 +248,11 @@ export function ServiceSettings({
   const release = () => {
     if (document.hasFocus()) setHeld(undefined);
   };
-  const releaseOnEnter = (event: React.KeyboardEvent) => {
-    if (event.key === "Enter") setHeld(undefined);
+  // Enter asks with the value as it is, and holds that while typing goes on; an Enter that only ends an input method's
+  // composing is part of the typing.
+  const commitOnEnter = (field: "baseUrl" | "apiKey") => (event: React.KeyboardEvent) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    setHeld({ field, value: settings[field] });
   };
   const { provider } = settings;
   const apiKey = held?.field === "apiKey" ? held.value : settings.apiKey;
@@ -316,7 +319,7 @@ export function ServiceSettings({
           onChange={(baseUrl) => onChange({ baseUrl })}
           onFocus={hold("baseUrl")}
           onBlur={release}
-          onKeyDown={releaseOnEnter}
+          onKeyDown={commitOnEnter("baseUrl")}
         />
       )}
 
@@ -337,7 +340,7 @@ export function ServiceSettings({
             onChange={(apiKey) => onChange({ apiKey: apiKey.trim() || undefined })}
             onFocus={hold("apiKey")}
             onBlur={release}
-            onKeyDown={releaseOnEnter}
+            onKeyDown={commitOnEnter("apiKey")}
           />
           {info.keyUrl && (
             <a className="gfa-hint" href={info.keyUrl} target="_blank" rel="noreferrer">
