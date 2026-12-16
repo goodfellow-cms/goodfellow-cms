@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { checkSite } from "./content/checks.js";
 import { type ContentSource, loadSiteContent } from "./content/load.js";
 import type { FileChange } from "./content/store.js";
-import { MarkdownImportError, markdownFolders, planMarkdownImport, rewriteMarkdown } from "./markdown-import.js";
+import {
+  hasHtmlTag,
+  hasTemplateCode,
+  MarkdownImportError,
+  markdownFolders,
+  planMarkdownImport,
+  rewriteMarkdown,
+  withoutTitleHeading,
+} from "./markdown-import.js";
 
 /** A small site to import into, like the starter: a home page, an about page, and a main menu. */
 const STARTER: Record<string, string> = {
@@ -242,6 +250,73 @@ describe("rewriteMarkdown", () => {
     );
     expect(out).toBe(
       ['[Kept](/a "Title") and gone and ![pic](/media/p.jpg) and ', "`[code](a.md)`", "", "[ref]: /a"].join("\n"),
+    );
+  });
+});
+
+describe("reading imported Markdown", () => {
+  /** How long `run` takes, in milliseconds. */
+  const timed = (run: () => void) => {
+    const started = performance.now();
+    run();
+    return performance.now() - started;
+  };
+  /**
+   * How many times longer `run` takes for four times the text, which a machine's speed doesn't change: about 4 in step
+   * with the text's length, and 16 for time that grows with its square. Each size is run three times, small and large
+   * taking turns after a first run to warm up, so a pause that slows one batch can't, and the quickest of each counts.
+   */
+  const growth = (run: (count: number) => void, count: number) => {
+    run(count);
+    let small = Number.POSITIVE_INFINITY;
+    let large = Number.POSITIVE_INFINITY;
+    for (let turn = 0; turn < 3; turn++) {
+      small = Math.min(
+        small,
+        timed(() => run(count)),
+      );
+      large = Math.min(
+        large,
+        timed(() => run(count * 4)),
+      );
+    }
+    return large / small;
+  };
+
+  it("takes time in step with a file's length, whatever's in it", () => {
+    const same = (address: string) => address;
+    const checks: Array<[(count: number) => void, number]> = [
+      [(count) => rewriteMarkdown("[".repeat(count), same, same), 20_000],
+      [(count) => rewriteMarkdown("[a\n".repeat(count), same, same), 10_000],
+      [(count) => rewriteMarkdown(`[a](${" ".repeat(count)}x`, same, same), 20_000],
+      [(count) => rewriteMarkdown(`[a](x${" ".repeat(count)}"t`, same, same), 20_000],
+      [(count) => hasTemplateCode("{{<".repeat(count)), 100_000],
+      [(count) => hasTemplateCode("{%".repeat(count)), 100_000],
+      [(count) => hasHtmlTag("<a".repeat(count)), 1_000_000],
+      [(count) => withoutTitleHeading(`# a${" ".repeat(count)}b`, "a"), 1_000_000],
+    ];
+    for (const [run, count] of checks) expect(growth(run, count)).toBeLessThan(8);
+    // And at the length of a long real file, with time to spare on a slow machine, so one that overflows or runs out of
+    // memory there shows.
+    expect(timed(() => rewriteMarkdown("[".repeat(200_000), same, same))).toBeLessThan(10_000);
+    expect(timed(() => rewriteMarkdown("[a\n".repeat(100_000), same, same))).toBeLessThan(10_000);
+  });
+
+  it("finds template code, HTML and a title heading as before", () => {
+    expect(hasTemplateCode("Hi {{< figure src=x >}}")).toBe(true);
+    expect(hasTemplateCode("Hi {{% note %}}")).toBe(true);
+    expect(hasTemplateCode("{% if a %}")).toBe(true);
+    expect(hasTemplateCode("{{< unfinished")).toBe(false);
+    expect(hasTemplateCode("{%}")).toBe(false);
+    expect(hasHtmlTag("a <b>bold</b>")).toBe(true);
+    expect(hasHtmlTag("1 < 2 and a<b")).toBe(false);
+    expect(withoutTitleHeading("# Welcome ##\nText", "Welcome")).toBe("Text");
+    expect(withoutTitleHeading("#   Welcome  \r\nText", "Welcome")).toBe("Text");
+    expect(withoutTitleHeading("# Other\nText", "Welcome")).toBe("# Other\nText");
+    expect(withoutTitleHeading("## Welcome\nText", "Welcome")).toBe("## Welcome\nText");
+    const same = (address: string) => (address === "old.md" ? "/new" : address);
+    expect(rewriteMarkdown("See [the page](old.md).\n\n[ref]: old.md", same, same)).toBe(
+      "See [the page](/new).\n\n[ref]: /new",
     );
   });
 });

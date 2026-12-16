@@ -308,6 +308,40 @@ function titleOf(read: ReadFile): string {
   return words(name.replace(/^\d{4}-\d{2}-\d{2}-/, ""));
 }
 
+/** Whether Markdown has Hugo's or Liquid's template code, `{{< … >}}` or `{% … %}`, found in one pass over it. */
+export function hasTemplateCode(body: string): boolean {
+  const shortcode = Math.min(...["{{<", "{{%"].map((open) => body.indexOf(open)).filter((at) => at !== -1));
+  if (Number.isFinite(shortcode) && (body.includes(">}}", shortcode + 3) || body.includes("%}}", shortcode + 3))) {
+    return true;
+  }
+  const tag = body.indexOf("{%");
+  return tag !== -1 && body.includes("%}", tag + 2);
+}
+
+/** Whether text has something that looks like an HTML tag, `<` and a letter with a `>` after it, found in one pass. */
+export function hasHtmlTag(text: string): boolean {
+  const open = /<[a-z]/i.exec(text);
+  return open !== null && text.includes(">", open.index + 2);
+}
+
+/**
+ * Markdown without its first line where that's a heading, `# Words`, saying `title`, as the title is its own field.
+ * The line is read once over: its words are what's left after `#` and spaces, less spaces and `#`s at its end.
+ */
+export function withoutTitleHeading(body: string, title: string): string {
+  if (!/^#\s/.test(body)) return body;
+  const newline = body.indexOf("\n");
+  const line = newline === -1 ? body : body.slice(0, newline);
+  let from = 1;
+  while (from < line.length && /\s/.test(line.charAt(from))) from++;
+  let to = line.length;
+  while (to > from && /\s/.test(line.charAt(to - 1))) to--;
+  while (to > from && line.charAt(to - 1) === "#") to--;
+  while (to > from && /\s/.test(line.charAt(to - 1))) to--;
+  if (line.slice(from, to).trim() !== title) return body;
+  return newline === -1 ? "" : body.slice(newline + 1);
+}
+
 /** Text for a summary: up to `SUMMARY_LENGTH`. */
 function shortened(value: string): string {
   const flat = value.replace(/\s+/g, " ").trim();
@@ -464,7 +498,7 @@ export function planMarkdownImport(
       }
       drafts += 1;
     }
-    if (/\{\{[<%].*?[>%]\}\}|\{%.*?%\}/s.test(parsed.body)) notes.add("template-code", file);
+    if (hasTemplateCode(parsed.body)) notes.add("template-code", file);
     markdown.push(parsed);
   }
   const folderOf = (file: string) => (file.includes("/") ? (file.split("/")[0] ?? "") : "");
@@ -866,12 +900,8 @@ export function planMarkdownImport(
       const media = mediaFor(item.read.file);
       let body = rewriteMarkdown(item.read.body, link, media);
       // The title is its own field, so a first heading that says it goes.
-      body = body
-        .replace(/^#\s+(.+?)\s*#*\s*(?:\r?\n|$)/, (heading, words_: string) =>
-          words_.trim() === item.title ? "" : heading,
-        )
-        .trim();
-      if (/<[a-z][\s\S]*?>/i.test(body.replace(/```[\s\S]*?```|`[^`]*`/g, ""))) notes.add("html", item.read.file);
+      body = withoutTitleHeading(body, item.title).trim();
+      if (hasHtmlTag(body.replace(/```[\s\S]*?```|`[^`]*`/g, ""))) notes.add("html", item.read.file);
       const summary = text(front.description) ?? text(front.summary) ?? text(front.excerpt);
       const image = text(front.image) ?? text(front.cover) ?? text(front.featured_image) ?? text(front.thumbnail);
       const values: Record<string, unknown> = {
@@ -1014,19 +1044,28 @@ export function rewriteMarkdown(
   return pieces
     .map((piece, index) => {
       if (index % 2 === 1) return piece;
-      return piece
-        .replace(
-          /(!?)\[((?:[^\]\\]|\\.)*)\]\(\s*<?([^)\s>]*)>?((?:\s+(?:"[^"]*"|'[^']*'))?)\s*\)/g,
-          (_, bang: string, words_: string, address: string, title: string) => {
-            const to = bang ? media(address) : link(address);
-            if (to) return `${bang}[${words_}](${to}${title})`;
-            return bang ? "" : words_;
-          },
-        )
-        .replace(/^( {0,3}\[[^\]]+\]:[ \t]*)<?(\S+?)>?(?=[ \t]|$)/gm, (whole, start: string, address: string) => {
-          const to = mediaKind(address.split(/[?#]/)[0] ?? "") ? media(address) : link(address);
-          return to ? `${start}${to}` : whole.replace(address, "#");
-        });
+      return (
+        piece
+          .replace(
+            // Link text is read no further than 1,000 characters, so text with many `[` and no `]` is read once over,
+            // and each run of spaces and the address are taken whole, `(?=(…))\n` matching what the lookahead did and
+            // never less, so spaces with no `)` after them are read once over too.
+            /(!?)\[((?:[^\]\\]|\\.){0,1000})\]\((?=(\s*))\3<?(?=([^)\s>]*))\4>?((?:(?=(\s+))\6(?:"[^"]*"|'[^']*'))?)(?=(\s*))\7\)/g,
+            (_, bang: string, words_: string, _spaces: string, address: string, title: string) => {
+              const to = bang ? media(address) : link(address);
+              if (to) return `${bang}[${words_}](${to}${title})`;
+              return bang ? "" : words_;
+            },
+          )
+          // A link label is 999 characters at most, as CommonMark has it.
+          .replace(
+            /^( {0,3}\[[^\]]{1,999}\]:[ \t]*)<?(\S+?)>?(?=[ \t]|$)/gm,
+            (whole, start: string, address: string) => {
+              const to = mediaKind(address.split(/[?#]/)[0] ?? "") ? media(address) : link(address);
+              return to ? `${start}${to}` : whole.replace(address, "#");
+            },
+          )
+      );
     })
     .join("");
 }
