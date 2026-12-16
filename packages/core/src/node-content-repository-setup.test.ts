@@ -313,10 +313,18 @@ describe("planSite with the content in a repository of its own", () => {
     expect(text(github, "content-repository/README.md")).toContain(
       `the build command \`git clone --depth 1 "https://\${GOODFELLOW_CODE_TOKEN:+x-access-token:$GOODFELLOW_CODE_TOKEN@}github.com/parish/site.git" site && cd site && npm ci && npx goodfellow content copy .. && npx goodfellow build\` and the output directory \`site/dist\``,
     );
-    // Drafts are on the content repository's branches, which Cloudflare would otherwise build previews of.
-    expect(text(github, "content-repository/README.md")).toContain("set preview branches to None");
 
     const gitlab = await plan("cloudflare-pages", "content", "gitlab");
+    for (const [git, files] of [
+      ["github", github],
+      ["gitlab", gitlab],
+    ] as const) {
+      const readme = text(files, "content-repository/README.md");
+      // Drafts are on the content repository's branches, which Cloudflare would otherwise build previews of.
+      expect(readme, git).toContain("set preview branches to None");
+      // And the code's token reaches every build of the content, which the README says before it's added.
+      expect(readme, git).toContain("GOODFELLOW_CODE_TOKEN variable, which every build of the content has");
+    }
     const content = parse(text(gitlab, "content-repository/.gitlab-ci.yml"));
     expect(Object.keys(content)).toEqual(["rebuild"]);
     expect(content.rebuild.rules).toEqual([
