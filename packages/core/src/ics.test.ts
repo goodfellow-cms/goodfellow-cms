@@ -166,6 +166,31 @@ describe("reading calendar files", () => {
     expect(found.find(({ title }) => title === "Harvest festival")).toMatchObject({ start: "2026-10-04T10:00" });
   }, 120_000);
 
+  it("follows an event with listed dates or a short count before long-running rules once repeats run short", () => {
+    const event = (uid: string, start: string, summary: string, ...extra: string[]) =>
+      [
+        "BEGIN:VEVENT",
+        `UID:${uid}`,
+        "DTSTAMP:20261001T000000Z",
+        `DTSTART:${start}`,
+        ...extra,
+        `SUMMARY:${summary}`,
+        "END:VEVENT",
+      ].join("\r\n");
+    const events = [
+      // Every day since 2020, about 2,500 repeats each and more than the file's limit in all.
+      ...Array.from({ length: 100 }, (_, index) =>
+        event(`daily-${index}`, "20200101T080000Z", "Daily", "RRULE:FREQ=DAILY"),
+      ),
+      event("listed", "20200101T090000Z", "Listed visit", "RDATE:20261007T090000Z"),
+      event("short", "20261005T180000Z", "Short series", "RRULE:FREQ=MINUTELY;COUNT=3"),
+    ];
+    const text = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Test//EN", ...events, "END:VCALENDAR", ""].join("\r\n");
+    const found = readCalendar(text, { from: "2026-10-01", to: "2026-10-31", timeZone: "UTC" });
+    expect(found.find(({ title }) => title === "Listed visit")).toMatchObject({ start: "2026-10-07T09:00" });
+    expect(found.filter(({ title }) => title === "Short series")).toHaveLength(3);
+  }, 120_000);
+
   it("leaves out an event whose UID can't be read, and keeps the rest of its file", () => {
     const text = [
       "BEGIN:VCALENDAR",

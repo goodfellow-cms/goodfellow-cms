@@ -392,14 +392,20 @@ const REPEAT_SECONDS: Record<string, number> = {
 };
 
 /**
- * Roughly how many repeats an event takes to follow up to `stop`, from its start: how far that is over how often it
- * repeats.
+ * Roughly how many repeats an event takes to follow up to `stop`: its dates listed one by one, and for a rule, how far
+ * it runs from the start, up to its own end where that's sooner, over how often it repeats, but no more than its count.
  */
 function repeatCost(event: ICAL.Event, stop: number): number {
   try {
+    const listed = event.component
+      .getAllProperties("rdate")
+      .reduce((total, property) => total + property.getValues().length, 0);
     const rule = event.component.getFirstPropertyValue("rrule") as ICAL.Recur | null;
-    const every = (REPEAT_SECONDS[rule?.freq ?? ""] ?? 1) * Math.max(1, rule?.interval ?? 1);
-    return Math.max(0, stop / 1000 - event.startDate.toUnixTime()) / every;
+    if (!rule) return listed;
+    const end = rule.until ? Math.min(stop / 1000, rule.until.toUnixTime()) : stop / 1000;
+    const every = (REPEAT_SECONDS[rule.freq ?? ""] ?? 1) * Math.max(1, rule.interval ?? 1);
+    const spread = Math.max(0, end - event.startDate.toUnixTime()) / every;
+    return listed + (rule.count ? Math.min(spread, rule.count) : spread);
   } catch {
     return Number.POSITIVE_INFINITY;
   }

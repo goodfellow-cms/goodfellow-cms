@@ -41,6 +41,7 @@ import {
   taskRequestProblem,
   visibilityChanges,
 } from "./index.js";
+import { boundedText } from "./server-bounded-text.js";
 import { unsafeMediaChanges } from "./svg-check.js";
 
 /**
@@ -295,36 +296,11 @@ async function refusedChanges(
   return undefined;
 }
 
-/** A request's body as text, read a piece at a time and stopped once it's more than `MAX_BODY_BYTES`, whatever its `Content-Length` says. */
-async function limitedText(request: Request): Promise<string> {
-  const reader = request.body?.getReader();
-  if (!reader) return "";
-  const pieces: Uint8Array[] = [];
-  let read = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    read += value.byteLength;
-    if (read > MAX_BODY_BYTES) {
-      // Not waited for: a request someone kept a clone of lets go only once the clone is read or let go too.
-      reader.cancel().catch(() => {});
-      throw new BadRequest("That's too large.");
-    }
-    pieces.push(value);
-  }
-  const bytes = new Uint8Array(read);
-  let at = 0;
-  for (const piece of pieces) {
-    bytes.set(piece, at);
-    at += piece.byteLength;
-  }
-  return new TextDecoder().decode(bytes);
-}
-
 async function readBody(request: Request): Promise<Record<string, unknown>> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) throw new BadRequest("Send JSON.");
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) throw new BadRequest("That's too large.");
-  const text = await limitedText(request);
+  // Read a piece at a time and stopped once it's more than the limit, whatever its Content-Length says.
+  const text = await boundedText(request, MAX_BODY_BYTES);
+  if (text === undefined) throw new BadRequest("That's too large.");
   let body: unknown;
   try {
     body = JSON.parse(text);
