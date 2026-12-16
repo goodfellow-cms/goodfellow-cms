@@ -59,6 +59,21 @@ describe("importing a WordPress site on disk", () => {
     expect(report).toContain("The [contact-form-7] shortcode only works in WordPress, so it was left out: About us.");
   });
 
+  it("writes each line of its report as one line, whatever the site's names hold", () => {
+    const report = formatWordPressImport({
+      written: false,
+      copied: [],
+      skipped: [],
+      plan: {
+        summary: { pages: ["/a\n::error::x"], replaced: [], menus: [] },
+        media: [],
+        notes: [{ kind: "converted", note: "shortcode", name: "b\r::warning::y ##[group]z", items: ["About"] }],
+      },
+    } as unknown as Parameters<typeof formatWordPressImport>[0]);
+    for (const line of report.split("\n")) expect(line).not.toMatch(/^::|##\[|\r/);
+    expect(report).toContain("The [b ::warning::y ## [group]z] shortcode");
+  });
+
   it("reads a site from its address, and leaves media it can't download where it is", async () => {
     await site();
     const wordpress = fakeWordPress();

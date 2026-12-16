@@ -10,6 +10,7 @@
 
 import { copyFile, mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
+import { oneLine } from "./build-problems.js";
 import {
   exifOrientation,
   extensionOf,
@@ -278,7 +279,8 @@ export function formatWordPressImport(result: ImportWordPressResult): string {
       `${plural(skippedBig, "file")} ${verb(skippedBig, "was", "were")} over the 25 MB upload limit, so ${verb(skippedBig, "it wasn't", "they weren't")} copied.`,
     );
   if (notes.length) lines.push("", "Check these:", ...notes.map((note) => `- ${note}`));
-  return lines.join("\n");
+  // Names and notes come from the site or the files read, so each line stays one line, with no control characters.
+  return lines.map(oneLine).join("\n");
 }
 
 export interface ExportWordPressResult {
@@ -339,7 +341,8 @@ export function formatWordPressExport(result: ExportWordPressResult, from = proc
     'Import it in WordPress with Tools → Import → WordPress, and check "Download and import file attachments".',
   ];
   if (notes.length) lines.push("", "Check these:", ...notes.map((note) => `- ${exportNoteLine(note)}`));
-  return lines.join("\n");
+  // Names and notes come from the site or the files read, so each line stays one line, with no control characters.
+  return lines.map(oneLine).join("\n");
 }
 
 /** Folders never read from a Markdown folder: tools' own and hidden ones. */
@@ -497,7 +500,8 @@ export function formatMarkdownImport(result: ImportMarkdownResult): string {
     );
   }
   if (notes.length) lines.push("", "Check these:", ...notes.map((note) => `- ${note}`));
-  return lines.join("\n");
+  // Names and notes come from the site or the files read, so each line stays one line, with no control characters.
+  return lines.map(oneLine).join("\n");
 }
 
 /**
@@ -592,5 +596,6 @@ export function formatMarkdownExport(result: ExportMarkdownResult, from = proces
     `- ${plural(summary.media, "media file")}, in media/`,
   ];
   if (notes.length) lines.push("", "Check these:", ...notes.map((note) => `- ${markdownExportNoteLine(note)}`));
-  return lines.join("\n");
+  // Names and notes come from the site or the files read, so each line stays one line, with no control characters.
+  return lines.map(oneLine).join("\n");
 }

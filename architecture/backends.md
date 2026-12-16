@@ -52,14 +52,15 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   can't change an existing protection. Problems the screen can explain throw `EditorsError`.
 - **Failed rebuilds:** a failed `DeployStatus` carries a `BuildProblem` (`build-problems.ts`): the step that failed
   (`buildStepFor()` names steps from what they run) and, where `goodfellow build` said, its `BuildCause`, a content file
-  or code. `goodfellow build` prints the cause on a line of its own (`formatBuildCause()`, plus a GitHub Actions
-  annotation), which the GitLab backend finds in the failed job's log (`findBuildCause()`); fine-grained GitHub tokens
-  can't read logs or annotations, so the GitHub backend reads the workflow run's failed step, which also tells it a
-  build failed before any deployment existed. The admin panel explains it with `BuildProblemButton`
-  (`build-problem.tsx`), and checks whether the publish changed the site's code with `changedPaths()`. A cancelled build
-  isn't a failure where the branch has moved on: the starters' GitLab Pages jobs are `interruptible`, so a newer publish
-  cancels a running build, and GitHub's concurrency group replaces a waiting run, so `deployStatus()` reports the branch
-  head's build, which includes the commit (the fakes' `cancelBuild()`).
+  or code. `goodfellow build` prints the cause on a line of its own (`formatBuildCause()`, its JSON with each `#`
+  escaped so no `##[` reaches the log, plus a GitHub Actions annotation), which the GitLab backend finds in the failed
+  job's log (`findBuildCause()`); fine-grained GitHub tokens can't read logs or annotations, so the GitHub backend reads
+  the workflow run's failed step, which also tells it a build failed before any deployment existed. The admin panel
+  explains it with `BuildProblemButton` (`build-problem.tsx`), and checks whether the publish changed the site's code
+  with `changedPaths()`. A cancelled build isn't a failure where the branch has moved on: the starters' GitLab Pages
+  jobs are `interruptible`, so a newer publish cancels a running build, and GitHub's concurrency group replaces a
+  waiting run, so `deployStatus()` reports the branch head's build, which includes the commit (the fakes'
+  `cancelBuild()`).
 - **Cloudflare's and Netlify's builds:** Cloudflare Pages, Workers Builds (a check run named `Workers Builds: <name>`
   from the same app, posted only once it's done), and Netlify build every push themselves and report to the git host, so
   `deployStatus()` reads that: GitHub's check runs of Cloudflare's app, or commit statuses (`HOST_BUILDS`, which takes

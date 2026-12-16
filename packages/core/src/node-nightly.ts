@@ -8,6 +8,7 @@
  */
 import { appendFile, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { oneLine } from "./build-problems.js";
 import { BUILD_RECORD_PATH, type BuildRecord, parseBuildRecord } from "./build-record.js";
 import { CONTENT_REPOSITORY_DIR, SITE_FILE, UPDATES_FILE } from "./content/paths.js";
 import { absoluteUrl } from "./head.js";
@@ -201,7 +202,8 @@ export async function reportNightly(
     );
   }
   if (result.live?.currentUntil && result.build === false) {
-    lines.push(`The live site stays current until ${result.live.currentUntil}.`);
+    // The live site writes this, so it stays one line, with no control characters.
+    lines.push(`The live site stays current until ${oneLine(result.live.currentUntil)}.`);
   }
   if (output) await appendFile(output, `build=${result.build}\nupdate=${result.update}\n`);
   return lines;
