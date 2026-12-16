@@ -157,9 +157,10 @@ Detailed reference for `@goodfellow-cms/admin` internals and demo mode. Read
   the editor's frame draw for as long as they're open, when it appears and whenever they change. Each `Dialog` draws
   its own region, since an open modal dialog makes the rest of the page inert, and messages go to the region in the
   dialog opened last. Messages that come at once are said together; a hidden copy, as Puck draws of its fields, says
-  nothing, and a message that goes before it's said isn't said late. A message that goes takes its words out of the
-  regions too, so they don't hold a message that's no longer on screen. Where no live region was listening when a
-  message was first drawn, as in unit tests, it keeps `role="status"`. End-to-end tests find messages with
+  nothing until it's shown, and a message that goes before it's said isn't said late. A message that goes or empties
+  takes its words out of the regions too, once every message said with it has gone, so they don't hold a message that's
+  no longer on screen. A message drawn in the same render as a region uses it; where no live region is listening once a
+  message is first drawn, as in unit tests, it keeps `role="status"`. End-to-end tests find messages with
   `statusMessages()` and their words with `shown()`, which leaves out the live regions' copies.
 - **The site's host:** `useOutsideHost()` (`site-host.ts`) reads the site's setup files at the loaded revision with
   `versions.readAt()`, since `read()` covers only the editable folders on GitLab, and gives `outsideHost()`'s answer,

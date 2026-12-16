@@ -169,6 +169,57 @@ describe("StatusMessage", () => {
     expect(region()?.textContent).toBe("Copied.");
   });
 
+  it("keeps words said together until the last of their messages goes, and clears them when it empties", async () => {
+    const { rerender } = await draw(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>Published.</StatusMessage>
+        <StatusMessage>Putting it online.</StatusMessage>
+      </>,
+    );
+    await wait(60);
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>{null}</StatusMessage>
+        <StatusMessage>Putting it online.</StatusMessage>
+      </>,
+    );
+    expect(region()?.textContent).toBe("Published. Putting it online.");
+
+    await rerender(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>{null}</StatusMessage>
+        <StatusMessage>Saving…</StatusMessage>
+      </>,
+    );
+    await wait(60);
+    expect(region()?.textContent).toBe("Saving…");
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>{null}</StatusMessage>
+        <StatusMessage>{null}</StatusMessage>
+      </>,
+    );
+    expect(region()?.textContent).toBe("");
+  });
+
+  it("is said when it's drawn in the same render as the region, as the admin panel's Loading… is", async () => {
+    await draw(
+      <>
+        <StatusMessage>Loading…</StatusMessage>
+        <LiveRegion />
+      </>,
+    );
+    await wait(60);
+    expect(document.querySelector("[data-gfa-status]")?.getAttribute("role")).toBeNull();
+    expect(region()?.textContent).toBe("Loading…");
+  });
+
   it("is said in an open dialog's own region, since the rest of the page is inert", async () => {
     const { rerender } = await draw(<LiveRegion />);
     await rerender(

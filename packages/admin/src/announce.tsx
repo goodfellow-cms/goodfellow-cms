@@ -26,7 +26,11 @@ const regions = new Set<Region>();
 /** Messages waiting to be said, in order, each with what said it, so a newer message from it replaces its older one. */
 let pending: { message: string; from: object }[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
-/** What said the words the regions hold now, so a status message that goes takes its words with it. */
+/**
+ * What said the words the regions hold now, so they're cleared once the status messages that said them have gone.
+ * Messages said together are cleared together, when the last of them goes, since writing what's left would say it
+ * again.
+ */
 let held: object[] = [];
 /** What said a message through `announce()`, rather than a status message of its own. */
 const ANNOUNCED = {};
@@ -68,8 +72,9 @@ function say(message: string, from: object) {
 }
 
 /**
- * Drops a message from `from` that hasn't been said yet, as when the status message that said it has gone, and clears
- * the regions if they hold its words, so nobody reading the page later finds a message that's no longer on screen.
+ * Drops a message from `from` that hasn't been said yet, as when the status message that said it has gone or emptied,
+ * and clears the regions if they hold its words alone, so nobody reading the page later finds a message that's no
+ * longer on screen.
  */
 function withdraw(from: object) {
   pending = pending.filter((item) => item.from !== from);
@@ -78,8 +83,8 @@ function withdraw(from: object) {
     timer = undefined;
   }
   if (held.includes(from)) {
-    held = [];
-    for (const region of regions) region.show("");
+    held = held.filter((item) => item !== from);
+    if (held.length === 0) for (const region of regions) region.show("");
   }
 }
 
@@ -101,7 +106,8 @@ export function useAnnounce(): (message: string) => void {
 export function LiveRegion() {
   const [message, setMessage] = useState("");
   const ref = useRef<HTMLDivElement>(null);
-  // Listening from layout time, so status messages drawn in the same render as the region still reach it.
+  // Listening from layout time, before any effects run, so status messages drawn in the same render as the region
+  // find it from their own effects (see `useStatus()`).
   useLayoutEffect(() => {
     const region: Region = { element: () => ref.current, show: setMessage };
     regions.add(region);
@@ -158,22 +164,38 @@ export interface StatusAttributes {
 /**
  * Makes the element `ref` draws a status message, such as "Published." or "Loading…", that screen readers say when it
  * appears and whenever its words change, through the live region. Spread what it returns on the element. Where no
- * live region was listening when the message was first drawn (a screen drawn on its own, as in tests), the element
+ * live region is listening once the message is first drawn (a screen drawn on its own, as in tests), the element
  * keeps `role="status"` instead, as before.
  */
 export function useStatus(ref: RefObject<HTMLElement | null>): StatusAttributes {
-  // Chosen once, so a message is never read once by its role and again through the region.
-  const [live] = useState(() => regions.size > 0);
+  const [live, setLive] = useState(() => regions.size > 0);
   const [from] = useState(() => ({}));
   const said = useRef("");
+  // Chosen when the message is first drawn, so it's never read once by its role and again through the region. A region
+  // drawn in the same render, as the admin panel's is with "Loading…", is listening by the time effects run.
   useEffect(() => {
-    if (!live || !ref.current) return;
-    const words = spokenText(ref.current);
-    if (words === said.current) return;
-    // A hidden copy says nothing; it's said once it's shown.
-    if (words && !isShown(ref.current)) return;
-    said.current = words;
-    if (words) say(words, from);
+    if (regions.size > 0) setLive(true);
+  }, []);
+  useEffect(() => {
+    const element = ref.current;
+    if (!live || !element) return;
+    /** Says the message's words if they've changed, unless it's a hidden copy; false while it's hidden. */
+    const check = () => {
+      const words = spokenText(element);
+      if (words === said.current) return true;
+      if (words && !isShown(element)) return false;
+      said.current = words;
+      if (words) say(words, from);
+      else withdraw(from);
+      return true;
+    };
+    if (check() || typeof IntersectionObserver === "undefined") return;
+    // A hidden copy is said once it's shown, which can happen without drawing it again, as when Puck shows a panel.
+    const observer = new IntersectionObserver(() => {
+      if (check()) observer.disconnect();
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
   });
   // A message that goes before it's said, such as progress that ends, isn't said late.
   useEffect(
