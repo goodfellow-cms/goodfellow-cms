@@ -11,7 +11,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { mediaStorageFileSchema } from "./content/media-storage.js";
 import { MEDIA_STORAGE_FILE } from "./content/paths.js";
-import { TASK_OUTPUT_LIMIT, type TaskAnswer } from "./plugin-tasks.js";
+import { TASK_OUTPUT_LIMIT, type TaskAnswer, taskInputParts } from "./plugin-tasks.js";
 import {
   type GoodfellowPlugin,
   isPluginOrigin,
@@ -480,7 +480,9 @@ export async function runPluginTask(options: PluginTaskOptions): Promise<TaskAns
     NODE_ENV: "production",
     ...secrets,
   };
-  const context: PluginTaskContext = { root, secrets };
+  // Who asked, where a full-stack site's server wrapped the input to say so.
+  const { input, editor } = taskInputParts(options.input);
+  const context: PluginTaskContext = { root, secrets, ...(editor && { editor }) };
   const args = [
     "--permission",
     ...[...new Set(reads)].map((path) => `--allow-fs-read=${path}`),
@@ -488,7 +490,7 @@ export async function runPluginTask(options: PluginTaskOptions): Promise<TaskAns
     "-e",
     TASK_RUNNER,
     file,
-    options.input,
+    input,
     JSON.stringify(context),
   ];
   options.onRun?.({ args: args.slice(0, args.indexOf("-e")), env: Object.keys(env) });

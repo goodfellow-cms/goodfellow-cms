@@ -9,6 +9,8 @@
  * too; on full-stack sites the app's server can run them instead.
  */
 
+import type { PluginServerEditor } from "./plugins.js";
+
 /** A task the admin panel asks the site's CI to run. */
 export interface PluginTaskRequest {
   /** The admin panel's id for the request, which names its run and where its answer is left. */
@@ -92,6 +94,48 @@ export function taskRequestProblem(request: PluginTaskRequest): string | undefin
     return "The task's input or key isn't JSON.";
   }
   return undefined;
+}
+
+/** The one name in an input a full-stack site's server wrapped (`withTaskEditor()`), holding who asked and the input. */
+const SERVER_INPUT = "goodfellowServer";
+
+/**
+ * A task's input as a full-stack site's server passes it to its CI: the
+ * editor's input, wrapped with who asked, as the server's sign-in says, for
+ * the task's `context.editor` (`taskInputParts()`). Only the server starts
+ * tasks on such a site, so editors can't send a wrapper of their own: one
+ * inside their input stays their input.
+ */
+export function withTaskEditor(input: string, editor: PluginServerEditor): string {
+  return JSON.stringify({ [SERVER_INPUT]: { editor, input: JSON.parse(input) as unknown } });
+}
+
+/**
+ * A task's input and who asked for it, from what CI was given: where a
+ * full-stack site's server wrapped it (`withTaskEditor()`), the editor's own
+ * input and the editor; otherwise the input as it is.
+ */
+export function taskInputParts(input: string): { input: string; editor?: PluginServerEditor } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input);
+  } catch {
+    return { input };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { input };
+  const keys = Object.keys(parsed);
+  if (keys.length !== 1 || keys[0] !== SERVER_INPUT) return { input };
+  const wrapped = (parsed as Record<string, unknown>)[SERVER_INPUT] as { editor?: unknown; input?: unknown } | null;
+  const editor = wrapped?.editor as Partial<PluginServerEditor> | undefined;
+  if (
+    !editor ||
+    typeof editor !== "object" ||
+    typeof editor.login !== "string" ||
+    (editor.role !== "owner" && editor.role !== "editor")
+  ) {
+    return { input };
+  }
+  return { input: JSON.stringify(wrapped?.input ?? null), editor: editor as PluginServerEditor };
 }
 
 /** A task's answer as it's left for the admin panel: sealed, or, where the task couldn't start at all, only that. */

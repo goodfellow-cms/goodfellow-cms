@@ -7,6 +7,7 @@ import {
   type CollectionSource,
   type CollectionSources,
   ConflictError,
+  type ContentSource,
   collectionFileSchema,
   collectionSettingsFile,
   decodeBase64,
@@ -38,8 +39,10 @@ import {
   type ServerGit,
   SignInError,
   sourcedItemsFor,
+  TASK_INPUT_LIMIT,
   taskRequestProblem,
   visibilityChanges,
+  withTaskEditor,
 } from "./index.js";
 import { unsafeMediaChanges } from "./svg-check.js";
 
@@ -551,8 +554,12 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
       if (problem) throw new BadRequest(problem);
       const backend = await options.git.at(await options.git.revision(), { name: editor.name, email: editor.email });
       if (!backend.tasks) return json(404, { error: "not-found" });
+      // The task is told who asked, as its server module would be, so it can hold editors to the same rules, such as
+      // leaving deletes to owners: they can't write the repository, so only this server starts its CI's tasks.
+      const input = withTaskEditor(body.input, await pluginEditor(editor, backend));
+      if (input.length > TASK_INPUT_LIMIT) throw new BadRequest("The task's input is too long.");
       try {
-        const { id, plugin, task, input, key } = body;
+        const { id, plugin, task, key } = body;
         return json(200, { result: await backend.tasks.run({ id, plugin, task, input, key }) });
       } catch (error) {
         if (error instanceof PluginTaskError) return json(502, { error: "task", problem: error.problem });
@@ -590,6 +597,23 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
     return json(404, { error: "not-found" });
   }
 
+  /**
+   * Who an editor is, for a plugin's server module or task: their role and,
+   * from the site's `content/permissions.json` at `source`, their limits, so
+   * a plugin can hold them to what the admin panel would, such as keeping
+   * those limited away from the media library from storing files.
+   */
+  async function pluginEditor(editor: AppEditor, source: ContentSource): Promise<PluginServerEditor> {
+    const limits = limitsFor(await readPermissions(source), editor.login);
+    return {
+      login: editor.login,
+      name: editor.name,
+      email: editor.email,
+      role: editor.role,
+      ...(limits && { limits }),
+    };
+  }
+
   /** A plugin's server module, for a request to `plugins/<id>/<path>`. */
   async function plugin(request: Request, name: string): Promise<Response> {
     const [, id = "", ...rest] = name.split("/");
@@ -600,7 +624,7 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
       const editor = isTrusted(request) ? await options.authorize(request) : null;
       return await entry[1](request, {
         path: rest.join("/"),
-        editor: editor ? { login: editor.login, name: editor.name, email: editor.email, role: editor.role } : null,
+        editor: editor ? await pluginEditor(editor, await reader(await options.git.revision())) : null,
       });
     } catch (error) {
       onError(error);

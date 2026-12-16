@@ -1257,8 +1257,10 @@ export {
   type TaskSecretsPlace,
   taskInputBase64,
   taskInputFrom,
+  taskInputParts,
   taskKeys,
   taskRequestProblem,
+  withTaskEditor,
 } from "./plugin-tasks.js";
 export {
   type BlobLike,

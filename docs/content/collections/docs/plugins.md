@@ -205,6 +205,8 @@ export default async function publishAlbum(input, { root, secrets }) {
 }
 ```
 
+On a [full-stack site](/docs/full-stack-nextjs), where only the site's server can start tasks, the second argument also has `editor`: who asked, with their `login`, `name`, `email`, `role` (`owner` or `editor`), and the `limits` the site's permissions set them, if any. A task that does something only owners, or editors allowed media, should do can check it there. Other sites start tasks from the admin panel in editors' browsers, with editors' own access to the repository, so Goodfellow doesn't set `editor` there, and a task can't rely on what it says: anyone who can run a task there can also change the site's code, so a task can't hold them to less.
+
 Each task runs in a Node process of its own, held as build steps are: it reads only its own package, `node_modules`, and what it declared in `read`, writes nothing, starts no other processes, and gets only the secrets it declared, which can't be the git hosts', CI services', or hosts' own variables (`GITHUB_*`, `CI_*`, `BITBUCKET_*`, `VERCEL_*`, `CLOUDFLARE_*`, `NETLIFY_*`, `NODE_*`, `NPM_*`, and the like), or Goodfellow's own (`GOODFELLOW_*`). Loading a site's config runs every package it imports, plugins' own included, with nothing to hold them, and on Linux a process can read the environment the process that started it began with, so the config is never loaded where the secrets are. That keeps the secrets from plugins' and other packages' code, but not from anyone who can publish to the site's code, who can change which plugins it has and what they ask for, or the workflow itself: give tasks keys that can do only what the plugin needs (see [Security](/docs/security)). Its input and answer are JSON, at most 32,000 and 512,000 characters.
 
 - **On GitHub**, the starters' `.github/workflows/plugin-task.yml` runs it, started by a `repository_dispatch` event, which any sign-in that can publish can send. Its `describe` job loads the site's config with read access only and no secrets, its `task` job runs the task with `${{ toJSON(secrets) }}` from Goodfellow's task runner, running none of the site's other code, and a third job, which runs none of it either, puts the sealed answer on a branch of its own, `goodfellow-task-<request>`, which the admin panel reads and deletes. Add the secrets under the repository's **Settings → Secrets and variables → Actions**.
@@ -310,7 +312,7 @@ export const { GET, POST } = goodfellowApi({
 });
 ```
 
-Its default export gets the request and `{ path, editor }`: the path after its id, and who's signed in, which it's told only for requests from the site's own pages, such as its screens', through `api.server()`. Anyone can send the rest, as webhooks need.
+Its default export gets the request and `{ path, editor }`: the path after its id, and who's signed in (their `login`, `name`, `email`, `role`, and the `limits` the site's permissions set them, if any), which it's told only for requests from the site's own pages, such as its screens', through `api.server()`. Anyone can send the rest, as webhooks need.
 
 ## What can't be enforced
 
