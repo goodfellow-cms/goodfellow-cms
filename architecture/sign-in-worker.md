@@ -16,14 +16,14 @@ for package invariants.
 - **Setting it up from a browser:** owners deploy it with Cloudflare's Deploy to Cloudflare button from
   `goodfellow-cms/goodfellow-sign-in`, a public repository holding `packages/worker/deploy/` (`wrangler.json` with no
   `vars`, since the setup page writes its settings as secrets, which a var of the same name would clash with, and
-  `keep_vars`; `deploy.mjs`, which deploys with `--var WORKER_NAME:<its name>`; an exact Wrangler with its lockfile
-  and the `SITE_OVERRIDES` for what it installs; `update.mjs` and `update.yml`) and the worker bundled into one file
-  (`tsdown.bundle.config.ts`, `dist/bundle/worker.js`), which create-goodfellow's build carries as
-  `templates/sign-in/`. The deployed worker's
-  `/setup` (`self-setup.ts`, only where `WORKER_NAME` is set, and its own address leads there until it's set up,
-  `isConfigured()`) takes a Cloudflare API token made from a link that fills in its permissions (`TOKEN_TEMPLATE_URL`),
-  finds itself in that token's accounts, and writes its secrets through Cloudflare's API, taking forms only from its own
-  page (`Sec-Fetch-Site`, or else `Origin`): a new `SESSION_KEY` every time, never one already there, `ALLOWED_ORIGINS`
+  `keep_vars`; `deploy.mjs`, which deploys with `--var WORKER_NAME:<its name>`; an exact Wrangler with its lockfile and
+  the `SITE_OVERRIDES` for what it installs; `update.mjs` and `update.yml`) and the worker bundled into one file
+  (`tsdown.bundle.config.ts`, `dist/bundle/worker.js`), which create-goodfellow's build carries as `templates/sign-in/`.
+  The deployed worker's `/setup` (`self-setup.ts`, only where `WORKER_NAME` is set, and its own address leads there
+  until it's set up, `isConfigured()`) takes a Cloudflare API token made from a link that fills in its permissions
+  (`TOKEN_TEMPLATE_URL`), finds itself in that token's accounts (refusing a token that reaches a worker of its name in
+  more than one), and writes its secrets through Cloudflare's API, taking forms only from its own page
+  (`Sec-Fetch-Site`, or else `Origin`): a new `SESSION_KEY` every time, never one already there, `ALLOWED_ORIGINS`
   (always, `parseAddresses()`), then each app's keys and slug as the manifest flow gives them, at
   `/setup/github/callback`. A token reaches only its own account's Workers, so nobody else can set up an owner's worker.
   Between steps the token travels sealed under the new key in a `__Host-` cookie named by the key's `keyId()`, so a

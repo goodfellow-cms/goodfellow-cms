@@ -168,6 +168,18 @@ describe("setupRequest", () => {
     expect(setupRequest({ path: "/" }, options)).toBe("wrong-host");
   });
 
+  it("shows the page, once it has given its cookie out, only to the browser that has it", () => {
+    const [pair = ""] = setupCookie(cookie, 4321).split(";");
+    const given = { ...options, given: true };
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/" }, given)).toBe("taken");
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/", cookie: `${setupCookieName(4321)}=wrong` }, given)).toBe(
+      "taken",
+    );
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/", cookie: pair }, given)).toBe("serve");
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/created/edit" }, given)).toBe("no-cookie");
+    expect(setupRefusal({ host: "127.0.0.1:4321", path: "/" }, given)?.status).toBe(403);
+  });
+
   it("takes GitHub's way back only from the browser the page gave its cookie to", () => {
     const [pair = ""] = setupCookie(cookie, 4321).split(";");
     expect(setupCookie(cookie, 4321)).toContain("HttpOnly");

@@ -131,6 +131,8 @@ function createApps({ worker, organization, isPublic }) {
   const state = randomBytes(16).toString("hex");
   // Only the browser that opened the page has it, so only it can bring GitHub's code back.
   const cookie = randomBytes(16).toString("hex");
+  // Whether the page has given the cookie out, after which it answers only the browser that has it.
+  let given = false;
   const created = {};
   let problem;
   return new Promise((resolve, reject) => {
@@ -140,7 +142,7 @@ function createApps({ worker, organization, isPublic }) {
       // Only this computer's name, and GitHub's way back only in the browser that opened the page (see setupRefusal()).
       const refused = setupRefusal(
         { host: request.headers.host, cookie: request.headers.cookie, path: url.pathname },
-        { port, cookie },
+        { port, cookie, given },
       );
       if (refused) {
         if (refused.problem) console.log(`\n${refused.problem}\n`);
@@ -194,6 +196,7 @@ function createApps({ worker, organization, isPublic }) {
           connection: "close",
         })
         .end(page);
+      given = true;
       if (!next) {
         server.close();
         server.closeAllConnections();

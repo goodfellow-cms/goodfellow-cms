@@ -145,7 +145,10 @@ export function createSelfSetup(options: SelfSetupOptions) {
     return { ok: response.ok && body?.success !== false, status: response.status, result: body?.result };
   };
 
-  /** The account the worker is in, as far as this token can see, or a problem to show. */
+  /**
+   * The account the worker is in, as far as this token can see, or a problem to show. A token that reaches more than
+   * one account with a worker of this name can't say which is this one, so it's refused.
+   */
   async function findWorker(env: WorkerEnv, token: string): Promise<string> {
     const name = env.WORKER_NAME ?? "";
     const accounts = await cloudflare(env, token, "/accounts?per_page=50");
@@ -153,6 +156,7 @@ export function createSelfSetup(options: SelfSetupOptions) {
       throw new SetupProblem("Cloudflare didn't accept that token. Make a new one from the link, and paste all of it.");
     }
     const list = Array.isArray(accounts.result) ? (accounts.result as { id?: unknown }[]) : [];
+    const matches: string[] = [];
     for (const account of list) {
       if (typeof account.id !== "string" || !/^[0-9a-f]{32}$/.test(account.id)) continue;
       const found = await cloudflare(
@@ -160,8 +164,15 @@ export function createSelfSetup(options: SelfSetupOptions) {
         token,
         `/accounts/${account.id}/workers/scripts/${encodeURIComponent(name)}/settings`,
       );
-      if (found.ok) return account.id;
+      if (found.ok) matches.push(account.id);
     }
+    if (matches.length > 1) {
+      throw new SetupProblem(
+        `That token reaches more than one Cloudflare account with a worker named ${name}. Make the token for only the account this sign-in service was deployed to: on the token's page, under Account Resources, choose that account.`,
+      );
+    }
+    const [account] = matches;
+    if (account) return account;
     throw new SetupProblem(
       `That token can't reach this sign-in service (${name}). Make the token in the Cloudflare account the service was deployed to.`,
     );

@@ -118,22 +118,26 @@ export function hasSetupCookie(header: string | undefined, value: string, port: 
 }
 
 /** What the setup page on this computer does with a request. */
-export type SetupRequestAnswer = "serve" | "to-ip" | "wrong-host" | "no-cookie";
+export type SetupRequestAnswer = "serve" | "to-ip" | "wrong-host" | "no-cookie" | "taken";
 
 /**
  * Checks a request to the setup page `pnpm run setup` serves on 127.0.0.1. A website can point a name of its own at
  * this computer (DNS rebinding), and its pages are then same-origin with this one, so they could read the page, its
  * state among it, and send codes of apps made in their own account: the page answers only under the name it's opened
  * at (`127.0.0.1:<port>`, or `localhost:<port>`, which it sends there, since the cookie belongs to one name), and
- * GitHub's way back (`/created…`) only with the cookie the page set, so only the browser that opened it.
+ * GitHub's way back (`/created…`) only with the cookie the page set, so only the browser that opened it. The page hands
+ * that cookie out once (`given` once it has), so another program on this computer can't ask for the page, with its
+ * state and cookie, after the browser has it.
  */
 export function setupRequest(
   request: { host?: string; cookie?: string; path: string },
-  { port, cookie }: { port: number; cookie: string },
+  { port, cookie, given = false }: { port: number; cookie: string; given?: boolean },
 ): SetupRequestAnswer {
   if (request.host === `localhost:${port}`) return "to-ip";
   if (request.host !== `127.0.0.1:${port}`) return "wrong-host";
-  if (request.path.startsWith("/created") && !hasSetupCookie(request.cookie, cookie, port)) return "no-cookie";
+  const hasCookie = hasSetupCookie(request.cookie, cookie, port);
+  if (request.path.startsWith("/created") && !hasCookie) return "no-cookie";
+  if (given && !hasCookie) return "taken";
   return "serve";
 }
 
@@ -152,7 +156,7 @@ export interface SetupRefusal {
  */
 export function setupRefusal(
   request: { host?: string; cookie?: string; path: string },
-  options: { port: number; cookie: string },
+  options: { port: number; cookie: string; given?: boolean },
 ): SetupRefusal | undefined {
   const answer = setupRequest(request, options);
   const address = `http://127.0.0.1:${options.port}/`;
@@ -161,6 +165,10 @@ export function setupRefusal(
   if (answer === "wrong-host") return { status: 403, headers, body: `This page answers only at ${address}\n` };
   if (answer === "no-cookie") {
     const problem = `GitHub came back to a browser that didn't open ${address}, so the app's keys weren't taken. Delete the app GitHub just created (in its settings, under Advanced), then create it again from ${address} in the browser that opened it, with cookies allowed.`;
+    return { status: 403, headers, body: `${problem}\n`, problem };
+  }
+  if (answer === "taken") {
+    const problem = `${address} is already open in another browser window, and shows only there. Go on in that window, or stop this and run the setup again.`;
     return { status: 403, headers, body: `${problem}\n`, problem };
   }
   return undefined;

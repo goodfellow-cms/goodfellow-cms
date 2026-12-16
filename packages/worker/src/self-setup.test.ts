@@ -7,8 +7,11 @@ const ACCOUNT = "a".repeat(32);
 const OTHER = "b".repeat(32);
 const TOKEN = "cf-token-for-maria";
 
-/** A fake Cloudflare account holding the worker, and GitHub's manifest conversions, behind one `fetch`. */
-function fakes() {
+/**
+ * A fake Cloudflare account holding the worker, and GitHub's manifest conversions, behind one `fetch`. With
+ * `twoAccounts`, the token's other account has a worker of the same name too.
+ */
+function fakes({ twoAccounts = false } = {}) {
   const secrets: Record<string, string> = {};
   const requests: string[] = [];
   let made = 0;
@@ -21,6 +24,9 @@ function fakes() {
         return Response.json({ success: false, errors: [{ code: 1000 }] }, { status: 403 });
       if (url.pathname === "/client/v4/accounts") {
         return Response.json({ success: true, result: [{ id: OTHER }, { id: ACCOUNT }] });
+      }
+      if (twoAccounts && url.pathname === `/client/v4/accounts/${OTHER}/workers/scripts/sign-in/settings`) {
+        return Response.json({ success: true, result: {} });
       }
       if (url.pathname === `/client/v4/accounts/${ACCOUNT}/workers/scripts/sign-in/settings`) {
         return Response.json({ success: true, result: {} });
@@ -170,6 +176,16 @@ describe("the setup page", () => {
       SESSION_KEY: btoa("k".repeat(32)),
     });
     expect(await forged.text()).toContain("Start again");
+    expect(secrets).toEqual({});
+  });
+
+  it("refuses a token that reaches a worker of this name in more than one account", async () => {
+    const { fetch, secrets } = fakes({ twoAccounts: true });
+    const worker = createWorker({ fetch });
+    const both = await worker.fetch(post("/setup/token", { token: TOKEN, addresses: "parish.example" }), {
+      WORKER_NAME: "sign-in",
+    });
+    expect(await both.text()).toContain("more than one Cloudflare account");
     expect(secrets).toEqual({});
   });
 
