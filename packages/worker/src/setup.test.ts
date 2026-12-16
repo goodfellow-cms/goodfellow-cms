@@ -8,6 +8,7 @@ import {
   deployedAddress,
   hasAppSecrets,
   manifestAction,
+  needsNewSessionKey,
   newSessionKey,
   readVar,
   setupCookie,
@@ -229,6 +230,17 @@ describe("hasAppSecrets", () => {
     const secrets = ["EDIT_APP_ID", "EDIT_CLIENT_ID", "EDIT_CLIENT_SECRET", "EDIT_PRIVATE_KEY", "OWNER_APP_ID"];
     expect(hasAppSecrets("edit", secrets)).toBe(true);
     expect(hasAppSecrets("owner", secrets)).toBe(false);
+  });
+});
+
+describe("needsNewSessionKey", () => {
+  it("makes a key where there's none, and a new one with new apps, so the old apps' sessions end", () => {
+    expect(needsNewSessionKey([], false)).toBe(true);
+    expect(needsNewSessionKey(["SESSION_KEY"], true)).toBe(true);
+  });
+
+  it("keeps the key the service has when its apps stay", () => {
+    expect(needsNewSessionKey(["SESSION_KEY", "EDIT_APP_ID"], false)).toBe(false);
   });
 });
 

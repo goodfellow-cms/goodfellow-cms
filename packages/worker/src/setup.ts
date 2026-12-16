@@ -215,6 +215,15 @@ export function newSessionKey(): string {
   return btoa(binary);
 }
 
+/**
+ * Whether setup gives the worker a new `SESSION_KEY`: where it has none, and where it has new apps, since the sessions
+ * sealed for the apps it had shouldn't work with the new ones. Otherwise it keeps the key, which would sign everyone
+ * out.
+ */
+export function needsNewSessionKey(secrets: string[], createdApps: boolean): boolean {
+  return createdApps || !secrets.includes("SESSION_KEY");
+}
+
 /** Reads a setting from `wrangler.jsonc`'s `vars`. */
 export function readVar(config: string, name: string): string | undefined {
   const match = config.match(new RegExp(`"${name}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")`));

@@ -30,6 +30,7 @@ import {
   deployedAddress,
   hasAppSecrets,
   manifestAction,
+  needsNewSessionKey,
   newSessionKey,
   readVar,
   setupCookie,
@@ -302,8 +303,8 @@ async function main() {
 
   const values = {};
   for (const kind of APP_KINDS) if (created[kind]) Object.assign(values, appSecrets(kind, created[kind]));
-  // A new key would sign everyone out, so the service keeps the one it has.
-  if (!secrets.includes("SESSION_KEY")) values.SESSION_KEY = newSessionKey();
+  // A new key signs everyone out, so the service keeps the one it has, unless it has new apps.
+  if (needsNewSessionKey(secrets, Object.keys(created).length > 0)) values.SESSION_KEY = newSessionKey();
   if (Object.keys(values).length) {
     console.log("\nGiving the service its secrets.\n");
     const { code } = await wrangler(["secret", "bulk"], { input: JSON.stringify(values) });
