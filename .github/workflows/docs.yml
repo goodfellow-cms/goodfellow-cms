@@ -17,6 +17,11 @@
 # from that commit have a currentUntil that has passed, it builds everything
 # again, since uploading them would be due again at the next check.
 #
+# The demo and the screenshots are built in a job of their own, since the demo's
+# site installs its packages from npm with no lockfile: the upload takes only the
+# demo's folder and the screenshots from it, and the docs and the Claude Desktop
+# extension from the build job.
+#
 # Building runs the code of the version built and the packages it installs, so it
 # has no secrets: a second job, which runs none of it, uploads what it built with
 # the Cloudflare token (the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID
@@ -48,8 +53,8 @@ on:
   schedule:
     - cron: "23 * * * *"
 
-# Each job asks for what it needs: the build, which runs the workspace's dependencies, can only read, and only
-# the jobs that run none of them can publish, to Cloudflare Pages and to GitHub Pages at the old address.
+# Each job asks for what it needs: the build and the demo, which run the workspace's dependencies, can only read,
+# and only the jobs that run none of them can publish, to Cloudflare Pages and to GitHub Pages at the old address.
 permissions: {}
 
 env:
@@ -312,8 +317,44 @@ jobs:
         with:
           name: ${{ needs.check.outputs.site }}
           path: docs/dist/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs
+          path: docs/dist/
+          retention-days: 1
+          if-no-files-found: error
+
+  demo:
+    # The demo, and the screenshots taken of it and of the setup page, in a job of their own: the demo's site installs
+    # its packages from npm with no lockfile, so nothing it runs shares a file system with the docs and the Claude
+    # extension the build job uploaded, and the deploy job takes only the demo's folder and the screenshots from it.
+    # It runs the released code too, so it must never name a secret; packages/core/src/docs-workflow.test.ts checks.
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      REUSED: ${{ needs.check.outputs.reused }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the version to build
+        env:
+          COMMIT: ${{ needs.check.outputs.commit }}
+        run: git checkout --detach "$COMMIT"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
       # The demo needs create-goodfellow, which is built with every one of Goodfellow's packages: a scheduled build
       # takes the same release from npm instead, installed without running any package's scripts.
+      - if: env.REUSED != 'true' && hashFiles('docs/scripts/demo.mjs') != ''
+        run: pnpm turbo run build --filter='create-goodfellow...'
       - if: env.REUSED == 'true'
         name: Install create-goodfellow from npm
         env:
@@ -322,6 +363,11 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/create-goodfellow" --no-save --no-package-lock --ignore-scripts \
             --no-audit --no-fund "create-goodfellow@$VERSION"
           ln -sfn "$RUNNER_TEMP/create-goodfellow/node_modules/create-goodfellow" docs/node_modules/create-goodfellow
+      # The docs as the build job built them, for the setup page's screenshots: this job's copy is never deployed.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs
+          path: docs/dist/
       # The demo: the parish example as this release's create-goodfellow makes it, with the recommended blocks
       # and the Gutenberg plugin, from npm. Releases from before it don't have it.
       - if: hashFiles('docs/scripts/demo.mjs') != ''
@@ -335,16 +381,19 @@ jobs:
       - if: hashFiles('docs/scripts/screenshots.mjs') != ''
         run: node scripts/screenshots.mjs dist "" "$RUNNER_TEMP/sign-in-preview"
         working-directory: docs
+      # Only the demo's folder and the screenshots; releases from before the demo have neither.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: docs
-          path: docs/dist/
+          name: docs-demo
+          path: |
+            docs/dist/demo/
+            docs/dist/screenshots/
           retention-days: 1
-          if-no-files-found: error
+          if-no-files-found: ignore
 
   deploy:
     # Uploads what the build job built to Cloudflare Pages, running none of its code.
-    needs: [check, build]
+    needs: [check, build, demo]
     runs-on: ubuntu-latest
     # One upload at a time. Only uploads wait here, which take seconds, so a scheduled run is rarely waiting when
     # another arrives, which GitHub would then cancel in its favor.
@@ -390,6 +439,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name docs --dir "$RUNNER_TEMP/docs"
+      # The demo job installed packages from npm with no lockfile, so only its demo folder and its screenshots, as
+      # pictures, go live, never anything else it left: the docs and the Claude extension are the build job's.
+      - name: Add the demo and the screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          made="$RUNNER_TEMP/demo"
+          if ! gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name docs-demo --dir "$made"; then
+            echo "::notice::There's no demo to add: releases from before it don't build one."
+            exit 0
+          fi
+          unexpected=$(
+            find "$made" -mindepth 1 -maxdepth 1 ! \( -type d \( -name demo -o -name screenshots \) \)
+            find "$made" -type l
+            if [ -d "$made/screenshots" ]; then find "$made/screenshots" -mindepth 1 ! \( -type f -name '*.png' \); fi
+          )
+          if [ -n "$unexpected" ]; then
+            echo "::error::The demo job left more than the demo and its screenshots:"
+            echo "$unexpected"
+            exit 1
+          fi
+          for folder in demo screenshots; do
+            rm -rf "${RUNNER_TEMP:?}/docs/$folder"
+            if [ -d "$made/$folder" ]; then cp -R "$made/$folder" "$RUNNER_TEMP/docs/$folder"; fi
+          done
       # A scheduled run builds while others may publish, so it uploads only where the live docs are still what its check
       # read, reading them as the check does: a release, or a fix published by hand, that went live meanwhile stays, and
       # so do docs it can't read now, or whose record names no commit now, since a fix may be going live; the next
