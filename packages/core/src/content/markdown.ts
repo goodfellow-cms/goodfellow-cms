@@ -1,3 +1,4 @@
+import { decodeHTML } from "entities";
 import { Marked, type Token, type Tokens } from "marked";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { isExternalLink, isSafeUrl, NEW_TAB } from "../external-links.js";
@@ -305,13 +306,60 @@ export function markdownToHtml(markdown: string, options: MarkdownOptions = {}):
 
 /** The text of Markdown without its formatting, such as for a summary. */
 export function markdownText(markdown: string): string {
-  return markdownToHtml(markdown)
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&")
+  return decodeHTML(markdownToHtml(markdown).replace(/<[^>]+>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Markdown with the HTML in it written as text: each piece of HTML is escaped (`&` and `<`), so a program that shows
+ * Markdown's HTML as HTML shows it as text, as `markdownToHtml` does. Code is left as it is.
+ */
+export function markdownWithHtmlAsText(markdown: string): string {
+  const marked = new Marked({ gfm: true, async: false });
+  let written = "";
+  let cursor = 0;
+  /** Writes what's left up to `to` as it is. */
+  const keep = (to: number) => {
+    if (to <= cursor) return;
+    written += markdown.slice(cursor, to);
+    cursor = to;
+  };
+  // Tokens don't say where they are, and inside a list or a quote their lines lose their indent and markers, so each
+  // line of each token with no tokens inside it is found in turn after the last. Every one is found, text and escapes
+  // included, so a piece of HTML is never taken for an earlier copy of its characters, such as an escaped one.
+  const find = (raw: string, asText: boolean) => {
+    for (const line of raw.split("\n")) {
+      const piece = line.trim();
+      if (!piece) continue;
+      const at = markdown.indexOf(piece, cursor);
+      if (at < 0) continue;
+      keep(at);
+      written += asText ? piece.replace(/&/g, "&amp;").replace(/</g, "&lt;") : piece;
+      cursor = at + piece.length;
+    }
+  };
+  const walk = (tokens: Token[]) => {
+    for (const token of tokens) {
+      if (token.type === "html") find(token.raw, true);
+      else if (token.type === "link" || token.type === "image") {
+        // Its text may hold HTML, and its address may hold the characters of HTML after it, so the address is
+        // passed over once the text has been read.
+        const lines = token.raw.trim().split("\n");
+        const start = markdown.indexOf(lines[0]?.trim() ?? "", cursor);
+        walk(("tokens" in token && token.tokens) || []);
+        const last = lines.at(-1)?.trim() ?? "";
+        const end = start < 0 ? -1 : markdown.indexOf(last, start);
+        if (end >= 0) keep(end + last.length);
+      } else if (token.type === "list") walk((token as Tokens.List).items);
+      else if (token.type === "table") {
+        const table = token as Tokens.Table;
+        for (const cell of [...table.header, ...table.rows.flat()]) walk(cell.tokens);
+      } else if ("tokens" in token && token.tokens && token.type !== "code" && token.type !== "codespan")
+        walk(token.tokens);
+      else find(token.raw, false);
+    }
+  };
+  walk(marked.lexer(markdown));
+  return written + markdown.slice(cursor);
 }

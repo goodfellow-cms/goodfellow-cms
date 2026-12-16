@@ -1,3 +1,4 @@
+import { decodeHTML } from "entities";
 import { eventValueProblem, formatOccurrence, isEventLike, shownOccurrence, todayIn, wallClock } from "../calendar.js";
 import { trimChars } from "../trim.js";
 import type { CollectionField, CollectionFile, EntryFile, GroupField } from "./schemas.js";
@@ -190,15 +191,12 @@ export function isEmptyValue(value: unknown): boolean {
   return false;
 }
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
-
 /** Tags that end a line, which become spaces in plain text. */
 const BREAKS = /^<(br|\/p|\/h[1-6]|\/li|\/blockquote)\b/i;
 
-/** Rich text as plain text: tags removed, common entities decoded, and whitespace collapsed. */
+/** Rich text as plain text: tags removed, entities decoded, and whitespace collapsed. */
 export function richTextToPlainText(html: string): string {
-  return withoutTags(html, (tag) => (BREAKS.test(tag) ? " " : ""))
-    .replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_, name: string) => ENTITIES[name] ?? "")
+  return decodeHTML(withoutTags(html, (tag) => (BREAKS.test(tag) ? " " : "")))
     .replace(/\s+/g, " ")
     .trim();
 }

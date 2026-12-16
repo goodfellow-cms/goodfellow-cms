@@ -157,6 +157,8 @@ describe("entry values", () => {
     expect(isEmptyValue("<hr>")).toBe(false);
     expect(isEmptyValue("<table><tr><td></td></tr></table>")).toBe(false);
     expect(richTextToPlainText("<p>a</p><ul><li>b</li></ul>")).toBe("a b");
+    // Every entity, as a page shows it.
+    expect(richTextToPlainText("<p>Caf&eacute; &#8217;26 &amp;lt;</p>")).toBe("Café ’26 &lt;");
   });
 });
 
