@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { canvas, editor, expect, publishInEditor, readJson, readSiteFile, test } from "./helpers.js";
+import { canvas, editor, expect, publishInEditor, readJson, readSiteFile, shown, test } from "./helpers.js";
 
 /** A labelled field in Puck's right-hand panel. Puck renders hidden copies of fields, so only visible ones count. */
 function sidebarField(page: Page, label: string) {
@@ -26,7 +26,7 @@ test("edits an item, previewing it with the collection's page design", async ({ 
   await expect(canvas(page).getByText("October 2, 2026")).toBeVisible();
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/collections/news/welcome.json")).toMatchObject({
     version: 1,
     fields: { title: "Our new website is here", date: "2026-10-02", image: "/media/placeholder.svg" },
@@ -132,7 +132,7 @@ test("creates a collection and adds a field to it", async ({ page }) => {
   await label.fill("Speaker");
   await expect(page.getByText("Show it on the page design with {speaker}")).toBeVisible();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
 
   const settings = readJson("content/collections/videos/_collection.json");
   expect(settings.fields).toEqual([
@@ -153,7 +153,7 @@ test("removing a field removes it from every item", async ({ page }) => {
   await summary.getByRole("button", { name: "Remove field" }).click();
   await expect(page.getByText("Removed fields are also removed from every item when you publish.")).toBeVisible();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
 
   expect(readSiteFile("content/collections/news/_collection.json")).not.toContain('"summary"');
   expect(readSiteFile("content/collections/news/welcome.json")).not.toContain('"summary"');
@@ -169,7 +169,7 @@ test("edits the page design every item shares", async ({ page, request }) => {
   await expect(canvas(page).getByRole("link", { name: "More news" })).toBeVisible();
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   for (const slug of ["welcome", "open-house"]) {
     expect(await (await request.get(`/news/${slug}`)).text()).toContain("More news");
   }

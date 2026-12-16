@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { editor, expect, publishInEditor, readJson, test, writeSiteFile } from "./helpers.js";
+import { editor, expect, publishInEditor, readJson, shown, test, writeSiteFile } from "./helpers.js";
 
 test.use({ timezoneId: "America/New_York" });
 
@@ -62,7 +62,7 @@ test("creates a collection of events, adds a weekly one, and shows it in calenda
       .filter({ visible: true }),
   ).toContainText("7:30 PM");
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/collections/events/choir-practice.json")).toEqual({
     version: 1,
     fields: {
@@ -118,6 +118,6 @@ test("sets the site's time zone", async ({ page }) => {
   await page.goto("/admin#/settings");
   await page.getByLabel("Time zone").selectOption("Europe/London");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({ timeZone: "Europe/London" });
 });

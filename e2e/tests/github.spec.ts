@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { expect, type Page, test } from "@playwright/test";
 import { files, GITHUB_SITE, routeToFake } from "./backends.js";
-import { canvas, editor, expectSandboxed } from "./helpers.js";
+import { canvas, editor, expectSandboxed, shown } from "./helpers.js";
 
 function setup(page: Page, options: Partial<Parameters<typeof fakeGitHub>[0]> = {}) {
   const fake = fakeGitHub({
@@ -61,7 +61,7 @@ test("publishes to GitHub and follows the live site's update", async ({ page }) 
   await editor(page).locator('input[name="text"]:visible').fill("About our parish");
   await page.locator(".gfa-editor-header").getByText("Publish", { exact: true }).click();
 
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(fake.repo.files().get("content/pages/about.json")).toContain('"text": "About our parish"');
   expect(fake.repo.commitAt(fake.repo.head())?.message).toBe('Update page "About us"');
   await expect(page.locator(".gfa-deploy")).toHaveText("Updating the live site…");
@@ -79,7 +79,7 @@ test("publishes over someone else's change to a different page, but not to the s
   const home = String(fake.repo.files().get("content/pages/index.json") ?? "");
   fake.commit([{ path: "content/pages/index.json", content: home.replace("Welcome to my site", "Theirs") }], "Theirs");
   await page.locator(".gfa-editor-header").getByText("Publish", { exact: true }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(fake.repo.files().get("content/pages/index.json")).toContain("Theirs");
   expect(fake.repo.files().get("content/pages/about.json")).toContain('"text": "Mine"');
 
@@ -196,7 +196,7 @@ test("uploads an image and shows it before the live site has it", async ({ page 
   await page
     .locator('input[type="file"][aria-label="Upload files"]')
     .setInputFiles({ name: "Dot.png", mimeType: "image/png", buffer: png });
-  await expect(page.getByText("Uploaded.", { exact: false })).toBeVisible();
+  await expect(shown(page, "Uploaded.", { exact: false })).toBeVisible();
   expect(fake.repo.files().get("public/media/dot.png")).toBeInstanceOf(Uint8Array);
 
   const thumb = page.locator(".gfa-media-card", { hasText: "dot.png" }).locator("img");
@@ -254,7 +254,7 @@ test("adds a token broker: makes its repository from the released page, then pub
   await expect(page.getByText("shared with other sites")).toBeVisible();
   await page.getByLabel("Its domain").fill("signin.example.org");
   await page.getByRole("button", { name: "Make the sign-in page" }).click();
-  await expect(page.getByText("The sign-in page's project is ready")).toBeVisible({ timeout: 30_000 });
+  await expect(shown(page, "The sign-in page's project is ready")).toBeVisible({ timeout: 30_000 });
 
   const created = fake.created.get("parish/site-signin");
   expect(created?.pages?.cname).toBe("signin.example.org");

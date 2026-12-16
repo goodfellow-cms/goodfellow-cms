@@ -9,6 +9,7 @@ import {
   openPageEditor,
   publishInEditor,
   readSiteFile,
+  shown,
   test,
   writeSiteFile,
 } from "./helpers.js";
@@ -57,7 +58,7 @@ test("uploads photos and documents, making large photos web-sized", async ({ pag
     { name: "Easter Vigil.JPG", mimeType: "image/jpeg", buffer: photo },
     { name: "bulletin.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") },
   ]);
-  await expect(page.getByText("Uploaded.", { exact: false })).toBeVisible();
+  await expect(shown(page, "Uploaded.", { exact: false })).toBeVisible();
   await expect(page.locator(".gfa-media-name", { hasText: "easter-vigil.jpg" })).toBeVisible();
   await expect(page.locator(".gfa-media-card", { hasText: "bulletin.pdf" })).toContainText("PDF");
 
@@ -103,7 +104,7 @@ test("chooses an image for a block, uploading a new one from the editor", async 
   await expect.poll(() => shown.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(800);
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/pages/about.json")).toContain('"src": "/media/our-church.png"');
 });
 
@@ -135,7 +136,7 @@ test("deletes a file nothing uses", async ({ page }) => {
   await uploadInput(page).setInputFiles([
     { name: "bulletin.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") },
   ]);
-  await expect(page.getByText("Uploaded.", { exact: false })).toBeVisible();
+  await expect(shown(page, "Uploaded.", { exact: false })).toBeVisible();
   await page.locator(".gfa-media-card", { hasText: "bulletin.pdf" }).getByRole("button", { name: "Delete" }).click();
   const dialog = page.getByRole("dialog", { name: /Delete/ });
   await expect(dialog).toContainText("Nothing on the site uses it.");
@@ -209,7 +210,7 @@ test("deletes several files at once", async ({ page }) => {
     { name: "bulletin.pdf", mimeType: "application/pdf", buffer: pdf },
     { name: "rota.pdf", mimeType: "application/pdf", buffer: pdf },
   ]);
-  await expect(page.getByText("Uploaded.", { exact: false })).toBeVisible();
+  await expect(shown(page, "Uploaded.", { exact: false })).toBeVisible();
 
   await page.getByRole("button", { name: "Select", exact: true }).click();
   await page.getByLabel("Select bulletin.pdf").check();
@@ -280,7 +281,7 @@ test("crops and turns a photo, saving it as a new image", async ({ page }) => {
   await page.goto("/admin#/media");
   const photo = await makeImage(page, 800, 600);
   await uploadInput(page).setInputFiles({ name: "hall.jpg", mimeType: "image/jpeg", buffer: photo });
-  await expect(page.getByText("Uploaded.", { exact: false })).toBeVisible();
+  await expect(shown(page, "Uploaded.", { exact: false })).toBeVisible();
 
   await page.locator(".gfa-media-card", { hasText: "hall.jpg" }).getByRole("button", { name: "Details" }).click();
   await page.getByRole("dialog", { name: "Details of hall.jpg" }).getByRole("button", { name: "Crop or turn" }).click();

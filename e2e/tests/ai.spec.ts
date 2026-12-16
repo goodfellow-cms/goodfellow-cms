@@ -11,6 +11,7 @@ import {
   publishInEditor,
   readJson,
   readSiteFile,
+  shown,
   test,
   writeSiteFile,
 } from "./helpers.js";
@@ -60,7 +61,7 @@ test("adds blocks to a page with Claude, using the editor's own key", async ({ p
   expect(await page.evaluate(() => sessionStorage.getItem("goodfellow.ai.key.anthropic"))).toBe(KEY);
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/pages/about.json")).toContain("Christmas Masses");
 });
 
@@ -126,7 +127,7 @@ test("adds openly licensed photos from Openverse, credited on the page", async (
   });
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   await page.goto("/about");
   const credits = page.locator(".gf-credits");
   await expect(credits.getByRole("link", { name: "Choir in song" })).toHaveAttribute(
@@ -198,7 +199,7 @@ test("fills in an item's fields with a free service that needs no key", async ({
   expect(sent?.body.model).toBe("gpt-oss-120b");
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/collections/news/open-house.json")).toEqual({
     version: 1,
     fields: { title: "Homily: On hope", date: "2026-10-04", summary: "Fr. Smith on hope.", text: "<p>Hope.</p>" },
@@ -274,7 +275,7 @@ test("translates a page in another language, blocks and settings, keeping its la
   // The page's language, not the site's main one.
   expect(prompt).toMatch(/\\+"language\\+": \\+"es\\+"/);
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/pages/es/about.json")).toMatchObject({
     translationOf: "/about",
     data: { root: { props: { title: "Quiénes somos", description: "Quiénes somos y qué hacemos." } } },

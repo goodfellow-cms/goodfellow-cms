@@ -18,6 +18,7 @@ import {
   sourceState,
   withEdits,
 } from "./admin-text-sources.js";
+import { StatusMessage } from "./announce.js";
 import { usePublishErrorMessage } from "./publish-failure.js";
 import { useUnsavedChanges } from "./router.js";
 import { type StringKey, useStrings } from "./strings.js";
@@ -63,7 +64,7 @@ export function AdminTextEditor({
   const [show, setShow] = useState<SourceFilter>("all");
   const [shown, setShown] = useState(PAGE);
   const [edits, setEdits] = useState<Map<string, AdminTextEdit>>(new Map());
-  const [status, setStatus] = useState<Status>({ type: "idle" });
+  const [status, setStatus] = useState<StatusMessage>({ type: "idle" });
   const dirty = edits.size > 0;
   useUnsavedChanges(dirty);
   const hidePublished = useCallback(() => setStatus((now) => (now.type === "done" ? { type: "idle" } : now)), []);
@@ -161,9 +162,9 @@ export function AdminTextEditor({
           </select>
         </label>
       </div>
-      <p className="gfa-hint" role="status">
+      <StatusMessage className="gfa-hint">
         {t("adminText.editor.count", { shown: String(Math.min(shown, found.length)), total: String(found.length) })}
-      </p>
+      </StatusMessage>
 
       {found.length === 0 ? (
         <p>{t("adminText.editor.none")}</p>

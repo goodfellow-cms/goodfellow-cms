@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import { COMPANY, COMPANY_PASSWORD, COMPANY_PEOPLE, COMPANY_TOTP_SECRET, companySite } from "../scripts/site.mjs";
-import { editor, tailwindScans } from "./helpers.js";
+import { editor, shown, tailwindScans } from "./helpers.js";
 
 // The company example, built into a Cloudflare Worker with vinext and served in workerd with a local D1 database,
 // as Cloudflare would: the full-stack contract `next-server.spec.ts` checks on Node, here on Workers, with the
@@ -216,7 +216,7 @@ test("publishes to the content repository through the Worker, naming the editor 
   await heading.click();
   await editor(page).locator('input[name="text"]:visible').fill("About our company");
   await page.locator(".gfa-editor-header").getByText("Publish", { exact: true }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
 
   const [commit] = await github<Array<{ commit: { author: { name: string } } }>>(
     `/repos/${COMPANY.repo}/commits?path=content/pages/about.json`,
@@ -256,7 +256,7 @@ test("leaves Site Settings to the site's admins, whatever an editor's browser se
   await page.locator(".gfa-nav").getByRole("link", { name: "Settings" }).click();
   await page.getByLabel("Site name").fill("Northwind");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   const [commit] = await github<Array<{ commit: { author: { name: string } } }>>(
     `/repos/${COMPANY.repo}/commits?path=content/site.json`,
   );

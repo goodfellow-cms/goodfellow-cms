@@ -1,6 +1,7 @@
 import { fakeGitLab } from "@goodfellow-cms/gitlab/testing";
 import { expect, test } from "@playwright/test";
 import { files, GITLAB_SITE, routeToFake } from "./backends.js";
+import { shown } from "./helpers.js";
 
 test("signs in with GitLab without a token, and publishes", async ({ page }) => {
   const fake = fakeGitLab({
@@ -25,7 +26,7 @@ test("signs in with GitLab without a token, and publishes", async ({ page }) => 
 
   await page.getByLabel("Site name").fill("St. Joseph Parish");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(JSON.parse(String(fake.repo.files().get("content/site.json") ?? "{}"))).toMatchObject({
     title: "St. Joseph Parish",
   });

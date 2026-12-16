@@ -1,4 +1,4 @@
-import { canvas, expect, field, publishInEditor, readSiteFile, test, writeSiteFile } from "./helpers";
+import { canvas, expect, field, publishInEditor, readSiteFile, shown, test, writeSiteFile } from "./helpers";
 
 /** A page for the Outline plugin's editor (`e2e/fixtures/plugins/outline`) to edit. */
 const outlinePage = {
@@ -50,7 +50,7 @@ test("an editor plugin edits a page in place of Puck, in a sandboxed frame, and 
   await expect(outline.getByRole("status")).toHaveText(/Shared as Outlined again/);
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.")).toBeVisible({ timeout: 15_000 });
+  await expect(shown(page, "Published.")).toBeVisible({ timeout: 15_000 });
   const saved = JSON.parse(readSiteFile("content/pages/outlined.json")) as typeof outlinePage;
   expect(saved.data.root.props.title).toBe("Outlined again");
   expect(saved.data.content[0]?.props).toEqual({ ...outlinePage.data.content[0]?.props, text: "Hello" });

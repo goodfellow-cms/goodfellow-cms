@@ -8,6 +8,8 @@ import {
   publishInEditor,
   readJson,
   readSiteFile,
+  shown,
+  statusMessages,
   test,
   writeSiteFile,
 } from "./helpers.js";
@@ -49,7 +51,7 @@ test("edits and publishes a page", async ({ page, request }) => {
   await expect(canvas(page).getByRole("heading", { name: "About our parish" })).toBeVisible();
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
 
   const file = readSiteFile("content/pages/about.json");
   expect(file).toContain('"text": "About our parish"');
@@ -233,12 +235,12 @@ test("doesn't overwrite changes someone else made in the meantime", async ({ pag
 
   // Reloading shows their version, so publishing again can't put the old one back over it.
   await page.getByRole("alert").getByRole("button", { name: "Reload" }).click();
-  await expect(page.getByRole("status")).toContainText("This is the page as the other person left it");
+  await expect(statusMessages(page)).toContainText("This is the page as the other person left it");
   await expect(canvas(page).getByRole("heading", { name: "Their heading" })).toBeVisible();
   await canvas(page).getByRole("heading", { name: "Their heading" }).click();
   await field(page, "text").fill("Our heading");
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/pages/about.json")).toContain('"text": "Our heading"');
 });
 
@@ -256,7 +258,7 @@ test("puts the editor's own changes back after reloading someone else's", async 
   await page.getByRole("button", { name: "Put my changes back" }).click();
   await expect(canvas(page).getByRole("heading", { name: "My heading" })).toBeVisible();
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/pages/about.json")).toContain('"text": "My heading"');
 });
 
@@ -294,7 +296,7 @@ test("hides a block on phones with its Style settings, as the editor's preview w
   await hideOn.getByLabel("Computers (1024px and wider)").check();
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/pages/index.json")).toMatch(/"className": "[^"]*\bmax-sm:hidden lg:hidden"/);
 });
 
@@ -329,7 +331,7 @@ test("styles a block with its Style settings, kept as Tailwind classes beside it
   await expect(section).toHaveClass(/\bbg-muted\b/);
   await expect(section).toHaveCSS("padding-left", "13px");
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/pages/index.json")).toContain(
     '"className": "shadow text-center bg-muted p-[13px] mt-8 rounded-xl"',
   );
@@ -359,7 +361,7 @@ test("moves a block by the handle in its toolbar", async ({ page }) => {
   await page.mouse.up();
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   const saved = JSON.parse(readSiteFile("content/pages/index.json")) as {
     data: { content: { props: { content: { props: { id: string } }[] } }[] };
   };

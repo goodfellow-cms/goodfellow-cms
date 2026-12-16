@@ -26,6 +26,7 @@ import {
 } from "@goodfellow-cms/core";
 import { useCallback, useEffect, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { updateSettingsFileChange } from "./changes.js";
 import { OwnerTokenActive, OwnerTokenForm } from "./owner-token.js";
 import { type StringKey, useStrings } from "./strings.js";
@@ -267,7 +268,7 @@ function UpdatesPanel() {
 
   if (!updates) return null;
   if (error) return <ErrorMessage message={t("updates.error.load")} error={error} />;
-  if (!loaded) return <p role="status">{t("updates.loading")}</p>;
+  if (!loaded) return <StatusMessage>{t("updates.loading")}</StatusMessage>;
   const { current, previous, settings, available, setup, last, owner, nightly } = loaded;
   const needsToken = problem instanceof UpdatesError && problem.problem === "not-allowed" && ownerAccess;
 
@@ -458,7 +459,7 @@ function UpdatesPanel() {
               {t("updates.rebuild.button")}
             </Button>
           </div>
-          {rebuilding && <p role="status">{t("updates.rebuild.started")}</p>}
+          {rebuilding && <StatusMessage>{t("updates.rebuild.started")}</StatusMessage>}
         </>
       )}
 
@@ -484,7 +485,7 @@ function UpdatesPanel() {
           error={problem}
         />
       )}
-      {started && last?.state !== "running" && <p role="status">{t("updates.started")}</p>}
+      {started && last?.state !== "running" && <StatusMessage>{t("updates.started")}</StatusMessage>}
 
       <h2 className="gfa-section-title">{t("updates.last.title")}</h2>
       <LastRun run={last} />

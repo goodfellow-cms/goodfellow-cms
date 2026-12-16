@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { site } from "../scripts/site.mjs";
-import { canvas, editor, expect, publishInEditor, readSiteFile, test } from "./helpers.js";
+import { canvas, editor, expect, publishInEditor, readSiteFile, shown, test } from "./helpers.js";
 
 const exists = (path: string) => existsSync(join(site as string, path));
 
@@ -14,7 +14,7 @@ async function storeNewsAsMarkdown(page: Page) {
   await page.getByLabel("Store items as Markdown files").check();
   await expect(page.getByText("Every item will be converted when you publish.")).toBeVisible();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
 }
 
 test("stores a collection's items as Markdown files, converting the ones it has", async ({ page }) => {
@@ -58,7 +58,7 @@ test("edits a Markdown item's text formatted, or as Markdown when the formatted 
   await page.keyboard.type(" More to come.");
   await expect(canvas(page).getByText("More to come.")).toBeVisible();
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/collections/news/welcome.md")).toContain("in date order. More to come.\n");
 
   // As Markdown: a table, which the formatted editor can't show, so it's offered as Markdown only.
@@ -68,7 +68,7 @@ test("edits a Markdown item's text formatted, or as Markdown when the formatted 
   await expect(sidebar(page).getByRole("tab", { name: "Formatted" }).filter({ visible: true }).first()).toBeDisabled();
   await expect(canvas(page).getByRole("cell", { name: "Saturday" })).toBeVisible();
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/collections/news/welcome.md")).toContain(
     "| Day | Time |\n|---|---|\n| Saturday | 10 am |\n",
   );

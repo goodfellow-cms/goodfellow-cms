@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { AdminAddressSection } from "./admin-address.js";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { siteSettingsFileChange } from "./changes.js";
 import { OwnerTokenActive, OwnerTokenForm } from "./owner-token.js";
 import { useOutsideHost } from "./site-host.js";
@@ -87,7 +88,7 @@ export function DomainScreen() {
   if (demo) body = <p>{t("domain.demo")}</p>;
   else if (!pages) body = <p>{t("domain.local")}</p>;
   else if (error) body = <DomainProblem error={error} onRetry={loadSite} />;
-  else if (site === undefined) body = <p role="status">{t("domain.loading")}</p>;
+  else if (site === undefined) body = <StatusMessage>{t("domain.loading")}</StatusMessage>;
   else if (site === null) {
     body = (
       <>
@@ -314,9 +315,9 @@ export function ConnectedDomain({
         </p>
       )}
       {done && (
-        <p className="gfa-notice gfa-notice-success" role="status">
+        <StatusMessage className="gfa-notice gfa-notice-success">
           {t(admin ? "domain.admin.ready" : "domain.done", { address })}
-        </p>
+        </StatusMessage>
       )}
       {error !== undefined && (
         <DomainProblem

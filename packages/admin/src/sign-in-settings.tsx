@@ -20,6 +20,7 @@ import {
 } from "@goodfellow-cms/core";
 import { useState } from "react";
 import { useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { useStrings } from "./strings.js";
 import { Button, docsLink, ErrorMessage, TextField } from "./ui.js";
 
@@ -89,9 +90,9 @@ function Current({ text, remove }: { text: string; remove?: () => Promise<void> 
   const [error, setError] = useState<unknown>();
   return (
     <div className="gfa-form">
-      <p className="gfa-notice gfa-notice-success" role="status">
+      <StatusMessage className="gfa-notice gfa-notice-success">
         {text}
-      </p>
+      </StatusMessage>
       {error !== undefined && <ErrorMessage message={t("signInSetup.error")} error={error} />}
       {remove && (
         <div>

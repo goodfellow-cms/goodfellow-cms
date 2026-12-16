@@ -15,7 +15,7 @@ import {
 } from "@goodfellow-cms/core";
 import { createContext, type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useAdmin, useCanChangeSettings, useSiteContent } from "./admin-context.js";
-import { announce } from "./announce.js";
+import { announce, StatusMessage } from "./announce.js";
 import { withoutMediaDetails } from "./changes.js";
 import { useMayChange } from "./limits.js";
 import {
@@ -446,16 +446,16 @@ function UploadStatus({ status }: { status: Status }) {
   const t = useStrings();
   if (status.type === "uploading") {
     return (
-      <p className="gfa-notice" role="status">
+      <StatusMessage className="gfa-notice">
         {status.plugin ? t("media.storage.uploading", { plugin: status.plugin }) : t("media.uploading")}
-      </p>
+      </StatusMessage>
     );
   }
   if (status.type === "done") {
     return (
-      <p className="gfa-notice gfa-notice-success" role="status">
+      <StatusMessage className="gfa-notice gfa-notice-success">
         {t("media.uploaded")}
-      </p>
+      </StatusMessage>
     );
   }
   if (status.type === "failed") {
@@ -474,7 +474,7 @@ function UploadStatus({ status }: { status: Status }) {
 function useUploads() {
   const upload = useUploadMedia();
   const { storage, client } = useMediaStorage();
-  const [status, setStatus] = useState<Status>({ type: "idle" });
+  const [status, setStatus] = useState<StatusMessage>({ type: "idle" });
   const run = async (files: File[], replace?: string) => {
     // A plugin's task takes about a minute, which the notice says.
     const waits = storage && client?.plugin.tasks?.length && (!replace || isStorableAddress(mediaUrl(replace)));
@@ -564,10 +564,10 @@ function MoveToStorageDialog({
     <Dialog title={t("media.move.title", { plugin })} onClose={() => onClose()}>
       <p>{t("media.move.body", { plugin })}</p>
       {progress && (
-        <p className="gfa-notice" role="status">
+        <StatusMessage className="gfa-notice">
           {t("media.move.moving", { done: String(progress.done), total: String(paths.length) })}
           {client.plugin.tasks?.length ? ` ${t("media.storage.wait")}` : ""}
-        </p>
+        </StatusMessage>
       )}
       {problem && (
         <ErrorMessage
@@ -807,9 +807,9 @@ export function MediaScreen() {
       )}
       {mayChange && <StorageSection onDone={setMoved} />}
       {moved && (
-        <p className="gfa-notice gfa-notice-success" role="status">
+        <StatusMessage className="gfa-notice gfa-notice-success">
           {moved}
-        </p>
+        </StatusMessage>
       )}
       <UploadStatus status={status} />
 

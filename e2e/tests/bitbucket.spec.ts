@@ -3,6 +3,7 @@ import { fakeBitbucket } from "@goodfellow-cms/bitbucket/testing";
 import { bitbucketPipelines } from "@goodfellow-cms/core";
 import { expect, type Page, test } from "@playwright/test";
 import { BITBUCKET_SITE, files, routeToFake } from "./backends.js";
+import { shown } from "./helpers.js";
 
 const starter = new URL("../../templates/starter/", import.meta.url);
 
@@ -48,7 +49,7 @@ test("signs in with Bitbucket without a token, and publishes in one commit", asy
   const before = fake.repo.head();
   await page.getByLabel("Site name").fill("St. Joseph Parish");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(JSON.parse(String(fake.repo.files().get("content/site.json") ?? "{}"))).toMatchObject({
     title: "St. Joseph Parish",
   });

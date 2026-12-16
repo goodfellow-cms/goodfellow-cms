@@ -13,6 +13,7 @@ import {
 } from "@goodfellow-cms/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { registryFetchJson } from "./registry-fetch.js";
 import { useUnsavedChanges } from "./router.js";
 import { type StringKey, type Translate, useStrings } from "./strings.js";
@@ -318,17 +319,17 @@ export function BlocksScreen() {
       )}
 
       {notice?.type === "published" && (
-        <p className="gfa-notice gfa-notice-success" role="status">
+        <StatusMessage className="gfa-notice gfa-notice-success">
           {t("blocks.publishedNotice")}
-        </p>
+        </StatusMessage>
       )}
       {notice?.type === "submitted" && (
-        <p className="gfa-notice gfa-notice-success" role="status">
+        <StatusMessage className="gfa-notice gfa-notice-success">
           {t("blocks.submittedNotice")}{" "}
           <a href={notice.url} target="_blank" rel="noreferrer">
             {t("blocks.seeReview")}
           </a>
-        </p>
+        </StatusMessage>
       )}
       {notice?.type === "failed" && <ErrorMessage message={notice.message} error={notice.error} />}
 

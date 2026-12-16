@@ -34,6 +34,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { siteRepoName } from "./add-broker.js";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { siteSettingsFileChange } from "./changes.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { type StringKey, useStrings } from "./strings.js";
@@ -325,7 +326,7 @@ function CommentsPlaceSection({ place, made }: { place: CommentsPlace; made?: Co
         </a>
       </p>
       {made ? (
-        <div className="gfa-notice gfa-notice-success" role="status">
+        <StatusMessage as="div" className="gfa-notice gfa-notice-success">
           <p>
             <strong>{t("comments.install.title")}</strong>
           </p>
@@ -336,7 +337,7 @@ function CommentsPlaceSection({ place, made }: { place: CommentsPlace; made?: Co
             </a>
           </p>
           <p>{t("comments.install.then")}</p>
-        </div>
+        </StatusMessage>
       ) : (
         <p className="gfa-hint">
           {t("comments.place.install")}{" "}
@@ -683,7 +684,7 @@ function Moderation({ place }: { place: CommentsPlace }) {
           />
         </details>
       ))}
-      {loading && <p role="status">{t("loading")}</p>}
+      {loading && <StatusMessage>{t("loading")}</StatusMessage>}
       {next && !loading && (
         <div>
           <Button onClick={() => load(next)}>{t("comments.moderate.more")}</Button>

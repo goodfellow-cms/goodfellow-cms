@@ -24,6 +24,7 @@ import {
 import type { Data } from "@puckeditor/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import type { Channel } from "./frame/channel.js";
 import { useFrameServices } from "./frame/host.js";
 import type { PluginFrameEditorOpen, PluginFrameEditorOpened } from "./frame/plugin-protocol.js";
@@ -198,10 +199,10 @@ export function PluginEditorFrame({
     <div className="gfa-plugin-editor-wrap">
       <iframe className="gfa-editor-frame" title={t("editor.frame", { title: target.title })} {...frameProps} />
       {!ready && (
-        <div className="gfa-editor-loading" role="status">
+        <StatusMessage as="div" className="gfa-editor-loading">
           <span className="gfa-spinner" aria-hidden="true" />
           {t("editor.plugin.loading", { editor: name })}
-        </div>
+        </StatusMessage>
       )}
     </div>
   );

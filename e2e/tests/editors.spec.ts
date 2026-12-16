@@ -2,6 +2,7 @@ import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { fakeGitLab } from "@goodfellow-cms/gitlab/testing";
 import { expect, test } from "@playwright/test";
 import { files, GITHUB_SITE, GITLAB_SITE, routeToFake } from "./backends.js";
+import { shown } from "./helpers.js";
 
 test("an owner invites, changes, and removes editors on a GitHub site with an owner token", async ({ page }) => {
   const fake = fakeGitHub({
@@ -65,9 +66,9 @@ test("a Maintainer lets editors publish and invites someone by email on a GitLab
 
   const rows = page.locator(".gfa-editors tbody tr");
   await expect(rows.filter({ hasText: "Joseph" })).toContainText("Editor");
-  await expect(page.getByText(/^Editors can't publish yet/)).toBeVisible();
+  await expect(shown(page, /^Editors can't publish yet/)).toBeVisible();
   await page.getByRole("button", { name: "Let editors publish" }).click();
-  await expect(page.getByText(/^Editors can't publish yet/)).toHaveCount(0);
+  await expect(shown(page, /^Editors can't publish yet/)).toHaveCount(0);
   expect(fake.protectedBranches.get("main")).toMatchObject({ push: 30, forcePush: false });
 
   await page.getByLabel("Their email address or GitLab username").fill("pat@example.org");

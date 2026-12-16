@@ -32,6 +32,7 @@ import {
   withTranslations,
 } from "./admin-text-sources.js";
 import { problemKey, ServiceSettings, useAiService } from "./ai-panel.js";
+import { StatusMessage } from "./announce.js";
 import { LanguagePacks } from "./language-packs.js";
 import { PUCK_ENGLISH } from "./languages/en-puck.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
@@ -93,7 +94,7 @@ export function AdminLanguagesScreen() {
   const revision = state.status === "ready" ? state.revision : undefined;
   const [files, setFiles] = useState<Record<string, AdminTextFile>>();
   const [sources, setSources] = useState<Awaited<ReturnType<typeof siteSources>>>();
-  const [status, setStatus] = useState<Status>({ type: "idle" });
+  const [status, setStatus] = useState<StatusMessage>({ type: "idle" });
   const [failure, setFailure] = useState<Failure>(null);
   const [instruction, setInstruction] = useState("");
   const [code, setCode] = useState("");
@@ -257,26 +258,26 @@ export function AdminLanguagesScreen() {
       )}
 
       {status.type === "working" && (
-        <div role="status" className="gfa-notice">
+        <StatusMessage as="div" className="gfa-notice">
           <p>{t("adminText.translating", { done: String(status.done), total: String(status.total) })}</p>
           <progress max={status.total} value={status.done} />
           <div>
             <Button onClick={() => controller.current?.abort()}>{t("adminText.stop")}</Button>
           </div>
-        </div>
+        </StatusMessage>
       )}
       {status.type === "done" &&
         (status.error !== undefined ? (
           <ErrorMessage message={`${t("adminText.failed")} ${t(problemKey(status.error))}`} error={status.error} />
         ) : (
-          <div role="status" className="gfa-notice">
+          <StatusMessage as="div" className="gfa-notice">
             <p>
               {status.count === 0 && status.left === 0
                 ? t("adminText.nothing")
                 : t("adminText.done", { count: String(status.count) })}
             </p>
             {status.left > 0 && <p>{t("adminText.left", { count: String(status.left) })}</p>}
-          </div>
+          </StatusMessage>
         ))}
       <PublishFailure failure={failure} />
 

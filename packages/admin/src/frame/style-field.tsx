@@ -31,6 +31,7 @@ import {
 import { isStyleField } from "@goodfellow-cms/react";
 import type { ComponentConfig, Config, CustomField, Field, Fields } from "@puckeditor/core";
 import { useEffect, useId, useState } from "react";
+import { StatusMessage } from "../announce.js";
 import { type StringKey, useStrings } from "../strings.js";
 
 /** The theme's colors, by name, as the site has them. */
@@ -411,9 +412,9 @@ function StyleControls({
         onChange={(color) => change("background", color)}
       />
       {ratio !== undefined && ratio < MINIMUM_CONTRAST && (
-        <p className="gfa-hint gfa-style-warning" role="status">
+        <StatusMessage className="gfa-hint gfa-style-warning">
           {t("style.contrast")}
-        </p>
+        </StatusMessage>
       )}
       <SidesChoice
         label={t("style.padding")}

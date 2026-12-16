@@ -1,5 +1,6 @@
 import { allPages, type LimitProblem, type SiteContent } from "@goodfellow-cms/core";
 import { useState } from "react";
+import { StatusMessage } from "./announce.js";
 import { type Translate, useStrings } from "./strings.js";
 import { Button, Dialog, ErrorMessage } from "./ui.js";
 
@@ -68,14 +69,14 @@ export function LimitsDialog({
         ))}
       </ul>
       {state.type === "submitted" ? (
-        <p role="status">
+        <StatusMessage>
           {t("limits.submitted")}{" "}
           {state.url && (
             <a href={state.url} target="_blank" rel="noreferrer">
               {t("draft.seeReview")}
             </a>
           )}
-        </p>
+        </StatusMessage>
       ) : (
         <p>{t(onSubmit ? "limits.review" : "limits.noReview")}</p>
       )}

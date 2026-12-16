@@ -9,6 +9,8 @@ Package invariants for `@goodfellow-cms/admin`. See [AGENTS.md](../../AGENTS.md)
 - **No hard-coded UI text:** every string goes through `useStrings()` and `src/strings.tsx` (or Puck's dictionary).
 - **All shipped languages in the same change:** adding a string requires adding its translation to every language file
   in `src/languages/` (enforced by tests and the `Strings` type), keeping `{placeholders}` identical.
+- **Status messages:** draw them with `StatusMessage` or `useStatus()` (`src/announce.tsx`), never `role="status"`, so
+  screen readers hear them through the live region (see [admin panel](../../architecture/admin-panel.md)).
 - **No git jargon:** a test fails if any shipped string uses git terms (commit, push, pull/merge request, branch, merge
   conflict) in any shipped language. Say "Publish", "Submit for review", "Someone else changed this page", and "Version
   history".

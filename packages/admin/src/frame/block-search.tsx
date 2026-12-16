@@ -8,6 +8,7 @@ import type { GoodfellowConfig } from "@goodfellow-cms/core";
 import { blockKeywords } from "@goodfellow-cms/react";
 import { type Config, Drawer } from "@puckeditor/core";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
+import { StatusMessage } from "../announce.js";
 import { useStrings } from "../strings.js";
 import { AddBlockHint } from "./keyboard.js";
 
@@ -112,9 +113,9 @@ export function BlockSearch({
       {found === undefined ? (
         children
       ) : found.length === 0 ? (
-        <p className="gfa-block-search-none" role="status">
+        <StatusMessage className="gfa-block-search-none">
           {t("editor.blockSearchNone")}
-        </p>
+        </StatusMessage>
       ) : (
         <section className="gfa-block-search-results" aria-label={t("editor.blockSearchFound")}>
           <Drawer>

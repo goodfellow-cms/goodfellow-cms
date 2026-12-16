@@ -44,6 +44,7 @@ import {
 } from "@goodfellow-cms/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin, useCanChangeSettings, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { AppServerError } from "./app-server.js";
 import { fetchOutside } from "./outside-fetch.js";
 import { type StringKey, useStrings } from "./strings.js";
@@ -235,14 +236,14 @@ export function PluginsScreen() {
         </p>
       )}
       {done && (
-        <p className="gfa-notice gfa-notice-success" role="status">
+        <StatusMessage className="gfa-notice gfa-notice-success">
           {done.message}{" "}
           {done.url && (
             <a href={done.url} target="_blank" rel="noreferrer">
               {t("plugins.seeReview")}
             </a>
           )}
-        </p>
+        </StatusMessage>
       )}
       {recordError !== undefined && <ErrorMessage message={t("plugins.error.record")} error={recordError} />}
 
@@ -762,9 +763,9 @@ function PluginDetails({
           <p className="gfa-hint">{t("plugins.code.intro")}</p>
           <CodeReview reviews={reviews} />
           {!reviewed && (
-            <p className="gfa-hint" role="status">
+            <StatusMessage className="gfa-hint">
               {t("plugins.code.reading")}
-            </p>
+            </StatusMessage>
           )}
           {reviewFailed && <ErrorMessage message={t("plugins.code.failed")} />}
 

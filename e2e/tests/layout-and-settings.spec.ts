@@ -1,4 +1,15 @@
-import { canvas, editor, expect, publishInEditor, readJson, readSiteFile, test, writeSiteFile } from "./helpers.js";
+import {
+  canvas,
+  editor,
+  expect,
+  publishInEditor,
+  readJson,
+  readSiteFile,
+  shown,
+  statusMessages,
+  test,
+  writeSiteFile,
+} from "./helpers.js";
 
 test("edits and publishes the header", async ({ page }) => {
   await page.goto("/admin#/layout/header");
@@ -8,7 +19,7 @@ test("edits and publishes the header", async ({ page }) => {
   await editor(page).getByRole("radio", { name: "Name only" }).check({ force: true });
   await publishInEditor(page);
 
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/layout/header.json")).toContain('"show": "title"');
 });
 
@@ -31,7 +42,7 @@ test("previews theme changes and custom CSS before publishing, then publishes th
   await expect(preview.getByRole("heading", { name: "Everything in one place" })).toHaveCSS("font-style", "italic");
 
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({ theme: { colors: { primary: "#7c2d12" } } });
   expect(readSiteFile("content/styles/custom.css")).toBe(".gf-main h2 { @apply italic; }\n");
 });
@@ -67,7 +78,7 @@ test("undoes and redoes changes on every tab, with typing undone as one step", a
   await expect(color).toHaveValue("#7c2d12");
 
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({ theme: { colors: { primary: "#7c2d12" } } });
   expect(readSiteFile("content/styles/custom.css")).not.toContain("color: red");
 });
@@ -125,7 +136,7 @@ test("chooses fonts from a searchable list of Google Fonts", async ({ page }) =>
   await expect(text).toHaveValue("Lora");
 
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({
     theme: { fonts: { heading: "Playfair Display", headingCategory: "serif", body: "Lora", bodyCategory: "serif" } },
   });
@@ -135,7 +146,7 @@ test("chooses fonts from a searchable list of Google Fonts", async ({ page }) =>
   await page.getByRole("option", { name: /^Site default/ }).click();
   await expect(headings).toHaveValue("Site default");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({ theme: { fonts: { body: "Lora" } } });
   expect(readSiteFile("content/site.json")).not.toContain('"heading"');
 });
@@ -156,7 +167,7 @@ test("edits custom CSS like a code editor: it indents, closes braces, and sugges
   // The suggestion brings its colon.
   await page.keyboard.type("red;");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/styles/custom.css")).toBe(".gf-main {\n  color: red;\n}\n");
 });
 
@@ -176,7 +187,7 @@ test("adds the site's own code to every page, but never runs it in the admin pan
     .getByRole("textbox", { name: "At the end of the page" })
     .fill("<script>window.bodyRan = (window.bodyRan || 0) + 1;</script>");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/code/head.html")).toBe(
     '<meta name="gf-test" content="yes">\n<script>window.headRan = true;</script>\n',
   );
@@ -240,7 +251,7 @@ test("saves the site's contact details, leaving out empty ones", async ({ page }
   await page.getByLabel("Address", { exact: true }).fill("100 Church Street\nAnytown");
   await page.getByLabel("Phone", { exact: true }).fill("(555) 010-0100");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({
     contact: { address: "100 Church Street\nAnytown", phone: "(555) 010-0100" },
   });
@@ -263,7 +274,7 @@ test("adds a link to a menu, once it goes to a page the site has", async ({ page
 
   await page.getByLabel("Link to").last().fill("/about#contact");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   const menus = readJson("content/menus.json") as { menus: { main: Array<{ label: string; href: string }> } };
   expect(menus.menus.main.at(-1)).toEqual({ label: "Contact", href: "/about#contact" });
 });
@@ -358,14 +369,14 @@ test("shows the site's icon in the admin panel's tab, and a new one once it's pu
 
   await page.getByLabel("Browser tab icon").fill("/media/logo.svg");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   await expect(icon).toHaveAttribute("href", /\/media\/logo\.svg$/);
 });
 
 test("says Published under the Publish button, until something changes or a few seconds pass", async ({ page }) => {
   await page.goto("/admin#/settings/general");
   const publishButton = page.getByRole("button", { name: "Publish" });
-  const published = page.getByRole("status").filter({ hasText: "Published." });
+  const published = statusMessages(page).filter({ hasText: "Published." });
 
   await page.getByLabel("Site name").fill("St. Joseph Parish");
   await publishButton.click();
@@ -412,7 +423,7 @@ test("gives the site a dark mode only once it's turned on, with its own colors a
   await page.getByRole("link", { name: "General" }).click();
   await expect(page.getByText("Logo in dark mode")).toBeVisible();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({
     theme: { darkMode: true, darkColors: { background: "#1e1b4b" } },
   });
@@ -495,7 +506,7 @@ test("gives every block of a kind a part's classes from the theme, before what's
   await expect(page.getByRole("combobox", { name: "Block", exact: true })).toContainText("Heading (1 styled)");
 
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({ theme: { parts: { "gf-heading": "italic" } } });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Welcome to my site" })).toHaveClass(/^gf-heading .*\bitalic\b/);
@@ -507,7 +518,7 @@ test("chooses the colors code is shown in", async ({ page }) => {
   await page.getByRole("combobox", { name: "Dark colors" }).selectOption("everforest-dark");
   await page.getByRole("checkbox", { name: "Show code on the subtle background color" }).check();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({
     theme: { code: { light: "everforest-light", dark: "everforest-dark", background: "site" } },
   });
