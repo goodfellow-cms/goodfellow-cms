@@ -99,6 +99,7 @@ import {
   writeFeedFiles,
   writeFontFiles,
   writeImageFiles,
+  writeLlmsTxt,
   writePageLanguages,
   writePluginFiles,
   writeRedirectFiles,
@@ -150,6 +151,7 @@ if (command === "finish" && dir === "--server") {
   if (calendars > 0) console.log(`Wrote ${calendars} calendar files, in public/calendars`);
   const feeds = await writeFeedFiles("public");
   if (feeds > 0) console.log(`Wrote ${feeds} feeds, in public/feeds`);
+  if (await writeLlmsTxt("public")) console.log("Wrote public/llms.txt");
   const api = await writeContentApi("public");
   if (api !== undefined) console.log(`Wrote the content API, with ${api} pages, in public/api`);
   // The admin panel's text in the site's own languages, for the sign-in screen, which can't read the site yet.
@@ -555,6 +557,7 @@ if (command === "finish") {
   if (calendars > 0) console.log(`Wrote ${calendars} calendar files`);
   const feeds = await writeFeedFiles(dir);
   if (feeds > 0) console.log(`Wrote ${feeds} feeds`);
+  if (await writeLlmsTxt(dir)) console.log("Wrote llms.txt");
   const api = await writeContentApi(dir);
   if (api !== undefined) console.log(`Wrote the content API, with ${api} pages, in api/`);
   for (const line of formatAdminText(await writeAdminText(dir))) console.log(line);
