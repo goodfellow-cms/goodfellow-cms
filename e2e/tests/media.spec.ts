@@ -292,7 +292,7 @@ test("crops and turns a photo, saving it as a new image", async ({ page }) => {
   await expect(dialog).toContainText("600 × 600 pixels");
   await dialog.getByRole("button", { name: "Save as a new image" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText("Saved hall-cropped.jpg.")).toBeVisible();
+  await expect(shown(page, "Saved hall-cropped.jpg.")).toBeVisible();
   expect(existsSync(join(site, "public/media/hall-cropped.jpg"))).toBe(true);
   expect(existsSync(join(site, "public/media/hall.jpg"))).toBe(true);
   await expect.poll(() => imageSize(page, "/media/hall-cropped.jpg").catch(() => null)).toEqual([600, 600]);

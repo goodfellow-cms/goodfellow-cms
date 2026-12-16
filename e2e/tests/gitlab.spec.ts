@@ -82,5 +82,5 @@ test("walks an owner through registering the admin panel with GitLab, then turns
   await expect
     .poll(() => fake.repo.files().get("goodfellow.config.tsx"))
     .toContain('backend: gitlab({ project: "parish/site", clientId: "5832fc6e14300a0d962240a8144466ee" }),');
-  await expect(page.getByText("Editors can choose Sign in with GitLab")).toBeVisible();
+  await expect(shown(page, "Editors can choose Sign in with GitLab")).toBeVisible();
 });

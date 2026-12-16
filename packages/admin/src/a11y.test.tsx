@@ -10,7 +10,7 @@ import { LeaveDialog } from "./leave-dialog.js";
 import { publishErrorKind } from "./publish-failure.js";
 import { hasUnsavedChanges, leave, navigate, useUnsavedChanges } from "./router.js";
 import { headingText, useScreenTitle } from "./screen-title.js";
-import { InfoBubble, PublishedNotice } from "./ui.js";
+import { Dialog, InfoBubble, PublishedNotice } from "./ui.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -104,12 +104,70 @@ describe("StatusMessage", () => {
     expect(region()?.textContent).toBe("Published.");
   });
 
+  it("says two messages that come at once both, and keeps paragraphs apart", async () => {
+    const { rerender } = await draw(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>Published.</StatusMessage>
+        <StatusMessage as="div">
+          <p>someone/auth</p>
+          <p>Putting it online.</p>
+        </StatusMessage>
+      </>,
+    );
+    await wait(60);
+    expect(region()?.textContent).toBe("Published. someone/auth Putting it online.");
+  });
+
+  it("says nothing for a hidden copy, or for a message that went before it was said", async () => {
+    const { rerender } = await draw(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <div style={{ display: "none" }}>
+          <StatusMessage>Hidden.</StatusMessage>
+        </div>
+        <StatusMessage>Copying 1 of 3</StatusMessage>
+      </>,
+    );
+    await rerender(
+      <>
+        <LiveRegion />
+        <div style={{ display: "none" }}>
+          <StatusMessage>Hidden.</StatusMessage>
+        </div>
+      </>,
+    );
+    await wait(60);
+    expect(region()?.textContent).toBe("");
+  });
+
+  it("is said in an open dialog's own region, since the rest of the page is inert", async () => {
+    const { rerender } = await draw(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <Dialog title="Limits" onClose={hide}>
+          <StatusMessage>Saved.</StatusMessage>
+        </Dialog>
+      </>,
+    );
+    await wait(60);
+    const [page, dialog] = [...document.querySelectorAll("[data-gfa-live-region]")];
+    expect(dialog?.closest("dialog")).not.toBeNull();
+    expect(dialog?.textContent).toBe("Saved.");
+    expect(page?.textContent).toBe("");
+  });
+
   it("is what every admin status message uses, so none mounts with role=status of its own", () => {
     const files = readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" }).filter(
       (file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx") && !file.endsWith("announce.tsx"),
     );
     const read = (file: string) => readFileSync(join(import.meta.dirname, file), "utf8");
-    expect(files.filter((file) => read(file).includes('role="status"'))).toEqual([]);
+    // Any spelling of the role, such as role={running ? "status" : undefined}.
+    const role = /role(=|:\s*)(\{[^}]*)?["'`]status["'`]/;
+    expect(files.filter((file) => role.test(read(file)))).toEqual([]);
   });
 });
 

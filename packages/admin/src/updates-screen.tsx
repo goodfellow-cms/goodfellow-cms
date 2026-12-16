@@ -517,7 +517,7 @@ function LastRun({ run }: { run?: UpdateRun }) {
 
   return (
     <div className="gfa-form">
-      <p role={run.state === "running" ? "status" : undefined}>{message}</p>
+      {run.state === "running" ? <StatusMessage>{message}</StatusMessage> : <p>{message}</p>}
       {cause && (
         <details className="gfa-details">
           <summary>{t("details.show")}</summary>

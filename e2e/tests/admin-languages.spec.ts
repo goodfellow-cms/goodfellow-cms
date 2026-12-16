@@ -198,7 +198,7 @@ test("installs a language pack, updates it keeping the owner's words, and remove
   await expect(page.getByText("The admin panel in Deutsch (de)")).toBeVisible();
   await expect(page.getByText(/^With it, \d+ of the admin panel's \d+ strings are in Deutsch\.$/)).toBeVisible();
   await page.getByRole("button", { name: "Install and publish" }).click();
-  await expect(page.getByText("The admin panel in Deutsch is installed from goodfellow-language-de.")).toBeVisible();
+  await expect(shown(page, "The admin panel in Deutsch is installed from goodfellow-language-de.")).toBeVisible();
   const installed = JSON.parse(readSiteFile("content/admin-text/de.json"));
   expect(installed.pack).toMatchObject({ name: "goodfellow-language-de", release: "1.0.0" });
   expect(installed.strings["nav.pages"]).toMatchObject({ text: "Seiten", pack: expect.any(String) });
@@ -217,7 +217,7 @@ test("installs a language pack, updates it keeping the owner's words, and remove
   await page.getByRole("button", { name: "Show goodfellow-language-de" }).click();
   await expect(page.getByText("You have your own words for 1 strings", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Update to 1.1.0" }).click();
-  await expect(page.getByText("The admin panel in Deutsch is installed from goodfellow-language-de.")).toBeVisible();
+  await expect(shown(page, "The admin panel in Deutsch is installed from goodfellow-language-de.")).toBeVisible();
   const updated = JSON.parse(readSiteFile("content/admin-text/de.json"));
   expect(updated.pack.release).toBe("1.1.0");
   expect(updated.strings["publish.button"].text).toBe("Jetzt veröffentlichen");
@@ -228,7 +228,7 @@ test("installs a language pack, updates it keeping the owner's words, and remove
   await expect(page.getByText("Version 1.1.0 is installed, the newest offered.")).toBeVisible();
   await page.getByRole("button", { name: "Remove the pack" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove the pack" }).click();
-  await expect(page.getByText("goodfellow-language-de is removed.")).toBeVisible();
+  await expect(shown(page, "goodfellow-language-de is removed.")).toBeVisible();
   const left = JSON.parse(readSiteFile("content/admin-text/de.json"));
   expect(left).not.toHaveProperty("pack");
   expect(left.strings).toEqual({ "nav.pages": { text: "Unsere Seiten" } });

@@ -1,6 +1,6 @@
 import { Info, MoreHorizontal } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { useStatus } from "./announce.js";
+import { LiveRegion, useStatus } from "./announce.js";
 import { useStrings } from "./strings.js";
 
 export interface ActionMenuItem {
@@ -221,6 +221,8 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
         {title}
       </h2>
       {children}
+      {/* Its own live region, since the open dialog makes the rest of the page inert, the admin panel's too. */}
+      <LiveRegion />
     </dialog>
   );
 }

@@ -16,12 +16,65 @@ import {
   useState,
 } from "react";
 
-type Listener = (message: string) => void;
-const listeners = new Set<Listener>();
+/** A live region on the page, and how to write into it. */
+interface Region {
+  element: () => HTMLElement | null;
+  show: (message: string) => void;
+}
+const regions = new Set<Region>();
+
+/** Messages waiting to be said, in order, each with what said it, so a newer message from it replaces its older one. */
+let pending: { message: string; from: object }[] = [];
+let timer: ReturnType<typeof setTimeout> | undefined;
+/** What said a message through `announce()`, rather than a status message of its own. */
+const ANNOUNCED = {};
+
+/**
+ * The regions screen readers can reach now. A modal dialog makes the rest of the page inert, so while one is open it's
+ * the region in the dialog opened last; otherwise it's those outside any dialog.
+ */
+function reachable(): Region[] {
+  const placed = [...regions].flatMap((region) => {
+    const element = region.element();
+    return element ? [{ region, element }] : [];
+  });
+  const inDialogs = placed.filter(({ element }) => element.closest("dialog[open]"));
+  const last = inDialogs[inDialogs.length - 1];
+  if (last) return [last.region];
+  const outside = placed.filter(({ element }) => !element.closest("dialog"));
+  return (outside.length > 0 ? outside : placed).map(({ region }) => region);
+}
+
+/** Says what's waiting, together, so two messages that come at once are both said. */
+function flush() {
+  timer = undefined;
+  const words = pending.map((item) => item.message).join(" ");
+  pending = [];
+  const targets = reachable();
+  for (const region of regions) region.show(targets.includes(region) ? words : "");
+}
+
+function say(message: string, from: object) {
+  if (regions.size === 0) return;
+  pending = [...pending.filter((item) => item.from !== from), { message, from }];
+  // Cleared first, so saying the same words twice is read twice.
+  for (const region of regions) region.show("");
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(flush, 50);
+}
+
+/** Drops a message from `from` that hasn't been said yet, as when the status message that said it has gone. */
+function withdraw(from: object) {
+  pending = pending.filter((item) => item.from !== from);
+  if (pending.length === 0 && timer) {
+    clearTimeout(timer);
+    timer = undefined;
+  }
+}
 
 /** Has screen readers say `message` politely, after what they're saying now. */
 export function announce(message: string): void {
-  for (const listener of listeners) listener(message);
+  say(message, ANNOUNCED);
 }
 
 /** `announce()`, for components. */
@@ -30,28 +83,29 @@ export function useAnnounce(): (message: string) => void {
 }
 
 /**
- * The live region itself, drawn once where it stays for as long as the admin panel is open. A message is cleared
- * first, so saying the same words twice is read twice.
+ * The live region itself, drawn once where it stays for as long as the admin panel is open, and once in each dialog,
+ * since an open modal dialog makes the rest of the page inert. A message is cleared first, so saying the same words
+ * twice is read twice.
  */
 export function LiveRegion() {
   const [message, setMessage] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
   // Listening from layout time, so status messages drawn in the same render as the region still reach it.
   useLayoutEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const listener: Listener = (next) => {
-      setMessage("");
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => setMessage(next), 50);
-    };
-    listeners.add(listener);
+    const region: Region = { element: () => ref.current, show: setMessage };
+    regions.add(region);
     return () => {
-      listeners.delete(listener);
-      if (timer) clearTimeout(timer);
+      regions.delete(region);
+      if (regions.size === 0) {
+        pending = [];
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+      }
     };
   }, []);
   return (
     // aria-live alone, not role="status", so it isn't mistaken for the status messages screens draw themselves.
-    <div className="gfa-visually-hidden" aria-live="polite" aria-atomic="true" data-gfa-live-region="">
+    <div ref={ref} className="gfa-visually-hidden" aria-live="polite" aria-atomic="true" data-gfa-live-region="">
       {message}
     </div>
   );
@@ -60,11 +114,27 @@ export function LiveRegion() {
 /** Parts whose words aren't part of a message: its buttons and fields are reached by moving to them. */
 const UNSPOKEN = "button, input, select, textarea, progress, [aria-hidden='true']";
 
+/** Elements that start on a line of their own, whose words mustn't run into the words around them. */
+const BLOCKS = "article, aside, blockquote, br, dd, div, dl, dt, h1, h2, h3, h4, h5, h6, li, ol, p, pre, section, ul";
+
 /** What screen readers should say for a status message: its words, without its buttons, fields, or hidden icons. */
 export function spokenText(element: Element): string {
   const copy = element.cloneNode(true) as Element;
   for (const part of copy.querySelectorAll(UNSPOKEN)) part.remove();
+  for (const block of copy.querySelectorAll(BLOCKS)) {
+    block.before(" ");
+    block.after(" ");
+  }
   return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+/** Whether a status message is on screen, rather than in a hidden copy, as Puck draws of its fields. */
+function isShown(element: Element): boolean {
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    if (node.hasAttribute("hidden") || node.getAttribute("aria-hidden") === "true") return false;
+    if (getComputedStyle(node).display === "none") return false;
+  }
+  return getComputedStyle(element).visibility !== "hidden";
 }
 
 /** What `useStatus()` puts on a status message's element. */
@@ -81,15 +151,26 @@ export interface StatusAttributes {
  */
 export function useStatus(ref: RefObject<HTMLElement | null>): StatusAttributes {
   // Chosen once, so a message is never read once by its role and again through the region.
-  const [live] = useState(() => listeners.size > 0);
+  const [live] = useState(() => regions.size > 0);
+  const [from] = useState(() => ({}));
   const said = useRef("");
   useEffect(() => {
     if (!live || !ref.current) return;
     const words = spokenText(ref.current);
     if (words === said.current) return;
+    // A hidden copy says nothing; it's said once it's shown.
+    if (words && !isShown(ref.current)) return;
     said.current = words;
-    if (words) announce(words);
+    if (words) say(words, from);
   });
+  // A message that goes before it's said, such as progress that ends, isn't said late.
+  useEffect(
+    () => () => {
+      withdraw(from);
+      said.current = "";
+    },
+    [from],
+  );
   return live ? { "data-gfa-status": "" } : { role: "status", "data-gfa-status": "" };
 }
 
