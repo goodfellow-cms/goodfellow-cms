@@ -5,8 +5,10 @@
 # publish nothing. See RELEASING.md.
 #
 # npm accepts this workflow through trusted publishing (each package's settings on
-# npmjs.com name this repository and release.yml, for staged publishing only), or
-# an NPM_TOKEN secret.
+# npmjs.com name this repository, release.yml, and the npm environment, for staged
+# publishing only), or an NPM_TOKEN secret kept in the npm environment. The
+# environment is limited to master in the repository's settings, so a copy of this
+# file on another branch can't stage a release.
 name: Release
 
 on:
@@ -30,6 +32,9 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    # Only master may use it (Settings → Environments): npm's trusted publisher names it, and it holds NPM_TOKEN where
+    # that's used, since the master check above is in this file, which another branch can change. See RELEASING.md.
+    environment: npm
     permissions:
       contents: read
       actions: read # whether CI passed, for runs started from the Actions tab

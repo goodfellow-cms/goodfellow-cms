@@ -24,6 +24,12 @@ export interface ProvenanceSource {
   repository: string;
   /** The workflow file, in the repository, such as `.github/workflows/release.yml`. */
   workflow: string;
+  /**
+   * The git ref it was built from, such as `refs/heads/main` or
+   * `refs/tags/v1.2.0`, where that's known. Where a source to compare with
+   * names one, a release must have been built from it (`sameRef()`).
+   */
+  ref?: string;
 }
 
 export const provenanceSourceSchema = z.object({ repository: z.string().min(1), workflow: z.string().min(1) });
@@ -68,9 +74,30 @@ export function normalizedRepository(url: string): string {
     .toLowerCase();
 }
 
-/** Whether two releases were built by the same repository and the same workflow file in it. */
+/**
+ * Whether a release built from `ref` was built the way one from `expected`
+ * was: from the same branch, or, where `expected` is a tag, from a tag, since
+ * each release has a tag of its own. A workflow file anyone who can push a
+ * branch can run there, so a release from another branch is no release of
+ * the repository's. Nothing to compare with (`expected` unknown) passes; an
+ * unknown `ref` where one is expected doesn't.
+ */
+export function sameRef(ref: string | undefined, expected: string | undefined): boolean {
+  if (expected === undefined) return true;
+  if (ref === undefined) return false;
+  return ref === expected || (expected.startsWith("refs/tags/") && ref.startsWith("refs/tags/"));
+}
+
+/**
+ * Whether release `a` was built by the same repository and workflow file as
+ * `b` says, and, where `b` names a ref, from it (`sameRef()`).
+ */
 export function sameSource(a: ProvenanceSource, b: ProvenanceSource): boolean {
-  return normalizedRepository(a.repository) === normalizedRepository(b.repository) && a.workflow === b.workflow;
+  return (
+    normalizedRepository(a.repository) === normalizedRepository(b.repository) &&
+    a.workflow === b.workflow &&
+    sameRef(a.ref, b.ref)
+  );
 }
 
 function base64Text(text: string): string {

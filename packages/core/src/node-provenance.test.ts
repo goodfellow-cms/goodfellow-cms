@@ -142,6 +142,22 @@ describe("checkEarlyInstall", () => {
     ).toBe("no-provenance");
   });
 
+  it("refuses a release built from another branch than the release before it, and takes one tag after another", async () => {
+    const check = async (before: string, next: string) => {
+      const options = npm([
+        { version: "1.0.0", provenance: true, repository: REPO, ref: before },
+        { version: "1.1.0", provenance: true, repository: REPO, ref: next, ...young },
+      ]);
+      const checked = await checkEarlyInstall(earlyUpdate(), "1.0.0", options);
+      return checked.ok ? "ok" : checked.problem;
+    };
+    expect(await check("refs/heads/main", "refs/heads/main")).toBe("ok");
+    expect(await check("refs/heads/main", "refs/heads/other")).toBe("other-source");
+    expect(await check("refs/heads/main", "refs/tags/v1.1.0")).toBe("other-source");
+    expect(await check("refs/tags/v1.0.0", "refs/tags/v1.1.0")).toBe("ok");
+    expect(await check("refs/tags/v1.0.0", "refs/heads/main")).toBe("other-source");
+  });
+
   it("needs nothing once the release is old enough", async () => {
     const checked = await checkEarlyInstall(earlyUpdate(), "1.0.0", npm([{ version: "1.0.0" }, { version: "1.1.0" }]));
     expect(checked).toMatchObject({ ok: true, young: false });

@@ -105,7 +105,8 @@ for repo-wide rules.
 - **Early updates:** an owner may install an update of a plugin or theme the site has before it's `RELEASE_AGE_DAYS` old
   only where the release installed and the new one were built by the same repository and workflow file, by their
   provenance (`mayInstallEarly()` in core's `provenance.ts`, DOM-free, which reads attestations without checking them,
-  `readProvenanceSource()`, `provenanceAttestation()`, `sameSource()`); never a first install, never by version number,
+  `readProvenanceSource()`, `provenanceAttestation()`, `sameSource()`), and, where the build checks them, from the same
+  branch, or both from tags (`sameRef()`); never a first install, never by version number,
   never by itself. Install records keep `provenance` (where the release was built) and `early` (`earlyInstallSchema`:
   the release it updates, the repository, and workflow), on `installedPluginSchema` and `themeRecordSchema`; sites that
   installed a release before keep reading its provenance from npm. Enforcement is where the site is built, never the
