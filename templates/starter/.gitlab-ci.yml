@@ -109,7 +109,8 @@ publish:
       home="$(mktemp -d)"
       key="$home/key"
       trap 'rm -f "$key" "$home/known_hosts"; rmdir "$home" 2>/dev/null' EXIT
-      run() { env -i HOME="$home" GIT_CONFIG_NOSYSTEM=1 PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
+      # Every git command here, the lockfile's commit among them, runs with no hooks, whatever config says.
+      run() { env -i HOME="$home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
       if [ -f goodfellow-publish.patch ] && [ ! -L goodfellow-publish.patch ] && [ -s goodfellow-publish.patch ]; then
         run git -c core.hooksPath=/dev/null -c user.name="Goodfellow" -c user.email=publish@goodfellow.invalid am goodfellow-publish.patch
         # The commits were made where the site's code ran, so only what an update or a lockfile changes is published.
@@ -132,7 +133,7 @@ publish:
         else
           check=accept-new
         fi
-        run GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=$check -o UserKnownHostsFile=$home/known_hosts -p ${CI_SERVER_SHELL_SSH_PORT:-22}" git -c core.hooksPath=/dev/null push "git@${CI_SERVER_SHELL_SSH_HOST:-$CI_SERVER_HOST}:${CI_PROJECT_PATH}.git" "HEAD:refs/heads/$CI_COMMIT_BRANCH"
+        run GIT_SSH_COMMAND="ssh -i '$key' -o IdentitiesOnly=yes -o StrictHostKeyChecking=$check -o UserKnownHostsFile='$home/known_hosts' -p ${CI_SERVER_SHELL_SSH_PORT:-22}" git -c core.hooksPath=/dev/null push "git@${CI_SERVER_SHELL_SSH_HOST:-$CI_SERVER_HOST}:${CI_PROJECT_PATH}.git" "HEAD:refs/heads/$CI_COMMIT_BRANCH"
       fi
   rules:
     - if: $GOODFELLOW_TASK_PLUGIN
@@ -241,12 +242,13 @@ plugin-task:
   variables:
     GIT_STRATEGY: clone
   script:
+    - 'runner="$(mktemp -d)"'
     - 'release=$(node -e ''const fs = require("fs"); let lock; try { lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8")); } catch { console.error("package-lock.json cannot be read, so the release of @goodfellow-cms/core the site uses is not known."); process.exit(1); } const release = ((lock.packages || {})["node_modules/@goodfellow-cms/core"] || (lock.dependencies || {})["@goodfellow-cms/core"] || {}).version; if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(release || "")) { console.error("package-lock.json names @goodfellow-cms/core as " + JSON.stringify(release) + ", which is not a release from npm."); process.exit(1); } fetch("https://registry.npmjs.org/@goodfellow-cms%2fcore", { signal: AbortSignal.timeout(30000) }).then((response) => { if (!response.ok) throw new Error("npm answered " + response.status + " for @goodfellow-cms/core."); return response.json(); }).then((packument) => { const published = Date.parse(((packument || {}).time || {})[release]); if (Number.isNaN(published)) throw new Error("npm gives no publish time for @goodfellow-cms/core " + release + "."); console.log(release + " " + new Date(published + 24 * 60 * 60 * 1000).toISOString()); }).catch((error) => { console.error(error.message); process.exit(1); });'') || exit 1'
     - 'core="${release% *}"; before="${release#* }"'
-    - 'mkdir -p "/tmp/goodfellow-runner"'
-    - '(cd "/tmp/goodfellow-runner" && npm install --prefix . --no-save --no-package-lock --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ --before="$before" "@goodfellow-cms/core@$core")'
+    - 'mkdir -p "$runner"'
+    - '(cd "$runner" && npm install --prefix . --userconfig=/dev/null --cache="$runner/.npm" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ --before="$before" "@goodfellow-cms/core@$core")'
     - "npm ci --ignore-scripts"
-    - 'node "/tmp/goodfellow-runner/node_modules/@goodfellow-cms/core/bin/goodfellow-task.js" --description goodfellow-task.json --out goodfellow-task-result.json'
+    - 'node "$runner/node_modules/@goodfellow-cms/core/bin/goodfellow-task.js" --description goodfellow-task.json --out goodfellow-task-result.json'
   artifacts:
     paths: [goodfellow-task-result.json]
     expire_in: 1 hour

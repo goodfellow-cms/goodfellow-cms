@@ -138,7 +138,8 @@ export function gitlabPublishJob({ rules, unpublished, lockfile = false }: Publi
       home="$(mktemp -d)"
       key="$home/key"
       trap 'rm -f "$key" "$home/known_hosts"; rmdir "$home" 2>/dev/null' EXIT
-      run() { env -i HOME="$home" GIT_CONFIG_NOSYSTEM=1 PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
+      # Every git command here, the lockfile's commit among them, runs with no hooks, whatever config says.
+      run() { env -i HOME="$home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
       if [ -f ${PUBLISH_PATCH} ] && [ ! -L ${PUBLISH_PATCH} ] && [ -s ${PUBLISH_PATCH} ]; then
         run git -c core.hooksPath=/dev/null -c user.name="Goodfellow" -c user.email=publish@goodfellow.invalid am ${PUBLISH_PATCH}
         # The commits were made where the site's code ran, so only what an update or a lockfile changes is published.
@@ -161,7 +162,7 @@ export function gitlabPublishJob({ rules, unpublished, lockfile = false }: Publi
         else
           check=accept-new
         fi
-        run GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=$check -o UserKnownHostsFile=$home/known_hosts -p \${CI_SERVER_SHELL_SSH_PORT:-22}" git -c core.hooksPath=/dev/null push "git@\${CI_SERVER_SHELL_SSH_HOST:-$CI_SERVER_HOST}:\${CI_PROJECT_PATH}.git" "HEAD:refs/heads/$CI_COMMIT_BRANCH"
+        run GIT_SSH_COMMAND="ssh -i '$key' -o IdentitiesOnly=yes -o StrictHostKeyChecking=$check -o UserKnownHostsFile='$home/known_hosts' -p \${CI_SERVER_SHELL_SSH_PORT:-22}" git -c core.hooksPath=/dev/null push "git@\${CI_SERVER_SHELL_SSH_HOST:-$CI_SERVER_HOST}:\${CI_PROJECT_PATH}.git" "HEAD:refs/heads/$CI_COMMIT_BRANCH"
 ${unpublished ? `      else\n${unpublished}` : ""}      fi
   rules:
 ${rules}`;
