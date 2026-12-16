@@ -1,9 +1,9 @@
 /**
- * An answer's text, read no further than `limit` bytes: `undefined` for a
- * larger one, which is given up on there, so an address someone else chose
- * can't keep the worker reading.
+ * An answer's or a request's text, read no further than `limit` bytes:
+ * `undefined` for a larger one, which is given up on there, so an address
+ * someone else chose, or someone sending to the worker, can't keep it reading.
  */
-export async function boundedText(response: Response, limit: number): Promise<string | undefined> {
+export async function boundedText(response: Response | Request, limit: number): Promise<string | undefined> {
   if (Number(response.headers.get("content-length")) > limit) {
     await response.body?.cancel();
     return undefined;

@@ -15,7 +15,6 @@
  */
 import type { Data } from "@puckeditor/core";
 import { Marked } from "marked";
-import { parse as parseYaml } from "yaml";
 import {
   collectionFileChange,
   entryFileChange,
@@ -29,7 +28,7 @@ import type { Collection } from "./content/collections.js";
 import { choiceSlug } from "./content/collections.js";
 import { SUMMARY_LENGTH } from "./content/entry-details.js";
 import { allPages, type SiteContent } from "./content/load.js";
-import { isSafeUrl } from "./content/markdown.js";
+import { isSafeUrl, parseFrontMatter } from "./content/markdown.js";
 import { mediaKind, uploadName } from "./content/media-files.js";
 import {
   entryAddress,
@@ -265,7 +264,7 @@ function readMarkdown(file: string, text: string): ReadFile {
   const body = text.slice(match[0].length).trim();
   if (toml) return { file, front: simpleToml(toml[1] ?? ""), body, broken: false };
   try {
-    const front = parseYaml(match[1] ?? "") ?? {};
+    const front = parseFrontMatter(match[1] ?? "") ?? {};
     if (typeof front !== "object" || Array.isArray(front)) return { file, front: {}, body, broken: true };
     return { file, front: front as Record<string, unknown>, body, broken: false };
   } catch {

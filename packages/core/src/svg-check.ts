@@ -8,7 +8,7 @@
  * declaration, prefixed elements, other namespaces) makes it unclean.
  */
 import type { AnyNode, Element } from "domhandler";
-import { parseDocument } from "htmlparser2";
+import { parseDocument, Tokenizer } from "htmlparser2";
 // From the main entry, which the server's and Node's builds share rather than bundling copies of.
 import {
   cleanedSvgAttribute,
@@ -81,6 +81,55 @@ function textOf(node: AnyNode): string {
   return "children" in node ? (node.children as AnyNode[]).map(textOf).join("") : "";
 }
 
+/** How deeply an SVG's elements may nest: drawings nest a few dozen deep at most. */
+export const MAX_SVG_DEPTH = 256;
+
+/**
+ * Whether a file's elements nest deeper than `MAX_SVG_DEPTH`, counted from htmlparser2's tokens, which take time in
+ * step with the file's length, before its parser, which takes longer the deeper they nest. Tags close as its parser
+ * closes them in XML: a self-closing one at once, and a closing one together with any opened since its own opening
+ * tag, where that's still open.
+ */
+function nestsTooDeeply(text: string): boolean {
+  const open: string[] = [];
+  let name = "";
+  let tooDeep = false;
+  const ignore = () => {};
+  const tokenizer = new Tokenizer(
+    { xmlMode: true, decodeEntities: true },
+    {
+      onopentagname(start, end) {
+        name = text.slice(start, end);
+      },
+      onopentagend() {
+        if (tooDeep) return;
+        open.push(name);
+        if (open.length > MAX_SVG_DEPTH) tooDeep = true;
+      },
+      onclosetag(start, end) {
+        if (tooDeep) return;
+        const at = open.lastIndexOf(text.slice(start, end));
+        if (at !== -1) open.length = at;
+      },
+      onselfclosingtag: ignore,
+      onattribdata: ignore,
+      onattribentity: ignore,
+      onattribend: ignore,
+      onattribname: ignore,
+      oncdata: ignore,
+      oncomment: ignore,
+      ondeclaration: ignore,
+      onend: ignore,
+      onprocessinginstruction: ignore,
+      ontext: ignore,
+      ontextentity: ignore,
+    },
+  );
+  tokenizer.write(text);
+  tokenizer.end();
+  return tooDeep;
+}
+
 /**
  * Whether an SVG keeps only what draws it, as `cleanSvg()` would leave it:
  * one `svg` root in SVG's namespace, and nothing outside it but the XML
@@ -89,6 +138,7 @@ function textOf(node: AnyNode): string {
 export function isCleanSvg(text: string): boolean {
   // A doctype could declare entities, which only the browser's parser would expand.
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) return false;
+  if (nestsTooDeeply(text)) return false;
   const doc = parseDocument(text, { xmlMode: true, decodeEntities: true });
   const roots = doc.children.filter((node) => {
     if (node.type === "text") return node.data.trim() !== "";
