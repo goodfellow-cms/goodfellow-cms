@@ -159,7 +159,13 @@ async function draw() {
   await act(async () => {
     root.render(
       <Form
-        initial={{ provider: "custom", model: "", apiKey: "key", baseUrl: "https://ai.example.org/v1", remember: false }}
+        initial={{
+          provider: "custom",
+          model: "",
+          apiKey: "key",
+          baseUrl: "https://ai.example.org/v1",
+          remember: false,
+        }}
       />,
     );
   });
