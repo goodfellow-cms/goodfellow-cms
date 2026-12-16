@@ -253,11 +253,19 @@ describe("reading imported Markdown", () => {
     run();
     return performance.now() - started;
   };
+  /**
+   * How many times longer `run` takes for four times the text, at its quickest of three tries each, which a machine's
+   * speed doesn't change: about 4 in step with the text's length, and 16 for time that grows with its square.
+   */
+  const growth = (run: (count: number) => void, count: number) => {
+    const quickest = (times: number) => Math.min(...[0, 1, 2].map(() => timed(() => run(times))));
+    return quickest(count * 4) / quickest(count);
+  };
 
   it("takes time in step with a file's length, whatever's in it", () => {
     const same = (address: string) => address;
-    expect(timed(() => rewriteMarkdown("[".repeat(200_000), same, same))).toBeLessThan(2_000);
-    expect(timed(() => rewriteMarkdown("[a\n".repeat(100_000), same, same))).toBeLessThan(2_000);
+    expect(growth((count) => rewriteMarkdown("[".repeat(count), same, same), 10_000)).toBeLessThan(8);
+    expect(growth((count) => rewriteMarkdown("[a\n".repeat(count), same, same), 5_000)).toBeLessThan(8);
     expect(timed(() => hasTemplateCode("{{<".repeat(100_000)))).toBeLessThan(500);
     expect(timed(() => hasTemplateCode("{%".repeat(100_000)))).toBeLessThan(500);
     expect(timed(() => hasHtmlTag("<a".repeat(100_000)))).toBeLessThan(500);
