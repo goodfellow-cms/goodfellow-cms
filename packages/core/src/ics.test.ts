@@ -111,20 +111,65 @@ describe("writing calendar files", () => {
 describe("reading calendar files", () => {
   const window = { from: "2026-10-01", to: "2026-12-31" };
 
-  it("stops reading a file's repeats once it has read enough", () => {
-    const events = Array.from({ length: 30 }, (_, index) =>
+  it("stops reading a file's repeats once it has read enough, keeping the cheapest to follow and the earliest", () => {
+    const event = (uid: string, start: string, summary: string, rule?: string) =>
       [
         "BEGIN:VEVENT",
-        `UID:every-minute-${index}`,
+        `UID:${uid}`,
         "DTSTAMP:20261001T000000Z",
-        "DTSTART:20261001T000000Z",
-        "RRULE:FREQ=MINUTELY",
-        "SUMMARY:Often",
+        `DTSTART:${start}`,
+        ...(rule ? [`RRULE:${rule}`] : []),
+        `SUMMARY:${summary}`,
         "END:VEVENT",
-      ].join("\r\n"),
-    );
+      ].join("\r\n");
+    const events = [
+      // Every minute from before the dates shown, more than one event's repeats are followed for.
+      ...Array.from({ length: 10 }, (_, index) =>
+        event(`before-${index}`, "20260901T000000Z", "Before", "FREQ=MINUTELY"),
+      ),
+      ...Array.from({ length: 20 }, (_, index) =>
+        event(`often-${index}`, "20261001T000000Z", "Often", "FREQ=MINUTELY"),
+      ),
+      event("early", "20261001T000000Z", "Early service"),
+      event("prayer", "20261001T060000Z", "Morning prayer", "FREQ=DAILY"),
+    ];
     const text = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Test//EN", ...events, "END:VCALENDAR", ""].join("\r\n");
-    expect(readCalendar(text, { ...window, timeZone: "UTC" }).length).toBeLessThanOrEqual(10_000);
+    const found = readCalendar(text, { ...window, timeZone: "UTC" });
+    expect(found).toHaveLength(10_000);
+    expect(found[0]).toMatchObject({ start: "2026-10-01T00:00" });
+    expect(found.find(({ title }) => title === "Early service")).toBeDefined();
+    expect(found.find(({ title }) => title === "Morning prayer")).toMatchObject({ start: "2026-10-01T06:00" });
+  }, 120_000);
+
+  it("reads changed occurrences whose event the file leaves out, even ones that repeat", () => {
+    const text = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Test//EN",
+      "BEGIN:VEVENT",
+      "UID:choir",
+      "DTSTAMP:20261001T000000Z",
+      "RECURRENCE-ID:20261005T180000Z",
+      "DTSTART:20261005T190000Z",
+      "RRULE:FREQ=WEEKLY;COUNT=3",
+      "SUMMARY:Choir",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:choir",
+      "DTSTAMP:20261001T000000Z",
+      "RECURRENCE-ID:20261012T190000Z",
+      "DTSTART:20261012T200000Z",
+      "SUMMARY:Choir, later",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
+    expect(readCalendar(text, { ...window, timeZone: "UTC" }).map(({ start, title }) => [start, title])).toEqual([
+      ["2026-10-05T19:00", "Choir"],
+      ["2026-10-12T19:00", "Choir"],
+      ["2026-10-12T20:00", "Choir, later"],
+      ["2026-10-19T19:00", "Choir"],
+    ]);
   });
 
   it("reads back what it writes", () => {

@@ -377,21 +377,55 @@ function textOf(event: ICAL.Event, name: string): string | undefined {
 
 /** How many repeats a calendar file's events are followed for in all, so a file with many repeating events can't hold up a build. */
 const MAX_FEED_STEPS = 200_000;
-/** How many occurrences are read from one calendar file at most. */
+/** How many occurrences are read from one calendar file at most: the earliest. */
 const MAX_FEED_OCCURRENCES = 10_000;
+
+/** Roughly how many seconds apart a rule's repeats are, before its `BY` parts, to follow cheap rules first. */
+const REPEAT_SECONDS: Record<string, number> = {
+  SECONDLY: 1,
+  MINUTELY: 60,
+  HOURLY: 3600,
+  DAILY: 86_400,
+  WEEKLY: 604_800,
+  MONTHLY: 2_629_746,
+  YEARLY: 31_556_952,
+};
+
+/**
+ * Roughly how many repeats an event takes to follow up to `stop`, from its start: how far that is over how often it
+ * repeats.
+ */
+function repeatCost(event: ICAL.Event, stop: number): number {
+  try {
+    const rule = event.component.getFirstPropertyValue("rrule") as ICAL.Recur | null;
+    const every = (REPEAT_SECONDS[rule?.freq ?? ""] ?? 1) * Math.max(1, rule?.interval ?? 1);
+    return Math.max(0, stop / 1000 - event.startDate.toUnixTime()) / every;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+function earliestFirst(a: FeedOccurrence, b: FeedOccurrence): number {
+  return a.start.localeCompare(b.start) || a.title.localeCompare(b.title);
+}
 
 /**
  * The events in a calendar file between two dates, in the site's time zone,
  * oldest first. Repeats, skipped dates, changed and cancelled occurrences are
- * followed. Anything a feed says that can't be read is left out, and so is
- * whatever's past `MAX_FEED_STEPS` repeats or `MAX_FEED_OCCURRENCES` occurrences.
+ * followed. Anything a feed says that can't be read is left out. A file is
+ * followed for `MAX_FEED_STEPS` repeats in all, counting those before the dates:
+ * events that don't repeat first, then repeating ones, those with the fewest
+ * repeats to follow first, so a file with many leaves out the costliest. Of what's
+ * found, the earliest `MAX_FEED_OCCURRENCES` are kept.
  */
 export function readCalendar(text: string, options: FeedOptions): FeedOccurrence[] {
   const siteZone = isTimeZone(options.timeZone) ? options.timeZone : undefined;
   // A day either side, since moving to the site's time zone can change an occurrence's date.
   const stop = zonedInstant(addDays(options.to, 2), siteZone).getTime();
   const years: [number, number] = [Number(options.from.slice(0, 4)) - 1, Number(options.to.slice(0, 4)) + 1];
-  const found: FeedOccurrence[] = [];
+  let found: FeedOccurrence[] = [];
+  // Once more than enough are found, the latest start kept, since later ones would go.
+  let latest: string | undefined;
   let steps = 0;
 
   for (const calendar of parseCalendars(text)) {
@@ -406,8 +440,8 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
         (event.isRecurrenceException() ? changes : events).push(event);
       } catch {}
     }
-    // Changed occurrences replace the ones their RECURRENCE-ID names; ones without their event stand alone.
-    // The first repeating event with each UID, as a list's find would give.
+    // Changed occurrences replace the ones their RECURRENCE-ID names, in the first repeating event with their UID; ones
+    // without their event stand alone, since ical.js can't relate one changed occurrence to another.
     const repeating = new Map<string, ICAL.Event>();
     for (const event of events) if (event.isRecurring() && !repeating.has(event.uid)) repeating.set(event.uid, event);
     for (const change of changes) {
@@ -417,9 +451,9 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
     }
 
     const add = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time) => {
-      if (found.length >= MAX_FEED_OCCURRENCES) return;
       if (textOf(item, "status")?.toUpperCase() === "CANCELLED") return;
       const first = siteTime(start, siteZone);
+      if (latest !== undefined && first > latest) return;
       // An all-day event's end is the day after its last day.
       const last = start.isDate && end.isDate ? addDays(siteTime(end, siteZone), -1) : siteTime(end, siteZone);
       const ends = last > first ? last : undefined;
@@ -437,10 +471,20 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
         ...(description && { description }),
         ...(url && /^https?:\/\//i.test(url) && { url }),
       });
+      // Kept to the earliest, now and then, rather than for each one.
+      if (found.length >= 2 * MAX_FEED_OCCURRENCES) {
+        found = found.sort(earliestFirst).slice(0, MAX_FEED_OCCURRENCES);
+        latest = found.at(-1)?.start;
+      }
     };
 
-    for (const event of events) {
-      if (steps >= MAX_FEED_STEPS || found.length >= MAX_FEED_OCCURRENCES) break;
+    const once = events.filter((event) => !safely(() => event.isRecurring(), true));
+    const costs = new Map(events.map((event) => [event, repeatCost(event, stop)]));
+    const repeats = events
+      .filter((event) => safely(() => event.isRecurring(), true))
+      .sort((a, b) => (costs.get(a) ?? 0) - (costs.get(b) ?? 0));
+    for (const event of [...once, ...repeats]) {
+      if (steps >= MAX_FEED_STEPS) break;
       try {
         if (!event.isRecurring()) {
           steps++;
@@ -460,5 +504,14 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
       }
     }
   }
-  return found.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+  return found.sort(earliestFirst).slice(0, MAX_FEED_OCCURRENCES);
+}
+
+/** What `read` gives, or `fallback` where it throws. */
+function safely<T>(read: () => T, fallback: T): T {
+  try {
+    return read();
+  } catch {
+    return fallback;
+  }
 }

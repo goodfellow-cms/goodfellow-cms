@@ -214,6 +214,15 @@ describe("appApi", () => {
     expect(sent).toBeLessThan(100);
   });
 
+  it("asks for an object where a body is JSON but no object", async () => {
+    const { call } = setup();
+    for (const body of ["null", "[]", "42"]) {
+      const answer = await call("files", { method: "POST", headers: { "content-type": "application/json" }, body });
+      expect(answer.status).toBe(400);
+      expect(await answer.json()).toMatchObject({ message: "Send an object." });
+    }
+  });
+
   it("says who's signed in, or where to sign in", async () => {
     const { call, signIn } = setup();
     expect(await (await call("session")).json()).toEqual({

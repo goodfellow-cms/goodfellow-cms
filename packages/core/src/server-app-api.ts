@@ -324,13 +324,14 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) throw new BadRequest("Send JSON.");
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) throw new BadRequest("That's too large.");
   const text = await limitedText(request);
+  let body: unknown;
   try {
-    const body = JSON.parse(text) as unknown;
-    if (typeof body !== "object" || body === null) throw new BadRequest("Send an object.");
-    return body as Record<string, unknown>;
+    body = JSON.parse(text);
   } catch {
     throw new BadRequest("That isn't JSON.");
   }
+  if (typeof body !== "object" || body === null || Array.isArray(body)) throw new BadRequest("Send an object.");
+  return body as Record<string, unknown>;
 }
 
 /**

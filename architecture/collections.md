@@ -218,8 +218,9 @@ Detailed reference for collections, sourced collections, synced blocks, calendar
   `DURATION`; it adds a `VTIMEZONE` from `Intl` for zones a feed names but doesn't describe, leaves out cancellations,
   and moves times into the site's zone. ical.js moves a yearly February 29 to March 1 in other years, so `repeatRule()`
   and `keepLeapDay()` spell such rules out (`BYMONTH=2;BYMONTHDAY=29`). It follows no more than `MAX_FEED_STEPS` repeats
-  and reads no more than `MAX_FEED_OCCURRENCES` occurrences from one file, and `fetchFeed()` keeps up to
-  `FEED_CACHE_SIZE` feeds for `FEED_CACHE_MS`. A feed that can't be read leaves the page without it, with a warning.
+  from one file, events that don't repeat first, then repeating ones by `repeatCost()`, cheapest first, and keeps its
+  earliest `MAX_FEED_OCCURRENCES` occurrences, and `fetchFeed()` keeps up to `FEED_CACHE_SIZE` feeds for
+  `FEED_CACHE_MS`. A feed that can't be read leaves the page without it, with a warning.
 - **The admin panel** edits events with `EventField` (`event-field.tsx`), which the AI assistant fills in through the
   `event` hint (`AiFieldHint`): `start` and `end`, checked with `eventValueProblem()`, while `toValues()` keeps the
   event's `repeat`, or the whole event where the new times don't fit it. New collections can start from

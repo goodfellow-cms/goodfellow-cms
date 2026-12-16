@@ -252,6 +252,35 @@ describe("Calendar", () => {
     expect(fetcher).toHaveBeenCalledTimes(61);
   });
 
+  it("drops the calendar read longest ago first, and keeps one read again after a failed read", async () => {
+    const empty = () => new Response("BEGIN:VCALENDAR\r\nEND:VCALENDAR");
+    let fail: (error: Error) => void = () => {};
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith("/slow.ics") && fetcher.mock.calls.length === 1
+        ? new Promise<Response>((_, reject) => {
+            fail = reject;
+          })
+        : empty(),
+    );
+    const read = (name: string) =>
+      fetchFeed(`https://feeds.example.org/${name}.ics`, fetcher as unknown as typeof fetch);
+    const slow = read("slow");
+    for (let index = 0; index < 50; index++) await read(`${index}`);
+    // Read again, the one read before the rest is kept when another comes.
+    await read("0");
+    const calls = fetcher.mock.calls.length;
+    await read("50");
+    await read("0");
+    expect(fetcher).toHaveBeenCalledTimes(calls + 1);
+    // The slow read was dropped, then read again; its failing doesn't drop the new one.
+    await read("slow");
+    fail(new Error("gone"));
+    await expect(slow).rejects.toThrow();
+    const before = fetcher.mock.calls.length;
+    await read("slow");
+    expect(fetcher).toHaveBeenCalledTimes(before);
+  });
+
   it("reads another calendar's events, and builds without them if it can't", async () => {
     const feed = [
       "BEGIN:VCALENDAR",
