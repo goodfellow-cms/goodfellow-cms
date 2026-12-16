@@ -1,4 +1,4 @@
-import { brokerCalls, type GitBackend } from "@goodfellow-cms/core";
+import { brokerCalls, type GitBackend, installedPluginsIndex, withDependency } from "@goodfellow-cms/core";
 import { describe, expect, it } from "vitest";
 import { decide } from "./policy.js";
 
@@ -29,21 +29,39 @@ describe("what the broker asks before making a call", () => {
     const entry = (release: string) => ({
       release,
       installed: "2026-10-25",
-      manifest: { version: 1, title: "Guestbook", permissions: { connect: ["https://guestbook.example.com"] } },
+      manifest: {
+        version: 1 as const,
+        title: "Guestbook",
+        permissions: { connect: ["https://guestbook.example.com"] },
+      },
     });
-    const record = (plugins: Record<string, unknown>) => JSON.stringify({ version: 1, plugins });
+    const record = (plugins: Record<string, ReturnType<typeof entry>>) => JSON.stringify({ version: 1, plugins });
+    const index = (plugins: Record<string, ReturnType<typeof entry>>) => installedPluginsIndex({ version: 1, plugins });
+    const was = { "goodfellow-plugin-guestbook": entry("1.0.0"), "goodfellow-plugin-old": entry("2.0.0") };
+    const next = { "goodfellow-plugin-guestbook": entry("1.1.0") };
+    const packageJson = JSON.stringify({
+      name: "site",
+      dependencies: { "goodfellow-plugin-guestbook": "1.0.0", "goodfellow-plugin-old": "2.0.0", next: "16.0.0" },
+    });
     const target = {
       read: async (path: string) =>
         path === "plugins/installed/installed.json"
-          ? record({ "goodfellow-plugin-guestbook": entry("1.0.0"), "goodfellow-plugin-old": entry("2.0.0") })
-          : undefined,
+          ? record(was)
+          : path === "plugins/installed/index.ts"
+            ? index(was)
+            : path === "package.json"
+              ? packageJson
+              : undefined,
     };
+    const installed = withDependency(
+      withDependency(packageJson, "goodfellow-plugin-guestbook", "1.1.0"),
+      "goodfellow-plugin-old",
+      undefined,
+    );
     const changes = [
-      { path: "package.json", content: "{}" },
-      {
-        path: "plugins/installed/installed.json",
-        content: record({ "goodfellow-plugin-guestbook": entry("1.1.0") }),
-      },
+      { path: "package.json", content: installed },
+      { path: "plugins/installed/installed.json", content: record(next) },
+      { path: "plugins/installed/index.ts", content: index(next) },
     ];
     expect(await decide({ path: "write", args: [changes], target }, SITE)).toEqual({
       action: "ask",
@@ -53,9 +71,28 @@ describe("what the broker asks before making a call", () => {
           installed: [{ name: "goodfellow-plugin-guestbook", ...entry("1.1.0") }],
           removed: ["goodfellow-plugin-old"],
         },
-        { kind: "code", paths: ["package.json", "plugins/installed/installed.json"] },
+        {
+          kind: "code",
+          paths: ["package.json", "plugins/installed/installed.json", "plugins/installed/index.ts"],
+        },
       ],
     });
+
+    // Refused where what builds install or check isn't what the record names, which the question would show.
+    const refused = { action: "refuse", paths: ["plugins/installed/installed.json"], reason: "plugins" };
+    const other = { ...next, "goodfellow-plugin-other": entry("1.0.0") };
+    const withIndex = (text: string) =>
+      changes.map((change) => (change.path.endsWith("index.ts") ? { ...change, content: text } : change));
+    expect(await decide({ path: "write", args: [withIndex(index(other))], target }, SITE)).toEqual(refused);
+    expect(await decide({ path: "write", args: [changes.slice(0, 2)], target }, SITE)).toEqual(refused);
+    const withPackage = (text: string) =>
+      changes.map((change) => (change.path === "package.json" ? { ...change, content: text } : change));
+    const extra = withDependency(installed, "goodfellow-plugin-other", "1.0.0");
+    expect(await decide({ path: "write", args: [withPackage(extra)], target }, SITE)).toEqual(refused);
+    const older = withDependency(installed, "goodfellow-plugin-guestbook", "1.0.0");
+    expect(await decide({ path: "write", args: [withPackage(older)], target }, SITE)).toEqual(refused);
+    const scripts = JSON.stringify({ ...JSON.parse(installed), scripts: { build: "node x.js" } });
+    expect(await decide({ path: "write", args: [withPackage(scripts)], target }, SITE)).toEqual(refused);
   });
 
   it("asks about a theme installed before it's three days old, naming where it says it was built", async () => {

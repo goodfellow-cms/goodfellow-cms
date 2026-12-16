@@ -232,12 +232,13 @@ for repo-wide rules.
   `unapproved()`) for a plugin asking for more than its record, so the site never loads with it. `plugins/installed/` is
   in `EDITABLE_FOLDERS`.
 - **Where:** `useAdmin().pluginInstalls` is `publish` at a checked admin address or with a token broker (whose dialog
-  names the plugins a publish installs and what they ask, `pluginQuestion()` in the broker's `policy.ts`), `review` on
-  full-stack sites for owners (`Account.review`, `appServer().review()`, the app API's `review` route, which takes only
-  `isPluginInstallPath()` files, opens a draft and submits it, and refuses `plugins/installed/` in `write`), and nothing
-  elsewhere. Installs also wait for the site's setup to write the lockfile (`writesLockfile()` on its workflows): the
-  starters' `deploy.yml` (`githubLockfileJobs()` in core's `lockfile-setup.ts`: `lockfile` writes it with
-  `LOCKFILE_COMMAND`, `npm install --package-lock-only --ignore-scripts --before=…`, when `LOCKFILE_CHECK` finds
+  names the plugins a publish installs and what they ask, `pluginQuestion()` in the broker's `policy.ts`, and refuses a
+  record that `plugins/installed/index.ts` or `package.json`'s dependencies don't match, `pluginFilesFit()`), `review`
+  on full-stack sites for owners (`Account.review`, `appServer().review()`, the app API's `review` route, which takes
+  only `isPluginInstallPath()` files, opens a draft and submits it, and refuses `plugins/installed/` in `write`), and
+  nothing elsewhere. Installs also wait for the site's setup to write the lockfile (`writesLockfile()` on its
+  workflows): the starters' `deploy.yml` (`githubLockfileJobs()` in core's `lockfile-setup.ts`: `lockfile` writes it
+  with `LOCKFILE_COMMAND`, `npm install --package-lock-only --ignore-scripts --before=…`, when `LOCKFILE_CHECK` finds
   `package.json` names what `package-lock.json` doesn't, in its root's entry or as an entry of its own, and
   `publish-lockfile` publishes it, running none of the site's code, once `LOCKFILE_REGISTRY_CHECK` finds it takes new
   packages only from `UPDATE_REGISTRY` (GitLab's step runs it too); the starters' GitHub Pages setups check it first in

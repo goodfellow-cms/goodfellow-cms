@@ -8,7 +8,10 @@ import {
   type FileChange,
   type GitBackend,
   INSTALLED_PLUGINS_FILE,
+  INSTALLED_PLUGINS_INDEX,
   type InstalledPlugin,
+  type InstalledPlugins,
+  installedPluginsIndex,
   isCommitId,
   isPlainPath,
   limitsContent,
@@ -65,7 +68,11 @@ export type BrokerDecision =
   | { action: "allow"; args?: unknown[] }
   /** `args`, where given, are what the call is made with in place of the admin panel's. */
   | { action: "ask"; questions: BrokerQuestion[]; args?: unknown[] }
-  | { action: "refuse"; paths: string[]; reason: "workflow" | "limits" | "unknown" | "editor" | "read" | "domain" };
+  | {
+      action: "refuse";
+      paths: string[];
+      reason: "workflow" | "limits" | "unknown" | "editor" | "read" | "domain" | "plugins";
+    };
 
 /** Calls that publish a set of changes, by their path in the backend. */
 const WRITES = new Set(["write", "draft.store.write"]);
@@ -200,27 +207,73 @@ function changeText(change: FileChange | undefined): string | undefined {
 }
 
 /**
+ * Whether the files builds take the plugins from say what the record says: `plugins/installed/index.ts` is the one
+ * `installedPluginsIndex()` writes for it, and where `package.json` changes, only its dependencies on the plugins the
+ * record installs, updates or removes change, to their releases.
+ */
+async function pluginFilesFit(
+  changes: readonly FileChange[],
+  read: ((path: string) => Promise<string | undefined>) | undefined,
+  before: InstalledPlugins["plugins"],
+  next: InstalledPlugins["plugins"],
+): Promise<boolean> {
+  const changed = (path: string) => changes.find((candidate) => candidate.path === path);
+  const index = changed(INSTALLED_PLUGINS_INDEX);
+  const indexText = index ? changeText(index) : await read?.(INSTALLED_PLUGINS_INDEX);
+  if (indexText !== installedPluginsIndex({ version: 1, plugins: next })) return false;
+  const packageJson = changed("package.json");
+  if (!packageJson) return true;
+  try {
+    const was = JSON.parse((await read?.("package.json")) ?? "{}") as Record<string, unknown>;
+    const now = JSON.parse(changeText(packageJson) ?? "") as Record<string, unknown>;
+    const dependencies = (site: Record<string, unknown>) => (site.dependencies ?? {}) as Record<string, unknown>;
+    if (JSON.stringify({ ...was, dependencies: undefined }) !== JSON.stringify({ ...now, dependencies: undefined })) {
+      return false;
+    }
+    const names = new Set([...Object.keys(dependencies(was)), ...Object.keys(dependencies(now))]);
+    for (const name of names) {
+      const release = dependencies(now)[name];
+      if (release === dependencies(was)[name]) continue;
+      const fits = release === undefined ? Boolean(before[name]) && !next[name] : next[name]?.release === release;
+      if (!fits) return false;
+    }
+    return Object.entries(next).every(
+      ([name, plugin]) =>
+        JSON.stringify(before[name]) === JSON.stringify(plugin) || dependencies(now)[name] === plugin.release,
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * What a publish does to the plugins installed from the admin panel, from
  * the record it writes and the one it replaces, read with `read`. Records
- * that can't be read are left to the question about the site's code.
+ * that can't be read are left to the question about the site's code; a record
+ * that the files builds install and check plugins from don't match is refused,
+ * since the question would name plugins the site doesn't build with.
  */
 async function pluginQuestion(
   changes: readonly FileChange[],
   read: ((path: string) => Promise<string | undefined>) | undefined,
-): Promise<BrokerQuestion | undefined> {
+): Promise<BrokerQuestion | "mismatch" | undefined> {
   const content = changeText(changes.find((candidate) => candidate.path === INSTALLED_PLUGINS_FILE));
   if (content === undefined) return undefined;
+  let next: InstalledPlugins["plugins"];
+  let before: InstalledPlugins["plugins"];
   try {
-    const next = parseInstalledPlugins(content).plugins;
-    const before = parseInstalledPlugins(await read?.(INSTALLED_PLUGINS_FILE)).plugins;
-    const installed = Object.entries(next)
-      .filter(([name, plugin]) => JSON.stringify(before[name]) !== JSON.stringify(plugin))
-      .map(([name, plugin]) => ({ name, ...plugin }));
-    const removed = Object.keys(before).filter((name) => !next[name]);
-    return installed.length + removed.length > 0 ? { kind: "plugins", installed, removed } : undefined;
+    next = parseInstalledPlugins(content).plugins;
+    before = parseInstalledPlugins(await read?.(INSTALLED_PLUGINS_FILE)).plugins;
   } catch {
     return undefined;
   }
+  const installed = Object.entries(next)
+    .filter(([name, plugin]) => JSON.stringify(before[name]) !== JSON.stringify(plugin))
+    .map(([name, plugin]) => ({ name, ...plugin }));
+  const removed = Object.keys(before).filter((name) => !next[name]);
+  if (installed.length + removed.length === 0) return undefined;
+  if (!(await pluginFilesFit(changes, read, before, next))) return "mismatch";
+  return { kind: "plugins", installed, removed };
 }
 
 /** The theme a set of changes installs early, if it does, which the broker asks about since it skips the wait. */
@@ -248,6 +301,7 @@ async function questionsFor(
   const kinds = new Map<BrokerConfirmKind, string[]>();
   for (const { path, kind } of check.confirm) kinds.set(kind, [...(kinds.get(kind) ?? []), path]);
   const plugins = await pluginQuestion(changes, read);
+  if (plugins === "mismatch") return { action: "refuse", paths: [INSTALLED_PLUGINS_FILE], reason: "plugins" };
   const theme = themeEarlyQuestion(changes);
   const questions: BrokerQuestion[] = [
     ...(plugins ? [plugins] : []),
