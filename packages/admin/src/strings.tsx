@@ -2432,6 +2432,11 @@ export const defaultStrings = {
   "general.address": "Address",
   "general.phone": "Phone",
   "general.email": "Email",
+  "general.sameAs": "Other profiles",
+  "general.sameAsHint":
+    "Addresses of your organization on other sites (such as GitHub, LinkedIn, or Wikipedia), one per line. Search engines and AI tools use them to recognize your organization.",
+  "general.sameAsInvalid": "Enter full web addresses starting with https:// or http://, one per line.",
+  "general.sameAsTooMany": "List at most 20 profile addresses.",
   "forms.title": "Forms",
   "forms.hint":
     "Where answers to the site's forms go. The form service emails them to you: they're never kept with the site's pages.",

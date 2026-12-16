@@ -208,6 +208,18 @@ export function highlightCode(
   return madeHere(highlighted(shiki, code, language, colors, style));
 }
 
+/** Marks `<pre>` with `data-language` and `<code>` with `language-<lang>` so tools and AI agents keep the language. */
+function languageTransformer(lang: CodeLanguage): ShikiTransformer {
+  return {
+    pre(node) {
+      node.properties["data-language"] = lang;
+    },
+    code(node) {
+      this.addClassToHast(node, `language-${lang}`);
+    },
+  };
+}
+
 function highlighted(
   shiki: HighlighterCore,
   code: string,
@@ -216,22 +228,27 @@ function highlighted(
   style: CodeStyle = codeStyle(undefined),
 ): string {
   const lang = codeLanguage(language) ?? "text";
+  const tagged = languageTransformer(lang);
   if (colors !== "page") {
     const bg = shiki.getTheme(style[colors]).bg;
-    return shiki.codeToHtml(code, { lang, theme: style[colors], transformers: [contrastTransformer(bg)] });
+    return shiki.codeToHtml(code, { lang, theme: style[colors], transformers: [tagged, contrastTransformer(bg)] });
   }
   const lightBg = style.siteBackground
     ? (style.lightBackground ?? DEFAULT_THEME_COLORS.muted)
     : shiki.getTheme(style.light).bg;
   // Light-only sites only need the light colors.
   if (!style.darkMode) {
-    const transformers = [contrastTransformer(lightBg), ...(style.siteBackground ? [siteBackground] : [])];
+    const transformers = [tagged, contrastTransformer(lightBg), ...(style.siteBackground ? [siteBackground] : [])];
     return shiki.codeToHtml(code, { lang, theme: style.light, transformers });
   }
   const darkBg = style.siteBackground
     ? (style.darkBackground ?? DEFAULT_DARK_THEME_COLORS.muted)
     : shiki.getTheme(style.dark).bg;
-  const transformers = [contrastTransformer(lightBg, darkBg), ...(style.siteBackground ? [siteBackground] : [])];
+  const transformers = [
+    tagged,
+    contrastTransformer(lightBg, darkBg),
+    ...(style.siteBackground ? [siteBackground] : []),
+  ];
   // Both themes' colors, as CSS variables for the dark one, which styles.css uses in dark mode.
   return shiki.codeToHtml(code, {
     lang,

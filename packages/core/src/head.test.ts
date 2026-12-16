@@ -128,6 +128,7 @@ describe("link previews", () => {
             fields: [
               { name: "title", label: "Title", type: "text" },
               { name: "date", label: "Date", type: "date" },
+              { name: "updated", label: "Updated", type: "date" },
             ],
           },
           entries: [{ slug: "fair", path: "/news/fair", file: "", content: { version: 1, fields } }],
@@ -141,18 +142,25 @@ describe("link previews", () => {
     content: { version: 1, data: { root: { props: { image: "/media/fair.jpg" } }, content: [] } },
   };
 
-  it("describe a dated item as an article, with its picture's description", () => {
-    expect(pageHead(content({ title: "The fair", date: "2026-06-01" }), fair)).toMatchObject({
+  it("describe a dated item as an article, with its picture's description and updated date", () => {
+    expect(pageHead(content({ title: "The fair", date: "2026-06-01", updated: "2026-06-15" }), fair)).toMatchObject({
       type: "article",
       publishedTime: "2026-06-01",
+      modifiedTime: "2026-06-15",
       socialImageAlt: "Stalls on the lawn",
       locale: "en_US",
     });
     expect(pageHead(content({ title: "The fair" }), fair)).toMatchObject({ type: "website" });
   });
 
-  it("list pages in the sitemap at the addresses canonical links give", () => {
+  it("list pages in the sitemap at the addresses canonical links give, with lastModified when dated", () => {
     expect(sitemapPages(content({ title: "The fair" }), [fair])).toEqual([{ url: "https://example.org/news/fair/" }]);
+    expect(sitemapPages(content({ title: "The fair", date: "2026-06-01" }), [fair])).toEqual([
+      { url: "https://example.org/news/fair/", lastModified: "2026-06-01" },
+    ]);
+    expect(sitemapPages(content({ title: "The fair", date: "2026-06-01", updated: "2026-06-15" }), [fair])).toEqual([
+      { url: "https://example.org/news/fair/", lastModified: "2026-06-15" },
+    ]);
   });
 });
 

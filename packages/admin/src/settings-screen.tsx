@@ -59,7 +59,7 @@ import { filledRedirects, RedirectsEditor } from "./redirects-editor.js";
 import { type SettingsSection, sectionId, useUnsavedChanges } from "./router.js";
 import { useSignInExposed } from "./security-screen.js";
 import { describeContrast } from "./site-checks.js";
-import { type StringKey, useStrings } from "./strings.js";
+import { type StringKey, type Translate, useStrings } from "./strings.js";
 import { usePreviewScheme } from "./theme.js";
 import { Button, ErrorMessage, Field, PublishedNotice, TextField, useDebounced } from "./ui.js";
 import { useSitePages } from "./use-site-pages.js";
@@ -124,6 +124,9 @@ function cleanSettings(draft: SiteSettings): unknown {
       ? { src: draft.logo.src.trim(), alt: draft.logo.alt, ...(darkLogo && { darkSrc: darkLogo }) }
       : undefined,
     contact: cleanContact(draft.contact),
+    sameAs: draft.sameAs?.map((link) => link.trim()).filter(Boolean).length
+      ? draft.sameAs.map((link) => link.trim()).filter(Boolean)
+      : undefined,
     forms: cleanForms(draft.forms),
     consent: cleanConsent(draft.consent, draft.language),
     theme: {
@@ -299,10 +302,17 @@ function FormsSettings({
 }
 
 /** Validation problems keyed by field path, such as `theme.colors.primary`. */
-function validate(draft: SiteSettings): { settings?: SiteSettings; errors: Record<string, string> } {
+export function validate(draft: SiteSettings): { settings?: SiteSettings; errors: Record<string, string> } {
   const result = siteSettingsSchema.safeParse(cleanSettings(draft));
   if (result.success) return { settings: result.data, errors: {} };
   return { errors: Object.fromEntries(result.error.issues.map((issue) => [issue.path.join("."), issue.message])) };
+}
+
+/** Translated validation message for the `sameAs` profiles field, if any. */
+export function sameAsError(errors: Record<string, string>, t: Translate): string | undefined {
+  if (errors.sameAs) return t("general.sameAsTooMany");
+  if (Object.keys(errors).some((key) => key.startsWith("sameAs."))) return t("general.sameAsInvalid");
+  return undefined;
 }
 
 /**
@@ -461,6 +471,20 @@ function GeneralTab({
         value={draft.contact?.email ?? ""}
         onChange={(email) => onChange({ ...draft, contact: { ...draft.contact, email } })}
       />
+      <Field label={t("general.sameAs")} hint={t("general.sameAsHint")} error={sameAsError(errors, t)}>
+        {(props) => (
+          <textarea
+            {...props}
+            className="gfa-input"
+            rows={3}
+            value={(draft.sameAs ?? []).join("\n")}
+            onChange={(event) => {
+              const lines = event.target.value.split("\n");
+              onChange({ ...draft, sameAs: lines.some((line) => line.trim()) ? lines : undefined });
+            }}
+          />
+        )}
+      </Field>
 
       <FormsSettings forms={draft.forms} error={formsError} onChange={(forms) => onChange({ ...draft, forms })} />
 

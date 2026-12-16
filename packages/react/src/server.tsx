@@ -137,6 +137,7 @@ export function createPageRenderer(config: GoodfellowConfig) {
           {socialImage && socialSize && <meta property="og:image:height" content={String(socialSize.height)} />}
           {socialImage && head.socialImageAlt && <meta property="og:image:alt" content={head.socialImageAlt} />}
           {head.publishedTime && <meta property="article:published_time" content={head.publishedTime} />}
+          {head.modifiedTime && <meta property="article:modified_time" content={head.modifiedTime} />}
           <meta name="twitter:card" content={head.card} />
           {feedLinks(shown).map((feed) => (
             <link key={feed.href} rel="alternate" type="application/rss+xml" title={feed.title} href={feed.href} />

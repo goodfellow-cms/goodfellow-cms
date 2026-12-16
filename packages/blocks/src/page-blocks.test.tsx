@@ -185,3 +185,11 @@ describe("Blocks saved without their settings", () => {
     expect(html).toContain("a &lt;b&gt;bold&lt;/b&gt; claim");
   });
 });
+
+describe("Code", () => {
+  it("tags highlighted code with data-language on pre and language-<lang> on code", async () => {
+    const html = await render([block("Code", "c1", { code: "const x: number = 1;", language: "typescript" })]);
+    expect(html).toContain('data-language="typescript"');
+    expect(html).toMatch(/<code[^>]*class="[^"]*\blanguage-typescript\b[^"]*"/);
+  });
+});

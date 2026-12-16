@@ -34,9 +34,9 @@ A collection's page design has the same settings, which its items' pages share.
 
 Pages carry structured data, in the [schema.org](https://schema.org) vocabulary search engines share, which some of them use to show results in more detail:
 
-- **The home page** describes the site, and the organization behind it, with the logo and the contact details from Site Settings.
+- **The home page** describes the site, and the organization behind it, with the logo, the contact details, and any **Other profiles** (such as GitHub, LinkedIn, or Wikipedia) from Site Settings.
 - **Events** in a [calendar collection](/docs/calendars) are described as events, with when they happen in the site's time zone (the next time, for ones that repeat), where, and their summary.
-- **Dated items**, such as news, in a collection with a date field, are described as articles, with the date, the summary, and the first picture.
+- **Dated items**, such as news, in a collection with a date field, are described as articles, with the date, the summary, and the first picture. Goodfellow takes the publication date from the collection's sort field when it's a date field, or from the first date field when sorting by something else. A second date field named `updated` (or `modified` / `lastupdated` / `datemodified`) sets the article's updated date in structured data, link previews, and the sitemap's `<lastmod>` (sorting by that field instead uses it as the publication date and omits `dateModified`), and a text field named `author` (or `by` / `writer`) names the person who wrote it.
 
 - **Breadcrumbs:** a page with the [Breadcrumbs](/docs/built-in-blocks#breadcrumbs) block describes the way to it from the home page, which search engines can show in place of the page's address.
 - **Questions and answers:** a page with [Questions and answers](/docs/built-in-blocks#questions-and-answers) blocks describes their questions and answers as an `FAQPage`, all of the page's in one. Google shows these only for some well-known government and health sites; other search engines and AI tools read them too.

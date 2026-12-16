@@ -423,6 +423,15 @@ export const siteSettingsSchema = z
         email: z.string().optional(),
       })
       .optional(),
+    /**
+     * Other web addresses that represent the same organization (such as GitHub,
+     * LinkedIn, Wikipedia, or social profiles), written into `Organization.sameAs`
+     * structured data so search engines and AI tools recognize the organization.
+     */
+    sameAs: z
+      .array(z.url({ protocol: /^https?$/ }))
+      .max(20)
+      .optional(),
     /** Where forms' answers go (see `formTarget()`). Web3Forms unless another service is chosen. */
     forms: z
       .object({

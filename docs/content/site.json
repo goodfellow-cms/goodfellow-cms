@@ -13,6 +13,11 @@
     "darkSrc": "/media/logo-dark.svg",
     "src": "/media/logo.svg"
   },
+  "sameAs": [
+    "https://github.com/goodfellow-cms",
+    "https://www.npmjs.com/org/goodfellow-cms",
+    "https://alternativeto.net/software/goodfellow/"
+  ],
   "socialImage": "/media/social.png",
   "theme": {
     "code": {

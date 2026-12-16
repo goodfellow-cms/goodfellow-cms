@@ -35,9 +35,10 @@ export interface PageHead {
   locale: string;
   /** What the shared picture shows: its description from the media library, in the page's language. */
   socialImageAlt?: string;
-  /** `article` for a dated item's page, as its structured data says, with when it was published. */
+  /** `article` for a dated item's page, as its structured data says, with when it was published and updated. */
   type: "website" | "article";
   publishedTime?: string;
+  modifiedTime?: string;
   /**
    * The page in each of the site's languages it has a translation in, itself
    * included, with `x-default` for the main language's, for `hreflang` links:
@@ -198,27 +199,36 @@ export function robotsTxt(settings: Pick<SiteSettings, "url" | "noAiTraining">):
   return `${[...groups, ...sitemap].join("\n\n")}\n`;
 }
 
-/** What link previews say beyond the page's settings: its picture's description, and a dated item's date. */
+/** What link previews say beyond the page's settings: its picture's description, and a dated item's dates. */
 function previewDetails(content: SiteContent, page: Page, head: PageHead): Partial<PageHead> {
   const description = head.socialImage ? content.descriptions?.[head.socialImage] : undefined;
   const alt = description && describedIn(description, content.settings.language);
   const found = page.entry && findEntry(content, page.entry.collection, page.entry.slug);
-  const date =
+  const details =
     found && !found.collection.settings.calendar && dateField(found.collection)
-      ? entryDetails(found.collection, found.entry).date
+      ? entryDetails(found.collection, found.entry)
       : undefined;
-  return { ...(alt && { socialImageAlt: alt }), ...(date && { type: "article" as const, publishedTime: date }) };
+  return {
+    ...(alt && { socialImageAlt: alt }),
+    ...(details?.date && {
+      type: "article" as const,
+      publishedTime: details.date,
+      ...(details.updated && { modifiedTime: details.updated }),
+    }),
+  };
 }
 
-/** One page in a sitemap: its full address and, where it has translations, theirs by language. */
+/** One page in a sitemap: its full address, last-modified date when known, and translations by language. */
 export interface SitemapPage {
   url: string;
+  lastModified?: string;
   alternates?: Record<string, string>;
 }
 
 /**
  * The pages a sitemap lists, once the site's address is set: every page but
  * "Page not found" and pages hidden from search engines, each with its
+ * last-modified date (from a dated item's `updated` or publication date) and
  * translations, as `hreflang` links list them. Takes the site as loaded.
  */
 export function sitemapPages(content: SiteContent, pages: readonly Page[]): SitemapPage[] {
@@ -227,9 +237,11 @@ export function sitemapPages(content: SiteContent, pages: readonly Page[]): Site
   return pages.flatMap((page) => {
     const head = pageHead(content, page);
     if (head.noIndex) return [];
+    const lastModified = head.modifiedTime ?? head.publishedTime;
     return [
       {
         url: pageUrl(content.settings, url, page.path),
+        ...(lastModified && { lastModified }),
         ...(head.alternates && {
           alternates: Object.fromEntries(head.alternates.map(({ language, href }) => [language, href])),
         }),
