@@ -11,8 +11,10 @@ import {
   buildNotes,
   CALENDARS_DIR,
   type ContentSource,
+  CUSTOM_CSS_FILE,
   configAdmin,
   configBroker,
+  customCssBuildProblem,
   editorPolicy,
   FEEDS_DIR,
   loadSiteContent,
@@ -147,6 +149,17 @@ async function builtFontStandIns(root: string): Promise<BuiltFontStandIns> {
   const { theme } = await builtSettings(root);
   const { heading, body } = theme.fonts;
   return { ...(heading && { heading }), ...(body && { body }), standIns: await fontStandIns(theme, { root }) };
+}
+
+/**
+ * Why the site's custom CSS stops Next.js, or `undefined`: the starters'
+ * `app/site.css` imports it for Tailwind, which would load a file that rules
+ * there name, such as `@plugin`'s, which runs one (`customCssBuildProblem()`).
+ * Checked as Next.js reads the config, before its CSS is compiled.
+ */
+function customCssProblem(root: string): string | undefined {
+  const file = join(root, CUSTOM_CSS_FILE);
+  return existsSync(file) ? customCssBuildProblem(readFileSync(file, "utf8")) : undefined;
 }
 
 type Rewrite = Extract<Rewrites, unknown[]>[number];
@@ -513,7 +526,7 @@ export function withGoodfellow(nextConfig: NextConfig = {}, options: GoodfellowN
   const basePath = nextBasePath(nextConfig.basePath ?? process.env.GOODFELLOW_BASE);
   const configFor = async (phase: string): Promise<NextConfig> => {
     // Content kept in a repository of its own has to be put in place before anything reads it.
-    const problem = contentRepositoryProblem(root);
+    const problem = contentRepositoryProblem(root) ?? customCssProblem(root);
     if (problem) throw new Error(problem);
     const config: NextConfig = {
       // Pages are folders (about/index.html), as `goodfellow build` writes them, so /admin/ works for GitLab sign-in.

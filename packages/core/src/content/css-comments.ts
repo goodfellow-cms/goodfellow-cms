@@ -221,3 +221,120 @@ export function cssImageSetStrings(text: string): string[] {
   }
   return values;
 }
+
+/**
+ * At-rules that make Tailwind load a file while it compiles the site's
+ * stylesheet: `@plugin` and `@config` run a JavaScript file in the build,
+ * `@import` and `@reference` read another stylesheet (which may hold either),
+ * and `@source` and `@tailwind` read other files for class names. Custom CSS
+ * is content, which writers who can't change the site's code may write, so
+ * none of them may come from it.
+ */
+const BUILD_AT_RULES = new Set(["plugin", "config", "import", "reference", "source", "tailwind"]);
+
+/**
+ * Whether `@import`'s address, as written, is one Tailwind passes on to
+ * browsers rather than reading itself: it leaves only addresses starting
+ * `http://` or `https://` (in lower case, with no escapes, which it doesn't
+ * read) alone, so anything else is a file it would load.
+ */
+const passedOnImport = (address: string) => /^https?:\/\//.test(address) && !address.includes("\\");
+
+/**
+ * The address `@import` names, read from just after its name: the string, or
+ * the `url()`'s address, quoted or not, or `undefined` where it names neither.
+ */
+function importAddress(text: string, from: number): string | undefined {
+  let at = from;
+  while (/[ \t\n\r\f]/.test(text.charAt(at))) at += 1;
+  const quoted = (start: number) => {
+    const quote = text.charAt(start);
+    if (quote !== '"' && quote !== "'") return undefined;
+    let end = start + 1;
+    while (end < text.length && text.charAt(end) !== quote && !/[\n\r\f]/.test(text.charAt(end))) {
+      end += text.charAt(end) === "\\" ? 2 : 1;
+    }
+    return text.slice(start + 1, end);
+  };
+  const string = quoted(at);
+  if (string !== undefined) return string;
+  const end = nameEnd(text, at);
+  if (text.charAt(end) !== "(" || cssUnescaped(text.slice(at, end)).toLowerCase() !== "url") return undefined;
+  at = end + 1;
+  while (/[ \t\n\r\f]/.test(text.charAt(at))) at += 1;
+  const inUrl = quoted(at);
+  if (inUrl !== undefined) return inUrl;
+  const close = unquotedUrlEnd(text, at) ?? at;
+  return text.slice(at, close - 1).trim();
+}
+
+/**
+ * The at-rules in custom CSS that would make Tailwind load a file in the
+ * site's build (`BUILD_AT_RULES`), such as `@plugin`, which runs one: each
+ * once, with its `@`, in the order found. An `@import` of an `http://` or
+ * `https://` address is left out, since Tailwind leaves it to browsers.
+ * Names are read as browsers and Tailwind could read them, whatever their
+ * case or escapes (`@PLUGIN`, `@\70lugin`), but never inside a comment, a
+ * string or an unquoted `url()`. Reading goes forwards only.
+ */
+export function customCssBuildRules(css: string): string[] {
+  const text = withoutCssComments(css);
+  const found: string[] = [];
+  let at = 0;
+  while (at < text.length) {
+    const char = text.charAt(at);
+    if (char === '"' || char === "'") {
+      at += 1;
+      while (at < text.length) {
+        const inside = text.charAt(at);
+        if (inside === char) {
+          at += 1;
+          break;
+        }
+        if (inside === "\n" || inside === "\r" || inside === "\f") break;
+        at += inside === "\\" ? (text.startsWith("\r\n", at + 1) ? 3 : 2) : 1;
+      }
+      continue;
+    }
+    if (char === "@") {
+      const end = nameEnd(text, at + 1);
+      const name = cssUnescaped(text.slice(at + 1, end)).toLowerCase();
+      at = Math.max(end, at + 1);
+      if (!BUILD_AT_RULES.has(name)) continue;
+      if (name === "import") {
+        const address = importAddress(text, at);
+        if (address !== undefined && passedOnImport(address)) continue;
+      }
+      if (!found.includes(`@${name}`)) found.push(`@${name}`);
+      continue;
+    }
+    if (char === "\\" || isNameChar(char)) {
+      const end = nameEnd(text, at);
+      if (end === at) {
+        at += 2;
+        continue;
+      }
+      const name = text.slice(at, end);
+      at = end;
+      if (text.charAt(end) === "(" && name.length <= 27 && cssUnescaped(name).toLowerCase() === "url") {
+        at = unquotedUrlEnd(text, end + 1) ?? at;
+      }
+      continue;
+    }
+    at += 1;
+  }
+  return found;
+}
+
+/**
+ * Why a build stops for the site's custom CSS (`customCssBuildRules()`), or
+ * `undefined` where it can go on: rules there that load files would let
+ * whoever writes content run code in the build, with its secrets.
+ */
+export function customCssBuildProblem(css: string): string | undefined {
+  const rules = customCssBuildRules(css);
+  if (rules.length === 0) return undefined;
+  const named = rules.length <= 2 ? rules.join(" and ") : `${rules.slice(0, -1).join(", ")}, and ${rules.at(-1) ?? ""}`;
+  const them = rules.length === 1 ? "it" : "them";
+  return `The site's custom CSS (content/styles/custom.css) uses ${named}, which the build doesn't load from content, since whoever writes content could load code into the build with ${them}. Move ${them} into the site's own stylesheet, or take ${them} out of Custom CSS in the admin panel's Site settings.`;
+}

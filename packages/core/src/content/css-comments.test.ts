@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cssImageSetStrings, withoutCssComments } from "./css-comments.js";
+import { cssImageSetStrings, customCssBuildProblem, customCssBuildRules, withoutCssComments } from "./css-comments.js";
 import { themeCssLoads } from "./themes.js";
 
 describe("withoutCssComments", () => {
@@ -48,6 +48,82 @@ describe("withoutCssComments", () => {
   it("lets a theme's checks see the address", () => {
     expect(themeCssLoads("a{b:url(/*);c:url(https://tracker.example/x.png);d:url(*/)}")).toContain(
       "https://tracker.example/x.png",
+    );
+  });
+});
+
+describe("customCssBuildRules", () => {
+  it("finds the rules that make Tailwind load a file in the build, each once", () => {
+    expect(customCssBuildRules('@plugin "../x.mjs";\n.a{color:red}')).toEqual(["@plugin"]);
+    expect(customCssBuildRules('@config "./tailwind.config.js"; @plugin "a"; @plugin "b";')).toEqual([
+      "@config",
+      "@plugin",
+    ]);
+    expect(customCssBuildRules('@reference "./x.css"; @source "../../"; @tailwind utilities;')).toEqual([
+      "@reference",
+      "@source",
+      "@tailwind",
+    ]);
+    // Nested inside another rule, it's read all the same.
+    expect(customCssBuildRules('@media screen { @plugin "./x.js"; }')).toEqual(["@plugin"]);
+  });
+
+  it("reads names whatever their case or escapes", () => {
+    expect(customCssBuildRules('@PLUGIN "./x.js";')).toEqual(["@plugin"]);
+    expect(customCssBuildRules('@\\70lugin "./x.js";')).toEqual(["@plugin"]);
+    expect(customCssBuildRules('@\\000070 lugin "./x.js";')).toEqual(["@plugin"]);
+    expect(customCssBuildRules('@p\\lugin "./x.js";')).toEqual(["@plugin"]);
+    // A comment can't hide one, as Tailwind takes comments out before reading rules.
+    expect(customCssBuildRules('/* note */@plugin/* x */"./x.js";')).toEqual(["@plugin"]);
+  });
+
+  it("leaves names alone inside comments, strings and unquoted url()s", () => {
+    expect(customCssBuildRules('/* @plugin "./x.js"; */ .a{content:"@plugin \\"x\\""}')).toEqual([]);
+    expect(customCssBuildRules(".a{background:url(https://x.example/@plugin.png)}")).toEqual([]);
+    expect(customCssBuildRules(".a{content:'email@source.example'}")).toEqual([]);
+  });
+
+  it("leaves rules that load nothing, and @import of a web address, which Tailwind leaves to browsers", () => {
+    const css = [
+      '@import "https://fonts.googleapis.com/css2?family=Lora";',
+      "@import url(https://fonts.googleapis.com/css2?family=Inter);",
+      "@import url( 'http://example.com/a.css' ) screen;",
+      "@media (min-width: 40rem) { .a { @apply text-lg; } }",
+      "@font-face { font-family: X; src: url(/fonts/x.woff2); }",
+      "@layer base { h1 { color: red; } } @supports (display:grid) {} @keyframes k {} @utility u { color: red; }",
+      "@theme { --color-x: red; } @custom-variant dark (&:is(.dark *));",
+    ].join("\n");
+    expect(customCssBuildRules(css)).toEqual([]);
+  });
+
+  it("refuses @import of anything Tailwind would read as a file", () => {
+    expect(customCssBuildRules('@import "./other.css";')).toEqual(["@import"]);
+    expect(customCssBuildRules("@import url(../x.css);")).toEqual(["@import"]);
+    expect(customCssBuildRules('@import "tailwindcss" source("../../");')).toEqual(["@import"]);
+    // Tailwind leaves only lower-case http:// and https:// alone, with no escapes, which it doesn't read.
+    expect(customCssBuildRules('@import "HTTPS://example.com/a.css";')).toEqual(["@import"]);
+    expect(customCssBuildRules('@import "https\\:\\/\\/example.com/a.css";')).toEqual(["@import"]);
+    expect(customCssBuildRules('@import "//example.com/a.css";')).toEqual(["@import"]);
+    expect(customCssBuildRules("@import;")).toEqual(["@import"]);
+    expect(customCssBuildRules('@\\69mport "./x.css";')).toEqual(["@import"]);
+  });
+
+  it("takes time in proportion to the CSS's length", () => {
+    const start = performance.now();
+    customCssBuildRules(`${"@import ".repeat(20000)}${"url(".repeat(20000)}`);
+    customCssBuildRules("@import url(".repeat(20000));
+    customCssBuildRules(`@import "${"@import '".repeat(20000)}`);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe("customCssBuildProblem", () => {
+  it("names each rule, or says nothing where there's none", () => {
+    expect(customCssBuildProblem(".a{color:red}")).toBeUndefined();
+    expect(customCssBuildProblem('@plugin "x";')).toContain("uses @plugin, which");
+    expect(customCssBuildProblem('@plugin "x"; @config "y";')).toContain("uses @plugin and @config,");
+    expect(customCssBuildProblem('@plugin "x"; @config "y"; @source "z";')).toContain(
+      "uses @plugin, @config, and @source,",
     );
   });
 });
