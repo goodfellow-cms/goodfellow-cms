@@ -262,25 +262,26 @@ describe("reading imported Markdown", () => {
     return performance.now() - started;
   };
   /**
-   * How many times longer `run` takes for sixteen times the text, which a machine's speed doesn't change: about 16 in
-   * step with the text's length, and 256 for time that grows with its square, so a pause or a busy machine can't move
-   * one past the line between them. The text is first made long enough that a run takes 5 ms, so the timer's grain
-   * can't count for much. Each size is then run five times, small and large taking turns, and the quickest of each
-   * counts.
+   * How many times longer `run` takes for 64 times the text: 64 in step with the text's length, and 4,096 for time that
+   * grows with its square. A machine's speed doesn't change that, and the line between them is far enough from both
+   * that a pause, a busy machine or the larger text no longer fitting in a processor's cache, which can make it several
+   * times slower, can't move one past it. The text is first made up to 16 times longer, until a run takes 5 ms, so the
+   * timer's grain can't count for much and the largest text still fits in a string. Each size is then run three times,
+   * small and large taking turns, and the quickest of each counts.
    */
   const growth = (run: (count: number) => void, start: number) => {
     let count = start;
-    while (count < start * 1024 && timed(() => run(count)) < 5) count *= 2;
+    while (count < start * 16 && timed(() => run(count)) < 5) count *= 2;
     let small = Number.POSITIVE_INFINITY;
     let large = Number.POSITIVE_INFINITY;
-    for (let turn = 0; turn < 5; turn++) {
+    for (let turn = 0; turn < 3; turn++) {
       small = Math.min(
         small,
         timed(() => run(count)),
       );
       large = Math.min(
         large,
-        timed(() => run(count * 16)),
+        timed(() => run(count * 64)),
       );
     }
     return large / small;
@@ -293,12 +294,12 @@ describe("reading imported Markdown", () => {
       [(count) => rewriteMarkdown("[a\n".repeat(count), same, same), 1_000],
       [(count) => rewriteMarkdown(`[a](${" ".repeat(count)}x`, same, same), 20_000],
       [(count) => rewriteMarkdown(`[a](x${" ".repeat(count)}"t`, same, same), 20_000],
-      [(count) => hasTemplateCode("{{<".repeat(count)), 100_000],
-      [(count) => hasTemplateCode("{%".repeat(count)), 100_000],
-      [(count) => hasHtmlTag("<a".repeat(count)), 1_000_000],
-      [(count) => withoutTitleHeading(`# a${" ".repeat(count)}b`, "a"), 1_000_000],
+      [(count) => hasTemplateCode("{{<".repeat(count)), 10_000],
+      [(count) => hasTemplateCode("{%".repeat(count)), 10_000],
+      [(count) => hasHtmlTag("<a".repeat(count)), 15_000],
+      [(count) => withoutTitleHeading(`# a${" ".repeat(count)}b`, "a"), 30_000],
     ];
-    for (const [run, count] of checks) expect(growth(run, count)).toBeLessThan(64);
+    for (const [run, count] of checks) expect(growth(run, count)).toBeLessThan(1024);
     // And at the length of a long real file, with time to spare on a slow machine, so one that overflows or runs out of
     // memory there shows.
     expect(timed(() => rewriteMarkdown("[".repeat(200_000), same, same))).toBeLessThan(10_000);
