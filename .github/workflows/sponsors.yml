@@ -1,5 +1,6 @@
 # Keeps the Sponsors list in the README and .github/sponsors.json up to date each day, from GitHub Sponsors, with
-# the SPONSORS_TOKEN secret (a classic token with read:org and read:user from an owner of goodfellow-cms). The
+# the SPONSORS_TOKEN secret (a classic token with read:org and read:user from an owner of goodfellow-cms), saved in
+# the `sponsors` environment, whose deployment branches are limited to master in the repository's settings. The
 # docs site shows the same file, read from master as each page loads, so it needs no new release. master takes
 # changes only through pull requests, so a change goes in a pull request of its own, merged at once; that needs
 # "Allow GitHub Actions to create and approve pull requests" in the repository's Actions settings. Run it from the
@@ -20,6 +21,8 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    # Where SPONSORS_TOKEN is saved (see above).
+    environment: sponsors
     permissions:
       contents: write
       pull-requests: write

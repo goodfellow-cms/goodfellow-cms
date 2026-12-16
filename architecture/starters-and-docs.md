@@ -182,7 +182,7 @@ Detailed reference for `docs/`, `templates/*`, `examples/*`, `create-goodfellow`
   labelled Sponsor (`givingPage()` names GitHub Sponsors for `github.com/sponsors/…`), and the docs footer and the
   README link there.
 - **The list:** `.github/workflows/sponsors.yml` runs `docs/scripts/sponsors.mjs` each day with the `SPONSORS_TOKEN`
-  secret (a classic token with `read:org` and `read:user` from an owner of the organization), which reads GitHub
+  secret (a classic token with `read:org` and `read:user` from an owner of the organization). The script reads GitHub
   Sponsors (`SPONSORS_QUERY`) and writes `.github/sponsors.json` and the README's section between `README_START` and
   `README_END`. `sponsorsList()` (`docs/scripts/sponsors-list.mjs`, no dependencies, so the workflow needs no install)
   sorts sponsors into `TIERS`: Patron ($500 a month, a large logo) and Organization ($100, a logo), both linking to
@@ -190,7 +190,8 @@ Detailed reference for `docs/`, `templates/*`, `examples/*`, `create-goodfellow`
   ($5) get GitHub's badge only, and private sponsorships are never listed. Logos are GitHub profile pictures, and
   `.github/sponsor-overrides.json` changes a sponsor's name, address, or logo, or hides them. Neither the README section
   nor the docs' list shows until someone is listed. `master` takes changes only through pull requests, so the workflow
-  opens one and merges it, which needs Actions allowed to create pull requests in the repository's settings.
+  opens one and merges it, which needs Actions allowed to create pull requests in the repository's settings. The token
+  is saved in the `sponsors` environment, whose deployment branches the repository's settings limit to `master`.
 - **The docs site:** the home page's Sponsors block (`docs/blocks/sponsors.tsx`) shows `.github/sponsors.json` as
   `docs.yml` copies it from `master` over the release it builds, so the list is current while the rest matches npm, and
   `sponsorsScript()` brings it up to date from `SPONSORS_RAW_URL` as the page loads, drawing only what `cleanSponsors()`
