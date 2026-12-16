@@ -47,6 +47,12 @@ describe("mayInstallEarly", () => {
     expect(reason({ version: "1.0.1", provenance: { ...source, workflow: ".github/workflows/other.yml" } })).toBe(
       "other-workflow",
     );
+    // From another branch than the release installed, as the build checks.
+    const main = { release: "1.0.0", provenance: { ...source, ref: "refs/heads/main" } };
+    expect(reason({ version: "1.0.1", provenance: { ...source, ref: "refs/heads/other" } }, main)).toBe("other-ref");
+    expect(reason({ version: "1.0.1", provenance: { ...source, ref: "refs/heads/main" } }, main)).toBe("early");
+    const tagged = { release: "1.0.0", provenance: { ...source, ref: "refs/tags/v1.0.0" } };
+    expect(reason({ version: "1.0.1", provenance: { ...source, ref: "refs/tags/x" } }, tagged)).toBe("other-ref");
     expect(reason({ version: "1.0.0", provenance: source })).toBe("not-newer");
     expect(reason({ version: "0.9.0", provenance: source })).toBe("not-newer");
   });
@@ -66,7 +72,11 @@ describe("provenance", () => {
   });
 
   it("reads where a release says it was built, and nothing for one without provenance", async () => {
-    expect(await readProvenanceSource("goodfellow-plugin-guestbook", "1.0.0", npm)).toEqual(source);
+    // With the ref it was built from, which the record keeps for updates installed early.
+    expect(await readProvenanceSource("goodfellow-plugin-guestbook", "1.0.0", npm)).toEqual({
+      ...source,
+      ref: "refs/heads/main",
+    });
     expect(await readProvenanceSource("goodfellow-plugin-guestbook", "1.0.1", npm)).toBeUndefined();
     expect(provenanceAttestation({ attestations: [{ predicateType: "other" }] })).toBeUndefined();
     expect(provenanceAttestation(null)).toBeUndefined();

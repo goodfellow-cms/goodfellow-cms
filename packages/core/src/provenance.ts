@@ -32,7 +32,11 @@ export interface ProvenanceSource {
   ref?: string;
 }
 
-export const provenanceSourceSchema = z.object({ repository: z.string().min(1), workflow: z.string().min(1) });
+export const provenanceSourceSchema = z.object({
+  repository: z.string().min(1),
+  workflow: z.string().min(1),
+  ref: z.string().min(1).optional(),
+});
 
 /**
  * In an install record: the release was installed before it was old enough,
@@ -74,18 +78,28 @@ export function normalizedRepository(url: string): string {
     .toLowerCase();
 }
 
+/** A tag's form, without its numbers or a prerelease's or build's suffix: `refs/tags/v2.1.0-beta.1` → `refs/tags/vN.N.N`. */
+function tagForm(ref: string): string {
+  return ref.replace(/[-+][0-9A-Za-z.-]*$/, "").replace(/\d+/g, "N");
+}
+
 /**
  * Whether a release built from `ref` was built the way one from `expected`
- * was: from the same branch, or, where `expected` is a tag, from a tag, since
- * each release has a tag of its own. A workflow file anyone who can push a
- * branch can run there, so a release from another branch is no release of
- * the repository's. Nothing to compare with (`expected` unknown) passes; an
- * unknown `ref` where one is expected doesn't.
+ * was: from the same branch, or, where `expected` is a tag, from a tag of the
+ * same form, such as `v2.1.0` after `v2.0.0`, since each release has a tag of
+ * its own. A workflow file anyone who can push a branch can run there, so a
+ * release from another branch, or from a tag that isn't a release's, is no
+ * release of the repository's; a project that releases from tags relies on
+ * the repository keeping its release tags to those who may release. Nothing
+ * to compare with (`expected` unknown) passes; an unknown `ref` where one is
+ * expected doesn't. A project that changes where it releases from is
+ * installed when its release is old enough, as any other.
  */
 export function sameRef(ref: string | undefined, expected: string | undefined): boolean {
   if (expected === undefined) return true;
   if (ref === undefined) return false;
-  return ref === expected || (expected.startsWith("refs/tags/") && ref.startsWith("refs/tags/"));
+  if (ref === expected) return true;
+  return expected.startsWith("refs/tags/") && ref.startsWith("refs/tags/") && tagForm(ref) === tagForm(expected);
 }
 
 /**
@@ -172,7 +186,8 @@ export async function readProvenanceSource(
     const response = await fetcher(attestationsUrl(name, version));
     if (!response.ok) return undefined;
     const found = provenanceAttestation(await response.json());
-    return found && { repository: found.statement.repository, workflow: found.statement.workflow };
+    const { repository, workflow, ref } = found?.statement ?? {};
+    return repository && workflow ? { repository, workflow, ...(ref && { ref }) } : undefined;
   } catch {
     return undefined;
   }
@@ -191,7 +206,9 @@ export type EarlyRefusal =
   /** The new release was built by another repository. */
   | "other-repository"
   /** The new release was built by another workflow in the same repository. */
-  | "other-workflow";
+  | "other-workflow"
+  /** The new release was built from another branch, or a tag of another form (`sameRef()`). */
+  | "other-ref";
 
 export type EarlyDecision = { early: true; source: ProvenanceSource } | { early: false; reason: EarlyRefusal };
 
@@ -205,7 +222,7 @@ export interface InstalledRelease {
  * Whether a release of a plugin or theme may be installed before it's
  * `RELEASE_AGE_DAYS` old: only an update of one the site has, whose
  * installed release and the new one were both built by the same repository
- * and workflow. The default is still to wait: this only says the owner may
+ * and workflow, from the same branch or tags of the same form. The default is still to wait: this only says the owner may
  * choose not to, and the site's build checks it again.
  */
 export function mayInstallEarly(
@@ -220,5 +237,7 @@ export function mayInstallEarly(
     return { early: false, reason: "other-repository" };
   }
   if (release.provenance.workflow !== installed.provenance.workflow) return { early: false, reason: "other-workflow" };
+  // As the build checks it, so the admin panel never offers what the build refuses.
+  if (!sameRef(release.provenance.ref, installed.provenance.ref)) return { early: false, reason: "other-ref" };
   return { early: true, source: installed.provenance };
 }

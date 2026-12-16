@@ -156,6 +156,9 @@ describe("checkEarlyInstall", () => {
     expect(await check("refs/heads/main", "refs/tags/v1.1.0")).toBe("other-source");
     expect(await check("refs/tags/v1.0.0", "refs/tags/v1.1.0")).toBe("ok");
     expect(await check("refs/tags/v1.0.0", "refs/heads/main")).toBe("other-source");
+    // Only a tag of the same form as the release's before it: any tag a writer pushes isn't a release's.
+    expect(await check("refs/tags/v1.0.0", "refs/tags/v1.1.0-beta.1")).toBe("ok");
+    expect(await check("refs/tags/v1.0.0", "refs/tags/x")).toBe("other-source");
   });
 
   it("needs nothing once the release is old enough", async () => {
