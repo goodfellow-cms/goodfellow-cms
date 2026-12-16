@@ -214,6 +214,28 @@ globalThis.fetch = async (url) => tarballs[url] ? new Response(readFileSync(tarb
     await refused("^0.9.2", { version: 2, automatic: true, skip: ["0.8.4"] }, "version");
     await refused("^0.9.2", { version: 1, automatic: true, skip: "0.8.4" }, "skip");
     await refused("^0.9.2", [], "not settings");
+    // What the file's schema can't read, though leaving the key out would mean the same.
+    await refused("^0.9.2", { version: 1, automatic: null, skip: ["0.8.4"] }, "automatic");
+    await refused("^0.9.2", { version: 1, automatic: true, skip: null }, "skip");
+    await refused("^0.9.2", { version: null, automatic: true, skip: ["0.8.4"] }, "version");
+    // The release gone from is skipped only where the update went back from it.
+    await refused("^0.9.2", { version: 1, automatic: true, skip: ["0.8.4", "0.9.2"] }, "skipping 0.9.2");
+    await refused("^0.10.0", { version: 1, automatic: true, skip: ["0.8.4", "0.9.2"] }, "skipping 0.9.2");
+    expect(await outcome("^0.10.0", { version: 1, automatic: true, skip: ["0.8.4"] })).toEqual({
+      passed: true,
+      output: "",
+    });
+
+    // The file's version becomes the one update() writes.
+    git("reset", "--quiet", "--hard", base);
+    await write("content/updates.json", settings({ version: 0, automatic: true, skip: ["0.8.4"] }));
+    git("add", "--all");
+    git("commit", "--quiet", "--message", "Older settings");
+    base = git("rev-parse", "HEAD");
+    expect(await outcome("^0.9.2", { version: 1, automatic: true, skip: ["0.8.4"] })).toEqual({
+      passed: true,
+      output: "",
+    });
 
     git("reset", "--quiet", "--hard", base);
     await rm(join(dir, "content/updates.json"));
