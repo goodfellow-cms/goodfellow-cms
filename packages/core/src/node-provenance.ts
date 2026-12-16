@@ -34,6 +34,7 @@ import {
   type ProvenanceSource,
   type ProvenanceStatement,
   provenanceAttestation,
+  sameRef,
   sameSource,
 } from "./provenance.js";
 import { compareReleases } from "./updates.js";
@@ -163,7 +164,8 @@ export async function verifiedSource(
       ok: true,
       published,
       integrity,
-      source: { repository: found.statement.repository, workflow: found.statement.workflow },
+      // The ref is the certificate's, as `identity` named it, so it's as verified as the rest.
+      source: { repository: found.statement.repository, workflow: found.statement.workflow, ref: found.statement.ref },
     };
   } catch (error) {
     return {
@@ -214,6 +216,15 @@ export async function checkEarlyInstall(
       ok: false,
       problem: "other-source",
       message: `${name} ${release} was built by ${next.source.repository} (${next.source.workflow}) and ${early.from} by ${before.source.repository} (${before.source.workflow}), not both by ${early.repository} (${early.workflow}).`,
+    };
+  }
+  // Built from the branch the release before was, or from a tag where it was: a branch only a writer pushed to can
+  // run the same workflow file.
+  if (!sameRef(next.source.ref, before.source.ref)) {
+    return {
+      ok: false,
+      problem: "other-source",
+      message: `${name} ${release} was built from ${next.source.ref ?? "an unknown ref"}, and ${early.from} from ${before.source.ref ?? "an unknown ref"}.`,
     };
   }
   return { ok: true, published: next.published, young: true };

@@ -123,6 +123,14 @@ jobs:
             fi
           fi
           commit=$(git rev-parse --verify "$REF^{commit}" 2>/dev/null || git rev-parse --verify "origin/$REF^{commit}")
+          # Only what's been merged to master, releases' tags included, since they're made there: a branch, or a tag
+          # pushed anywhere else, would be deployed with the Cloudflare token without anyone reviewing it.
+          if ! git merge-base --is-ancestor "$commit" origin/master; then
+            message="$REF (${commit:0:7}) isn't on master, so it isn't deployed. Use master, a release's tag, or a commit on master."
+            echo "::error::$message"
+            echo "$message" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "Building the docs from $REF (${commit:0:7})."
           # What a scheduled build can reuse: the docs as built from this commit with today's Sponsors list.
