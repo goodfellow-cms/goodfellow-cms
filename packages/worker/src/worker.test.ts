@@ -5,7 +5,6 @@ import {
   CODE_PERMISSIONS,
   isLocalAddress,
   isPrivateAddress,
-  MAX_REMEMBERED,
   MISSED_INSTALLATION_MS,
   NEW_REPOSITORY_WAITS,
   PERMISSIONS,
@@ -273,19 +272,26 @@ describe("signing in", () => {
   });
 
   it("never forgets where the app is installed because of the many repositories anyone can ask about", async () => {
-    const { call, fake } = setup();
+    // Fewer than a worker remembers, which works the same way, so the test asks about fewer repositories.
+    const remembered = 20;
+    const { call, fake } = setup({ maxRemembered: remembered });
     const lookups = (repo: string) =>
       fake.requests.filter((request) => request.url.endsWith(`/repos/${repo}/installation`)).length;
     expect((await call("/github/check?repo=parish/site", { origin: SITE })).status).toBe(200);
-    await Promise.all(
-      Array.from({ length: MAX_REMEMBERED + 1 }, (_, i) =>
-        call(`/github/check?repo=parish/other-${i}`, { origin: SITE }),
-      ),
-    );
+    // One asker after another, as requests reach the worker, each remembered as not installed.
+    for (let i = 0; i <= remembered; i++) {
+      const response = await call(`/github/check?repo=parish/other-${i}`, { origin: SITE });
+      expect(await response.json(), `parish/other-${i}`).toMatchObject({ problem: "not-installed" });
+    }
+    expect(
+      fake.requests.filter((request) => /\/repos\/parish\/other-\d+\/installation$/.test(request.url)),
+    ).toHaveLength(remembered + 1);
     expect((await call("/github/check?repo=parish/site", { origin: SITE })).status).toBe(200);
     expect(lookups("parish/site")).toBe(1);
-    // A thousand requests, which a slow machine can take a while over.
-  }, 120_000);
+    // The repository asked about first was forgotten, so GitHub is asked about it again.
+    await call("/github/check?repo=parish/other-0", { origin: SITE });
+    expect(lookups("parish/other-0")).toBe(2);
+  });
 
   it("limits how often one address asks for checks, sign-ins, and tokens, with Cloudflare's rate limiter", async () => {
     const asked: string[] = [];

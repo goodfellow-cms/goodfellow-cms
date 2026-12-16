@@ -110,6 +110,8 @@ export interface WorkerOptions {
   sleep?: (ms: number) => Promise<void>;
   /** For tests: where the worker says what GitHub answered when it can't go on. Defaults to `console.error`. */
   log?: (line: string) => void;
+  /** For tests: how many repositories' installations and addresses it remembers. Defaults to `MAX_REMEMBERED`. */
+  maxRemembered?: number;
 }
 
 /**
@@ -499,10 +501,10 @@ const LIMITED_PATHS = new Set(["/github/check", "/github/start", "/github/token"
 /** How long a worker remembers that the app isn't installed on a repository. */
 export const MISSED_INSTALLATION_MS = 60_000;
 
-/** Sets `key` in `map`, forgetting the entry set longest ago where it holds `MAX_REMEMBERED` already. */
-export function remember<K, V>(map: Map<K, V>, key: K, value: V): void {
+/** Sets `key` in `map`, forgetting the entry set longest ago where it holds `max` already. */
+export function remember<K, V>(map: Map<K, V>, key: K, value: V, max = MAX_REMEMBERED): void {
   map.delete(key);
-  while (map.size >= MAX_REMEMBERED) {
+  while (map.size >= max) {
     const oldest = map.keys().next();
     if (oldest.done) break;
     map.delete(oldest.value);
@@ -514,6 +516,7 @@ export function createWorker(options: WorkerOptions = {}) {
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const log = options.log ?? ((line: string) => console.error(line));
+  const maxRemembered = options.maxRemembered ?? MAX_REMEMBERED;
   const sealers = new Map<string, Promise<Sealer>>();
   // `turn` counts lookups as they start, so one that ends after a later one began never replaces what that one found.
   // Where the app isn't installed is kept apart, so asking about many repositories never forgets where it is.
@@ -619,10 +622,10 @@ export function createWorker(options: WorkerOptions = {}) {
         if (latest >= turn) return;
         if (id === undefined) {
           installations.delete(key);
-          remember(missedInstallations, key, { at: now(), turn });
+          remember(missedInstallations, key, { at: now(), turn }, maxRemembered);
         } else {
           missedInstallations.delete(key);
-          remember(installations, key, { id, at: now(), turn });
+          remember(installations, key, { id, at: now(), turn }, maxRemembered);
         }
       };
       try {
@@ -820,7 +823,7 @@ export function createWorker(options: WorkerOptions = {}) {
       } finally {
         await revoke(reader.token);
       }
-      remember(checkedAddresses, key, { addresses, at: now() });
+      remember(checkedAddresses, key, { addresses, at: now() }, maxRemembered);
       return verdict(addresses, installation);
     }
 
