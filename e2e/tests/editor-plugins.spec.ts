@@ -188,10 +188,10 @@ test("an editor plugin's frame shows a picture uploaded from it straight away, b
   await expect(dialog).toBeHidden();
   await expect(outline.getByRole("status")).toHaveText("Chose /media/bell.svg");
   // The plugin wrote content's address; the frame shows the upload from memory, as Puck's canvas does.
-  const shown = outline.getByRole("img", { name: "Chosen" });
-  await expect(shown).toHaveAttribute("data-gf-src", "/media/bell.svg");
-  await expect(shown).toHaveAttribute("src", /^blob:/);
-  await expect.poll(() => shown.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(3);
+  const shownImage = outline.getByRole("img", { name: "Chosen" });
+  await expect(shownImage).toHaveAttribute("data-gf-src", "/media/bell.svg");
+  await expect(shownImage).toHaveAttribute("src", /^blob:/);
+  await expect.poll(() => shownImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(3);
 });
 
 test("an editor plugin is offered only for what it edits, and edits the header", async ({ page }) => {

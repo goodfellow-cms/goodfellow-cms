@@ -39,10 +39,10 @@ async function publishAbout(page: Page) {
 /** What every Cloudflare site's admin panel shows: its way of connecting a domain, and the note on videos. */
 async function expectCloudflareScreens(page: Page, site: string, workers = false) {
   await page.goto(`${site}/admin/#/settings/domain`);
-  const [shown, hidden] = workers
+  const [shownWorker, hidden] = workers
     ? ["On Cloudflare Workers: the domain has to use Cloudflare's nameservers", "On Cloudflare Pages"]
     : ["On Cloudflare Pages: open the site's project", "On Cloudflare Workers"];
-  await expect(page.getByText(shown)).toBeVisible();
+  await expect(page.getByText(shownWorker)).toBeVisible();
   await expect(page.getByText(hidden)).toHaveCount(0);
   await expect(page.getByText("On Vercel")).toHaveCount(0);
 

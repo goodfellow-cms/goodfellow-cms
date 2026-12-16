@@ -99,9 +99,9 @@ test("chooses an image for a block, uploading a new one from the editor", async 
   await expect(dialog).toBeHidden();
   await expect(editor(page).locator('input[name="src"]:visible').first()).toHaveValue("/media/our-church.png");
   // Shown from memory straight away, before the site has the file.
-  const shown = canvas(page).locator('img[data-gf-src="/media/our-church.png"]');
-  await expect(shown).toHaveAttribute("src", /^blob:/);
-  await expect.poll(() => shown.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(800);
+  const shownImage = canvas(page).locator('img[data-gf-src="/media/our-church.png"]');
+  await expect(shownImage).toHaveAttribute("src", /^blob:/);
+  await expect.poll(() => shownImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(800);
 
   await publishInEditor(page);
   await expect(shown(page, "Published.", { exact: true })).toBeVisible();
@@ -256,8 +256,8 @@ test("keeps an image's focal point in view, and tags files to find them by", asy
 
   // Pages cut the image around its focal point.
   await page.goto("/about");
-  const shown = page.locator('main img[src="/media/placeholder.svg"]');
-  await expect(shown).toHaveAttribute("style", /object-position: ?2[45](\.\d)?% 7[45](\.\d)?%/);
+  const shownImage = page.locator('main img[src="/media/placeholder.svg"]');
+  await expect(shownImage).toHaveAttribute("style", /object-position: ?2[45](\.\d)?% 7[45](\.\d)?%/);
 });
 
 test("tags several files at once", async ({ page }) => {
