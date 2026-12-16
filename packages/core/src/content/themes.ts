@@ -12,7 +12,13 @@ import { earlyInstallSchema, type ProvenanceSource, provenanceSourceSchema } fro
 import { hashText } from "../registry.js";
 import { trimChars } from "../trim.js";
 import { customCssFileChange, layoutFileChange, siteSettingsFileChange, storedCss } from "./changes.js";
-import { cssImageSetStrings, cssUnescaped, withCssEscapesWritten, withoutCssComments } from "./css-comments.js";
+import {
+  continuesCssName,
+  cssImageSetStrings,
+  cssUnescaped,
+  withCssEscapesWritten,
+  withoutCssComments,
+} from "./css-comments.js";
 import { ContentError } from "./errors.js";
 import { parseContentFile } from "./load.js";
 import { FOOTER_FILE, HEADER_FILE, THEME_FILE } from "./paths.js";
@@ -196,7 +202,8 @@ function allowedLoad(address: string): boolean {
 /**
  * What each `url(…)` in CSS holds: a quoted address, or what's before the
  * next `)`. A `url(` inside an ordinary string (`content: "url(…"`) is
- * text, not an address, so strings are passed over whole, as browsers read
+ * text, not an address, and neither is one ending a longer name, as in
+ * `xurl(`, so strings are passed over whole, as browsers read
  * them, ending at their quote or at a line break; a quoted address is read
  * as one too. It reads forwards only, never looking again at what it read,
  * so the time it takes grows with the CSS's length alone, where a pattern
@@ -232,7 +239,7 @@ function cssUrls(text: string): string[] {
       continue;
     }
     url.lastIndex = at;
-    if (!url.test(text)) {
+    if (continuesCssName(text, at) || !url.test(text)) {
       at += 1;
       continue;
     }
