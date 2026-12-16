@@ -14,6 +14,17 @@ describe("whether an SVG is clean", () => {
       true,
     );
     expect(isCleanSvg(svg("<style><![CDATA[.a{fill:red}]]></style><g/>"))).toBe(true);
+    expect(isCleanSvg(`<?xml version="1.0" encoding="UTF-8"?>${svg("<g/>")}`)).toBe(true);
+    expect(isCleanSvg(`<?xml version='1.0' encoding='utf8'?>${svg("<g/>")}`)).toBe(true);
+    // Any of UTF-8's names that browsers know.
+    expect(isCleanSvg(`<?xml version="1.0" encoding="unicode-1-1-utf-8"?>${svg("<g/>")}`)).toBe(true);
+  });
+
+  it("is false of a file a browser could read in another encoding than the check's UTF-8", () => {
+    expect(isCleanSvg(`<?xml version="1.0" encoding="ISO-2022-JP"?>${svg("<text>Hi</text>")}`)).toBe(false);
+    expect(isCleanSvg(`<?xml version="1.0" encoding="UTF-16"?>${svg("<g/>")}`)).toBe(false);
+    expect(isCleanSvg(`<?xml version="1.0" encoding=""?>${svg("<g/>")}`)).toBe(false);
+    expect(isCleanSvg(svg("<text>\u001b$BHi\u001b(B</text>"))).toBe(false);
   });
 
   it("is false of anything that could run code or load from another site", () => {
@@ -33,6 +44,8 @@ describe("whether an SVG is clean", () => {
       "<style>.a{background:url(https://tracker.example/e.png</style>",
       "<style>.a{background:\\75 rl(https://tracker.example/d.png)}</style>",
       '<animate attributeName="href" to="javascript:alert(1)"/>',
+      '<animate attributeName="a:href" to="https://tracker.example/"/>',
+      '<animate attributeName="a:onclick" to="alert(1)"/>',
       "<!-- a comment -->",
       '<?xml-stylesheet href="https://evil.example/x.xsl"?>',
     ]) {
@@ -61,6 +74,17 @@ describe("media changes a server refuses", () => {
         { path: "content/pages/x.html.json", content: "{}" },
       ]),
     ).toEqual(["public/media/page.html", "public/media/a.Svg"]);
+  });
+
+  it("are SVGs whose bytes aren't UTF-8, which is how the check reads them", () => {
+    const [start = "", end = ""] = svg("<text>Hi</text>").split("Hi");
+    const latin = new Uint8Array([...bytes(start), 0xe9, ...bytes(end)]);
+    expect(
+      unsafeMediaChanges([
+        { path: "public/media/latin.svg", bytes: latin },
+        { path: "public/media/marked.svg", bytes: new Uint8Array([0xef, 0xbb, 0xbf, ...bytes(svg("<g/>"))]) },
+      ]),
+    ).toEqual(["public/media/latin.svg"]);
   });
 
   it("are files that start as a page does, which a host typing files by what they hold would open as one", () => {

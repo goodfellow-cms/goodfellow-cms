@@ -81,6 +81,23 @@ function textOf(node: AnyNode): string {
   return "children" in node ? (node.children as AnyNode[]).map(textOf).join("") : "";
 }
 
+/** The names the Encoding Standard gives UTF-8, which browsers read a declared encoding by. */
+const UTF8_LABELS = new Set([
+  "unicode-1-1-utf-8",
+  "unicode11utf8",
+  "unicode20utf8",
+  "utf-8",
+  "utf8",
+  "x-unicode20utf8",
+]);
+
+/** Whether an XML declaration names UTF-8 as its encoding, or no encoding, which XML reads as UTF-8. */
+function declaresUtf8(declaration: string): boolean {
+  if (!/\bencoding\b/i.test(declaration)) return true;
+  const encoding = /\bencoding\s*=\s*(["'])([^"']*)\1/i.exec(declaration)?.[2];
+  return encoding !== undefined && UTF8_LABELS.has(encoding.trim().toLowerCase());
+}
+
 /**
  * Whether an SVG keeps only what draws it, as `cleanSvg()` would leave it:
  * one `svg` root in SVG's namespace, and nothing outside it but the XML
@@ -89,7 +106,11 @@ function textOf(node: AnyNode): string {
 export function isCleanSvg(text: string): boolean {
   // A doctype could declare entities, which only the browser's parser would expand.
   if (/<!DOCTYPE|<!ENTITY/i.test(text)) return false;
+  // The check reads the file as UTF-8, so a browser must too: escape sequences switch some encodings' characters.
+  if (text.includes("\u001b")) return false;
   const doc = parseDocument(text, { xmlMode: true, decodeEntities: true });
+  const declaration = doc.children[0];
+  if (declaration?.type === "directive" && declaration.name === "?xml" && !declaresUtf8(declaration.data)) return false;
   const roots = doc.children.filter((node) => {
     if (node.type === "text") return node.data.trim() !== "";
     return !(node.type === "directive" && node.name === "?xml" && doc.children.indexOf(node) === 0);
@@ -117,7 +138,16 @@ export function unsafeMediaChanges(changes: readonly FileChange[]): string[] {
     // A host may type a file by what it holds, so one that starts as a page would be one.
     if (extensionOf(name) !== "svg")
       return startsAsMarkup("bytes" in change ? change.bytes : change.content) ? [change.path] : [];
-    const text = "bytes" in change ? new TextDecoder().decode(change.bytes) : change.content;
-    return isCleanSvg(text) ? [] : [change.path];
+    const text = "bytes" in change ? utf8Text(change.bytes) : change.content;
+    return text !== undefined && isCleanSvg(text) ? [] : [change.path];
   });
+}
+
+/** Bytes as UTF-8, without UTF-8's byte order mark, or `undefined` where they aren't UTF-8, as UTF-16's never are. */
+function utf8Text(bytes: Uint8Array): string | undefined {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
 }

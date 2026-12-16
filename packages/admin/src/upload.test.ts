@@ -58,6 +58,7 @@ describe("cleanSvg", () => {
       svg(
         '<a><animate attributeName="href" values="#a;javascript:alert(1)"/><rect/></a>' +
           '<a><animate attributeName="xlink:href" to="https://example.org"/><rect/></a>' +
+          '<a><animate xmlns:x="http://www.w3.org/1999/xlink" attributeName="x:href" to="https://example.org"/><rect/></a>' +
           '<rect><animate attributeName="onclick" to="x"/></rect>' +
           '<rect><animate attributeName="fill" values="red;java&#13;script:alert(2)"/></rect>' +
           '<rect><animate attributeName="opacity" values="0;1" dur="1s"/></rect>',
