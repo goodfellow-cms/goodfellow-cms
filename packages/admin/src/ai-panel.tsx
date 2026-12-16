@@ -237,8 +237,12 @@ export function ServiceSettings({
   const [models, setModels] = useState<string[]>(info.models ?? []);
   const listId = useRef(`gfa-ai-models-${Math.random().toString(36).slice(2)}`).current;
 
-  // Ask the service which models it has, once it can be asked.
-  const { provider, apiKey, baseUrl } = settings;
+  // Ask the service which models it has, once it can be asked. While its address is being typed, the service is asked
+  // at the address it had before, never at each address on the way to the new one, which could name another site that
+  // would be sent the key; the new address is asked once the field is left.
+  const [addressBefore, setAddressBefore] = useState<{ baseUrl: string | undefined }>();
+  const { provider, apiKey } = settings;
+  const baseUrl = addressBefore ? addressBefore.baseUrl : settings.baseUrl;
   const server = sitePays ? siteAi?.server : undefined;
   const serverFetch = sitePays ? siteAi?.fetch : undefined;
   useEffect(() => {
@@ -293,6 +297,8 @@ export function ServiceSettings({
           type="url"
           value={settings.baseUrl ?? ""}
           onChange={(baseUrl) => onChange({ baseUrl })}
+          onFocus={() => setAddressBefore({ baseUrl: settings.baseUrl })}
+          onBlur={() => setAddressBefore(undefined)}
         />
       )}
 
