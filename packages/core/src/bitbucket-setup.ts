@@ -297,9 +297,11 @@ ${yamlItems(["npm ci --prefer-offline || true", `npx ${cli} task --describe --ou
           script:
 ${yamlItems(
   [
-    ...taskRunnerInstallLines("/tmp/goodfellow-runner"),
+    // A folder of this step's own, since a runner of the workspace's own can keep /tmp between steps.
+    'runner="$(mktemp -d)"',
+    ...taskRunnerInstallLines("$runner"),
     "npm ci --ignore-scripts",
-    `${taskRunner("/tmp/goodfellow-runner")} --description ${TASK_DESCRIPTION} --out "$BITBUCKET_CLONE_DIR/../${TASK_RESULT_FILE}" || true`,
+    `${taskRunner("$runner")} --description ${TASK_DESCRIPTION} --out "$BITBUCKET_CLONE_DIR/../${TASK_RESULT_FILE}" || true`,
     `cp "$BITBUCKET_CLONE_DIR/../${TASK_RESULT_FILE}" ${TASK_RESULT_FILE} || echo '{"version":1,"failed":true}' > ${TASK_RESULT_FILE}`,
   ],
   "            ",

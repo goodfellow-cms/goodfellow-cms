@@ -49,7 +49,7 @@ describe("the GitLab publish job", () => {
     expect(check).toBeGreaterThan(script.indexOf(" am "));
     expect(lockfile).toBeGreaterThan(check);
     expect(script.indexOf(UPDATE_CHECK, lockfile)).toBeGreaterThan(lockfile);
-    expect(script.indexOf("git push")).toBeGreaterThan(script.lastIndexOf(UPDATE_CHECK));
+    expect(script.indexOf("core.hooksPath=/dev/null push")).toBeGreaterThan(script.lastIndexOf(UPDATE_CHECK));
     // The prepare job writes the lockfile before any of the site's code runs, and leaves it for the publish job
     // without running any after, so the publish job can keep it as it was written.
     const prepare = jobs.prepare?.script ?? [];
@@ -58,6 +58,52 @@ describe("the GitLab publish job", () => {
       /commit -m "Write package-lock\.json[^\n]*\n(?:\s*#.*\n)*\s*git format-patch [^\n]*\n\s*exit 0\n/,
     );
     expect(prepare.slice(1).join("\n")).toContain("npm ci");
+  });
+
+  it("starts from a fresh clone and a home of its own, and runs no git hooks", () => {
+    const job = jobs.publish as Job & { variables?: Record<string, string> };
+    expect(job.variables?.GIT_STRATEGY).toBe("clone");
+    const script = job.script.join("\n");
+    expect(script).toContain('home="$(mktemp -d)"');
+    expect(script).toContain('env -i HOME="$home" GIT_CONFIG_NOSYSTEM=1');
+    expect(script).not.toContain("/tmp/");
+    expect(
+      script.match(/\bgit (?:-c [^ ]+ )*(?:am|push)\b/g)?.every((git) => git.includes("core.hooksPath=/dev/null")),
+    ).toBe(true);
+  });
+
+  it("runs no git hook in any of its git commands, the lockfile's commit among them", async () => {
+    const script = (jobs.publish as Job).script.join("\n");
+    const run = script
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => line.startsWith("run() {"));
+    const dir = await mkdtemp(join(tmpdir(), "goodfellow-hooks-"));
+    try {
+      spawnSync("git", ["init", "-q", dir]);
+      await writeFile(join(dir, ".git/hooks/pre-commit"), `#!/bin/sh\necho ran > "${dir}/hooked"\n`, { mode: 0o755 });
+      const commit = spawnSync(
+        "bash",
+        [
+          "-e",
+          "-c",
+          `home="$(mktemp -d)"\n${run}\ncd "$1"\nrun git -c user.name=a -c user.email=a@b.invalid commit -q --allow-empty -m x`,
+          "bash",
+          dir,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(commit.status, commit.stderr).toBe(0);
+      await expect(readFile(join(dir, "hooked"), "utf8")).rejects.toThrow();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("quotes the key's and known hosts' paths in the SSH command, whatever folder mktemp gives", () => {
+    const script = (jobs.publish as Job).script.join("\n");
+    expect(script).toContain(`ssh -i '$key'`);
+    expect(script).toContain(`UserKnownHostsFile='$home/known_hosts'`);
   });
 
   it("never keeps a lockfile from a job that ran the site's code first", () => {
