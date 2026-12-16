@@ -15,8 +15,10 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   only touched other files, and throws `ConflictError` when they touched the same ones, or when the host can't list
   everything that changed (`changedPaths()` throws past GitHub's 300 files and GitLab's 1,000, rather than give a list
   missing some). Backends must throw `ConflictError` when the branch has moved (GitHub: `expectedHeadOid`; GitLab: a
-  branch check plus each file's `last_commit_id`, and a revert of the commit where its parent isn't `expectedRevision`,
-  as when someone else's commit lands between the check and the commit; Bitbucket: `parents`).
+  branch check plus each file's `last_commit_id`, and a revert of the commit where its parent isn't `expectedRevision`
+  or can't be read, as when someone else's commit lands between the check and the commit, which leaves the commit and
+  its revert, made by the token's account, in the history, and the commit on the branch for that moment, which can start
+  a deploy; Bitbucket: `parents`).
 - **Creating sites:** `SetupHost` and `SetupAccount` in `@goodfellow-cms/core` (`setup-host.ts`), implemented by
   `githubSetup()` and `gitlabSetup()`, create a site's repository on `main` with every file in one first commit, and
   turn on Pages. Their sign-in keeps tokens in memory only, since they're needed once. Problems they can name throw

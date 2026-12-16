@@ -646,6 +646,36 @@ describe("publishing", () => {
     expect(await backend.read("content/site.json")).toBe(FILES["content/site.json"]);
   });
 
+  it("takes back a save whose parent it can't read, so it's checked again", async () => {
+    const fake = fakeGitLab({ project: "parish/web/site", files: FILES });
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (init?.method === "POST" && url.pathname.endsWith("/repository/commits")) {
+        // GitLab answers without the parents, and then can't be asked for them.
+        const answer = await fake.fetch(input, init);
+        const { parent_ids: _, ...commit } = (await answer.json()) as Record<string, unknown>;
+        return new Response(JSON.stringify(commit), { status: answer.status, headers: answer.headers });
+      }
+      if ((init?.method ?? "GET") === "GET" && /\/repository\/commits\/[0-9a-f]{40}$/.test(url.pathname)) {
+        return new Response("", { status: 503 });
+      }
+      return fake.fetch(input, init);
+    };
+    const host = gitlab({
+      project: "parish/web/site",
+      fetch,
+      storage: { local: memoryStorage(), session: memoryStorage() },
+      location: fakeLocation("https://parish.example/admin/"),
+    });
+    const backend = await host.signInWithToken("test-token", false);
+    const start = await backend.revision();
+    await expect(
+      backend.write([{ path: "content/site.json", content: "mine" }], { message: "Mine", expectedRevision: start }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(fake.reverted).toHaveLength(1);
+    expect(fake.repo.files().get("content/site.json")).toBe(FILES["content/site.json"]);
+  });
+
   it("says so when it can't take back a save that landed on a newer commit", async () => {
     const fake = fakeGitLab({ project: "parish/web/site", files: FILES });
     let theirs = false;

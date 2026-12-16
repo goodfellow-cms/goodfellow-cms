@@ -558,10 +558,15 @@ export class GitLabBackend implements GitBackend {
     }
     // Someone else's commit landed between the check above and this one, and this save was checked against
     // the site before it. Like a host that can commit "only if the branch hasn't moved", it goes back, so
-    // it's checked again against the site as it is now.
+    // it's checked again against the site as it is now, and so does a save whose parent can't be read. GitLab
+    // can't refuse such a commit as GitHub's `expectedHeadOid` and Bitbucket's `parents` do, so for that moment
+    // the branch has it, which may start a deploy, and keeps it and its revert in its history.
     const parents =
       commit.parent_ids ??
-      (await gitlabJson<{ parent_ids?: string[] }>(this.api, this.repo(`/commits/${commit.id}`))).parent_ids;
+      (await gitlabJson<{ parent_ids?: string[] }>(this.api, this.repo(`/commits/${commit.id}`)).then(
+        (found) => found.parent_ids,
+        () => undefined,
+      ));
     if (parents?.length !== 1 || parents[0] !== expectedRevision) {
       await this.undo(commit.id, message);
       throw new ConflictError();
@@ -573,7 +578,10 @@ export class GitLabBackend implements GitBackend {
     return { revision: commit.id };
   }
 
-  /** Reverts a commit of this backend's that landed on a newer revision than the one it was checked against. */
+  /**
+   * Reverts a commit of this backend's that landed on a newer revision than the one it was checked against. GitLab's
+   * revert takes no author, so the revert is the token's account's, even where the commit was an editor's.
+   */
   private async undo(revision: string, message: string): Promise<void> {
     try {
       await gitlabJson(this.api, this.repo(`/commits/${revision}/revert`), {
