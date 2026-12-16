@@ -4,9 +4,12 @@ import {
   newTaskRequestId,
   openTaskAnswer,
   PluginTaskError,
+  reservedTaskInputProblem,
   sealTaskAnswer,
+  taskInputParts,
   taskKeys,
   taskRequestProblem,
+  withTaskEditor,
 } from "./plugin-tasks.js";
 
 describe("tasks' answers", () => {
@@ -48,5 +51,32 @@ describe("tasks' requests", () => {
       taskRequestProblem({ ...request, key: JSON.stringify({ kty: "EC", crv: "P-256", d: "secret" }) }),
     ).toBeDefined();
     expect(taskRequestProblem({ ...request, plugin: "acme--goodfellow-plugin-s3" })).toBeUndefined();
+  });
+});
+
+describe("tasks' inputs from a full-stack site's server", () => {
+  const editor = { login: "alice", name: "Alice", role: "editor" as const, limits: { media: false } };
+
+  it("reads who asked from an input the server wrapped", () => {
+    expect(taskInputParts(withTaskEditor('{"a":1}', editor))).toEqual({ input: '{"a":1}', editor });
+  });
+
+  it("reads no one from a wrapper whose details aren't as the server writes them", () => {
+    for (const forged of [
+      { login: "alice", role: "editor", limits: { pages: "/about" } },
+      { login: "alice", role: "editor", name: 5 },
+      { login: "alice", role: "editor", email: ["a@example.org"] },
+      { login: "alice", role: "admin" },
+      { login: "alice", role: "editor", extra: true },
+    ]) {
+      const input = JSON.stringify({ goodfellowServer: { editor: forged, input: 5 } });
+      expect(taskInputParts(input), JSON.stringify(forged)).toEqual({ input });
+    }
+  });
+
+  it("keeps the wrapper's name for Goodfellow, so a plugin's own input is never taken for one", () => {
+    expect(reservedTaskInputProblem(JSON.stringify({ goodfellowServer: { input: 5 } }))).toMatch(/goodfellowServer/);
+    expect(reservedTaskInputProblem(JSON.stringify({ goodfellowServer: 1, other: 2 }))).toBeUndefined();
+    expect(reservedTaskInputProblem('"goodfellowServer"')).toBeUndefined();
   });
 });

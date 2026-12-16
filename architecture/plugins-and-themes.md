@@ -97,11 +97,11 @@ for repo-wide rules.
   `BuildResult.pluginSteps`.
 - **Server modules** answer `plugins/<id>/…` in `appApi()` (`AppApiOptions.plugins`, `goodfellowApi({ plugins })`, which
   the site's API route imports, since Next.js bundles only what it imports), before its same-origin check, so webhooks
-  reach them, and are told who's signed in (`PluginServerEditor`) only for requests from the site's own pages. The admin
-  panel's page sends plugins' frames' `server()` requests there with `APP_API_HEADER` (`Account.plugins`), only to
-  addresses under the plugin's own (`pluginServerAddress()`, which refuses `..` in any spelling, since browsers read
-  `%2e%2e` as `..`), never following a redirect (`askPluginServer()`), which would carry the person's cookies and that
-  header elsewhere.
+  reach them, and are told who's signed in (`PluginServerEditor`, with their `limits`) only for requests from the site's
+  own pages. The admin panel's page sends plugins' frames' `server()` requests there with `APP_API_HEADER`
+  (`Account.plugins`), only to addresses under the plugin's own (`pluginServerAddress()`, which refuses `..` in any
+  spelling, since browsers read `%2e%2e` as `..`), never following a redirect (`askPluginServer()`), which would carry
+  the person's cookies and that header elsewhere.
 - **Early updates:** an owner may install an update of a plugin or theme the site has before it's `RELEASE_AGE_DAYS` old
   only where the release installed and the new one were built by the same repository and workflow file, by their
   provenance (`mayInstallEarly()` in core's `provenance.ts`, DOM-free, which reads attestations without checking them,
@@ -160,15 +160,21 @@ for repo-wide rules.
   there only the plugin's own code is held to its secrets. None of it holds against whoever can publish the site's code,
   and the docs say so. `goodfellow task` without `--describe` (`runTask()`, `writeTaskResult()`) is the one-job run of
   sites' setups from before 0.9, which updates can't change. The dev API runs tasks on the computer
-  (`DevApiOptions.tasks`, `localStore().tasks`); full-stack sites pass them through the app API's `task` route; the
-  broker asks before a task's first run, then runs it again unasked while the page is open. Problems are
-  `PluginTaskError`s, which the admin panel words with `plugins.task.*`. Backends say where tasks' secrets are kept
-  (`PluginTasks.secretsPlace()`, a `TaskSecretsPlace`: GitHub's form for a new Actions secret, GitLab's CI/CD variables,
-  Bitbucket's repository variables, the dev servers' `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each
-  task runs, and the sites' `.gitignore` leaves out), or a full-stack site's server with its CI), and
-  `pluginSecretsHelp()` (`plugin-secrets.ts`) words the steps with the plugin's declared secrets (`plugins.secrets.*`)
-  for `api.secretsHelp()`; `api.openSecretsLink()` opens only the links it gave, since frames can't open tabs. Task
-  branches are left out of Vercel's previews (`git.deploymentEnabled`). Content repositories can't run them yet.
+  (`DevApiOptions.tasks`, `localStore().tasks`); full-stack sites pass them through the app API's `task` route, which
+  wraps the input with who asked, their role and their limits (`withTaskEditor()`, `pluginEditor()`), which
+  `runPluginTask()` unwraps (`taskInputParts()`, which reads no one from details not as the server writes them) into
+  `PluginTaskContext.editor`; the wrapper counts toward `TASK_INPUT_LIMIT`, an editor's limits allow nothing where the
+  permissions can't be read, and a plugin's own input can't take the wrapper's form (`reservedTaskInputProblem()`, which
+  the admin panel, the dev API, and the server check), since only that server can start the site's tasks there
+  (elsewhere editors start them with their own access to the repository, so it's left out); the broker asks before a
+  task's first run, then runs it again unasked while the page is open. Problems are `PluginTaskError`s, which the admin
+  panel words with `plugins.task.*`. Backends say where tasks' secrets are kept (`PluginTasks.secretsPlace()`, a
+  `TaskSecretsPlace`: GitHub's form for a new Actions secret, GitLab's CI/CD variables, Bitbucket's repository
+  variables, the dev servers' `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each task runs, and the
+  sites' `.gitignore` leaves out), or a full-stack site's server with its CI), and `pluginSecretsHelp()`
+  (`plugin-secrets.ts`) words the steps with the plugin's declared secrets (`plugins.secrets.*`) for
+  `api.secretsHelp()`; `api.openSecretsLink()` opens only the links it gave, since frames can't open tabs. Task branches
+  are left out of Vercel's previews (`git.deploymentEnabled`). Content repositories can't run them yet.
 - **Media storage:** a plugin with `mediaStorage` keeps the site's media outside the repository: its admin module's
   `media` (`PluginMediaStorage`: `ready`, `upload` of a batch, `remove`) answers the Media screen through
   `usePluginMedia()`, and `content/media-storage.json` (`MEDIA_STORAGE_FILE`, content kind `storage`, written with

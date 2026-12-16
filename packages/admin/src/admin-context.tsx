@@ -35,6 +35,7 @@ import {
   type PluginTasks,
   type RegistrySources,
   type RepositoryVisibility,
+  reservedTaskInputProblem,
   reviewersFor,
   type ScheduledBuilds,
   ScheduledBuildsError,
@@ -1146,6 +1147,8 @@ function SiteFrames({
       secretsHelp: async (plugin) => pluginSecretsHelp(await tasks?.secretsPlace().catch(() => undefined), plugin, t),
       ...(tasks && {
         runTask: async (request: PluginTaskRequest) => {
+          const reserved = typeof request.input === "string" ? reservedTaskInputProblem(request.input) : undefined;
+          if (reserved) throw new Error(reserved);
           try {
             return await tasks.run(request);
           } catch (error) {

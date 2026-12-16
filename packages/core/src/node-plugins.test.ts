@@ -12,6 +12,7 @@ import {
   sitePluginsApart,
   taskSecretsFrom,
 } from "./node-plugins.js";
+import { withTaskEditor } from "./plugin-tasks.js";
 import { definePlugin } from "./plugins.js";
 
 /** A build step that tries everything it shouldn't, and writes down what it could do. */
@@ -276,7 +277,7 @@ export default async function task(input, context) {
   attempt("write", () => writeFileSync(context.root + "/content/site.json", "changed"));
   console.log("printed things don't mix with the answer");
   if (input.fail) throw new Error("The bucket said no.");
-  return { input, tried, secrets: context.secrets, env: Object.keys(process.env).filter((name) => /SECRET|TOKEN|STORAGE/.test(name)) };
+  return { input, tried, secrets: context.secrets, editor: context.editor ?? null, env: Object.keys(process.env).filter((name) => /SECRET|TOKEN|STORAGE/.test(name)) };
 }
 `;
 
@@ -321,6 +322,15 @@ describe("plugins' tasks", { timeout: NODE_TIMEOUT }, () => {
     expect(output.secrets).toEqual({ STORAGE_KEY: "key" });
     expect(output.env).toEqual(["STORAGE_KEY"]);
     expect(await readFile(join(root, "content/site.json"), "utf8")).toBe("{}");
+  });
+
+  it("are told who asked where a full-stack site's server wrapped the input, and no one otherwise", async () => {
+    const editor = { login: "alice", role: "editor" as const, limits: { media: false } };
+    const wrapped = withTaskEditor('{"action":"remove"}', editor);
+    const asked = await runPluginTask({ root, plugin, task: "sign", input: wrapped, secrets: {} });
+    expect(asked).toMatchObject({ ok: true, output: { input: { action: "remove" }, editor } });
+    const plain = await runPluginTask({ root, plugin, task: "sign", input: '{"action":"remove"}', secrets: {} });
+    expect(plain).toMatchObject({ ok: true, output: { input: { action: "remove" }, editor: null } });
   });
 
   it("answer with what went wrong", async () => {
