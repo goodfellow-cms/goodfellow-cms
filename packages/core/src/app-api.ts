@@ -13,6 +13,7 @@ import {
   UPDATES_FILE,
 } from "./content/paths.js";
 import type { GitUser } from "./git.js";
+import { trimChars } from "./trim.js";
 
 /**
  * The header every request from the admin panel carries. Browsers send custom
@@ -71,11 +72,29 @@ export type AppSession =
     };
 
 /**
+ * A path as Windows and macOS may read it where the repository is checked out there, to compare with the paths
+ * Goodfellow writes, which are all lowercase ASCII: letter case aside, including letters that only fold to one such as
+ * `ſ` and `ı`, compatibility forms as one, and each folder's and file's trailing dots and spaces left out, which
+ * Windows drops. So `content/CODE/head.html`, `content/ſtyles/custom.css` and `content/code./head.html` all name the
+ * owners' files they read as.
+ */
+export function pathKey(path: string): string {
+  return path
+    .normalize("NFKC")
+    .toUpperCase()
+    .toLowerCase()
+    .split("/")
+    .map((part) => trimChars(part, ". ", { start: false }))
+    .join("/");
+}
+
+/**
  * Files only owners may change: Site Settings, redirects and updates, editors'
  * permissions, custom CSS and code, collections' settings and templates, the
  * admin panel's text, and installed blocks' code.
  */
-export function isSettingsPath(path: string): boolean {
+export function isSettingsPath(written: string): boolean {
+  const path = pathKey(written);
   if (path === SITE_FILE || path === REDIRECTS_FILE || path === UPDATES_FILE || path === PERMISSIONS_FILE) return true;
   if (path.startsWith(`${CONTENT_DIR}/styles/`) || path.startsWith(`${CONTENT_DIR}/code/`)) return true;
   // The admin panel's words, which every editor reads.

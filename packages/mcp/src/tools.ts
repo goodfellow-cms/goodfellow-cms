@@ -49,6 +49,7 @@ import {
   ownersOnlyFields,
   pageFileChange,
   pageFileToPath,
+  pathKey,
   publishProblems,
   RateLimitError,
   REDIRECTS_FILE,
@@ -512,14 +513,23 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
     const refused = new Set<string>();
     for (const change of changes) {
       const { path } = change;
-      if (!isContentPath(path) || path === MEDIA_STORAGE_FILE) refused.add(path);
-      else if (path === SITE_FILE) {
-        if (!("content" in change) || !onlyClaudesSettings(await read(path), change.content)) refused.add(path);
-      } else if (path === REDIRECTS_FILE) {
+      // Other spellings of an owners' file, as Windows and macOS read them, are that file (`pathKey()`): only
+      // Goodfellow's own spelling of Site Settings and redirects is Claude's to change.
+      const key = pathKey(path);
+      if (!isContentPath(path) || key === MEDIA_STORAGE_FILE) refused.add(path);
+      else if (key === SITE_FILE) {
+        if (path !== SITE_FILE || !("content" in change) || !onlyClaudesSettings(await read(path), change.content)) {
+          refused.add(path);
+        }
+      } else if (key === REDIRECTS_FILE) {
         // Only the redirects move_page writes: from the addresses the draft's pages left to the ones they took.
         const after = "content" in change ? change.content : "delete" in change ? undefined : null;
         const published = async (file: string) => (await read(file)) !== undefined;
-        if (after === null || !(await redirectsFollowMoves(await read(path), after, changes, published))) {
+        if (
+          path !== REDIRECTS_FILE ||
+          after === null ||
+          !(await redirectsFollowMoves(await read(path), after, changes, published))
+        ) {
           refused.add(path);
         }
       } else if (isSettingsPath(path)) refused.add(path);

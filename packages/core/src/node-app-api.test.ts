@@ -1107,6 +1107,25 @@ describe("isSettingsPath", () => {
     ]) {
       expect(isSettingsPath(path), path).toBe(true);
     }
+    // In other letters, which a repository checked out on Windows or macOS reads as the same files.
+    for (const path of ["content/CODE/head.html", "content/Styles/custom.css", "content/Site.json", "Lib/utils.ts"]) {
+      expect(isSettingsPath(path), path).toBe(true);
+    }
+    // And in letters that fold to those, compatibility forms, and with the trailing dots and spaces Windows drops.
+    for (const path of [
+      "content/\u017ftyles/custom.css",
+      "l\u0131b/utils.ts",
+      "content/code./head.html",
+      "content/code /head.html",
+      "content/code. . /head.html",
+      "\uff4cib/utils.ts",
+    ]) {
+      expect(isSettingsPath(path), path).toBe(true);
+    }
+    // In one pass, however many spaces a part ends with.
+    const started = Date.now();
+    expect(isSettingsPath(`content/pages/x${" ".repeat(100_000)}y.json`)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
     for (const path of [
       "content/pages/index.json",
       "content/collections/news/first.json",

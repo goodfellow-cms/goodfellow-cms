@@ -166,6 +166,37 @@ describe("planSiteImport, adding", () => {
     });
   });
 
+  it("brings in no owners' file or file never imported in other letters", async () => {
+    const exported = {
+      ...EXPORT,
+      "content/Permissions.json": json({ version: 1, editors: {} }),
+      "content/CODE/head.html": "<script>x()</script>",
+      "content/Site.json": json({ version: 1, title: "St. Brendan" }),
+      "content/notes.json": json({ version: 1 }),
+    };
+    const { after } = await plan(SITE, { ...exported });
+    expect(after["content/Permissions.json"]).toBeUndefined();
+    expect(after["content/CODE/head.html"]).toBeUndefined();
+    expect(after["content/Site.json"]).toBeUndefined();
+    // Other files in the content folder still come.
+    expect(after["content/notes.json"]).toBe(exported["content/notes.json"]);
+  });
+
+  it("lists files named as the site's in other letters, which it leaves out", async () => {
+    const exported = {
+      ...EXPORT,
+      "content/Collections/news/a.json": json({ version: 1, data: { root: { props: {} }, content: [] } }),
+      "content/layout./header.json": json({ version: 1 }),
+    };
+    const { result, after } = await plan(SITE, exported);
+    expect(after["content/Collections/news/a.json"]).toBeUndefined();
+    expect(after["content/layout./header.json"]).toBeUndefined();
+    expect(result.notes).toContainEqual({
+      kind: "other-spelling",
+      files: ["content/Collections/news/a.json", "content/layout./header.json"],
+    });
+  });
+
   it("says when script comes in: custom code, a visit counter, or blocks set as only owners would", async () => {
     const owners = { "custom-html": { fields: ["sanitize"], defaults: { sanitize: true } } };
     const blocks = [...BLOCKS, "custom-html"];
