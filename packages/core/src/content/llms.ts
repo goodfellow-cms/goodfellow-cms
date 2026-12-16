@@ -67,10 +67,13 @@ export function llmsTxt(content: SiteContent, pages: readonly Page[]): string | 
   for (const page of listed) {
     const href = escapeLinkDestination(pageUrl(settings, siteUrl, page.path));
     const head = pageHead(content, page);
+    // A page with no description of its own gets the site's, in the page's language, which isn't worth repeating.
+    const shown = contentForPage(content, page);
+    const shownSiteDescription = shown.settings.description;
     if (!page.entry) {
       const label = escapeLinkLabel(pageTitle(page, page.path === "/" ? settings.title : page.path));
       const desc = cleanLine(head.description);
-      const note = desc && desc !== siteDescription ? `: ${desc}` : "";
+      const note = desc && desc !== cleanLine(shownSiteDescription) ? `: ${desc}` : "";
       standalone.push(`- [${label}](${href})${note}`);
       continue;
     }
@@ -79,8 +82,8 @@ export function llmsTxt(content: SiteContent, pages: readonly Page[]): string | 
     const details = entryDetails(found.collection, found.entry);
     const label = escapeLinkLabel(details.title || page.entry.slug);
     const fallbackDesc =
-      head.description !== settings.description
-        ? resolveEntryText(head.description, found.collection, found.entry, contentForPage(content, page))
+      head.description !== shownSiteDescription
+        ? resolveEntryText(head.description, found.collection, found.entry, shown)
         : "";
     const desc = cleanLine(details.summary ?? fallbackDesc);
     const note = desc ? `: ${desc}` : "";

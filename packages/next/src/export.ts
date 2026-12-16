@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { access, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
@@ -216,22 +216,37 @@ export async function writeLlmsTxt(outDir: string, root = process.cwd()): Promis
   const txt = llmsTxt(content, pages);
   if (!txt) {
     if (ownedDigest !== undefined) {
-      await rm(target, { force: true });
+      // Forget the file before removing it, so a failure to save the record can't leave it claiming a digest that a
+      // hand-written llms.txt could later match.
       delete record[key];
-      await saveLlmsRecord(dir, record).catch(() => {});
+      await saveLlmsRecord(dir, record);
+      await rm(target, { force: true });
     }
     return false;
   }
   const nextDigest = sha256(txt);
-  // Record the new digest alongside any existing owned digest before writing the target, so a failure either during
-  // the write or while pruning the record afterward never orphans the generated file.
+  // Record the new digest alongside any existing owned digest before replacing the target, so a failure before the
+  // file is swapped in leaves the old generated file still recognized as generated.
   record[key] = ownedDigest && ownedDigest !== nextDigest ? [ownedDigest, nextDigest] : [nextDigest];
   await saveLlmsRecord(dir, record);
   await mkdir(dirname(target), { recursive: true });
-  await writeFile(target, txt);
+  // Written beside the target and renamed over it, so the file is always the old one or the new one, never part of
+  // one, whose digest no record would hold.
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, txt);
+    await rename(temporary, target);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
   if (ownedDigest && ownedDigest !== nextDigest) {
     record[key] = [nextDigest];
-    await saveLlmsRecord(dir, record).catch(() => {});
+    // The new file is in place; a record still holding the old digest too only matters if someone writes those exact
+    // bytes back by hand, so a failure here is reported rather than failing the build.
+    await saveLlmsRecord(dir, record).catch((error: unknown) => {
+      console.warn(`Couldn't update ${LLMS_TXT_RECORD}: ${error instanceof Error ? error.message : String(error)}`);
+    });
   }
   return true;
 }

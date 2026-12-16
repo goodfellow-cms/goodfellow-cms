@@ -202,4 +202,44 @@ describe("llmsTxt", () => {
     expect(txt).toContain("mayo");
     expect(txt).not.toContain("May");
   });
+
+  it("doesn't repeat the site's description in the page's language as a translated page's note", () => {
+    const base = site(
+      {},
+      {
+        language: "en",
+        languages: [{ code: "es", label: "Español" }],
+        translations: { es: { description: "Una comunidad parroquial acogedora." } },
+      },
+    );
+    const news = {
+      id: "news",
+      file: "content/collections/news/_collection.json",
+      settings: {
+        version: 1 as const,
+        name: "News",
+        entryName: "Story",
+        path: "/news/{slug}",
+        fields: [{ name: "title", label: "Title", type: "text" as const, required: true }],
+        template: { root: { props: {} }, content: [] },
+      },
+      entries: [
+        {
+          collection: "news",
+          slug: "feria",
+          path: "/es/news/feria",
+          file: "content/collections/news/feria.json",
+          content: { version: 1 as const, fields: { title: "Feria de Otoño" } },
+        },
+      ],
+    };
+    const pages: Page[] = [
+      page("/es/contacto", { title: "Contacto" }),
+      page("/es/news/feria", { title: "Feria de Otoño" }, { entry: { collection: "news", slug: "feria" } }),
+    ];
+    const txt = llmsTxt({ ...base, collections: [news] }, pages);
+    expect(txt).toContain("- [Contacto](https://parish.example/es/contacto/)\n");
+    expect(txt).toContain("- [Feria de Otoño](https://parish.example/es/news/feria/)\n");
+    expect(txt).not.toContain("Una comunidad parroquial acogedora.");
+  });
 });

@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { cp, link, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cloudflareSiteHeaders, editorPolicy, startsWithGuard } from "@goodfellow-cms/core";
@@ -614,5 +615,117 @@ describe("writeLlmsTxt", () => {
     } finally {
       await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })));
     }
+  });
+});
+
+describe("writeLlmsTxt's record of the files it wrote", () => {
+  const RECORD = "node_modules/.goodfellow/generated-llms-txt";
+  const KEY = join("public", "llms.txt");
+  const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+  const readRecord = async (site: string) => JSON.parse(await readFile(join(site, RECORD), "utf8"));
+  const saveRecord = async (site: string, record: unknown) => {
+    await mkdir(join(site, RECORD, ".."), { recursive: true });
+    await writeFile(join(site, RECORD), `${JSON.stringify(record)}\n`);
+  };
+  const addPage = (site: string, name: string, title: string) =>
+    writeFile(
+      join(site, `content/pages/${name}.json`),
+      `${JSON.stringify({ version: 1, data: { root: { props: { title } }, content: [] } })}\n`,
+    );
+
+  // Builds read a site once per folder, so each change to its content is made in a copy.
+  const sites: string[] = [];
+  afterEach(async () => {
+    await Promise.all(sites.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  });
+  async function copySite(from: string): Promise<string> {
+    const site = await mkdtemp(join(import.meta.dirname, "../.llms-record-"));
+    sites.push(site);
+    await cp(from, site, { recursive: true });
+    return site;
+  }
+
+  async function makeSite(): Promise<string> {
+    const site = await mkdtemp(join(import.meta.dirname, "../.llms-record-"));
+    sites.push(site);
+    out = site;
+    await mkdir(join(site, "content/pages"), { recursive: true });
+    await writeFile(join(site, "package.json"), '{ "name": "llms-site", "type": "module" }');
+    await writeFile(
+      join(site, "goodfellow.config.tsx"),
+      'import { defineConfig } from "@goodfellow-cms/core";\nexport default defineConfig({ blocks: {} });\n',
+    );
+    await writeFile(
+      join(site, "content/site.json"),
+      `${JSON.stringify({ version: 1, title: "St. Joseph", url: "https://parish.example" })}\n`,
+    );
+    await addPage(site, "index", "Home");
+    return site;
+  }
+
+  it("swaps the new file in whole instead of rewriting the old one, and keeps only the new digest", async () => {
+    const built = await makeSite();
+    expect(await writeLlmsTxt(join(built, "public"), built)).toBe(true);
+    const first = await readFile(join(built, "public/llms.txt"), "utf8");
+    const site = await copySite(built);
+    // A second name for the old file shows whether it was rewritten in place or replaced.
+    await link(join(site, "public/llms.txt"), join(site, "old-llms.txt"));
+
+    await addPage(site, "about", "About");
+    expect(await writeLlmsTxt(join(site, "public"), site)).toBe(true);
+    const second = await readFile(join(site, "public/llms.txt"), "utf8");
+    expect(second).toContain("- [About](https://parish.example/about/)");
+    expect(await readFile(join(site, "old-llms.txt"), "utf8")).toBe(first);
+    expect(await readRecord(site)).toEqual({ [KEY]: [digest(second)] });
+    expect(await readdir(join(site, "public"))).toEqual(["llms.txt"]);
+  });
+
+  it("refreshes a file a record holds as one digest", async () => {
+    const site = await makeSite();
+    await mkdir(join(site, "public"));
+    await writeFile(join(site, "public/llms.txt"), "# Old generated\n");
+    await saveRecord(site, { [KEY]: digest("# Old generated\n") });
+
+    expect(await writeLlmsTxt(join(site, "public"), site)).toBe(true);
+    const txt = await readFile(join(site, "public/llms.txt"), "utf8");
+    expect(txt).toContain("- [Home](https://parish.example/)");
+    expect(await readRecord(site)).toEqual({ [KEY]: [digest(txt)] });
+  });
+
+  it("refreshes the old file a build stopped before replacing, and prunes the old digest", async () => {
+    const site = await makeSite();
+    await mkdir(join(site, "public"));
+    await writeFile(join(site, "public/llms.txt"), "# Old generated\n");
+    // The record as a build leaves it when it stops after saving the new digest but before swapping the file in.
+    await saveRecord(site, { [KEY]: [digest("# Old generated\n"), digest("# Never written\n")] });
+
+    expect(await writeLlmsTxt(join(site, "public"), site)).toBe(true);
+    const txt = await readFile(join(site, "public/llms.txt"), "utf8");
+    expect(txt).toContain("- [Home](https://parish.example/)");
+    expect(await readRecord(site)).toEqual({ [KEY]: [digest(txt)] });
+  });
+
+  it("leaves a file alone that no digest in the record matches", async () => {
+    const site = await makeSite();
+    await mkdir(join(site, "public"));
+    await writeFile(join(site, "public/llms.txt"), "# Edited by hand\n");
+    await saveRecord(site, { [KEY]: [digest("# Old generated\n"), digest("# Newer generated\n")] });
+
+    expect(await writeLlmsTxt(join(site, "public"), site)).toBe(false);
+    expect(await readFile(join(site, "public/llms.txt"), "utf8")).toBe("# Edited by hand\n");
+  });
+
+  it("forgets the file's digest when it removes the file", async () => {
+    const built = await makeSite();
+    expect(await writeLlmsTxt(join(built, "public"), built)).toBe(true);
+    const site = await copySite(built);
+    await writeFile(
+      join(site, "content/site.json"),
+      `${JSON.stringify({ version: 1, title: "St. Joseph", url: "https://parish.example", noIndex: true })}\n`,
+    );
+
+    expect(await writeLlmsTxt(join(site, "public"), site)).toBe(false);
+    expect(existsSync(join(site, "public/llms.txt"))).toBe(false);
+    expect(await readRecord(site)).toEqual({});
   });
 });
