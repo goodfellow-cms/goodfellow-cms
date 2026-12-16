@@ -134,6 +134,12 @@ export interface ConvertContext {
   note(note: ConversionNote, name: string): void;
 }
 
+/** The most synced patterns an item's content places, counting those placed inside others each time. */
+export const MAX_SYNCED_PLACED = 500;
+
+/** How many synced patterns each item's content has placed so far, by the context it's converted with. */
+const syncedPlaced = new WeakMap<ConvertContext, number>();
+
 /** An item's content as parts. */
 export function itemParts(item: Pick<WordPressItem, "content" | "rendered">, context: ConvertContext): Part[] {
   if (item.rendered) return htmlParts(parseHtml(item.content).children, context);
@@ -360,6 +366,13 @@ function blockToParts(block: WordPressBlock, context: ConvertContext, reused: Se
       const ref = number(block.attrs.ref, 0);
       const content = context.reusable(ref);
       if (!content || reused.has(ref)) return [];
+      // Patterns placed inside patterns can place each other many times over: past `MAX_SYNCED_PLACED` they're left out.
+      const placed = (syncedPlaced.get(context) ?? 0) + 1;
+      syncedPlaced.set(context, placed);
+      if (placed > MAX_SYNCED_PLACED) {
+        if (placed === MAX_SYNCED_PLACED + 1) context.note("dropped", name);
+        return [];
+      }
       return [{ kind: "synced", ref, parts: blockParts(parseBlocks(content), context, new Set([...reused, ref])) }];
     }
     case "core/latest-posts":
