@@ -13,6 +13,9 @@
   "overrides": {
     "miniflare": {
       "ws": "^8.23.0"
+    },
+    "sharp": {
+      "semver": "^7.8.6"
     }
   }
 }

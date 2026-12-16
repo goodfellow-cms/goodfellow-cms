@@ -44,10 +44,13 @@ export const PUCK_CLI = "0.25.0-canary.8b6e0f33";
  * sites' wrangler tools pin it, miniflare at 8.21.0 and
  * `@cloudflare/vite-plugin` at 8.22.0 (8.23.0 fixes GHSA-37g9-w4hg-h9qr).
  * satori, which vinext's Open Graph images bring them, asks for fflate 0.7.3
- * (0.7.5 fixes GHSA-px8p-9vwx-vf98). The workspace's other overrides
- * (cross-spawn, terser, node-forge, Zod, Hono) are for packages sites don't
- * install: React Native's and Expo's tools, the MCP SDK, and Vite's optional
- * terser, which npm doesn't install for them.
+ * (0.7.5 fixes GHSA-px8p-9vwx-vf98). sharp, which Next.js, wrangler and
+ * Goodfellow's image resizing bring sites, asks for semver 7.8.5 and up
+ * (7.8.6 fixes GHSA-rfgr-cjwv-66j6). The workspace's other overrides
+ * (cross-spawn, terser, node-forge, Zod, Hono, and semver for Babel and
+ * React Native) are for packages sites don't install: React Native's and
+ * Expo's tools, the MCP SDK, and Vite's optional terser, which npm doesn't
+ * install for them.
  */
 export const SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "@puckeditor/core": { "happy-dom": "^21.0.4", "@puckeditor/cli": PUCK_CLI },
@@ -57,6 +60,7 @@ export const SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, str
   miniflare: { ws: "^8.23.0" },
   "@cloudflare/vite-plugin": { ws: "^8.23.0" },
   satori: { fflate: "^0.7.5" },
+  sharp: { semver: "^7.8.6" },
 };
 
 /**
@@ -77,6 +81,7 @@ export const EARLIER_SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<str
   miniflare: { ws: [] },
   "@cloudflare/vite-plugin": { ws: [] },
   satori: { fflate: [] },
+  sharp: { semver: [] },
 };
 
 /**

@@ -85,6 +85,7 @@ describe("sites' overrides", () => {
         ["miniflare", "ws"],
         ["@cloudflare/vite-plugin", "ws"],
         ["satori", "fflate"],
+        ["sharp", "semver"],
       ],
     });
     const own = {
@@ -96,6 +97,7 @@ describe("sites' overrides", () => {
       miniflare: { ws: "^9.0.0" },
       "@cloudflare/vite-plugin": { ws: "^9.0.0" },
       satori: { fflate: "^0.8.0" },
+      sharp: { semver: "^8.0.0" },
     };
     expect(withSiteOverrides(own)).toEqual({ overrides: own, added: [] });
     // A site that overrides Puck itself chose its own.
@@ -108,6 +110,7 @@ describe("sites' overrides", () => {
         miniflare: { ws: "^8.23.0" },
         "@cloudflare/vite-plugin": { ws: "^8.23.0" },
         satori: { fflate: "^0.7.5" },
+        sharp: { semver: "^7.8.6" },
       },
       added: [
         ["cacache", "glob"],
@@ -116,6 +119,7 @@ describe("sites' overrides", () => {
         ["miniflare", "ws"],
         ["@cloudflare/vite-plugin", "ws"],
         ["satori", "fflate"],
+        ["sharp", "semver"],
       ],
     });
     expect(withSiteOverrides({ react: "19.3.0" }).overrides).toEqual({ react: "19.3.0", ...SITE_OVERRIDES });
@@ -134,6 +138,7 @@ describe("sites' overrides", () => {
         ["miniflare", "ws"],
         ["@cloudflare/vite-plugin", "ws"],
         ["satori", "fflate"],
+        ["sharp", "semver"],
       ],
     });
     const own = { "@puckeditor/core": { "happy-dom": "^21.0.4", "@puckeditor/cli": "0.30.0" } };
