@@ -50,8 +50,9 @@ for package invariants.
   owner, `createdAppSummary()`, and asks until the person answers y or n, saving the keys only for y, since Enter
   pressed by habit would lose keys GitHub gives only once, as the connector's setup does too), writes their slugs and
   `SETUP_ORIGINS` into `wrangler.jsonc` (`withVars()`), sets the secrets with `wrangler secret bulk` through standard
-  input, never in arguments or files, keeps an existing `SESSION_KEY`, deploys again, and checks `/health`. Its testable
-  parts are in `src/setup.ts`; `GITHUB_WEB` and `GITHUB_API` point it at a fake GitHub.
+  input, never in arguments or files, keeps an existing `SESSION_KEY` unless it made new apps (`needsNewSessionKey()`,
+  so the old apps' sessions end), deploys again, and checks `/health`. Its testable parts are in `src/setup.ts`;
+  `GITHUB_WEB` and `GITHUB_API` point it at a fake GitHub.
 - **Flow** (`worker.ts`): `/github/check`, then `/github/start` to GitHub, and `/github/callback` back to the admin
   panel with a grant in `goodfellow_sign_in` (or a problem in `goodfellow_sign_in_error`), after the address's `#`, in
   the screen's own query (`#/settings/editors?goodfellow_sign_in=…`), so hosts' logs never see it, where `start` was
@@ -107,10 +108,12 @@ for package invariants.
   up no tokens, sessions, or list of editors, since everything it knows comes sealed from the browser or fresh from
   GitHub, which stays the one place that says who may edit (checked on every renewal). What that costs, accepted: a
   session can't be ended before its lifetime from the worker, so signing out ends it only in that browser, and a copy
-  taken from it before then works until it ends, unless the person is removed from the repository (within the hour) or
-  `SESSION_KEY` changes (everyone, at once), which the docs say; and there's no record of which tokens it gave or which
-  confirmations people made, which the host's own records cover (commits name the editor). Anything that would need a
-  list it keeps, such as revoking one session or rate limiting, belongs in Cloudflare's settings or the host instead.
+  taken from it before then works until it ends, except while the person is removed from the repository (within the
+  hour, and only until they're added again), and unless `SESSION_KEY` changes (everyone, at once, though installation
+  tokens it gave out last until GitHub ends them, within the hour), which the docs say is how to end it; and there's no
+  record of which tokens it gave or which confirmations people made, which the host's own records cover (commits name
+  the editor). Anything that would need a list it keeps, such as revoking one session or rate limiting, belongs in
+  Cloudflare's settings or the host instead.
 - **Limits:** every request the worker gets counts towards Cloudflare's daily limit, even one it turns away, so it keeps
   no counts. Cloudflare limits it instead: when the free plan's requests run out, or a rate limiting rule (which needs a
   domain of its own, not `workers.dev`) blocks a computer, the browser can't read Cloudflare's answer, which is
