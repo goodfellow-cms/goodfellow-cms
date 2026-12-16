@@ -171,6 +171,10 @@ export function useStatus(ref: RefObject<HTMLElement | null>): StatusAttributes 
   const [live, setLive] = useState(() => regions.size > 0);
   const [from] = useState(() => ({}));
   const said = useRef("");
+  /** The element's text when it was last looked at, so drawing it again with the same text costs nothing. */
+  const seen = useRef<string>(undefined);
+  /** Watching a hidden copy, to say it once it's shown. */
+  const watching = useRef<IntersectionObserver>(undefined);
   // Chosen when the message is first drawn, so it's never read once by its role and again through the region. A region
   // drawn in the same render, as the admin panel's is with "Loading…", is listening by the time effects run.
   useEffect(() => {
@@ -189,19 +193,27 @@ export function useStatus(ref: RefObject<HTMLElement | null>): StatusAttributes 
       else withdraw(from);
       return true;
     };
+    // Messages in Puck's fields are drawn again on each keystroke, so their words are only worked out when they change.
+    const text = element.textContent ?? "";
+    if (text === seen.current) return;
+    seen.current = text;
+    watching.current?.disconnect();
+    watching.current = undefined;
     if (check() || typeof IntersectionObserver === "undefined") return;
     // A hidden copy is said once it's shown, which can happen without drawing it again, as when Puck shows a panel.
     const observer = new IntersectionObserver(() => {
       if (check()) observer.disconnect();
     });
     observer.observe(element);
-    return () => observer.disconnect();
+    watching.current = observer;
   });
   // A message that goes before it's said, such as progress that ends, isn't said late.
   useEffect(
     () => () => {
       withdraw(from);
+      watching.current?.disconnect();
       said.current = "";
+      seen.current = undefined;
     },
     [from],
   );
