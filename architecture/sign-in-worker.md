@@ -106,10 +106,11 @@ for package invariants.
   GitHub, which stays the one place that says who may edit (checked on every renewal). What that costs, accepted: a
   session can't be ended before its lifetime from the worker, so signing out ends it only in that browser, and a copy
   taken from it before then works until it ends, except while the person is removed from the repository (within the
-  hour, and only until they're added again), and unless `SESSION_KEY` changes (everyone, at once), which the docs say is
-  how to end it; and there's no record of which tokens it gave or which confirmations people made, which the host's own
-  records cover (commits name the editor). Anything that would need a list it keeps, such as revoking one session or
-  rate limiting, belongs in Cloudflare's settings or the host instead.
+  hour, and only until they're added again), and unless `SESSION_KEY` changes (everyone, at once, though installation
+  tokens it gave out last until GitHub ends them, within the hour), which the docs say is how to end it; and there's no
+  record of which tokens it gave or which confirmations people made, which the host's own records cover (commits name
+  the editor). Anything that would need a list it keeps, such as revoking one session or rate limiting, belongs in
+  Cloudflare's settings or the host instead.
 - **No limits of its own:** every request the worker gets counts towards Cloudflare's daily limit, even one it turns
   away, so it keeps no counts. Cloudflare limits it instead: when the free plan's requests run out, or a rate limiting
   rule (which needs a domain of its own, not `workers.dev`) blocks a computer, the browser can't read Cloudflare's
