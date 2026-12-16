@@ -80,7 +80,7 @@ describe("feeds", () => {
     expect(rss).toContain(
       '<atom:link href="https://parish.example/feeds/news.rss" rel="self" type="application/rss+xml"/>',
     );
-    expect(rss.indexOf("The choir")).toBeLessThan(rss.indexOf("The &lt;fair&gt;"));
+    expect(rss.indexOf("The choir")).toBeLessThan(rss.indexOf("The &amp;lt;fair&amp;gt;"));
     expect(rss).toContain('<guid isPermaLink="true">https://parish.example/news/fair/</guid>');
     // Midnight in the site's time zone.
     expect(rss).toContain("<pubDate>Sun, 01 Nov 2026 04:00:00 GMT</pubDate>");
@@ -96,15 +96,21 @@ describe("feeds", () => {
       {
         "content/collections/news/fair.json": {
           version: 1,
-          fields: { title: "The fair", date: "2026-11-01", text: "<p>Bring &lt;img src=x onerror=1&gt; along.</p>" },
+          fields: {
+            title: "Use <b> for bold",
+            date: "2026-11-01",
+            text: "<p>Bring &lt;img src=x onerror=1&gt; along &mdash; &copy; 2026.</p>",
+          },
         },
       },
     );
     const [rss = "", atom = ""] = feedFiles(content, new Date("2026-12-01T00:00:00Z")).map((file) => file.content);
     expect(rss).toContain("<description>Our &amp;lt;b&amp;gt;parish&amp;lt;/b&amp;gt;</description>");
-    expect(rss).toContain("<description>Bring &amp;lt;img src=x onerror=1&amp;gt; along.</description>");
+    // Titles too, and every entity reads as the character it stands for.
+    expect(rss).toContain("<title>Use &amp;lt;b&amp;gt; for bold</title>");
+    expect(rss).toContain("<description>Bring &amp;lt;img src=x onerror=1&amp;gt; along — © 2026.</description>");
     // Atom's summaries are text, which readers show as text.
-    expect(atom).toContain("<summary>Bring &lt;img src=x onerror=1&gt; along.</summary>");
+    expect(atom).toContain("<summary>Bring &lt;img src=x onerror=1&gt; along — © 2026.</summary>");
   });
 
   it("gives each language's feed its own address, as its own and Atom's id", async () => {

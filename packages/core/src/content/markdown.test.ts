@@ -169,6 +169,7 @@ describe("markdownParts", () => {
 
   it("gives plain text for summaries", () => {
     expect(markdownText("# Hi\n\nSome **bold** & <i>more</i>.")).toBe("Hi Some bold & <i>more</i>.");
+    expect(markdownText("Fish &mdash; chips &copy; 2026")).toBe("Fish — chips © 2026");
   });
 });
 

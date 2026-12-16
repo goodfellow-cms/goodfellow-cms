@@ -159,7 +159,7 @@ describe("markdownExport", () => {
           ],
         }),
         "content/collections/notes/hello.md":
-          "---\nversion: 1\ntitle: Hello\n---\n\nHi <img src=x onerror=1> there, and `<b>` stays.\n\n<div>\n<script>x</script>\n</div>\n\n```html\n<div>code</div>\n```\n",
+          '---\nversion: 1\ntitle: Hello\n---\n\nHi <img src=x onerror=1> there, and `<b>` stays.\n\n<div>\n<script>x</script>\n</div>\n\n```html\n<div>code</div>\n```\n\nType \\<i> to show: <i>this</i>.\n\n<div>Tom &amp; Jerry</div>\n\n- [go](/x "<b>") then <b>this</b>\n',
       }),
     );
     const result = markdownExport(content, { now: NOW });
@@ -169,6 +169,10 @@ describe("markdownExport", () => {
     expect(note).toContain("Hi &lt;img src=x onerror=1> there, and `<b>` stays.");
     expect(note).toContain("&lt;div>\n&lt;script>x&lt;/script>\n&lt;/div>");
     expect(note).toContain("```html\n<div>code</div>\n```");
+    // The HTML itself, never an earlier copy of its characters, and with its entities as the site shows them.
+    expect(note).toContain("Type \\<i> to show: &lt;i>this&lt;/i>.");
+    expect(note).toContain("&lt;div>Tom &amp;amp; Jerry&lt;/div>");
+    expect(note).toContain('- [go](/x/ "<b>") then &lt;b>this&lt;/b>');
   });
 
   it("writes each page and item at its address, with its details as front matter", async () => {

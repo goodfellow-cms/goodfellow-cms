@@ -15,13 +15,13 @@ import {
   imagesOf,
   isChoiceField,
   linkedItems,
-  richTextToPlainText,
 } from "../content/collections.js";
 import { dateField } from "../content/entry-details.js";
 import type { SiteContent } from "../content/load.js";
 import { isSafeUrl, markdownToHtml } from "../content/markdown.js";
 import { mediaKind } from "../content/media-files.js";
 import { MEDIA_DIR } from "../content/paths.js";
+import { cleanRichText } from "../content/sanitize.js";
 import { type Schedule, scheduleState } from "../content/schedule.js";
 import type { CollectionField } from "../content/schemas.js";
 import { type EmbedSite, embeddedPost } from "../embeds.js";
@@ -167,11 +167,14 @@ function cdata(value: string): string {
 
 const escapeText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/** Plain text as HTML that shows it as it is. */
+const htmlText = (value: string) => escapeText(value).replace(/"/g, "&quot;");
+
 /**
- * Plain text where WordPress shows HTML, such as a title, an excerpt, a menu item's label, or a category's name:
- * escaped, so it reads in WordPress as it did on the site.
+ * Plain text where WordPress shows HTML, such as a title, a menu item's label, or a category's name: escaped, so it
+ * reads in WordPress as it did on the site.
  */
-const plain = (value: string) => cdata(escapeText(value).replace(/"/g, "&quot;"));
+const plain = (value: string) => cdata(htmlText(value));
 
 /** `2026-06-14T12:00` → `2026-06-14 12:00:00`, as WordPress writes dates. */
 function wpDate(local: string): string {
@@ -456,6 +459,7 @@ interface Item {
   date: string;
   status: "publish" | "future" | "draft";
   content: string;
+  /** As HTML, which WordPress shows it as. */
   excerpt: string;
   image?: number;
   terms: Array<{ domain: "category" | "post_tag"; slug: string; name: string }>;
@@ -545,7 +549,7 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
       order,
       ...timing(page.content, today, title),
       content: puckBlocks(blocks, context(title)).join("\n\n"),
-      excerpt: text(props.description),
+      excerpt: htmlText(text(props.description)),
       ...(image && { image }),
       terms: [],
     });
@@ -667,11 +671,11 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
           ...(imageValue && !imageId && media(imageValue) ? [image(media(imageValue), "", "")] : []),
           ...blocks,
         ].join("\n\n"),
-        // A rich-text summary as the site shows it in lists and feeds: its text, without its markup.
+        // WordPress shows an excerpt as HTML: a rich-text summary's, as a page shows it, and any other's text, escaped.
         excerpt: summary
           ? summary.type === "richtext"
-            ? richTextToPlainText(text(values[summary.name]))
-            : text(values[summary.name])
+            ? cleanRichText(text(values[summary.name]))
+            : htmlText(text(values[summary.name]))
           : "",
         ...(imageId && { image: imageId }),
         terms: [{ domain: "category", slug: collection.id, name: collection.settings.name }, ...choices],
@@ -740,7 +744,7 @@ ${postmeta("_menu_item_url", meta.url)}
 <guid isPermaLink="false">${escapeText(`${siteUrl}/?p=${item.id}`)}</guid>
 <description></description>
 <content:encoded>${cdata(item.content)}</content:encoded>
-<excerpt:encoded>${plain(item.excerpt)}</excerpt:encoded>
+<excerpt:encoded>${cdata(item.excerpt)}</excerpt:encoded>
 <wp:post_id>${item.id}</wp:post_id>
 <wp:post_date>${cdata(wpDate(item.date))}</wp:post_date>
 <wp:post_date_gmt>${cdata(gmt(item.date))}</wp:post_date_gmt>

@@ -52,8 +52,8 @@ function xml(text: string): string {
 }
 
 /**
- * Plain text in an RSS description, which readers show as HTML: escaped as HTML, then as XML, so it reads as the
- * site shows it. (Atom says its text is text, so it is escaped once.)
+ * Plain text in an RSS title or description, which many readers show as HTML: escaped as HTML, then as XML, so it
+ * reads as the site shows it. (Atom says its text is text, so it is escaped once.)
  */
 function rssText(text: string): string {
   return xml(xml(text));
@@ -95,7 +95,7 @@ function rssFeed(content: SiteContent, collection: Collection, items: FeedItem[]
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
     "  <channel>",
-    `    <title>${xml(feedTitle(collection, settings.title))}</title>`,
+    `    <title>${rssText(feedTitle(collection, settings.title))}</title>`,
     `    <link>${xml(pageUrl(settings, site, prefix || "/"))}</link>`,
     `    <description>${rssText(settings.description || settings.title)}</description>`,
     `    <language>${xml(settings.language)}</language>`,
@@ -104,7 +104,7 @@ function rssFeed(content: SiteContent, collection: Collection, items: FeedItem[]
   for (const item of items) {
     lines.push(
       "    <item>",
-      `      <title>${xml(item.title)}</title>`,
+      `      <title>${rssText(item.title)}</title>`,
       `      <link>${xml(item.url)}</link>`,
       `      <guid isPermaLink="true">${xml(item.url)}</guid>`,
       ...(item.published ? [`      <pubDate>${item.published.toUTCString()}</pubDate>`] : []),

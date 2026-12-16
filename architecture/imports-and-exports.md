@@ -52,14 +52,14 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   pattern become posts, each a category, with tags from their choice fields; schedules become `future` or `draft`; menus
   become `nav_menu_item`s; and the media library becomes attachments at the Site address, which WordPress's importer
   downloads. Titles, excerpts, menu labels, and categories' names are escaped before their CDATA (`plain()`), since
-  WordPress shows them as HTML. Blocks become WordPress's core blocks (`puckBlocks()`, the blocks made for WordPress's
-  own as theirs, with `gutenberg.ts` writing each as the block editor saves it, so WordPress opens them as blocks:
-  `wpBlock()` escapes attributes as WordPress does, and `htmlBlocks()` turns rich text and Markdown's HTML into
-  paragraphs, lists, quotes, tables, and the rest); blocks with nothing like them in WordPress (`LEFT_OUT`) are dropped
-  with a note, and blocks of the site's own export what's in their slots. The admin panel downloads it on the same tab
-  (`ExportSection`), and `exportWordPress()` in `@goodfellow-cms/core/node` writes it for `goodfellow export wordpress`
-  and `goodfellow-next export wordpress`, with `formatWordPressExport()`. A test imports an export again, so both
-  directions agree.
+  WordPress shows them as HTML; a rich-text summary's excerpt is its HTML as a page shows it (`cleanRichText()`). Blocks
+  become WordPress's core blocks (`puckBlocks()`, the blocks made for WordPress's own as theirs, with `gutenberg.ts`
+  writing each as the block editor saves it, so WordPress opens them as blocks: `wpBlock()` escapes attributes as
+  WordPress does, and `htmlBlocks()` turns rich text and Markdown's HTML into paragraphs, lists, quotes, tables, and the
+  rest); blocks with nothing like them in WordPress (`LEFT_OUT`) are dropped with a note, and blocks of the site's own
+  export what's in their slots. The admin panel downloads it on the same tab (`ExportSection`), and `exportWordPress()`
+  in `@goodfellow-cms/core/node` writes it for `goodfellow export wordpress` and `goodfellow-next export wordpress`,
+  with `formatWordPressExport()`. A test imports an export again, so both directions agree.
 - **Tests** use `sampleWordPressExport()` and `fakeWordPress()` from `@goodfellow-cms/core/testing`, a made-up parish's
   site as an export file and as WordPress's API answers it, which `wordpress.spec.ts` routes the browser's requests to.
 
