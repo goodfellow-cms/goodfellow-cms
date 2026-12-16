@@ -49,16 +49,17 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
 - **Exporting:** `wordPressExport(content, { mediaFiles })` (`export.ts`) writes the site as loaded as a WordPress
   export file (WXR 1.2), with no disk or network access, and `WordPressExportNote`s for what it leaves out. Pages keep
   their addresses as a tree of pages ("home" for the home page, never "Page not found"); collections with an address
-  pattern become posts, each a category, with tags from their choice fields; schedules become `future` or `draft`; menus
-  become `nav_menu_item`s; and the media library becomes attachments at the Site address, which WordPress's importer
-  downloads. Blocks become WordPress's core blocks (`puckBlocks()`, the blocks made for WordPress's own as theirs, with
-  `gutenberg.ts` writing each as the block editor saves it, so WordPress opens them as blocks: `wpBlock()` escapes
-  attributes as WordPress does, and `htmlBlocks()` turns rich text and Markdown's HTML into paragraphs, lists, quotes,
-  tables, and the rest); blocks with nothing like them in WordPress (`LEFT_OUT`) are dropped with a note, and blocks of
-  the site's own export what's in their slots. The admin panel downloads it on the same tab (`ExportSection`), and
-  `exportWordPress()` in `@goodfellow-cms/core/node` writes it for `goodfellow export wordpress` and
-  `goodfellow-next export wordpress`, with `formatWordPressExport()`. A test imports an export again, so both directions
-  agree.
+  pattern become posts, each a category, with tags from their choice fields; schedules become `future` or `draft`;
+  members-only pages and items (`isMembersOnly()`, `isMembersCollection()`) become `private`, with a `members` note,
+  since WordPress has no members and can't schedule a private post; menus become `nav_menu_item`s; and the media library
+  becomes attachments at the Site address, which WordPress's importer downloads. Blocks become WordPress's core blocks
+  (`puckBlocks()`, the blocks made for WordPress's own as theirs, with `gutenberg.ts` writing each as the block editor
+  saves it, so WordPress opens them as blocks: `wpBlock()` escapes attributes as WordPress does, and `htmlBlocks()`
+  turns rich text and Markdown's HTML into paragraphs, lists, quotes, tables, and the rest); blocks with nothing like
+  them in WordPress (`LEFT_OUT`) are dropped with a note, and blocks of the site's own export what's in their slots. The
+  admin panel downloads it on the same tab (`ExportSection`), and `exportWordPress()` in `@goodfellow-cms/core/node`
+  writes it for `goodfellow export wordpress` and `goodfellow-next export wordpress`, with `formatWordPressExport()`. A
+  test imports an export again, so both directions agree.
 - **Tests** use `sampleWordPressExport()` and `fakeWordPress()` from `@goodfellow-cms/core/testing`, a made-up parish's
   site as an export file and as WordPress's API answers it, which `wordpress.spec.ts` routes the browser's requests to.
 

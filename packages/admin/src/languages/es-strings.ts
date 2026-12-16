@@ -1976,6 +1976,8 @@ export const strings: Strings = {
   "export.note.noPages":
     "Las colecciones sin páginas propias no están en el archivo, porque cada entrada de WordPress tiene una página: {collections}.",
   "export.note.hidden": "Ocultos por su programación, así que en el archivo son borradores: {items}.",
+  "export.note.members":
+    "Solo para miembros, así que en el archivo son privados, y solo los usuarios del propio sitio de WordPress pueden leerlos: {items}.",
   "export.note.redirects":
     "Las redirecciones no están en el archivo, porque WordPress necesita un plugin para ellas: {count}.",
   "export.note.noAddress":

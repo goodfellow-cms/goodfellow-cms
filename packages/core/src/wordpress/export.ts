@@ -23,6 +23,7 @@ import { mediaKind } from "../content/media-files.js";
 import { MEDIA_DIR } from "../content/paths.js";
 import { type Schedule, scheduleState } from "../content/schedule.js";
 import type { CollectionField } from "../content/schemas.js";
+import { isMembersCollection, isMembersOnly } from "../content/visibility.js";
 import { type EmbedSite, embeddedPost } from "../embeds.js";
 import { trimChars } from "../trim.js";
 import { vimeoVideo, youtubeVideo } from "../video.js";
@@ -74,6 +75,8 @@ export type WordPressExportNote =
   | { kind: "redirects"; count: number }
   /** Pages and items their schedule has hidden again, exported as drafts. */
   | { kind: "hidden"; items: string[] }
+  /** Pages and items for the site's members only, exported as private, which only WordPress's own users can read. */
+  | { kind: "members"; items: string[] }
   /** The site has no address, so WordPress can't download its media. */
   | { kind: "no-address" }
   /** The header and footer, which WordPress's theme shows instead, with the menus. */
@@ -447,7 +450,7 @@ interface Item {
   order: number;
   /** Its date in the site's time zone, `YYYY-MM-DDTHH:MM`. */
   date: string;
-  status: "publish" | "future" | "draft";
+  status: "publish" | "future" | "draft" | "private";
   content: string;
   excerpt: string;
   image?: number;
@@ -491,6 +494,7 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
 
   const leftOut = new Map<string, Set<string>>();
   const hidden: string[] = [];
+  const members: string[] = [];
   const exported = new Set(
     content.collections.filter((collection) => collection.settings.path).map((collection) => collection.id),
   );
@@ -505,10 +509,14 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
     synced: (name) => syncedIds.get(name),
     note: (block) => leftOut.set(block, (leftOut.get(block) ?? new Set()).add(item)),
   });
-  const timing = (schedule: Schedule, fallback: string, title: string) => {
+  const timing = (schedule: Schedule, fallback: string, title: string, membersOnly: boolean) => {
     const state = scheduleState(schedule, now, timeZone);
     if (state === "hidden") hidden.push(title);
-    const status: Item["status"] = state === "waiting" ? "future" : state === "hidden" ? "draft" : "publish";
+    // WordPress has no members, and can't schedule a private post: members' pages are private, which only its
+    // own users can read, from when they're shown.
+    else if (membersOnly) members.push(title);
+    const status: Item["status"] =
+      state === "hidden" ? "draft" : membersOnly ? "private" : state === "waiting" ? "future" : "publish";
     return { status, date: state === "waiting" && schedule.showFrom ? schedule.showFrom : fallback };
   };
   const today = zonedTime(now, timeZone);
@@ -536,7 +544,7 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
       // Top-level pages have no parent: the home page isn't one.
       parent: segments.length > 1 ? (pageIds.get(`/${segments.slice(0, -1).join("/")}`) ?? 0) : 0,
       order,
-      ...timing(page.content, today, title),
+      ...timing(page.content, today, title, isMembersOnly(page, content.collections)),
       content: puckBlocks(blocks, context(title)).join("\n\n"),
       excerpt: text(props.description),
       ...(image && { image }),
@@ -654,7 +662,7 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
         path: entry.path ?? "",
         parent: 0,
         order: 0,
-        ...timing(entry.content, date.length === 10 ? `${date}T00:00` : date, title),
+        ...timing(entry.content, date.length === 10 ? `${date}T00:00` : date, title, isMembersCollection(collection)),
         content: [
           // A featured image that isn't in the media library is shown in the post instead.
           ...(imageValue && !imageId && media(imageValue) ? [image(media(imageValue), "", "")] : []),
@@ -714,6 +722,7 @@ ${postmeta("_menu_item_url", meta.url)}
   for (const [name, where] of leftOut) notes.push({ kind: "left-out-block", name, items: [...where] });
   if (withoutPages.length > 0) notes.push({ kind: "no-pages", collections: withoutPages });
   if (hidden.length > 0) notes.push({ kind: "hidden", items: hidden });
+  if (members.length > 0) notes.push({ kind: "members", items: members });
   if ((content.redirects?.length ?? 0) > 0) notes.push({ kind: "redirects", count: content.redirects?.length ?? 0 });
   if (!siteUrl && attachments.size > 0) notes.push({ kind: "no-address" });
   if (content.header.data.content.length > 0 || content.footer.data.content.length > 0) notes.push({ kind: "layout" });
