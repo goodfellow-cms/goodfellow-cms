@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FRAME_ORIGINS, frameRequest, isFramedAddress, TAP_WINDOW, wasTapped } from "./frames.js";
+import { FRAME_ORIGINS, frameRequest, isFramedAddress, isTap, TAP_SLOP, TAP_WINDOW, wasTapped } from "./frames.js";
 
 describe("frameRequest", () => {
   it("is asked about every address, since the WebView sends any outside its whitelist to the phone unasked", () => {
@@ -25,13 +25,23 @@ describe("frameRequest", () => {
     expect(frameRequest(player, { url: "https://phish.example/", isTopFrame: true }, false)).toBe("refuse");
   });
 
-  it("counts a tapped link on iOS, or a touch on the frame a moment before on Android, as the person's", () => {
+  it("counts a page as the person's after a tap on the frame, and on iOS only where a link was tapped", () => {
     const now = 1_000_000;
-    expect(wasTapped({ navigationType: "click" }, undefined, now)).toBe(true);
-    expect(wasTapped({ navigationType: "other" }, now - 200, now)).toBe(true);
-    expect(wasTapped({ navigationType: "other" }, now - TAP_WINDOW - 1, now)).toBe(false);
-    expect(wasTapped({ navigationType: "other" }, undefined, now)).toBe(false);
-    expect(wasTapped({}, now + 10, now)).toBe(false);
+    // iOS: a link click only with a tap a moment before, since a page's script can click a link too.
+    expect(wasTapped({ navigationType: "click" }, now - 200, false, now)).toBe(true);
+    expect(wasTapped({ navigationType: "click" }, undefined, false, now)).toBe(false);
+    expect(wasTapped({ navigationType: "click" }, now - TAP_WINDOW - 1, false, now)).toBe(false);
+    expect(wasTapped({ navigationType: "other" }, now - 200, false, now)).toBe(false);
+    // Android: a tap a moment before, counted from its end.
+    expect(wasTapped({ navigationType: "other" }, now - 200, true, now)).toBe(true);
+    expect(wasTapped({ navigationType: "other" }, now - TAP_WINDOW, true, now)).toBe(true);
+    expect(wasTapped({ navigationType: "other" }, now - TAP_WINDOW - 1, true, now)).toBe(false);
+    expect(wasTapped({ navigationType: "other" }, undefined, true, now)).toBe(false);
+    expect(wasTapped({}, now + 10, true, now)).toBe(false);
+    // A tap ends near where it started; a scroll or a drag doesn't.
+    expect(isTap({ x: 10, y: 10 }, { x: 14, y: 13 })).toBe(true);
+    expect(isTap({ x: 10, y: 10 }, { x: 10, y: 10 + TAP_SLOP + 1 })).toBe(false);
+    expect(isTap(undefined, { x: 10, y: 10 })).toBe(false);
   });
 
   it("refuses to call, write, or open other apps", () => {

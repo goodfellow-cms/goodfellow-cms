@@ -25,21 +25,40 @@ function hostOf(url: string): string | undefined {
   }
 }
 
-/** How long after a touch in a frame a page it goes to counts as the person's: a tap's page loads in well under it. */
-export const TAP_WINDOW = 1500;
+/**
+ * How long after a tap in a frame ends a page it goes to counts as the person's: counted from the tap's end, so a
+ * long press, or a link that goes through a redirect of its own first, still fits.
+ */
+export const TAP_WINDOW = 3000;
+
+/** How far, in points, a touch may move and still be a tap, rather than a scroll or a drag. */
+export const TAP_SLOP = 10;
+
+/** A point a touch was at, in the screen's points. */
+export interface TouchPoint {
+  x: number;
+  y: number;
+}
+
+/** Whether a touch that started at `start` and ended at `end` was a tap: it ended near where it started. */
+export function isTap(start: TouchPoint | undefined, end: TouchPoint): boolean {
+  return start !== undefined && Math.hypot(end.x - start.x, end.y - start.y) <= TAP_SLOP;
+}
 
 /**
- * Whether the person asked for a page a frame goes to: iOS says a link was tapped (`navigationType: "click"`),
- * and on Android, where it's always `other`, the frame was touched a moment before (`touchedAt`, in `Date.now()`'s
- * terms), so a page in the frame can't send the phone to its browser on its own.
+ * Whether the person asked for a page a frame goes to: they tapped the frame a moment before (`tappedAt`, when the
+ * tap ended, in `Date.now()`'s terms), and on iOS, which says so, a link was tapped (`navigationType: "click"`, which
+ * a page's script can also cause, so it's never enough alone). Android always says `other`, so a tap is all it has.
+ * A page in the frame can't send the phone to its browser on its own.
  */
 export function wasTapped(
   request: { navigationType?: string },
-  touchedAt: number | undefined,
+  tappedAt: number | undefined,
+  android: boolean,
   now = Date.now(),
 ): boolean {
-  if (request.navigationType === "click") return true;
-  return touchedAt !== undefined && now - touchedAt >= 0 && now - touchedAt <= TAP_WINDOW;
+  const recent = tappedAt !== undefined && now - tappedAt >= 0 && now - tappedAt <= TAP_WINDOW;
+  return recent && (android || request.navigationType === "click");
 }
 
 /**
