@@ -36,6 +36,10 @@ describe("build causes", () => {
     expect(annotation).toBe(
       "::error file=content/pages/a%2Cb.json,title=A content file has a problem::Line one%0Aline two",
     );
+    // An editor's words can't make a log command of the annotation's message either.
+    const [, hostile] = reportBuildCause({ kind: "content", message: "a ##[group]b" }, { GITHUB_ACTIONS: "true" });
+    expect(hostile).not.toContain("##[");
+    expect(hostile).toContain("a ## [group]b");
   });
 });
 

@@ -8,6 +8,13 @@ describe("build causes", () => {
     expect(findBuildCause(log)).toEqual(cause);
   });
 
+  it("writes no `##[` from the cause's words, and reads the same cause back", () => {
+    const cause = { kind: "code" as const, message: "##[error]Wrong ##[group]x #1" };
+    const line = formatBuildCause(cause);
+    expect(line).not.toContain("##[");
+    expect(findBuildCause(line)).toEqual(cause);
+  });
+
   it("ignores logs without one, and lines that only look like one", () => {
     expect(findBuildCause("npm ERR! code E404")).toBeUndefined();
     expect(findBuildCause("goodfellow-build-problem not json")).toBeUndefined();
