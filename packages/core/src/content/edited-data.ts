@@ -132,8 +132,8 @@ function checkValues(
 interface Context {
   blocks: SiteDescription["blocks"];
   kind: PluginEditorKind;
-  /** Each block's props when the editor opened, by id. */
-  opened: Map<string, Record<string, unknown>>;
+  /** Each block's type and props when the editor opened, by id. */
+  opened: Map<string, { type: string; props: Record<string, unknown> }>;
   ids: Set<string>;
   problems: EditedDataProblem[];
 }
@@ -221,10 +221,12 @@ function checkBlocks(list: Json[], path: string, context: Context): ComponentDat
     context.ids.add(id);
     const from = context.problems.length;
     const fields = block.fields as Record<string, FieldJson>;
+    // What was there counts only for the same block: one given another type keeps none of its values unchecked.
+    const before = context.opened.get(id);
     const props = checkProps(
       fields,
       item.props,
-      context.opened.get(id),
+      before?.type === item.type ? before.props : undefined,
       `${at}.props`,
       context,
       block.resolvesFields === true,
@@ -235,15 +237,18 @@ function checkBlocks(list: Json[], path: string, context: Context): ComponentDat
   return result;
 }
 
-/** Every block's props in what the editor opened, by id, slots included. */
-function openedBlocks(data: Data, description: Pick<SiteDescription, "blocks">): Map<string, Record<string, unknown>> {
-  const found = new Map<string, Record<string, unknown>>();
+/** Every block's type and props in what the editor opened, by id, slots included. */
+function openedBlocks(
+  data: Data,
+  description: Pick<SiteDescription, "blocks">,
+): Map<string, { type: string; props: Record<string, unknown> }> {
+  const found = new Map<string, { type: string; props: Record<string, unknown> }>();
   const visit = (list: unknown) => {
     if (!Array.isArray(list)) return;
     for (const block of list as ComponentData[]) {
       const props = block?.props as Record<string, unknown> | undefined;
       if (!props) continue;
-      if (typeof props.id === "string") found.set(props.id, props);
+      if (typeof props.id === "string") found.set(props.id, { type: block.type, props });
       const fields = (description.blocks[block.type]?.fields ?? {}) as Record<string, FieldJson>;
       for (const [name, field] of Object.entries(fields)) if (field?.type === "slot") visit(props[name]);
     }
