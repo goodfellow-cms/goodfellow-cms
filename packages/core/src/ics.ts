@@ -516,8 +516,12 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
       for (let own = 0; own < MAX_STEPS && steps < MAX_FEED_STEPS; own++, steps++) {
         const next = iterator.next();
         if (!next || instantOf(next, siteZone) > stop) break;
-        const details = event.getOccurrenceDetails(next);
-        add(details.item, details.startDate, details.endDate);
+        // Leaves out an occurrence whose times can't be read, rather than the rest of its event, since a changed
+        // occurrence that only cancels may have no times of its own.
+        safely(() => {
+          const details = event.getOccurrenceDetails(next);
+          add(details.item, details.startDate, details.endDate);
+        }, undefined);
       }
     } catch {
       // Leaves out an event whose times or repeats can't be read.

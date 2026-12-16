@@ -202,7 +202,10 @@ describe("reading calendar files", () => {
     expect(found[0]).toMatchObject({ title: "Visit", start: "2026-10-07T09:00" });
   }, 60_000);
 
-  it("leaves out an occurrence that a change with no start of its own cancels", () => {
+  it.each([
+    ["an end", ["DTEND:20261006T100000Z"]],
+    ["no times", []],
+  ])("leaves out an occurrence that a change with %s and no start of its own cancels", (_, times) => {
     const text = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
@@ -216,7 +219,7 @@ describe("reading calendar files", () => {
       "BEGIN:VEVENT",
       "UID:a",
       "RECURRENCE-ID:20261006T090000Z",
-      "DTEND:20261006T100000Z",
+      ...times,
       "STATUS:CANCELLED",
       "END:VEVENT",
       "END:VCALENDAR",
