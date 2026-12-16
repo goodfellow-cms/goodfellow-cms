@@ -208,8 +208,8 @@ function changeText(change: FileChange | undefined): string | undefined {
 
 /**
  * Whether the files builds take the plugins from say what the record says: `plugins/installed/index.ts` is the one
- * `installedPluginsIndex()` writes for it, and where `package.json` changes, only its dependencies on the plugins the
- * record installs, updates or removes change, to their releases.
+ * `installedPluginsIndex()` writes for it, and `package.json`, as the changes leave it, depends on each plugin the
+ * record installs or updates at its release and on none it removes, with nothing else changed.
  */
 async function pluginFilesFit(
   changes: readonly FileChange[],
@@ -222,10 +222,10 @@ async function pluginFilesFit(
   const indexText = index ? changeText(index) : await read?.(INSTALLED_PLUGINS_INDEX);
   if (indexText !== installedPluginsIndex({ version: 1, plugins: next })) return false;
   const packageJson = changed("package.json");
-  if (!packageJson) return true;
   try {
     const was = JSON.parse((await read?.("package.json")) ?? "{}") as Record<string, unknown>;
-    const now = JSON.parse(changeText(packageJson) ?? "") as Record<string, unknown>;
+    // Left out of the changes, it stays as it is, which still has to install what the record says.
+    const now = packageJson ? (JSON.parse(changeText(packageJson) ?? "") as Record<string, unknown>) : was;
     const dependencies = (site: Record<string, unknown>) => (site.dependencies ?? {}) as Record<string, unknown>;
     if (JSON.stringify({ ...was, dependencies: undefined }) !== JSON.stringify({ ...now, dependencies: undefined })) {
       return false;
@@ -237,9 +237,12 @@ async function pluginFilesFit(
       const fits = release === undefined ? Boolean(before[name]) && !next[name] : next[name]?.release === release;
       if (!fits) return false;
     }
-    return Object.entries(next).every(
-      ([name, plugin]) =>
-        JSON.stringify(before[name]) === JSON.stringify(plugin) || dependencies(now)[name] === plugin.release,
+    return (
+      Object.keys(before).every((name) => next[name] || dependencies(now)[name] === undefined) &&
+      Object.entries(next).every(
+        ([name, plugin]) =>
+          JSON.stringify(before[name]) === JSON.stringify(plugin) || dependencies(now)[name] === plugin.release,
+      )
     );
   } catch {
     return false;

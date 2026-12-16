@@ -85,10 +85,15 @@ describe("what the broker asks before making a call", () => {
       changes.map((change) => (change.path.endsWith("index.ts") ? { ...change, content: text } : change));
     expect(await decide({ path: "write", args: [withIndex(index(other))], target }, SITE)).toEqual(refused);
     expect(await decide({ path: "write", args: [changes.slice(0, 2)], target }, SITE)).toEqual(refused);
+    // Without package.json, whose dependencies stay as they were.
+    expect(await decide({ path: "write", args: [changes.slice(1)], target }, SITE)).toEqual(refused);
     const withPackage = (text: string) =>
       changes.map((change) => (change.path === "package.json" ? { ...change, content: text } : change));
     const extra = withDependency(installed, "goodfellow-plugin-other", "1.0.0");
     expect(await decide({ path: "write", args: [withPackage(extra)], target }, SITE)).toEqual(refused);
+    // Still installing the plugin the record removes.
+    const kept = withDependency(packageJson, "goodfellow-plugin-guestbook", "1.1.0");
+    expect(await decide({ path: "write", args: [withPackage(kept)], target }, SITE)).toEqual(refused);
     const older = withDependency(installed, "goodfellow-plugin-guestbook", "1.0.0");
     expect(await decide({ path: "write", args: [withPackage(older)], target }, SITE)).toEqual(refused);
     const scripts = JSON.stringify({ ...JSON.parse(installed), scripts: { build: "node x.js" } });
