@@ -33,9 +33,9 @@
  */
 
 import { isLoopbackHost, isPrivateHost } from "@goodfellow-cms/core";
+import { boundedText } from "@goodfellow-cms/core/server";
 import { pkcs8Key } from "@goodfellow-cms/github/app";
 import githubAppJwt from "universal-github-app-jwt";
-import { boundedText } from "./bounded.js";
 import {
   type App,
   type GitHubConfig,

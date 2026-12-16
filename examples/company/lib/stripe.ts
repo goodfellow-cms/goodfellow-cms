@@ -3,6 +3,7 @@
 // page people come back to, write what they bought into the `entitlement` table (lib/entitlements.ts). Every answer
 // is read from Stripe itself, never from what the browser or an event's order says, so a replayed, late, or forged
 // event can only make the site ask Stripe again.
+import { boundedText } from "@goodfellow-cms/core/server";
 import Stripe from "stripe";
 import { claimRow, type SiteAuth } from "./auth.ts";
 import { escapeHtml } from "./email.ts";
@@ -756,26 +757,6 @@ const HANDLED = "handled";
 /** The most an event's body may hold: Stripe's events are a few kilobytes, and their lists ten items at most. */
 const MAX_WEBHOOK_BODY = 4 * 1024 * 1024;
 
-/** A request's body as text, read no further than `limit` bytes: undefined for a longer one, which isn't held whole. */
-async function textUpTo(request: Request, limit: number): Promise<string | undefined> {
-  if (Number(request.headers.get("content-length")) > limit) return undefined;
-  const reader = request.body?.getReader();
-  if (!reader) return "";
-  const decoder = new TextDecoder();
-  let read = 0;
-  let text = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
-    read += value.byteLength;
-    if (read > limit) {
-      await reader.cancel();
-      return undefined;
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-}
-
 /**
  * Answers Stripe's webhook: checks the event's signature against the body exactly as it came, with
  * `STRIPE_WEBHOOK_SECRET`, before reading anything in it; does each event once, by its id, kept as long as Stripe
@@ -796,7 +777,7 @@ export async function webhookResponse(
   const stripe = options.stripe ?? stripeFor(siteEnv);
   const signature = request.headers.get("stripe-signature");
   if (!signature) return new Response("That isn't Stripe's.", { status: 400 });
-  const body = await textUpTo(request, MAX_WEBHOOK_BODY);
+  const body = await boundedText(request, MAX_WEBHOOK_BODY);
   if (body === undefined) return new Response("That's longer than Stripe's events are.", { status: 413 });
   let event: Stripe.Event;
   try {
