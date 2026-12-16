@@ -12,7 +12,7 @@ type Link = (address: string) => string;
 
 /** Text that Markdown shows as it is. */
 function escapeText(text: string): string {
-  return text.replace(/[\\`*_[\]]/g, "\\$&").replace(/&(?=[a-z#][a-z0-9]*;)/gi, "&amp;");
+  return text.replace(/[\\`*_[\]<]/g, "\\$&").replace(/&(?=[a-z#][a-z0-9]*;)/gi, "&amp;");
 }
 
 /** A paragraph's start can't be read as a heading, a list, or a quote. */

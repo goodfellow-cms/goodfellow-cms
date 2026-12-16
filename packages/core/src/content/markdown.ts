@@ -315,3 +315,30 @@ export function markdownText(markdown: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/**
+ * Markdown with the HTML in it written as text: each `<` in a piece of HTML becomes `&lt;`, so a program that shows
+ * Markdown's HTML as HTML shows it as text, as `markdownToHtml` does. Code is left as it is.
+ */
+export function markdownWithHtmlAsText(markdown: string): string {
+  const marked = new Marked({ gfm: true, async: false });
+  let written = "";
+  let cursor = 0;
+  // Tokens don't say where they are, and inside a list their lines lose their indent, so each line is found in turn
+  // after the last. A line is never found after where it is, so the text of code is passed over, not taken for HTML.
+  const pass = (raw: string, asText: boolean) => {
+    for (const line of raw.split("\n")) {
+      const piece = line.trim();
+      if (!piece) continue;
+      const at = markdown.indexOf(piece, cursor);
+      if (at < 0) continue;
+      written += markdown.slice(cursor, at) + (asText ? piece.replace(/</g, "&lt;") : piece);
+      cursor = at + piece.length;
+    }
+  };
+  marked.walkTokens(marked.lexer(markdown), (token) => {
+    if (token.type === "code" || token.type === "codespan") pass(token.raw, false);
+    else if (token.type === "html") pass(token.raw, true);
+  });
+  return written + markdown.slice(cursor);
+}

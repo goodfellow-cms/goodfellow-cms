@@ -181,6 +181,48 @@ describe("WordPress export files", () => {
     expect(menu?.items[2]?.parent).toBe(menu?.items[1]?.id);
   });
 
+  it("writes titles, excerpts, menu labels, and categories as text, which WordPress shows as HTML", async () => {
+    const tag = "<img src=x onerror=1>";
+    const content = await loadSiteContent(
+      source({
+        ...FILES,
+        "content/menus.json": json({ version: 1, menus: { main: [{ label: `Home ${tag}`, href: "/" }] } }),
+        "content/pages/about.json": json({
+          version: 1,
+          data: { root: { props: { title: `About ${tag}`, description: `Who ${tag}` } }, content: [] },
+        }),
+        "content/collections/news/_collection.json": json({
+          ...JSON.parse(FILES["content/collections/news/_collection.json"] ?? "{}"),
+          name: `News ${tag}`,
+          fields: [
+            { name: "title", label: "Title", type: "text" },
+            { name: "date", label: "Date", type: "date" },
+            { name: "summary", label: "Summary", type: "textarea" },
+            { name: "topics", label: "Topics", type: "tags", options: [{ value: "youth", label: `Youth ${tag}` }] },
+            { name: "body", label: "Text", type: "richtext" },
+          ],
+        }),
+        "content/collections/news/picnic.md": `---\nversion: 1\ntitle: Picnic ${tag}\ndate: 2026-06-14\nsummary: Join ${tag}\ntopics:\n  - youth\n---\n\nJoin us.\n`,
+      }),
+    );
+    const { xml } = wordPressExport(content, { mediaFiles: MEDIA, now: NOW });
+    expect(xml).not.toContain(tag);
+    for (const text of [
+      `Home ${tag}`,
+      `About ${tag}`,
+      `Who ${tag}`,
+      `News ${tag}`,
+      `Youth ${tag}`,
+      `Picnic ${tag}`,
+      `Join ${tag}`,
+    ]) {
+      expect(xml).toContain(text.replace("<", "&lt;").replace(">", "&gt;"));
+    }
+    // Imported again, they read as they did.
+    const site = readWordPressExport(xml);
+    expect(site.items.find((item) => item.slug === "picnic")?.title).toBe(`Picnic ${tag}`);
+  });
+
   it("turns blocks into WordPress's", async () => {
     const { result } = await exported();
     const home = readWordPressExport(result.xml).items.find((item) => item.slug === "home")?.content ?? "";

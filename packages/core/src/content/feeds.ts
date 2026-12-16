@@ -51,6 +51,14 @@ function xml(text: string): string {
   return text.replace(/[&<>"']/g, (character) => XML_ESCAPES[character] ?? character);
 }
 
+/**
+ * Plain text in an RSS description, which readers show as HTML: escaped as HTML, then as XML, so it reads as the
+ * site shows it. (Atom says its text is text, so it is escaped once.)
+ */
+function rssText(text: string): string {
+  return xml(xml(text));
+}
+
 interface FeedItem {
   title: string;
   url: string;
@@ -89,7 +97,7 @@ function rssFeed(content: SiteContent, collection: Collection, items: FeedItem[]
     "  <channel>",
     `    <title>${xml(feedTitle(collection, settings.title))}</title>`,
     `    <link>${xml(pageUrl(settings, site, prefix || "/"))}</link>`,
-    `    <description>${xml(settings.description || settings.title)}</description>`,
+    `    <description>${rssText(settings.description || settings.title)}</description>`,
     `    <language>${xml(settings.language)}</language>`,
     `    <atom:link href="${xml(self)}" rel="self" type="application/rss+xml"/>`,
   ];
@@ -100,7 +108,7 @@ function rssFeed(content: SiteContent, collection: Collection, items: FeedItem[]
       `      <link>${xml(item.url)}</link>`,
       `      <guid isPermaLink="true">${xml(item.url)}</guid>`,
       ...(item.published ? [`      <pubDate>${item.published.toUTCString()}</pubDate>`] : []),
-      ...(item.summary ? [`      <description>${xml(item.summary)}</description>`] : []),
+      ...(item.summary ? [`      <description>${rssText(item.summary)}</description>`] : []),
       "    </item>",
     );
   }

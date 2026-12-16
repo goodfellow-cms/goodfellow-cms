@@ -51,14 +51,15 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   their addresses as a tree of pages ("home" for the home page, never "Page not found"); collections with an address
   pattern become posts, each a category, with tags from their choice fields; schedules become `future` or `draft`; menus
   become `nav_menu_item`s; and the media library becomes attachments at the Site address, which WordPress's importer
-  downloads. Blocks become WordPress's core blocks (`puckBlocks()`, the blocks made for WordPress's own as theirs, with
-  `gutenberg.ts` writing each as the block editor saves it, so WordPress opens them as blocks: `wpBlock()` escapes
-  attributes as WordPress does, and `htmlBlocks()` turns rich text and Markdown's HTML into paragraphs, lists, quotes,
-  tables, and the rest); blocks with nothing like them in WordPress (`LEFT_OUT`) are dropped with a note, and blocks of
-  the site's own export what's in their slots. The admin panel downloads it on the same tab (`ExportSection`), and
-  `exportWordPress()` in `@goodfellow-cms/core/node` writes it for `goodfellow export wordpress` and
-  `goodfellow-next export wordpress`, with `formatWordPressExport()`. A test imports an export again, so both directions
-  agree.
+  downloads. Titles, excerpts, menu labels, and categories' names are escaped before their CDATA (`plain()`), since
+  WordPress shows them as HTML. Blocks become WordPress's core blocks (`puckBlocks()`, the blocks made for WordPress's
+  own as theirs, with `gutenberg.ts` writing each as the block editor saves it, so WordPress opens them as blocks:
+  `wpBlock()` escapes attributes as WordPress does, and `htmlBlocks()` turns rich text and Markdown's HTML into
+  paragraphs, lists, quotes, tables, and the rest); blocks with nothing like them in WordPress (`LEFT_OUT`) are dropped
+  with a note, and blocks of the site's own export what's in their slots. The admin panel downloads it on the same tab
+  (`ExportSection`), and `exportWordPress()` in `@goodfellow-cms/core/node` writes it for `goodfellow export wordpress`
+  and `goodfellow-next export wordpress`, with `formatWordPressExport()`. A test imports an export again, so both
+  directions agree.
 - **Tests** use `sampleWordPressExport()` and `fakeWordPress()` from `@goodfellow-cms/core/testing`, a made-up parish's
   site as an export file and as WordPress's API answers it, which `wordpress.spec.ts` routes the browser's requests to.
 
@@ -102,11 +103,11 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   through the WordPress export's `puckBlocks()` (with `expandSyncedBlocks()` first, and an Image's empty alt text taking
   the media library's description, `ConvertContext.describe`), then `itemParts()` and `partsMarkdown()`; blocks Markdown
   can't hold (`LEFT_OUT`) are left out with a `left-out-block` note, and blocks of the site's own export what's in their
-  slots. Markdown items keep their body; rich text becomes Markdown. Links keep the site's addresses through
-  `pageLink()` (`links: "site"`, the default, which Hugo, Jekyll, Eleventy, and Astro serve the files at), or become
-  paths to the exported files (`links: "files"`, for notes apps), through `rewriteMarkdown()`. What a schedule hides is
-  left out unless `scheduled`. Media a storage plugin keeps is linked at its storage's address (`withStoredMedia()`),
-  not copied.
+  slots. Markdown items keep their body, with its HTML written as text (`markdownWithHtmlAsText()`), as the site shows
+  it; rich text becomes Markdown, with `<` in its text escaped. Links keep the site's addresses through `pageLink()`
+  (`links: "site"`, the default, which Hugo, Jekyll, Eleventy, and Astro serve the files at), or become paths to the
+  exported files (`links: "files"`, for notes apps), through `rewriteMarkdown()`. What a schedule hides is left out
+  unless `scheduled`. Media a storage plugin keeps is linked at its storage's address (`withStoredMedia()`), not copied.
 - **Where:** the Import / Export tab's `MarkdownExportSection` (`markdown-export.tsx`) zips it with `siteArchive()`, in
   one folder named by `markdownExportName()`; `exportMarkdown()` and `formatMarkdownExport()` in
   `@goodfellow-cms/core/node` (`node-wordpress.ts`) write it into an empty folder (`MarkdownExportError` otherwise) for

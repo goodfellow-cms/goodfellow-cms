@@ -15,6 +15,7 @@ import {
   imagesOf,
   isChoiceField,
   linkedItems,
+  richTextToPlainText,
 } from "../content/collections.js";
 import { dateField } from "../content/entry-details.js";
 import type { SiteContent } from "../content/load.js";
@@ -165,6 +166,12 @@ function cdata(value: string): string {
 }
 
 const escapeText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * Plain text where WordPress shows HTML, such as a title, an excerpt, a menu item's label, or a category's name:
+ * escaped, so it reads in WordPress as it did on the site.
+ */
+const plain = (value: string) => cdata(escapeText(value).replace(/"/g, "&quot;"));
 
 /** `2026-06-14T12:00` → `2026-06-14 12:00:00`, as WordPress writes dates. */
 function wpDate(local: string): string {
@@ -660,7 +667,12 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
           ...(imageValue && !imageId && media(imageValue) ? [image(media(imageValue), "", "")] : []),
           ...blocks,
         ].join("\n\n"),
-        excerpt: summary ? text(values[summary.name]) : "",
+        // A rich-text summary as the site shows it in lists and feeds: its text, without its markup.
+        excerpt: summary
+          ? summary.type === "richtext"
+            ? richTextToPlainText(text(values[summary.name]))
+            : text(values[summary.name])
+          : "",
         ...(imageId && { image: imageId }),
         terms: [{ domain: "category", slug: collection.id, name: collection.settings.name }, ...choices],
       });
@@ -684,7 +696,7 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
         ? { type: "post_type", object: target.type, objectId: String(target.id), url: "" }
         : { type: "custom", object: "custom", objectId: String(id), url: link(href) };
       menuItems.push(`<item>
-<title>${cdata(label)}</title>
+<title>${plain(label)}</title>
 <wp:post_id>${id}</wp:post_id>
 <wp:post_date>${cdata(wpDate(today))}</wp:post_date>
 <wp:post_name>${cdata(`menu-item-${id}`)}</wp:post_name>
@@ -692,7 +704,7 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
 <wp:post_parent>0</wp:post_parent>
 <wp:menu_order>${order}</wp:menu_order>
 <wp:post_type>${cdata("nav_menu_item")}</wp:post_type>
-<category domain="nav_menu" nicename="${escapeAttribute(menu)}">${cdata(name)}</category>
+<category domain="nav_menu" nicename="${escapeAttribute(menu)}">${plain(name)}</category>
 ${postmeta("_menu_item_type", meta.type)}
 ${postmeta("_menu_item_menu_item_parent", String(parent))}
 ${postmeta("_menu_item_object_id", meta.objectId)}
@@ -721,14 +733,14 @@ ${postmeta("_menu_item_url", meta.url)}
   const instant = (local: string) => zonedInstant(local, timeZone);
   const gmt = (local: string) => instant(local).toISOString().slice(0, 19).replace("T", " ");
   const itemXml = (item: Item) => `<item>
-<title>${cdata(item.title)}</title>
+<title>${plain(item.title)}</title>
 <link>${escapeText(`${siteUrl}${item.path}`)}</link>
 <pubDate>${instant(item.date).toUTCString()}</pubDate>
 <dc:creator>${cdata("")}</dc:creator>
 <guid isPermaLink="false">${escapeText(`${siteUrl}/?p=${item.id}`)}</guid>
 <description></description>
 <content:encoded>${cdata(item.content)}</content:encoded>
-<excerpt:encoded>${cdata(item.excerpt)}</excerpt:encoded>
+<excerpt:encoded>${plain(item.excerpt)}</excerpt:encoded>
 <wp:post_id>${item.id}</wp:post_id>
 <wp:post_date>${cdata(wpDate(item.date))}</wp:post_date>
 <wp:post_date_gmt>${cdata(gmt(item.date))}</wp:post_date_gmt>
@@ -741,12 +753,12 @@ ${postmeta("_menu_item_url", meta.url)}
 <wp:post_type>${cdata(item.type)}</wp:post_type>
 <wp:post_password>${cdata("")}</wp:post_password>
 <wp:is_sticky>0</wp:is_sticky>
-${item.terms.map((term) => `<category domain="${term.domain}" nicename="${escapeAttribute(term.slug)}">${cdata(term.name)}</category>`).join("\n")}
+${item.terms.map((term) => `<category domain="${term.domain}" nicename="${escapeAttribute(term.slug)}">${plain(term.name)}</category>`).join("\n")}
 ${item.image ? postmeta("_thumbnail_id", String(item.image)) : ""}
 </item>`;
   const attachmentXml = [...attachments.values()].map(
     (file) => `<item>
-<title>${cdata(file.name.replace(/\.[^.]+$/, ""))}</title>
+<title>${plain(file.name.replace(/\.[^.]+$/, ""))}</title>
 <link>${escapeText(file.url)}</link>
 <guid isPermaLink="false">${escapeText(file.url)}</guid>
 <wp:post_id>${file.id}</wp:post_id>
@@ -771,9 +783,9 @@ ${item.image ? postmeta("_thumbnail_id", String(item.image)) : ""}
 <wp:wxr_version>1.2</wp:wxr_version>
 <wp:base_site_url>${escapeText(siteUrl)}</wp:base_site_url>
 <wp:base_blog_url>${escapeText(siteUrl)}</wp:base_blog_url>
-${[...categories].map(([slug, name], index) => `<wp:category><wp:term_id>${index + 1}</wp:term_id><wp:category_nicename>${cdata(slug)}</wp:category_nicename><wp:category_parent>${cdata("")}</wp:category_parent><wp:cat_name>${cdata(name)}</wp:cat_name></wp:category>`).join("\n")}
-${[...tags].map(([slug, name], index) => `<wp:tag><wp:term_id>${categories.size + index + 1}</wp:term_id><wp:tag_slug>${cdata(slug)}</wp:tag_slug><wp:tag_name>${cdata(name)}</wp:tag_name></wp:tag>`).join("\n")}
-${menuTerms.map((term, index) => `<wp:term><wp:term_id>${categories.size + tags.size + index + 1}</wp:term_id><wp:term_taxonomy>${cdata("nav_menu")}</wp:term_taxonomy><wp:term_slug>${cdata(term.slug)}</wp:term_slug><wp:term_name>${cdata(term.name)}</wp:term_name></wp:term>`).join("\n")}
+${[...categories].map(([slug, name], index) => `<wp:category><wp:term_id>${index + 1}</wp:term_id><wp:category_nicename>${cdata(slug)}</wp:category_nicename><wp:category_parent>${cdata("")}</wp:category_parent><wp:cat_name>${plain(name)}</wp:cat_name></wp:category>`).join("\n")}
+${[...tags].map(([slug, name], index) => `<wp:tag><wp:term_id>${categories.size + index + 1}</wp:term_id><wp:tag_slug>${cdata(slug)}</wp:tag_slug><wp:tag_name>${plain(name)}</wp:tag_name></wp:tag>`).join("\n")}
+${menuTerms.map((term, index) => `<wp:term><wp:term_id>${categories.size + tags.size + index + 1}</wp:term_id><wp:term_taxonomy>${cdata("nav_menu")}</wp:term_taxonomy><wp:term_slug>${cdata(term.slug)}</wp:term_slug><wp:term_name>${plain(term.name)}</wp:term_name></wp:term>`).join("\n")}
 ${[...attachmentXml, ...items.map(itemXml), ...menuItems].join("\n")}
 </channel>
 </rss>

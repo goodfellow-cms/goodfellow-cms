@@ -17,7 +17,7 @@ import { type Collection, type Entry, entryTitle } from "./content/collections.j
 import { dateField } from "./content/entry-details.js";
 import { mainLanguage, pathLanguage } from "./content/languages.js";
 import type { Page, SiteContent } from "./content/load.js";
-import { isSafeUrl } from "./content/markdown.js";
+import { isSafeUrl, markdownWithHtmlAsText } from "./content/markdown.js";
 import { mediaKind } from "./content/media-files.js";
 import { withStoredMedia } from "./content/media-storage.js";
 import { linkTarget, pageAddressPath, pageLink } from "./content/page-address.js";
@@ -331,8 +331,8 @@ export function markdownExport(loaded: SiteContent, options: MarkdownExportOptio
       ...(entry.path && { path: entry.path }),
       file: entry.path ? "" : `_${collection.id}/${entry.slug}.md`,
       front,
-      // Markdown items keep their Markdown; rich text becomes Markdown.
-      body: () => (markdown ? body : htmlMarkdown(body)),
+      // Markdown items keep their Markdown, with its HTML as text, as the site shows it; rich text becomes Markdown.
+      body: () => (markdown ? markdownWithHtmlAsText(body) : htmlMarkdown(body)),
     };
   };
   for (const collection of content.collections) {

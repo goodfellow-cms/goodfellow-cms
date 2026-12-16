@@ -65,7 +65,8 @@ checks, and media. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   them, `goodfellow-next finish` writes them into the export (`writeFeedFiles()`, and into `public/feeds/` with
   `--server`), and the dev API serves them (`sendBuildFile()`), which `withGoodfellow()` rewrites `/feeds/*` to in
   `next dev`. Pages link to each RSS feed (`feedLinks()`: a `<link rel="alternate">` in `goodfellow build`,
-  `alternates.types` in Next.js's metadata).
+  `alternates.types` in Next.js's metadata). RSS descriptions are escaped twice (`rssText()`), since readers show them
+  as HTML; Atom's text is text.
 
 ## Forms
 
