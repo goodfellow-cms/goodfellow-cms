@@ -5,6 +5,8 @@
  * repository and keep no credentials in it, and the jobs that publish run none
  * of the site's code.
  */
+
+import { UPDATES_FILE } from "./content/paths.js";
 import { LEGACY_PEER_DEPS_FN, LOCKFILE_CHECK, LOCKFILE_WAIT_STEP } from "./lockfile-check.js";
 import { RELEASE_AGE_DAYS } from "./npm-packages.js";
 import { NPM_REGISTRY, VERSION_PACKAGE } from "./updates.js";
@@ -65,6 +67,9 @@ export interface SiteFilesRecord {
 /** A plain version, as an update writes one for Goodfellow's and Puck's packages and their overrides. */
 const PLAIN_VERSION = "/^[\\^~]?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/";
 
+/** A release as `siteVersion()` reads one from `package.json`, to name the release an update went from or to. */
+const SITE_RELEASE = "/^[\\^~=v]*(\\d+)\\.(\\d+)\\.(\\d+)$/";
+
 /** A version as a lockfile names one for a package from a registry. */
 const LOCKED_VERSION = "/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.+-]+)?$/";
 
@@ -97,7 +102,12 @@ const LOCKED_VERSION = "/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.+-]+)?$/";
  *   from that package's own name, and checked against the lockfile's
  *   integrity, or the file
  *   is deleted and the record doesn't list it. Releases from before the
- *   record let an update change none of them.
+ *   record let an update change none of them;
+ * - in `content/updates.json`, anything but what `update()` writes there:
+ *   `automatic` and the file's `version` stay as they were, and `skip` gains
+ *   only the release `package.json` went from (going back) and loses only the
+ *   one it went to (choosing a release), so an update can't turn automatic
+ *   updates off or have them skip later releases.
  *
  * An update can still choose another release of a package it may change, or a
  * package's other release in the lockfile or an override, as going back does.
@@ -130,6 +140,17 @@ export const UPDATE_CHECK = [
   'if (!same(Object.keys(was).sort(), Object.keys(now).sort())) refuse("package.json", "the packages in " + group);',
   'for (const [name, range] of Object.entries(now)) if (Object.hasOwn(was, name) && was[name] !== range && !((goodfellow(name) || name === "@puckeditor/core") && typeof range === "string" && plain.test(range))) refuse("package.json", name); }',
   'overrides(own(before, "overrides"), own(after, "overrides"), ""); } }',
+  `const settingsFile = ${JSON.stringify(UPDATES_FILE)}; const siteRelease = ${SITE_RELEASE};`,
+  `const release = (rev) => { const site = json(rev, "package.json"); const range = own(own(site, "dependencies"), ${JSON.stringify(VERSION_PACKAGE)}) ?? own(own(site, "devDependencies"), ${JSON.stringify(VERSION_PACKAGE)}); const match = typeof range === "string" ? siteRelease.exec(range.trim()) : null; return match ? match.slice(1, 4).map(Number).join(".") : undefined; };`,
+  'const settings = (value) => ({ version: own(value, "version") ?? 1, automatic: own(value, "automatic") ?? true, skip: own(value, "skip") ?? [] });',
+  'if (changed.includes(settingsFile)) { const text = show("HEAD", settingsFile); const after = json("HEAD", settingsFile); const before = settings(json(process.env.BASE, settingsFile)); const now = settings(after);',
+  'if (text === undefined || !after || typeof after !== "object" || Array.isArray(after)) refuse(settingsFile, "not settings"); else {',
+  'for (const key of Object.keys(after)) if (!["version", "automatic", "skip"].includes(key)) refuse(settingsFile, key);',
+  'if (!same(before.version, now.version)) refuse(settingsFile, "version"); if (!same(before.automatic, now.automatic)) refuse(settingsFile, "automatic");',
+  'const was = Array.isArray(before.skip) ? before.skip : []; if (!Array.isArray(now.skip) || now.skip.some((item) => typeof item !== "string")) refuse(settingsFile, "skip"); else {',
+  'const from = release(process.env.BASE); const to = release("HEAD");',
+  'for (const item of now.skip) if (!was.includes(item) && item !== from) refuse(settingsFile, "skipping " + item);',
+  'for (const item of was) if (!now.skip.includes(item) && item !== to) refuse(settingsFile, "no longer skipping " + item); } } }',
   'const lock = object(json("HEAD", "package-lock.json")); const entries = object(own(lock, "packages"));',
   'const pathName = (path) => path.slice(path.lastIndexOf("node_modules/") + 13);',
   'const tarball = (name, version) => registry + name + "/-/" + name.split("/").pop() + "-" + version + ".tgz";',

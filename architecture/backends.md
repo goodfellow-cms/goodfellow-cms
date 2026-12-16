@@ -103,20 +103,22 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   listing only the text that release writes, so no file goes back to an earlier release's text, such as the admin page
   from before its sandbox), read from its tarball on npm at the address its own name gives and checked against the
   lockfile's integrity (a site file a release adds needs adding to `UPDATE_FILES` and `RELEASED_SITE_FILES`, which a
-  test checks for `NEXT_SITE_FILES`), and then writes `package-lock.json` itself and checks again (`UPDATE_LOCKFILE`,
-  `updateLockfileScript()`): npm starts from the lockfile before, less the entries the update's left out, and the
-  checked `package.json`, with `--package-lock-only`, `--ignore-scripts` and a cache of its own, taking only what npm
-  had a day after the new Goodfellow release came out (`RELEASE_AGE_DAYS` ago where none changed, and publishing nothing
-  where npm doesn't say when it came out), so no package the update job put in the lockfile reaches the main branch, and
-  it refuses where the lockfile before didn't list every package `package.json` named, in its root's entry and as an
-  entry of its own (but a peer npm doesn't install, one marked optional or any where `.npmrc` sets `legacy-peer-deps`,
-  which npm gives none), since npm would add those unchecked, until the lockfile job writes it again, as
-  `LOCKFILE_CHECK` asks the same (and `lockfileMatches()` for `writeEarlyLockfile()`); and their `.gitlab-ci.yml` with
-  `--commit` too, in a `prepare` job (`PREPARE_JOB`, core's `gitlab-publish.ts`: `gitlabPrepareJob()`, which also writes
-  the lockfile, `gitlabLockfileScript()`, committing only, and stops once it has written one, running none of the site's
-  code after, so the update waits for the next pipeline) on scheduled pipelines, with `GOODFELLOW_UPDATE`, and when
-  `package.json` changes (`gitlabPublishRules()`), whose commits a `publish` job (`PUBLISH_JOB`, `gitlabPublishJob()`)
-  that runs none of the site's code checks with `UPDATE_CHECK`, writes the lockfile as `publish-update` does
+  test checks for `NEXT_SITE_FILES`), and in `content/updates.json` only what `update()` writes there (`automatic` and
+  its `version` as they were, and `skip` gaining only the release `package.json` went from and losing only the one it
+  went to), and then writes `package-lock.json` itself and checks again (`UPDATE_LOCKFILE`, `updateLockfileScript()`):
+  npm starts from the lockfile before, less the entries the update's left out, and the checked `package.json`, with
+  `--package-lock-only`, `--ignore-scripts` and a cache of its own, taking only what npm had a day after the new
+  Goodfellow release came out (`RELEASE_AGE_DAYS` ago where none changed, and publishing nothing where npm doesn't say
+  when it came out), so no package the update job put in the lockfile reaches the main branch, and it refuses where the
+  lockfile before didn't list every package `package.json` named, in its root's entry and as an entry of its own (but a
+  peer npm doesn't install, one marked optional or any where `.npmrc` sets `legacy-peer-deps`, which npm gives none),
+  since npm would add those unchecked, until the lockfile job writes it again, as `LOCKFILE_CHECK` asks the same (and
+  `lockfileMatches()` for `writeEarlyLockfile()`); and their `.gitlab-ci.yml` with `--commit` too, in a `prepare` job
+  (`PREPARE_JOB`, core's `gitlab-publish.ts`: `gitlabPrepareJob()`, which also writes the lockfile,
+  `gitlabLockfileScript()`, committing only, and stops once it has written one, running none of the site's code after,
+  so the update waits for the next pipeline) on scheduled pipelines, with `GOODFELLOW_UPDATE`, and when `package.json`
+  changes (`gitlabPublishRules()`), whose commits a `publish` job (`PUBLISH_JOB`, `gitlabPublishJob()`) that runs none
+  of the site's code checks with `UPDATE_CHECK`, writes the lockfile as `publish-update` does
   (`updateLockfileScript({ writtenFirst: true })`, which keeps a lockfile the prepare job wrote for an unchanged
   `package.json` where `LOCKFILE_CHECK` failed before it, since the prepare job wrote that one and ran nothing after)
   and pushes over SSH with a deploy key (`DEPLOY_KEY_TITLE`), checking GitLab's host key against `KNOWN_HOSTS_VARIABLE`

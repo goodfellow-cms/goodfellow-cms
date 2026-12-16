@@ -179,6 +179,47 @@ globalThis.fetch = async (url) => tarballs[url] ? new Response(readFileSync(tarb
     expect(await check()).toEqual({ passed: true, output: "" });
   });
 
+  it("passes only the changes update() makes to content/updates.json: the release gone back from, or chosen", async () => {
+    const site = (react: string) =>
+      `${JSON.stringify({ ...JSON.parse(updated()), dependencies: { ...JSON.parse(updated()).dependencies, "@goodfellow-cms/react": react } }, null, 2)}\n`;
+    const settings = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+    await write("package.json", site("^0.9.2"));
+    await write("content/updates.json", settings({ version: 1, automatic: true, skip: ["0.8.4"] }));
+    git("add", "--all");
+    git("commit", "--quiet", "--message", "Settings");
+    base = git("rev-parse", "HEAD");
+    const outcome = async (react: string, value: unknown) => {
+      git("reset", "--quiet", "--hard", base);
+      await write("package.json", site(react));
+      await write("content/updates.json", settings(value));
+      return check();
+    };
+
+    // Going back from 0.9.2 skips it; choosing 0.8.4 no longer skips it.
+    expect(await outcome("^0.9.1", { version: 1, automatic: true, skip: ["0.8.4", "0.9.2"] })).toEqual({
+      passed: true,
+      output: "",
+    });
+    expect(await outcome("0.8.4", { version: 1, automatic: true, skip: [] })).toEqual({ passed: true, output: "" });
+
+    const refused = async (react: string, value: unknown, named: string) => {
+      const found = await outcome(react, value);
+      expect(found.passed, named).toBe(false);
+      expect(found.output).toContain(`content/updates.json: ${named}`);
+    };
+    await refused("^0.9.2", { version: 1, automatic: false, skip: ["0.8.4"] }, "automatic");
+    await refused("^0.9.2", { version: 1, skip: ["0.8.4"], automatic: true, auto: false }, "auto");
+    await refused("^0.9.3", { version: 1, automatic: true, skip: ["0.8.4", "0.9.4", "0.10.0"] }, "skipping 0.9.4");
+    await refused("^0.9.1", { version: 1, automatic: true, skip: [] }, "no longer skipping 0.8.4");
+    await refused("^0.9.2", { version: 2, automatic: true, skip: ["0.8.4"] }, "version");
+    await refused("^0.9.2", { version: 1, automatic: true, skip: "0.8.4" }, "skip");
+    await refused("^0.9.2", [], "not settings");
+
+    git("reset", "--quiet", "--hard", base);
+    await rm(join(dir, "content/updates.json"));
+    expect(await check()).toMatchObject({ passed: false, output: expect.stringContaining("content/updates.json") });
+  });
+
   it("refuses registry blocks' code and the shared code they use, which owners update on the Blocks screen", async () => {
     await write("blocks/installed/panel/block.tsx", "export {};\n");
     await write("components/ui/button.tsx", "export {};\n");
