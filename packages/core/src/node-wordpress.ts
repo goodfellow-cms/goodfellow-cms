@@ -316,7 +316,7 @@ function exportNoteLine(note: WordPressExportNote): string {
     case "hidden":
       return `${plural(note.items.length, "page or post", "pages and posts")} ${verb(note.items.length, "is", "are")} hidden by ${verb(note.items.length, "its", "their")} schedule, so ${verb(note.items.length, "it's", "they're")} exported as ${verb(note.items.length, "a draft", "drafts")}: ${listed(note.items)}.`;
     case "members":
-      return `${plural(note.items.length, "page or post", "pages and posts")} ${verb(note.items.length, "is", "are")} for members only, so ${verb(note.items.length, "it's", "they're")} exported as private, which only the WordPress site's own users can read: ${listed(note.items)}.`;
+      return `${plural(note.items.length, "page or post", "pages and posts")} ${verb(note.items.length, "is", "are")} for members only, so ${verb(note.items.length, "it's", "they're")} exported as private, which only the WordPress site's editors and administrators can read, or as drafts while waiting to be shown, and menu links to them are left out: ${listed(note.items)}.`;
     case "redirects":
       return `${plural(note.count, "redirect")} from old addresses ${verb(note.count, "isn't", "aren't")} in the file, since WordPress needs a plugin for redirects.`;
     case "no-address":

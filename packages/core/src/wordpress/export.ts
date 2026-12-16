@@ -75,7 +75,10 @@ export type WordPressExportNote =
   | { kind: "redirects"; count: number }
   /** Pages and items their schedule has hidden again, exported as drafts. */
   | { kind: "hidden"; items: string[] }
-  /** Pages and items for the site's members only, exported as private, which only WordPress's own users can read. */
+  /**
+   * Pages and items for the site's members only, exported as private, which only the WordPress site's editors and
+   * administrators can read, or as drafts while they're waiting to be shown; menu links to them are left out.
+   */
   | { kind: "members"; items: string[] }
   /** The site has no address, so WordPress can't download its media. */
   | { kind: "no-address" }
@@ -513,10 +516,16 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
     const state = scheduleState(schedule, now, timeZone);
     if (state === "hidden") hidden.push(title);
     // WordPress has no members, and can't schedule a private post: members' pages are private, which only its
-    // own users can read, from when they're shown.
+    // editors and administrators can read, once they're shown, and drafts while they wait to be.
     else if (membersOnly) members.push(title);
     const status: Item["status"] =
-      state === "hidden" ? "draft" : membersOnly ? "private" : state === "waiting" ? "future" : "publish";
+      state === "hidden" || (membersOnly && state === "waiting")
+        ? "draft"
+        : membersOnly
+          ? "private"
+          : state === "waiting"
+            ? "future"
+            : "publish";
     return { status, date: state === "waiting" && schedule.showFrom ? schedule.showFrom : fallback };
   };
   const today = zonedTime(now, timeZone);
@@ -712,9 +721,15 @@ ${postmeta("_menu_item_url", meta.url)}
 </item>`);
       return id;
     };
+    // A link to a page or post that isn't public, such as one for members only, is left out with its label, and a
+    // link under it goes to the menu's top level.
+    const shown = (href: string) => {
+      const target = itemIds.get(href.replace(/\/+$/, "") || "/");
+      return !target || target.status === "publish" || target.status === "future";
+    };
     for (const entry of entries) {
-      const parent = add(entry.label, entry.href, 0);
-      for (const child of entry.children ?? []) add(child.label, child.href, parent);
+      const parent = shown(entry.href) ? add(entry.label, entry.href, 0) : 0;
+      for (const child of entry.children ?? []) if (shown(child.href)) add(child.label, child.href, parent);
     }
   }
 
