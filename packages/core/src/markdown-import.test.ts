@@ -269,7 +269,7 @@ describe("reading imported Markdown", () => {
    */
   const growth = (run: (count: number) => void, start: number) => {
     let count = start;
-    while (count < start * 64 && timed(() => run(count)) < 20) count *= 2;
+    while (count < start * 1024 && timed(() => run(count)) < 20) count *= 2;
     let small = Number.POSITIVE_INFINITY;
     let large = Number.POSITIVE_INFINITY;
     for (let turn = 0; turn < 5; turn++) {
