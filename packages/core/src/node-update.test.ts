@@ -4,12 +4,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatBuildCause } from "./build-problems.js";
 import { serializeContent } from "./content/serialize.js";
+import { UPDATE_CHECK } from "./github-workflows.js";
 import { type ReleaseVerifier, type RunCommand, type SiteFile, update } from "./node-update.js";
 import { hashText } from "./registry.js";
 import {
   GOODFELLOW_RELEASE_SOURCE,
   PUCK_CLI,
   parseUpdateSettings,
+  SITE_NEXT,
   SITE_OVERRIDES,
   updateSettingsFile,
 } from "./updates.js";
@@ -1126,5 +1128,203 @@ describe("goodfellow update", () => {
       expect(await read("app/admin/page.tsx")).toBe(OLD);
       expect(await read("app/admin/editor/page.tsx").catch(() => undefined)).toBeUndefined();
     });
+  });
+});
+
+describe("goodfellow update on a Next.js site", () => {
+  /** A Next.js site on Goodfellow `release`, with `next`, and its other packages, at `nextjs`. */
+  async function nextSite(nextjs: Record<string, string>, release = "0.4.1") {
+    await site();
+    const pkg = JSON.parse(await read("package.json"));
+    pkg.dependencies = { ...pkg.dependencies, "@goodfellow-cms/react": release, ...nextjs };
+    pkg.devDependencies = { goodfellow: release, "eslint-config-next": nextjs.next };
+    await writeFile(join(root, "package.json"), JSON.stringify(pkg));
+  }
+  /** npm, where the Next.js adapter's release `0.4.2` was built with Next.js `released`. */
+  const withAdapter =
+    (released?: string) =>
+    async (url: string): Promise<unknown> =>
+      url === "https://registry.npmjs.org/@goodfellow-cms/next/0.4.2"
+        ? { devDependencies: released ? { next: released, typescript: "5.9.3" } : {} }
+        : fetchJson(url);
+  /** The update check of setup files written before updates moved Next.js. */
+  const OLD_CHECK = UPDATE_CHECK.replace(/ const nextjs = [^;]*;/, "").replace(" || nextjs(name)", "");
+  const workflow = (check: string) =>
+    writeFile(
+      join(root, ".github/workflows/deploy.yml"),
+      `jobs:\n  publish-update:\n    steps:\n      - env:\n          CHECK: '${check}'\n        run: node -e "$CHECK"\n`,
+    );
+
+  it("moves Next.js from a release Goodfellow wrote to the one the release it installs uses", async () => {
+    await nextSite({ next: "16.4.5", "@next/mdx": "16.4.5", "@next/third-parties": "^16.4.0" });
+    const { ran, run } = commands();
+    const lines: string[] = [];
+    const result = await update({
+      root,
+      fetchJson: withAdapter("16.6.0"),
+      run,
+      registry: REGISTRY,
+      publish: true,
+      log: (line) => lines.push(line),
+      env: {},
+    });
+    expect(result).toEqual({
+      state: "updated",
+      from: "0.4.1",
+      to: "0.4.2",
+      kept: [],
+      nextjs: { from: "16.4.5", to: "16.6.0" },
+    });
+    const pkg = JSON.parse(await read("package.json"));
+    expect(pkg.dependencies).toMatchObject({
+      next: "16.6.0",
+      "@next/mdx": "16.6.0",
+      // A range is the site's own.
+      "@next/third-parties": "^16.4.0",
+    });
+    expect(pkg.devDependencies).toEqual({ goodfellow: "0.4.2", "eslint-config-next": "16.6.0" });
+    expect(ran).toContain(
+      "git -c user.name=Goodfellow updates -c user.email=updates@goodfellow.invalid commit --message Update Goodfellow to 0.4.2, and Next.js to 16.6.0",
+    );
+    expect(lines).toContain("Moved Next.js from 16.4.5 to 16.6.0.");
+  });
+
+  it("moves it to the release Goodfellow's Next.js sites use where npm doesn't say which the release used", async () => {
+    await nextSite({ next: "16.3.8" });
+    const { run } = commands();
+    const result = await update({ root, fetchJson, run, registry: REGISTRY, log: () => {}, env: {} });
+    expect(result.nextjs).toEqual({ from: "16.3.8", to: SITE_NEXT });
+    expect(JSON.parse(await read("package.json")).dependencies.next).toBe(SITE_NEXT);
+  });
+
+  it("leaves a Next.js release the site chose itself, and says so", async () => {
+    await nextSite({ next: "16.5.0" });
+    const { run } = commands();
+    const lines: string[] = [];
+    const result = await update({
+      root,
+      fetchJson: withAdapter(SITE_NEXT),
+      run,
+      registry: REGISTRY,
+      log: (line) => lines.push(line),
+      env: {},
+    });
+    expect(result).toMatchObject({ state: "updated", to: "0.4.2" });
+    expect(result.nextjs).toBeUndefined();
+    const pkg = JSON.parse(await read("package.json"));
+    expect(pkg.dependencies.next).toBe("16.5.0");
+    expect(pkg.devDependencies["eslint-config-next"]).toBe("16.5.0");
+    expect(lines.join("\n")).toContain(
+      `Next.js stays at 16.5.0, which the site chose itself: Goodfellow's Next.js sites use ${SITE_NEXT}.`,
+    );
+  });
+
+  it("installs Goodfellow without moving Next.js where the site's setup files' check would refuse it, and says so", async () => {
+    await nextSite({ next: "16.5.1" });
+    await mkdir(join(root, ".github/workflows"), { recursive: true });
+    await workflow(OLD_CHECK);
+    const { run } = commands();
+    const lines: string[] = [];
+    const options = {
+      root,
+      fetchJson: withAdapter(SITE_NEXT),
+      run,
+      registry: REGISTRY,
+      commit: true,
+      log: (line: string) => lines.push(line),
+      env: {},
+    };
+    const result = await update(options);
+    expect(result).toMatchObject({
+      state: "updated",
+      to: "0.4.2",
+      nextjs: { from: "16.5.1", to: SITE_NEXT, waits: "setup" },
+    });
+    expect(JSON.parse(await read("package.json")).dependencies.next).toBe("16.5.1");
+    expect(lines.join("\n")).toContain("Next.js stays at 16.5.1 for now: this site's setup files check updates");
+
+    // Once a developer brings the setup files up to date, the next update moves it by itself.
+    await workflow(UPDATE_CHECK);
+    const later = await update({ ...options, now: new Date("2026-10-10T12:00:00.000Z") });
+    expect(later).toEqual({ state: "up-to-date", from: "0.4.2", nextjs: { from: "16.5.1", to: SITE_NEXT } });
+    expect(JSON.parse(await read("package.json")).dependencies.next).toBe(SITE_NEXT);
+  });
+
+  it("moves Next.js where only publishing directly, with no check, or not publishing at all", async () => {
+    await nextSite({ next: "16.5.1" });
+    await mkdir(join(root, ".github/workflows"), { recursive: true });
+    await workflow(OLD_CHECK);
+    const { run } = commands();
+    const result = await update({ root, fetchJson, run, registry: REGISTRY, log: () => {}, env: {} });
+    expect(result.nextjs).toEqual({ from: "16.5.1", to: SITE_NEXT });
+  });
+
+  it("moves only Next.js on a site Goodfellow is up to date on, once npm surely has its release", async () => {
+    await nextSite({ next: "16.5.1" }, "0.4.2");
+    const { ran, run } = commands();
+    const lines: string[] = [];
+    const options = {
+      root,
+      fetchJson,
+      run,
+      registry: REGISTRY,
+      commit: true,
+      log: (line: string) => lines.push(line),
+      env: {},
+    };
+    // 0.4.2 came out on October 1: a day later, only Goodfellow's release is surely on npm.
+    expect(await update({ ...options, now: new Date("2026-10-02T12:00:00.000Z") })).toEqual({
+      state: "up-to-date",
+      from: "0.4.2",
+    });
+    expect(ran).toEqual([]);
+    expect(lines.join("\n")).toContain(`Next.js ${SITE_NEXT} is installed by a later update`);
+
+    const result = await update({ ...options, now: new Date("2026-10-10T12:00:00.000Z") });
+    expect(result).toEqual({ state: "up-to-date", from: "0.4.2", nextjs: { from: "16.5.1", to: SITE_NEXT } });
+    expect(ran.filter((line) => !line.startsWith("git rev-parse"))).toEqual([
+      // What npm had RELEASE_AGE_DAYS ago, as the job that publishes it writes the lockfile with.
+      "npm install --no-audit --no-fund --before=2026-10-07T12:00:00.000Z",
+      "npm run build",
+      expect.stringMatching(/^git add --all -- package\.json package-lock\.json$/),
+      `git -c user.name=Goodfellow updates -c user.email=updates@goodfellow.invalid commit --message Update Next.js to ${SITE_NEXT}`,
+    ]);
+    const pkg = JSON.parse(await read("package.json"));
+    expect(pkg.dependencies.next).toBe(SITE_NEXT);
+    expect(pkg.devDependencies["eslint-config-next"]).toBe(SITE_NEXT);
+  });
+
+  it("puts Next.js back where the site doesn't build with it", async () => {
+    await nextSite({ next: "16.5.1" }, "0.4.2");
+    const before = await read("package.json");
+    const { run } = commands({ "npm run build": { code: 1 } });
+    const result = await update({
+      root,
+      fetchJson,
+      run,
+      registry: REGISTRY,
+      log: () => {},
+      env: {},
+      now: new Date("2026-10-10T12:00:00.000Z"),
+    });
+    expect(result).toMatchObject({ state: "failed", from: "0.4.2", step: "build" });
+    expect(await read("package.json")).toBe(before);
+  });
+
+  it("leaves Next.js as it is when going back to an older release", async () => {
+    await nextSite({ next: "16.5.1" }, "0.4.2");
+    const { run } = commands();
+    const result = await update({
+      root,
+      fetchJson: withAdapter("16.4.5"),
+      run,
+      registry: REGISTRY,
+      to: "0.4.1",
+      log: () => {},
+      env: {},
+    });
+    expect(result).toMatchObject({ state: "updated", rollback: true });
+    expect(result.nextjs).toBeUndefined();
+    expect(JSON.parse(await read("package.json")).dependencies.next).toBe("16.5.1");
   });
 });

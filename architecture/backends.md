@@ -93,10 +93,11 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   `deploy.yml` runs it with `--commit` in an `update` job on schedules and when dispatched with an `update` input, with
   a token that can only read, and a `publish-update` job (`PUBLISH_UPDATE_JOB`) that runs none of the site's code pushes
   the commit it made, as a patch, once `UPDATE_CHECK` finds it changes only `UPDATE_FILES`' plain files (never blocks'
-  or any other code, which the update job could have written), in `package.json` only Goodfellow's and Puck's versions
-  and overrides, as plain versions, in `package-lock.json`, which npm must read by its `packages` (`lockfileVersion` 2
-  or later), only entries whose tarball is `UPDATE_REGISTRY`'s own for their name and version, an address the lockfile
-  had before for the same package, or none, which npm fetches from the registry `.npmrc` names, and that install the
+  or any other code, which the update job could have written), in `package.json` only Goodfellow's, Puck's, and
+  Next.js's versions and overrides, as plain versions, in `package-lock.json`, which npm must read by its `packages`
+  (`lockfileVersion` 2 or later), only entries whose tarball is `UPDATE_REGISTRY`'s own for their name and version, an
+  address the lockfile had before for the same package, or none, which npm fetches from the registry `.npmrc` names,
+  and that install the
   package their path names, or an alias the lockfile already had (a release bringing a new alias needs a developer to
   run the update), and `RELEASED_SITE_FILES` only to a text the lockfile's release of `@goodfellow-cms/next`, installed
   as itself, lists in its `SITE_FILES_RECORD` (`dist/site-files.json`, `siteFilesRecord()`, which its build writes,

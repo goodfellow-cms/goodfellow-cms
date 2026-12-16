@@ -62,7 +62,7 @@ export interface SiteFilesRecord {
   files: Record<string, string[]>;
 }
 
-/** A plain version, as an update writes one for Goodfellow's and Puck's packages and their overrides. */
+/** A plain version, as an update writes one for Goodfellow's, Puck's, and Next.js's packages and their overrides. */
 const PLAIN_VERSION = "/^[\\^~]?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/";
 
 /** A version as a lockfile names one for a package from a registry. */
@@ -78,7 +78,10 @@ const LOCKED_VERSION = "/^\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.+-]+)?$/";
  *
  * - any file but `UPDATE_FILES`, as plain files;
  * - in `package.json`, any change but a plain version for Goodfellow's
- *   packages and Puck (`dependencies` and `devDependencies` keep the same
+ *   packages, Puck, and Next.js's (`isNextjsPackage()`, which updates move
+ *   to the release Goodfellow's Next.js sites use; checks written before
+ *   refuse them, so `update()` leaves Next.js alone where a site's setup
+ *   files have one) (`dependencies` and `devDependencies` keep the same
  *   packages), and overrides of plain versions, so no script, package, or
  *   address another can come in;
  * - in `package-lock.json`, a changed entry that installs another package
@@ -122,13 +125,14 @@ export const UPDATE_CHECK = [
   "const own = (value, key) => (Object.hasOwn(object(value), key) ? object(value)[key] : undefined);",
   "const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);",
   'const goodfellow = (name) => name.startsWith("@goodfellow-cms/") || name === "goodfellow" || name === "create-goodfellow";',
+  'const nextjs = (name) => name === "next" || name === "eslint-config-next" || name.startsWith("@next/");',
   'const overrides = (was, now, at) => { for (const [key, value] of Object.entries(object(now))) { const old = own(was, key); if (same(old, value)) continue; if (value && typeof value === "object" && !Array.isArray(value)) overrides(old, value, at + key + " "); else if (typeof value !== "string" || !plain.test(value)) refuse("package.json", "the override of " + at + key); } };',
   'if (changed.includes("package.json")) { const before = json(process.env.BASE, "package.json"); const after = json("HEAD", "package.json");',
   'if (!before || !after) refuse("package.json", "not JSON"); else {',
   'for (const key of new Set([...Object.keys(object(before)), ...Object.keys(object(after))])) if (!["dependencies", "devDependencies", "overrides"].includes(key) && !same(own(before, key), own(after, key))) refuse("package.json", key);',
   'for (const group of ["dependencies", "devDependencies"]) { const was = object(own(before, group)); const now = object(own(after, group));',
   'if (!same(Object.keys(was).sort(), Object.keys(now).sort())) refuse("package.json", "the packages in " + group);',
-  'for (const [name, range] of Object.entries(now)) if (Object.hasOwn(was, name) && was[name] !== range && !((goodfellow(name) || name === "@puckeditor/core") && typeof range === "string" && plain.test(range))) refuse("package.json", name); }',
+  'for (const [name, range] of Object.entries(now)) if (Object.hasOwn(was, name) && was[name] !== range && !((goodfellow(name) || name === "@puckeditor/core" || nextjs(name)) && typeof range === "string" && plain.test(range))) refuse("package.json", name); }',
   'overrides(own(before, "overrides"), own(after, "overrides"), ""); } }',
   'const lock = object(json("HEAD", "package-lock.json")); const entries = object(own(lock, "packages"));',
   'const pathName = (path) => path.slice(path.lastIndexOf("node_modules/") + 13);',

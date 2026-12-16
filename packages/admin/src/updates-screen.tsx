@@ -506,17 +506,27 @@ function LastRun({ run }: { run?: UpdateRun }) {
       ? t(result.rollback ? "updates.last.wentBack" : "updates.last.updated", { date, version: result.to })
       : t("updates.last.updatedSome", { date });
   } else if (run.state === "up-to-date") {
-    message = t(result?.paused ? "updates.last.paused" : "updates.last.upToDate", { date });
+    message =
+      result?.nextjs && !result.nextjs.waits
+        ? t("updates.last.nextjs", { date, version: result.nextjs.to })
+        : t(result?.paused ? "updates.last.paused" : "updates.last.upToDate", { date });
   } else if (run.state === "failed") {
     const why = result?.step && STEP_TEXT[result.step];
     message = `${t("updates.last.failed", { date })}${why ? ` ${t(why, { version: result?.to ?? "" })}` : ""}`;
   } else message = t("updates.last.unknown", { date });
   const kept = result?.kept ?? [];
   const cause = result?.cause;
+  const nextjs = run.state === "running" ? undefined : result?.nextjs;
 
   return (
     <div className="gfa-form">
       <p role={run.state === "running" ? "status" : undefined}>{message}</p>
+      {nextjs && !nextjs.waits && run.state === "updated" && <p>{t("updates.nextjs.moved", nextjs)}</p>}
+      {nextjs?.waits === "setup" && (
+        <p className="gfa-notice" role="note">
+          {t("updates.nextjs.waits", nextjs)}
+        </p>
+      )}
       {cause && (
         <details className="gfa-details">
           <summary>{t("details.show")}</summary>
