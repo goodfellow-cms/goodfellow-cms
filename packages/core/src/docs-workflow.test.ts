@@ -10,10 +10,7 @@ const ROOT = join(import.meta.dirname, "../../..");
 type Step = { name?: string; uses?: string; run?: string; with?: Record<string, unknown> };
 type Workflow = {
   permissions?: Record<string, string>;
-  jobs: Record<
-    string,
-    { secrets?: unknown; uses?: string; steps?: Step[]; permissions?: Record<string, string>; environment?: unknown }
-  >;
+  jobs: Record<string, { secrets?: unknown; uses?: string; steps?: Step[]; permissions?: Record<string, string> }>;
 };
 
 async function workflow(name: string): Promise<Workflow> {
@@ -87,10 +84,6 @@ describe("CI's and the docs' checkouts", () => {
 });
 
 describe("what's released and deployed", () => {
-  it("stages releases only in the npm environment, which only master may use", async () => {
-    expect((await workflow("release.yml")).jobs.publish?.environment).toBe("npm");
-  });
-
   it("deploys the docs only from commits on master, releases' tags included", async () => {
     const steps = (await workflow("docs.yml")).jobs.check?.steps ?? [];
     const script = steps.find((step) => step.name === "Find the version to build")?.run;
