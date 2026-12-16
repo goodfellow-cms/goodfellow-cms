@@ -12,6 +12,7 @@ import {
   type WordPressItemType,
   type WordPressMedia,
   WordPressReadError,
+  type WordPressReadProblem,
   type WordPressSite,
   type WordPressTerm,
   wordPressDate,
@@ -40,12 +41,17 @@ export type WordPressFetch = (
   /** The answer as it arrives, where the `fetch` has it, so no more than `MAX_ANSWER_BYTES` of it is read. */
   body?: {
     getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> };
+    cancel?(): Promise<void>;
   } | null;
 }>;
 
 /** An answer's JSON, read no further than `MAX_ANSWER_BYTES`: `undefined` for a longer one. */
 async function boundedJson(response: Awaited<ReturnType<WordPressFetch>>): Promise<{ data: unknown } | undefined> {
-  if (Number(response.headers.get("content-length")) > MAX_ANSWER_BYTES) return undefined;
+  if (Number(response.headers.get("content-length")) > MAX_ANSWER_BYTES) {
+    // Let go of the answer, which isn't read.
+    await response.body?.cancel?.().catch(() => {});
+    return undefined;
+  }
   if (!response.body) return { data: await response.json() };
   const { TextDecoder: Decoder } = globalThis as unknown as {
     TextDecoder: new () => { decode(bytes?: Uint8Array, options?: { stream: boolean }): string };
@@ -65,6 +71,17 @@ async function boundedJson(response: Awaited<ReturnType<WordPressFetch>>): Promi
     text += decoder.decode(value, { stream: true });
   }
   return { data: JSON.parse(text + decoder.decode()) };
+}
+
+/** What reading an address threw for the status it answered with, so a page past the last can be told apart. */
+class AnsweredError extends WordPressReadError {
+  constructor(
+    readonly status: number,
+    problem: WordPressReadProblem,
+    message: string,
+  ) {
+    super(problem, message);
+  }
 }
 
 export interface FetchWordPressOptions {
@@ -148,7 +165,8 @@ export async function fetchWordPressSite(address: string, options: FetchWordPres
       throw new WordPressReadError("unreachable", `${site} couldn't be reached, or doesn't let other sites read it.`);
     }
     if (!response.ok) {
-      throw new WordPressReadError(
+      throw new AnsweredError(
+        response.status,
         response.status === 404 ? "not-wordpress" : "unreachable",
         `${url} answered ${response.status}.`,
       );
@@ -191,8 +209,9 @@ export async function fetchWordPressSite(address: string, options: FetchWordPres
       try {
         answer = await get(route(`/wp/v2/${kind}`, `per_page=${PER_PAGE}&page=${page}&_fields=${fields}`));
       } catch (error) {
-        // WordPress answers 400 for a page past the last.
-        if (page > 1 && error instanceof WordPressReadError) break;
+        // WordPress answers 400 for a page past the last. Anything else, such as an answer too long or too slow,
+        // fails the read, rather than leaving out what's after it.
+        if (page > 1 && error instanceof AnsweredError && error.status === 400) break;
         throw error;
       }
       if (!Array.isArray(answer.data)) break;

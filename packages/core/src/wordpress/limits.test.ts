@@ -111,15 +111,26 @@ describe("reading a WordPress site's answers", () => {
     };
 
   it("gives up on one longer than an import reads at once, whether or not it says how long it is", async () => {
+    let cancelled = 0;
     const said = site(() => ({
       ok: true,
       status: 200,
       headers: { get: (name) => (name === "content-length" ? String(64 * 1024 * 1024) : null) },
       json: async () => [],
+      body: {
+        getReader: () => {
+          throw new Error("Not read.");
+        },
+        cancel: async () => {
+          cancelled++;
+        },
+      },
     }));
     await expect(fetchWordPressSite("https://old.example", { fetch: said })).rejects.toMatchObject({
       problem: "unreachable",
     });
+    // The answer it doesn't read is let go of.
+    expect(cancelled).toBe(1);
     const chunk = new Uint8Array(1024 * 1024).fill(32);
     let sent = 0;
     const streamed = site(() => ({
@@ -138,6 +149,33 @@ describe("reading a WordPress site's answers", () => {
       problem: "unreachable",
     });
     expect(sent).toBeLessThan(40);
+  });
+
+  it("fails when a later page can't be read, and stops only at the page past the last", async () => {
+    const full = Array.from({ length: 100 }, (_, at) => ({
+      id: at + 1,
+      slug: `page-${at + 1}`,
+      status: "publish",
+      link: `https://old.example/page-${at + 1}/`,
+      title: { rendered: `Page ${at + 1}` },
+      content: { rendered: "<p>Text</p>" },
+    }));
+    const answer = (data: unknown) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => data });
+    const tooLong = site((url) =>
+      url.includes("page=1&")
+        ? answer(full)
+        : { ...answer([]), headers: { get: (name: string) => (name === "content-length" ? "999999999" : null) } },
+    );
+    await expect(fetchWordPressSite("https://old.example", { fetch: tooLong })).rejects.toMatchObject({
+      problem: "unreachable",
+    });
+    const pastLast = site((url) =>
+      url.includes("page=1&")
+        ? answer(full)
+        : { ok: false, status: 400, headers: { get: () => null }, json: async () => ({}) },
+    );
+    const read = await fetchWordPressSite("https://old.example", { fetch: pastLast });
+    expect(read.items.filter((item) => item.type === "page")).toHaveLength(100);
   });
 
   it("reads one that arrives in pieces", async () => {

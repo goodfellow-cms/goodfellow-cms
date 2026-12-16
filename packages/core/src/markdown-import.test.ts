@@ -266,6 +266,8 @@ describe("reading imported Markdown", () => {
     const same = (address: string) => address;
     expect(growth((count) => rewriteMarkdown("[".repeat(count), same, same), 10_000)).toBeLessThan(8);
     expect(growth((count) => rewriteMarkdown("[a\n".repeat(count), same, same), 5_000)).toBeLessThan(8);
+    expect(growth((count) => rewriteMarkdown(`[a](${" ".repeat(count)}x`, same, same), 5_000)).toBeLessThan(8);
+    expect(growth((count) => rewriteMarkdown(`[a](x${" ".repeat(count)}"t`, same, same), 5_000)).toBeLessThan(8);
     expect(timed(() => hasTemplateCode("{{<".repeat(100_000)))).toBeLessThan(500);
     expect(timed(() => hasTemplateCode("{%".repeat(100_000)))).toBeLessThan(500);
     expect(timed(() => hasHtmlTag("<a".repeat(100_000)))).toBeLessThan(500);

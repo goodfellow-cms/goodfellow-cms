@@ -1048,9 +1048,11 @@ export function rewriteMarkdown(
       return (
         piece
           .replace(
-            // Link text is read no further than 1,000 characters, so text with many `[` and no `]` is read once over.
-            /(!?)\[((?:[^\]\\]|\\.){0,1000})\]\(\s*<?([^)\s>]*)>?((?:\s+(?:"[^"]*"|'[^']*'))?)\s*\)/g,
-            (_, bang: string, words_: string, address: string, title: string) => {
+            // Link text is read no further than 1,000 characters, so text with many `[` and no `]` is read once over,
+            // and each run of spaces and the address are taken whole, `(?=(…))\n` matching what the lookahead did and
+            // never less, so spaces with no `)` after them are read once over too.
+            /(!?)\[((?:[^\]\\]|\\.){0,1000})\]\((?=(\s*))\3<?(?=([^)\s>]*))\4>?((?:(?=(\s+))\6(?:"[^"]*"|'[^']*'))?)(?=(\s*))\7\)/g,
+            (_, bang: string, words_: string, _spaces: string, address: string, title: string) => {
               const to = bang ? media(address) : link(address);
               if (to) return `${bang}[${words_}](${to}${title})`;
               return bang ? "" : words_;

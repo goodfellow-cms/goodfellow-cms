@@ -10,8 +10,9 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   `wordpress/model.ts`): from an export file with `readWordPressExport()` (`export-file.ts`), or from its address with
   `fetchWordPressSite()` (`rest.ts`), through WordPress's REST API, which allows browsers' requests but shows menus only
   to people signed in, and content only as it's shown, giving up on an answer longer than `MAX_ANSWER_BYTES` or slower
-  than `ANSWER_TIMEOUT`. `planWordPressImport(site, content, options)` (`import.ts`) works out the file changes and the
-  media to copy with no disk or network access, so the admin panel and the command line import the same way.
+  than `ANSWER_TIMEOUT`, on any page of a list (only WordPress's 400 for a page past the last ends one).
+  `planWordPressImport(site, content, options)` (`import.ts`) works out the file changes and the media to copy with no
+  disk or network access, so the admin panel and the command line import the same way.
   `htmlBlocks()` (`paste.ts`) is the same conversion for HTML pasted into an editor plugin: `itemParts()` (block markup
   by its blocks, other HTML as shown, with no shortcodes expanded) and `partBlocks()` without Sections, with
   `BlockWriter`'s `prefix` giving each paste ids of its own. Core has no DOM, so HTML and XML are read with
