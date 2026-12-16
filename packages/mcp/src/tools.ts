@@ -518,7 +518,10 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
       } else if (path === REDIRECTS_FILE) {
         // Only the redirects move_page writes: from the addresses the draft's pages left to the ones they took.
         const after = "content" in change ? change.content : "delete" in change ? undefined : null;
-        if (after === null || !redirectsFollowMoves(await read(path), after, changes)) refused.add(path);
+        const published = async (file: string) => (await read(file)) !== undefined;
+        if (after === null || !(await redirectsFollowMoves(await read(path), after, changes, published))) {
+          refused.add(path);
+        }
       } else if (isSettingsPath(path)) refused.add(path);
     }
     // Templates' blocks, which have every block, those only templates may have included: a synced block can place
