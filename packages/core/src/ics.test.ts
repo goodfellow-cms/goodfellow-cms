@@ -229,6 +229,34 @@ describe("reading calendar files", () => {
     expect(found.map(({ start }) => start)).toEqual(["2026-10-05T09:00", "2026-10-07T09:00"]);
   });
 
+  it("keeps an occurrence whose change has a start that can't be read", () => {
+    const text = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Test//EN",
+      "BEGIN:VEVENT",
+      "UID:a",
+      "DTSTART:20261005T090000Z",
+      "RRULE:FREQ=DAILY;COUNT=3",
+      "SUMMARY:Standup",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:a",
+      "RECURRENCE-ID:20261006T090000Z",
+      "DTSTART:garbage",
+      "SUMMARY:Moved",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
+    const found = readCalendar(text, { from: "2026-10-01", to: "2026-10-31", timeZone: "UTC" });
+    expect(found.map(({ start, title }) => `${start} ${title}`)).toEqual([
+      "2026-10-05T09:00 Standup",
+      "2026-10-06T09:00 Standup",
+      "2026-10-07T09:00 Standup",
+    ]);
+  });
+
   it("changes an occurrence only in the event with its UID", () => {
     const text = [
       "BEGIN:VCALENDAR",
