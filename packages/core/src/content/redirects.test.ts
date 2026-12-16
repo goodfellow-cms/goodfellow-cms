@@ -7,6 +7,7 @@ import {
   redirectFrom,
   redirectOutputFile,
   redirectProblems,
+  redirectsFollowMoves,
   redirectTarget,
   storedRedirects,
 } from "./redirects.js";
@@ -225,5 +226,38 @@ describe("loading redirects", () => {
         message: 'has a redirect from "/" to "/new" that is from the home page, which can\'t be redirected.',
       },
     ]);
+  });
+});
+
+describe("redirectsFollowMoves", () => {
+  const file = (redirects: Array<{ from: string; to: string }>, message?: string) =>
+    JSON.stringify({ version: 1, redirects, ...(message && { message }) });
+  const moved = [
+    { path: "content/pages/about.json", delete: true as const },
+    { path: "content/pages/about-us.json", content: "{}" },
+  ];
+
+  it("takes the redirects a page's move writes, from where it was to where it is", () => {
+    expect(redirectsFollowMoves(undefined, file([{ from: "/about", to: "/about-us" }]), moved)).toBe(true);
+    // One that went to the old address now goes to the new one, keeping what came after it.
+    const before = file([{ from: "/old", to: "/about#team" }]);
+    const after = file([
+      { from: "/old", to: "/about-us#team" },
+      { from: "/about", to: "/about-us" },
+    ]);
+    expect(redirectsFollowMoves(before, after, moved)).toBe(true);
+    // Taking redirects away, and leaving others as they were.
+    expect(redirectsFollowMoves(file([{ from: "/a", to: "/b" }]), file([]), [])).toBe(true);
+  });
+
+  it("refuses any other redirect, or a change to the file's message", () => {
+    expect(redirectsFollowMoves(undefined, file([{ from: "/about", to: "https://example.com/" }]), moved)).toBe(false);
+    expect(redirectsFollowMoves(undefined, file([{ from: "/contact", to: "/about-us" }]), moved)).toBe(false);
+    expect(redirectsFollowMoves(undefined, file([{ from: "/about", to: "/news" }]), moved)).toBe(false);
+    expect(redirectsFollowMoves(undefined, file([{ from: "/a", to: "/b" }]), [])).toBe(false);
+    const before = file([{ from: "/old", to: "/elsewhere" }]);
+    expect(redirectsFollowMoves(before, file([{ from: "/old", to: "/about-us" }]), moved)).toBe(false);
+    expect(redirectsFollowMoves(file([]), file([], "Gone to {page}"), [])).toBe(false);
+    expect(redirectsFollowMoves(undefined, "not JSON", moved)).toBe(false);
   });
 });

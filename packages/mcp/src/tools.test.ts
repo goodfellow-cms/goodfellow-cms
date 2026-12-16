@@ -640,6 +640,20 @@ describe("changing a site", () => {
     expect(result.text).toContain("would undo theirs");
   });
 
+  it("publishes only the redirects its own page moves write", async () => {
+    const { call, fake } = await connect({
+      files: { ...starterFiles(), "public/media/placeholder.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>" },
+    });
+    const moved = (await call("move_page", { address: "/about", to: "/about-us" })).json();
+    const branch = `goodfellow-draft-${moved.draft}`;
+    const redirects = JSON.parse(String(fake.repo.files(branch).get("content/redirects.json")));
+    redirects.redirects.push({ from: "/contact", to: "https://example.com/" });
+    fake.repo.commit([{ path: "content/redirects.json", content: JSON.stringify(redirects) }], "Add", { branch });
+    const refused = await call("publish", { draft: moved.draft, message: "Move About" });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("content/redirects.json");
+  });
+
   it("refuses to publish what someone saved to a draft without its checks", async () => {
     const { call, fake } = await connect();
     const { draft } = (await call("save_page", { address: "/about", blocks: [heading("Mine")] })).json();

@@ -53,6 +53,7 @@ import {
   RateLimitError,
   REDIRECTS_FILE,
   readPermissions,
+  redirectsFollowMoves,
   reviewersFor,
   SITE_FILE,
   SignInError,
@@ -514,7 +515,11 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
       if (!isContentPath(path) || path === MEDIA_STORAGE_FILE) refused.add(path);
       else if (path === SITE_FILE) {
         if (!("content" in change) || !onlyClaudesSettings(await read(path), change.content)) refused.add(path);
-      } else if (isSettingsPath(path) && path !== REDIRECTS_FILE) refused.add(path);
+      } else if (path === REDIRECTS_FILE) {
+        // Only the redirects move_page writes: from the addresses the draft's pages left to the ones they took.
+        const after = "content" in change ? change.content : "delete" in change ? undefined : null;
+        if (after === null || !redirectsFollowMoves(await read(path), after, changes)) refused.add(path);
+      } else if (isSettingsPath(path)) refused.add(path);
     }
     // Templates' blocks, which have every block, those only templates may have included: a synced block can place
     // those, and templates show it.

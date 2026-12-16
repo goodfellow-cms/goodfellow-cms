@@ -11,7 +11,8 @@ import { DEFAULT_THEME_COLORS, darkThemeColor, escapeStyleText } from "../theme.
 import type { BuildFile } from "./calendars.js";
 import type { SiteContent } from "./load.js";
 import { pageAddressPath } from "./page-address.js";
-import { isReservedPagePath } from "./paths.js";
+import { isReservedPagePath, PAGES_DIR, pageFileToPath } from "./paths.js";
+import type { FileChange } from "./store.js";
 
 export const redirectSchema = z.object({
   /** The old address, such as `/about-us`, on this site. */
@@ -179,6 +180,51 @@ export function storedRedirects(redirects: readonly Redirect[]): Redirect[] {
   return redirects.map(({ from, to }) => {
     const path = redirectFrom(from);
     return { from: path.ok ? path.path : from.trim(), to: redirectTarget(to) ?? to.trim() };
+  });
+}
+
+/**
+ * Whether a draft's change to `content/redirects.json` only follows the pages it moves, as `move_page` writes it:
+ * every redirect it adds or changes sends visitors from an address a page of the draft left, or on from a redirect to
+ * one, to an address a page of the draft took, and nothing else in the file changes. `before` and `after` are the
+ * file's text, `undefined` where there's none; `changes` are the draft's.
+ */
+export function redirectsFollowMoves(
+  before: string | undefined,
+  after: string | undefined,
+  changes: readonly FileChange[],
+): boolean {
+  const read = (text: string | undefined) => {
+    if (text === undefined) return { version: 1 as const, redirects: [] };
+    try {
+      const parsed = redirectsFileSchema.safeParse(JSON.parse(text));
+      return parsed.success ? parsed.data : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const was = read(before);
+  const now = read(after);
+  if (!was || !now || was.message !== now.message) return false;
+  const left = new Set<string>();
+  const took = new Set<string>();
+  for (const change of changes) {
+    if (!change.path.startsWith(`${PAGES_DIR}/`) || !change.path.endsWith(".json")) continue;
+    ("delete" in change ? left : took).add(pageFileToPath(change.path));
+  }
+  const key = (redirect: Redirect) => JSON.stringify([redirect.from, redirect.to]);
+  const kept = new Set(was.redirects.map(key));
+  const fromOf = (redirect: Redirect) => {
+    const from = redirectFrom(redirect.from);
+    return from.ok ? from.path : undefined;
+  };
+  return now.redirects.every((redirect) => {
+    if (kept.has(key(redirect))) return true;
+    const from = fromOf(redirect);
+    const to = targetPath(redirect.to);
+    if (!from || !to || !took.has(to)) return false;
+    // One from the address the page left, or one that went there before and now goes where the page is.
+    return left.has(from) || was.redirects.some((old) => fromOf(old) === from && left.has(targetPath(old.to) ?? ""));
   });
 }
 
