@@ -97,6 +97,16 @@ The site is built by GitHub Actions, GitLab CI, Cloudflare Pages or Workers, Net
 - **[Full-stack Next.js sites](/docs/full-stack-nextjs)** sign editors in with the app's own sign-in, and their server holds the repository's token. Keep their content in a [repository of its own](/docs/full-stack-nextjs#keep-the-content-in-a-repository-of-its-own), as we strongly recommend, so that token can't change the code the server runs. The editor's sandbox still keeps blocks away from the app's API, but the app's server, sign-in, pages, and secrets are their developers' to secure, and the token broker, admin addresses, and the starters' builds don't apply to them.
 - **[Running your own sign-in service](/docs/sign-in-service)** and **[token broker](/docs/token-broker)**.
 
+## How Goodfellow's code is reviewed
+
+Goodfellow's code is checked for security problems as it changes, not once:
+
+- **Pull requests** are reviewed automatically by [CodeRabbit](https://www.coderabbit.ai) and by Claude, with Claude Code's `/code-review`, which leave what they find on the lines it's about. A status on each pull request fails until every finding has been resolved, fixed or answered. Claude reviews pull requests from branches of Goodfellow's own repository once CI passes; it doesn't review ones from forks, since GitHub gives their runs no secrets.
+- **The whole codebase,** every repository in the [goodfellow-cms organization](https://github.com/goodfellow-cms) with its plugins, themes, and translations, has had several security reviews of its own, by several frontier AI models, the latest with Cloudflare's [security audit skill](https://github.com/cloudflare/security-audit-skill).
+- **Every finding is followed to a fix:** each one is tracked until a later review has checked its fix, and one whose fix leaves a gap goes back on the list. The review that began in December 2026 found 71 problems, and all 71 are now fixed and checked.
+
+These are AI-assisted reviews, run by Goodfellow's maintainer, not a paid audit by an outside firm. Like any reviewer, they find only some problems, so please report anything they missed, as the next section says.
+
 ## Reporting a security problem
 
 Please report security problems privately, as the repository's [security policy](https://github.com/goodfellow-cms/goodfellow-cms/security/policy) says, rather than in a public issue.
