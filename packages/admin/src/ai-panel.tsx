@@ -237,12 +237,29 @@ export function ServiceSettings({
   const [models, setModels] = useState<string[]>(info.models ?? []);
   const listId = useRef(`gfa-ai-models-${Math.random().toString(36).slice(2)}`).current;
 
-  // Ask the service which models it has, once it can be asked. While its address is being typed, the service is asked
-  // at the address it had before, never at each address on the way to the new one, which could name another site that
-  // would be sent the key; the new address is asked once the field is left.
-  const [addressBefore, setAddressBefore] = useState<{ baseUrl: string | undefined }>();
-  const { provider, apiKey } = settings;
-  const baseUrl = addressBefore ? addressBefore.baseUrl : settings.baseUrl;
+  // Ask the service which models it has, once it can be asked. While its address or key is being typed, the service is
+  // asked with what it had before, never with each value on the way to the new one, as an address could name another
+  // site that would be sent the key, and part of a key would be sent as one; the new value is asked once the field is
+  // left for another part of the page, or Enter is pressed, not when the window is (it's still being typed), and the
+  // held value goes with the field when it's no longer shown.
+  const [held, setHeld] = useState<{ field: "baseUrl" | "apiKey"; value: string | undefined }>();
+  const hold = (field: "baseUrl" | "apiKey") => () =>
+    setHeld((current) => current ?? { field, value: settings[field] });
+  const release = () => {
+    if (document.hasFocus()) setHeld(undefined);
+  };
+  const releaseOnEnter = (event: React.KeyboardEvent) => {
+    if (event.key === "Enter") setHeld(undefined);
+  };
+  const { provider } = settings;
+  const apiKey = held?.field === "apiKey" ? held.value : settings.apiKey;
+  const baseUrl = held?.field === "baseUrl" ? held.value : settings.baseUrl;
+  const showsAddress = settings.provider === "custom" && !sitePays && !keysInBroker;
+  const showsKey =
+    settings.provider !== "manual" && !sitePays && !keysInBroker && (info.needsKey || settings.provider === "custom");
+  useEffect(() => {
+    if (held && !(held.field === "baseUrl" ? showsAddress : showsKey)) setHeld(undefined);
+  }, [held, showsAddress, showsKey]);
   const server = sitePays ? siteAi?.server : undefined;
   const serverFetch = sitePays ? siteAi?.fetch : undefined;
   useEffect(() => {
@@ -290,15 +307,16 @@ export function ServiceSettings({
 
       {sitePays && <p className="gfa-hint">{t("ai.siteKeyHint", { service })}</p>}
 
-      {settings.provider === "custom" && !sitePays && !keysInBroker && (
+      {showsAddress && (
         <TextField
           label={t("ai.baseUrl")}
           hint={t("ai.baseUrlHint")}
           type="url"
           value={settings.baseUrl ?? ""}
           onChange={(baseUrl) => onChange({ baseUrl })}
-          onFocus={() => setAddressBefore({ baseUrl: settings.baseUrl })}
-          onBlur={() => setAddressBefore(undefined)}
+          onFocus={hold("baseUrl")}
+          onBlur={release}
+          onKeyDown={releaseOnEnter}
         />
       )}
 
@@ -307,43 +325,43 @@ export function ServiceSettings({
         <p className="gfa-hint">{t("ai.keyInBroker", { service })}</p>
       )}
 
-      {settings.provider !== "manual" &&
-        !sitePays &&
-        !keysInBroker &&
-        (info.needsKey || settings.provider === "custom") && (
-          <>
-            <TextField
-              label={t("ai.key")}
-              hint={t("ai.keyHint", { service })}
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={settings.apiKey ?? ""}
-              onChange={(apiKey) => onChange({ apiKey: apiKey.trim() || undefined })}
+      {showsKey && (
+        <>
+          <TextField
+            label={t("ai.key")}
+            hint={t("ai.keyHint", { service })}
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            value={settings.apiKey ?? ""}
+            onChange={(apiKey) => onChange({ apiKey: apiKey.trim() || undefined })}
+            onFocus={hold("apiKey")}
+            onBlur={release}
+            onKeyDown={releaseOnEnter}
+          />
+          {info.keyUrl && (
+            <a className="gfa-hint" href={info.keyUrl} target="_blank" rel="noreferrer">
+              {t("ai.getKey", { service })}
+            </a>
+          )}
+          <label className="gfa-checkbox">
+            <input
+              type="checkbox"
+              checked={settings.remember}
+              onChange={(event) => onChange({ remember: event.target.checked })}
             />
-            {info.keyUrl && (
-              <a className="gfa-hint" href={info.keyUrl} target="_blank" rel="noreferrer">
-                {t("ai.getKey", { service })}
-              </a>
-            )}
-            <label className="gfa-checkbox">
-              <input
-                type="checkbox"
-                checked={settings.remember}
-                onChange={(event) => onChange({ remember: event.target.checked })}
-              />
-              {t("ai.remember")}
-            </label>
-            {info.needsKey && <p className="gfa-hint">{t("ai.costHint", { service })}</p>}
-            {settings.apiKey && (
-              <div>
-                <Button variant="ghost" onClick={() => onChange({ apiKey: undefined })}>
-                  {t("ai.forget")}
-                </Button>
-              </div>
-            )}
-          </>
-        )}
+            {t("ai.remember")}
+          </label>
+          {info.needsKey && <p className="gfa-hint">{t("ai.costHint", { service })}</p>}
+          {settings.apiKey && (
+            <div>
+              <Button variant="ghost" onClick={() => onChange({ apiKey: undefined })}>
+                {t("ai.forget")}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
 
       {settings.provider === "anthropic" ? (
         <Field label={t("ai.model")}>

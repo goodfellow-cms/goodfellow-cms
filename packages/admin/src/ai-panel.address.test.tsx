@@ -94,4 +94,97 @@ describe("ServiceSettings' list of models", () => {
     expect(asked).toEqual(["https://ai.example.org/v1/models", "https://ai.ex/models"]);
     await act(async () => root.unmount());
   });
+
+  it("holds the address while the window is left mid-way, and lets it go with Enter", async () => {
+    vi.useFakeTimers();
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        asked.push(String(url));
+        return new Response(JSON.stringify({ data: [{ id: "model-a" }] }), { status: 200 });
+      }),
+    );
+    const { root, container } = await draw();
+    const address = field(container, 'input[type="url"]');
+    await focus(address);
+    await type(address, "https://ai.ex");
+    // Another window is chosen, to copy the rest of the address, and this one is come back to.
+    const windowFocused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    await leave(address);
+    windowFocused.mockReturnValue(true);
+    await focus(address);
+    await type(address, "https://ai.example.net");
+    expect(asked).toEqual(["https://ai.example.org/v1/models"]);
+    await act(async () => {
+      address.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(asked).toEqual(["https://ai.example.org/v1/models", "https://ai.example.net/models"]);
+    await act(async () => root.unmount());
+  });
+
+  it("sends a key typed by hand only once the field is left, never part of it", async () => {
+    vi.useFakeTimers();
+    const keys: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        keys.push(new Headers(init?.headers).get("authorization") ?? "");
+        return new Response(JSON.stringify({ data: [{ id: "model-a" }] }), { status: 200 });
+      }),
+    );
+    const { root, container } = await draw();
+    expect(keys).toEqual(["Bearer key"]);
+    const key = field(container, 'input[type="password"]');
+    await focus(key);
+    await type(key, "sk-new");
+    expect(keys).toEqual(["Bearer key"]);
+    await leave(key);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(keys).toEqual(["Bearer key", "Bearer sk-new"]);
+    await act(async () => root.unmount());
+  });
 });
+
+/** The form, drawn, once it has asked the service at first. */
+async function draw() {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <Form
+        initial={{ provider: "custom", model: "", apiKey: "key", baseUrl: "https://ai.example.org/v1", remember: false }}
+      />,
+    );
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  return { root, container };
+}
+
+function field(container: HTMLElement, selector: string): HTMLInputElement {
+  const found = container.querySelector<HTMLInputElement>(selector);
+  if (!found) throw new Error(`No ${selector}`);
+  return found;
+}
+
+async function focus(input: HTMLInputElement) {
+  await act(async () => {
+    input.focus();
+    input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  });
+}
+
+async function leave(input: HTMLInputElement) {
+  await act(async () => {
+    input.blur();
+    input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+}
