@@ -91,6 +91,11 @@ export interface WorkerEnv {
    * computer don't have it, and have no setup page.
    */
   WORKER_NAME?: string;
+  /**
+   * A random value the deploy script gives each deploy, which the setup page looks for in the worker it finds by name,
+   * so a worker of the same name in another account the token reaches isn't taken for this one.
+   */
+  WORKER_ID?: string;
   /** For tests. Defaults to Cloudflare's API, `https://api.cloudflare.com/client/v4`. */
   CLOUDFLARE_API?: string;
   /**

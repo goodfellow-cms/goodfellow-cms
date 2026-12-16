@@ -31,6 +31,7 @@ import {
   hasAppSecrets,
   manifestAction,
   newSessionKey,
+  problemsToTell,
   readVar,
   setupCookie,
   setupPage,
@@ -131,6 +132,12 @@ function createApps({ worker, organization, isPublic }) {
   const state = randomBytes(16).toString("hex");
   // Only the browser that opened the page has it, so only it can bring GitHub's code back.
   const cookie = randomBytes(16).toString("hex");
+  // Whether the page has given the cookie out, after which it answers only the browser that has it.
+  let given = false;
+  // In the address the browser is opened at, which the page needs before it gives the cookie out.
+  const key = randomBytes(16).toString("hex");
+  // Each problem a refused request names, said once in the terminal, however often it's asked again.
+  const toTell = problemsToTell();
   const created = {};
   let problem;
   return new Promise((resolve, reject) => {
@@ -139,11 +146,17 @@ function createApps({ worker, organization, isPublic }) {
       const port = server.address().port;
       // Only this computer's name, and GitHub's way back only in the browser that opened the page (see setupRefusal()).
       const refused = setupRefusal(
-        { host: request.headers.host, cookie: request.headers.cookie, path: url.pathname },
-        { port, cookie },
+        {
+          host: request.headers.host,
+          cookie: request.headers.cookie,
+          path: url.pathname,
+          key: url.searchParams.get("key"),
+        },
+        { port, cookie, key, given },
       );
       if (refused) {
-        if (refused.problem) console.log(`\n${refused.problem}\n`);
+        const problem = toTell(refused);
+        if (problem) console.log(`\n${problem}\n`);
         response.writeHead(refused.status, refused.headers).end(refused.body);
         return;
       }
@@ -194,6 +207,7 @@ function createApps({ worker, organization, isPublic }) {
           connection: "close",
         })
         .end(page);
+      given = true;
       if (!next) {
         server.close();
         server.closeAllConnections();
@@ -202,7 +216,7 @@ function createApps({ worker, organization, isPublic }) {
     });
     server.on("error", reject);
     server.listen(0, "127.0.0.1", () => {
-      const address = `http://127.0.0.1:${server.address().port}/`;
+      const address = `http://127.0.0.1:${server.address().port}/?key=${key}`;
       console.log(`\nOpening ${address} in your browser, to create the apps on GitHub.`);
       console.log("If it doesn't open, open that address yourself. This waits until both apps are created.\n");
       openBrowser(address);
