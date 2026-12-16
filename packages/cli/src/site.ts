@@ -147,6 +147,19 @@ export interface StylesEntries {
 }
 
 /**
+ * Stops with a `SiteSetupError` where the site's custom CSS has rules that load files (`customCssBuildProblem()`).
+ * Tailwind reads the custom CSS with the site's stylesheet, so such a rule, such as @plugin, which runs a file, would let
+ * whoever writes content (in a content repository, anyone who can push to it) run code in the build. `goodfellow dev`
+ * checks it before it starts anything; a change it watches afterwards is the developer's own.
+ */
+export async function checkCustomCss(root: string): Promise<void> {
+  const customCss = join(root, CUSTOM_CSS_FILE);
+  if (!existsSync(customCss)) return;
+  const problem = customCssBuildProblem(await readFile(customCss, "utf8"));
+  if (problem) throw new SiteSetupError(problem);
+}
+
+/**
  * Writes the stylesheets Vite builds: the site's stylesheet followed by the
  * admin's custom CSS (unlayered, so it overrides block styles), and one without
  * the custom CSS for admin previews. They live in node_modules/.goodfellow so
@@ -166,11 +179,7 @@ export async function writeStylesEntries(root: string, config: GoodfellowConfig)
   const siteLines = [`@import ${importPath(styles)};`];
   const customCss = join(root, CUSTOM_CSS_FILE);
   if (existsSync(customCss)) {
-    // Tailwind reads the custom CSS with the site's stylesheet, so rules there that load a file, such as @plugin, which
-    // runs one, would let whoever writes content (in a content repository, anyone who can push to it) run code in the
-    // build. `goodfellow dev` checks it as it starts; a change it watches afterwards is the developer's own.
-    const problem = customCssBuildProblem(await readFile(customCss, "utf8"));
-    if (problem) throw new SiteSetupError(problem);
+    await checkCustomCss(root);
     siteLines.push(`@import ${importPath(customCss)};`);
   }
 

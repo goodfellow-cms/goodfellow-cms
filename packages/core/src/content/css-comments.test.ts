@@ -83,6 +83,14 @@ describe("customCssBuildRules", () => {
     expect(customCssBuildRules(".a{content:'email@source.example'}")).toEqual([]);
   });
 
+  it("reads through an unquoted url() holding what Tailwind, which doesn't know url(), would end a rule or start a string at", () => {
+    expect(customCssBuildRules('a{b:url(x;}@plugin "./x.mjs";)}')).toEqual(["@plugin"]);
+    expect(customCssBuildRules('a{b:url(x{}@plugin "./x.mjs";)}')).toEqual(["@plugin"]);
+    // A quote in it starts a string for Tailwind, which ends at the next quote, past the url()'s end.
+    expect(customCssBuildRules('a{b:url(x")}"@plugin "./x.mjs";')).toEqual(["@plugin"]);
+    expect(customCssBuildRules("a{b:url(x')}'@plugin './x.mjs';")).toEqual(["@plugin"]);
+  });
+
   it("leaves rules that load nothing, and @import of a web address, which Tailwind leaves to browsers", () => {
     const css = [
       '@import "https://fonts.googleapis.com/css2?family=Lora";',

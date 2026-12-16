@@ -9,3 +9,4 @@ packages/registry/r/
 packages/broker/site/
 .wrangler/
 packages/cli/test/.sites/
+packages/cli/test/.preact-*/

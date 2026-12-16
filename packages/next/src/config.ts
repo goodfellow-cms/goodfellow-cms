@@ -526,7 +526,9 @@ export function withGoodfellow(nextConfig: NextConfig = {}, options: GoodfellowN
   const basePath = nextBasePath(nextConfig.basePath ?? process.env.GOODFELLOW_BASE);
   const configFor = async (phase: string): Promise<NextConfig> => {
     // Content kept in a repository of its own has to be put in place before anything reads it.
-    const problem = contentRepositoryProblem(root) ?? customCssProblem(root);
+    // Custom CSS is compiled only by builds and the dev server, so a site already built still starts whatever it holds.
+    const compiles = phase === PHASE_PRODUCTION_BUILD || phase === PHASE_DEVELOPMENT_SERVER;
+    const problem = contentRepositoryProblem(root) ?? (compiles ? customCssProblem(root) : undefined);
     if (problem) throw new Error(problem);
     const config: NextConfig = {
       // Pages are folders (about/index.html), as `goodfellow build` writes them, so /admin/ works for GitLab sign-in.

@@ -96,8 +96,10 @@ describe("withGoodfellow", () => {
       for (const phase of ["phase-production-build", "phase-development-server"]) {
         await expect(withGoodfellow({}, { root: site })(phase)).rejects.toThrow(/custom CSS .* uses @plugin/);
       }
-      await writeFile(join(site, "content/styles/custom.css"), '@import "https://fonts.example/a.css";\n.a{}\n');
+      // A site already built starts whatever its custom CSS holds, since nothing compiles it there.
       await expect(withGoodfellow({}, { root: site })("phase-production-server")).resolves.toBeDefined();
+      await writeFile(join(site, "content/styles/custom.css"), '@import "https://fonts.example/a.css";\n.a{}\n');
+      await expect(withGoodfellow({}, { root: site })("phase-production-build")).resolves.toBeDefined();
     } finally {
       await rm(site, { recursive: true, force: true });
     }

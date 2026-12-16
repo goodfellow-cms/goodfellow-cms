@@ -275,7 +275,10 @@ function importAddress(text: string, from: number): string | undefined {
  * `https://` address is left out, since Tailwind leaves it to browsers.
  * Names are read as browsers and Tailwind could read them, whatever their
  * case or escapes (`@PLUGIN`, `@\70lugin`), but never inside a comment, a
- * string or an unquoted `url()`. Reading goes forwards only.
+ * string or an unquoted `url()` that holds only an address. Tailwind reads an
+ * unquoted `url()` like any other text, so one holding anything that could end
+ * a declaration or a rule or start a string there (`; { }`, quotes, `\`) is
+ * read through. Reading goes forwards only.
  */
 export function customCssBuildRules(css: string): string[] {
   const text = withoutCssComments(css);
@@ -317,7 +320,9 @@ export function customCssBuildRules(css: string): string[] {
       const name = text.slice(at, end);
       at = end;
       if (text.charAt(end) === "(" && name.length <= 27 && cssUnescaped(name).toLowerCase() === "url") {
-        at = unquotedUrlEnd(text, end + 1) ?? at;
+        const close = unquotedUrlEnd(text, end + 1);
+        // Skipped only where Tailwind, which doesn't know url(), would read nothing in it but the address.
+        if (close !== undefined && !/[;{}"'\\]/.test(text.slice(end + 1, close - 1))) at = close;
       }
       continue;
     }
