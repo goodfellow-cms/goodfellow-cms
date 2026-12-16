@@ -1240,6 +1240,7 @@ export {
   PluginTaskError,
   type PluginTaskRequest,
   type PluginTasks,
+  reservedTaskInputProblem,
   sealTaskAnswer,
   TASK_BRANCH_PREFIX,
   TASK_EVENT,

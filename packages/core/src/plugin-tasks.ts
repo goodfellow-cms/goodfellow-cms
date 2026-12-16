@@ -9,6 +9,7 @@
  * too; on full-stack sites the app's server can run them instead.
  */
 
+import { editorLimitsSchema } from "./content/permissions.js";
 import type { PluginServerEditor } from "./plugins.js";
 
 /** A task the admin panel asks the site's CI to run. */
@@ -100,6 +101,47 @@ export function taskRequestProblem(request: PluginTaskRequest): string | undefin
 const SERVER_INPUT = "goodfellowServer";
 
 /**
+ * Why a plugin can't start a task with `input`, where it reads as a full-stack site's server's (`withTaskEditor()`),
+ * which Goodfellow keeps for itself, so a task never takes a plugin's own input for one: the admin panel and servers
+ * check it before they start one.
+ */
+export function reservedTaskInputProblem(input: string): string | undefined {
+  try {
+    if (!isServerInput(JSON.parse(input))) return undefined;
+  } catch {
+    return undefined;
+  }
+  return `A task's input can't be an object with only "${SERVER_INPUT}", which Goodfellow keeps for itself.`;
+}
+
+function isServerInput(parsed: unknown): parsed is Record<typeof SERVER_INPUT, unknown> {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+  const keys = Object.keys(parsed);
+  return keys.length === 1 && keys[0] === SERVER_INPUT;
+}
+
+/** Who asked, as a wrapped input says, where it says it as `withTaskEditor()` would. */
+function serverEditor(value: unknown): PluginServerEditor | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const { login, name, email, role, limits, ...rest } = value as Record<string, unknown>;
+  if (Object.keys(rest).length > 0 || typeof login !== "string" || (role !== "owner" && role !== "editor")) {
+    return undefined;
+  }
+  if ((name !== undefined && typeof name !== "string") || (email !== undefined && typeof email !== "string")) {
+    return undefined;
+  }
+  const parsedLimits = limits === undefined ? undefined : editorLimitsSchema.safeParse(limits);
+  if (parsedLimits && !parsedLimits.success) return undefined;
+  return {
+    login,
+    role,
+    ...(name !== undefined && { name }),
+    ...(email !== undefined && { email }),
+    ...(parsedLimits && { limits: parsedLimits.data }),
+  };
+}
+
+/**
  * A task's input as a full-stack site's server passes it to its CI: the
  * editor's input, wrapped with who asked, as the server's sign-in says, for
  * the task's `context.editor` (`taskInputParts()`). Only the server starts
@@ -122,20 +164,11 @@ export function taskInputParts(input: string): { input: string; editor?: PluginS
   } catch {
     return { input };
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { input };
-  const keys = Object.keys(parsed);
-  if (keys.length !== 1 || keys[0] !== SERVER_INPUT) return { input };
-  const wrapped = (parsed as Record<string, unknown>)[SERVER_INPUT] as { editor?: unknown; input?: unknown } | null;
-  const editor = wrapped?.editor as Partial<PluginServerEditor> | undefined;
-  if (
-    !editor ||
-    typeof editor !== "object" ||
-    typeof editor.login !== "string" ||
-    (editor.role !== "owner" && editor.role !== "editor")
-  ) {
-    return { input };
-  }
-  return { input: JSON.stringify(wrapped?.input ?? null), editor: editor as PluginServerEditor };
+  if (!isServerInput(parsed)) return { input };
+  const wrapped = parsed[SERVER_INPUT] as { editor?: unknown; input?: unknown } | null;
+  const editor = serverEditor(wrapped?.editor);
+  if (!editor) return { input };
+  return { input: JSON.stringify(wrapped?.input ?? null), editor };
 }
 
 /** A task's answer as it's left for the admin panel: sealed, or, where the task couldn't start at all, only that. */

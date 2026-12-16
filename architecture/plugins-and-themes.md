@@ -162,16 +162,19 @@ for repo-wide rules.
   sites' setups from before 0.9, which updates can't change. The dev API runs tasks on the computer
   (`DevApiOptions.tasks`, `localStore().tasks`); full-stack sites pass them through the app API's `task` route, which
   wraps the input with who asked, their role and their limits (`withTaskEditor()`, `pluginEditor()`), which
-  `runPluginTask()` unwraps (`taskInputParts()`) into `PluginTaskContext.editor`, since only that server can start the
-  site's tasks there (elsewhere editors start them with their own access to the repository, so it's left out); the
-  broker asks before a task's first run, then runs it again unasked while the page is open. Problems are
-  `PluginTaskError`s, which the admin panel words with `plugins.task.*`. Backends say where tasks' secrets are kept
-  (`PluginTasks.secretsPlace()`, a `TaskSecretsPlace`: GitHub's form for a new Actions secret, GitLab's CI/CD variables,
-  Bitbucket's repository variables, the dev servers' `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each
-  task runs, and the sites' `.gitignore` leaves out), or a full-stack site's server with its CI), and
-  `pluginSecretsHelp()` (`plugin-secrets.ts`) words the steps with the plugin's declared secrets (`plugins.secrets.*`)
-  for `api.secretsHelp()`; `api.openSecretsLink()` opens only the links it gave, since frames can't open tabs. Task
-  branches are left out of Vercel's previews (`git.deploymentEnabled`). Content repositories can't run them yet.
+  `runPluginTask()` unwraps (`taskInputParts()`, which reads no one from details not as the server writes them) into
+  `PluginTaskContext.editor`; the wrapper counts toward `TASK_INPUT_LIMIT`, an editor's limits allow nothing where the
+  permissions can't be read, and a plugin's own input can't take the wrapper's form (`reservedTaskInputProblem()`, which
+  the admin panel, the dev API, and the server check), since only that server can start the site's tasks there
+  (elsewhere editors start them with their own access to the repository, so it's left out); the broker asks before a
+  task's first run, then runs it again unasked while the page is open. Problems are `PluginTaskError`s, which the admin
+  panel words with `plugins.task.*`. Backends say where tasks' secrets are kept (`PluginTasks.secretsPlace()`, a
+  `TaskSecretsPlace`: GitHub's form for a new Actions secret, GitLab's CI/CD variables, Bitbucket's repository
+  variables, the dev servers' `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each task runs, and the
+  sites' `.gitignore` leaves out), or a full-stack site's server with its CI), and `pluginSecretsHelp()`
+  (`plugin-secrets.ts`) words the steps with the plugin's declared secrets (`plugins.secrets.*`) for
+  `api.secretsHelp()`; `api.openSecretsLink()` opens only the links it gave, since frames can't open tabs. Task branches
+  are left out of Vercel's previews (`git.deploymentEnabled`). Content repositories can't run them yet.
 - **Media storage:** a plugin with `mediaStorage` keeps the site's media outside the repository: its admin module's
   `media` (`PluginMediaStorage`: `ready`, `upload` of a batch, `remove`) answers the Media screen through
   `usePluginMedia()`, and `content/media-storage.json` (`MEDIA_STORAGE_FILE`, content kind `storage`, written with

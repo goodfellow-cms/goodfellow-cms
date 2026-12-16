@@ -11,6 +11,7 @@ import {
   collectionFileSchema,
   collectionSettingsFile,
   decodeBase64,
+  type EditorLimits,
   encodeBase64Bytes,
   type FileChange,
   GitApiError,
@@ -29,12 +30,14 @@ import {
   type OwnersOnlyFields,
   outsideLimits,
   ownersOnlyChanges,
+  PERMISSIONS_FILE,
   type PluginServerEditor,
   PluginTaskError,
   type PluginTaskRequest,
   parseContentFile,
   pluginId,
   readPermissions,
+  reservedTaskInputProblem,
   reviewersFor,
   type ServerGit,
   SignInError,
@@ -203,6 +206,9 @@ function reviewPath(value: unknown): string {
     throw new BadRequest("That file can't be changed here.");
   return value;
 }
+
+/** Limits that allow nothing, for an editor whose limits can't be read. */
+const NO_LIMITS_ALLOWED: EditorLimits = { pages: [], collections: [], media: false, layout: false, menus: false };
 
 /** The files of `changes` outside what `login` may change, or none where they have no limits. */
 async function outsideLimitsAt(backend: GitBackend, login: string, changes: FileChange[]): Promise<string[]> {
@@ -550,14 +556,15 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
       // A plugin's task, run in the site's CI with its secrets, as on a static site: its answer is sealed to the
       // browser's key, so this server only passes it on.
       const body = (await readBody(request)) as unknown as PluginTaskRequest;
-      const problem = taskRequestProblem(body);
+      const problem = taskRequestProblem(body) ?? reservedTaskInputProblem(body.input);
       if (problem) throw new BadRequest(problem);
       const backend = await options.git.at(await options.git.revision(), { name: editor.name, email: editor.email });
       if (!backend.tasks) return json(404, { error: "not-found" });
       // The task is told who asked, as its server module would be, so it can hold editors to the same rules, such as
       // leaving deletes to owners: they can't write the repository, so only this server starts its CI's tasks.
-      const input = withTaskEditor(body.input, await pluginEditor(editor, backend));
-      if (input.length > TASK_INPUT_LIMIT) throw new BadRequest("The task's input is too long.");
+      const input = withTaskEditor(body.input, await pluginEditor(editor, async () => backend));
+      // The editor's details count toward the limit, since CI is given both.
+      if (input.length > TASK_INPUT_LIMIT) throw new BadRequest("The task's input, with who asked, is too long.");
       try {
         const { id, plugin, task, key } = body;
         return json(200, { result: await backend.tasks.run({ id, plugin, task, input, key }) });
@@ -601,10 +608,22 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
    * Who an editor is, for a plugin's server module or task: their role and,
    * from the site's `content/permissions.json` at `source`, their limits, so
    * a plugin can hold them to what the admin panel would, such as keeping
-   * those limited away from the media library from storing files.
+   * those limited away from the media library from storing files. Where the
+   * permissions can't be read, an editor's limits allow nothing, so a plugin
+   * never takes them for someone with none.
    */
-  async function pluginEditor(editor: AppEditor, source: ContentSource): Promise<PluginServerEditor> {
-    const limits = limitsFor(await readPermissions(source), editor.login);
+  async function pluginEditor(editor: AppEditor, source: () => Promise<ContentSource>): Promise<PluginServerEditor> {
+    let limits: EditorLimits | undefined;
+    try {
+      const backend = await source();
+      const permissions = await readPermissions(backend);
+      if (!permissions && (await backend.read(PERMISSIONS_FILE)) !== undefined)
+        throw new Error(`${PERMISSIONS_FILE} isn't valid.`);
+      limits = limitsFor(permissions, editor.login);
+    } catch (error) {
+      onError(error);
+      if (editor.role !== "owner") limits = NO_LIMITS_ALLOWED;
+    }
     return {
       login: editor.login,
       name: editor.name,
@@ -624,7 +643,7 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
       const editor = isTrusted(request) ? await options.authorize(request) : null;
       return await entry[1](request, {
         path: rest.join("/"),
-        editor: editor ? await pluginEditor(editor, await reader(await options.git.revision())) : null,
+        editor: editor ? await pluginEditor(editor, async () => reader(await options.git.revision())) : null,
       });
     } catch (error) {
       onError(error);
