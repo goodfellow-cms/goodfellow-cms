@@ -134,6 +134,8 @@ function publishStep(name: string, condition: string, unpublished?: string, writ
           ${BITBUCKET_PUBLISHES}
 ${condition}          script:
             - |
+              # Bitbucket runs a command as one script, which goes on after a line fails: a failed check must stop it.
+              set -e
               run() { env -i HOME=/tmp PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
               if [ -f ${PUBLISH_PATCH} ] && [ ! -L ${PUBLISH_PATCH} ] && [ -s ${PUBLISH_PATCH} ]; then
                 run git -c user.name="Goodfellow" -c user.email=publish@goodfellow.invalid am ${PUBLISH_PATCH}

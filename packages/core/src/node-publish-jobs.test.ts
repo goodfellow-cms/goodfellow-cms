@@ -239,7 +239,8 @@ describe("Bitbucket's publish step", { timeout: PROCESS_TIMEOUT }, () => {
       pipelines: { custom: { update: Array<{ step?: { script: string[] } }> } };
     };
     const script = pipeline.pipelines.custom.update[2]?.step?.script.join("\n") ?? "";
-    return spawnSync("bash", ["-e", "-c", script], {
+    // Without -e, as Bitbucket runs a script's command: a failed line inside it doesn't stop it by itself.
+    return spawnSync("bash", ["-c", script], {
       cwd: dir,
       encoding: "utf8",
       env: { ...process.env, BITBUCKET_COMMIT: base, BITBUCKET_BRANCH: "main", VERCEL_DEPLOY_HOOK: "" },
