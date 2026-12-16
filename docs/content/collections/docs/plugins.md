@@ -315,6 +315,7 @@ Its default export gets the request and `{ path, editor }`: the path after its i
 ## What can't be enforced
 
 - **A server module** runs with everything the site's server has, its token and secrets included. Only a review backs what it declares.
+- **A build step's secrets** come from the build's own environment, where the site's config is loaded, and with it every plugin's and package's code it imports, outside any step. So any of them can read the variables the site's build is given, those declared for another plugin's step included. Give the build only the secrets its steps need, as keys that can do no more than those steps do; a secret only a task uses belongs where tasks get theirs, as above, not in the build's.
 - **A build step's or task's network requests** aren't limited: Node's permission model covers files, processes, and workers, not the network. The packages it loads share its process and what it was given. Node calls its permission model a seat belt, not a sandbox: it keeps a step or task to what it declared by mistake, not one written to get around it.
 - **Blocks on the site's pages** run with everything visitors' browsers allow, like any block, since pages have no Content Security Policy.
 - **A sandboxed frame can leave for another address**, so a plugin's policy limits what its admin module can send while it's there without sealing it. Its sandbox is what keeps it from the admin panel's sign-in.
