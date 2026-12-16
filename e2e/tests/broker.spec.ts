@@ -120,7 +120,7 @@ test("edits a page in the editor's frame, inside the admin panel's", async ({ pa
 test("asks in its own part of the page before publishing the site's code", async ({ page }) => {
   const fake = await setup(page);
   const admin = await signIn(page, "#/settings/security");
-  await expect(admin.getByText(`Editors sign in at ${broker}`)).toBeVisible();
+  await expect(shown(admin, `Editors sign in at ${broker}`)).toBeVisible();
 
   // Stopping the broker changes goodfellow.config.tsx, which is the site's code.
   await admin.getByRole("button", { name: "Stop using the sign-in page" }).click();

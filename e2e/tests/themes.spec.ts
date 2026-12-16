@@ -24,7 +24,7 @@ async function routeToThemes(page: Page, themes: FakeTheme[]) {
 async function publishPast(page: Page, button: string, done: RegExp) {
   await page.getByRole("button", { name: button, exact: true }).click();
   const checks = page.getByRole("dialog", { name: "Publish anyway?" });
-  const notice = page.getByText(done);
+  const notice = shown(page, done);
   await expect(checks.or(notice)).toBeVisible({ timeout: 30_000 });
   if (await checks.isVisible()) await checks.getByRole("button", { name: "Publish anyway" }).click();
   await expect(notice).toBeVisible({ timeout: 30_000 });

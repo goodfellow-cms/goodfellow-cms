@@ -108,10 +108,10 @@ test("says when someone else publishes while the site is open, and loads their c
   const home = String(fake.repo.files().get("content/pages/index.json") ?? "");
   fake.commit([{ path: "content/pages/index.json", content: home.replace("Welcome to my site", "Theirs") }], "Theirs");
   await comeBack();
-  const notice = page.getByText("Someone else has published changes to this since you opened it.");
+  const notice = shown(page, "Someone else has published changes to this since you opened it.");
   await page.waitForTimeout(1000);
   await expect(notice).toBeHidden();
-  await expect(page.getByText("Someone else has published changes since you opened the site.")).toBeHidden();
+  await expect(shown(page, "Someone else has published changes since you opened the site.")).toBeHidden();
 
   // Then this page: the editor says so, and loads their version.
   const about = String(fake.repo.files().get("content/pages/about.json") ?? "");
@@ -134,7 +134,7 @@ test("says when someone else publishes while the site is open, and loads their c
   // Asked again no sooner than five seconds after the last time.
   await page.waitForTimeout(5000);
   await comeBack();
-  const banner = page.getByText("Someone else has published changes since you opened the site.");
+  const banner = shown(page, "Someone else has published changes since you opened the site.");
   await expect(banner).toBeVisible();
   await page.getByRole("button", { name: "Show their changes" }).click();
   await expect(banner).toBeHidden();
@@ -304,5 +304,5 @@ test("names the site's sign-in service once it's set up, for Sign in with GitHub
   await expect
     .poll(() => fake.repo.files().get("goodfellow.config.tsx"))
     .toContain('backend: github({ repo: "parish/site", signIn: "https://sign-in.parish.example" }),');
-  await expect(page.getByText("through the sign-in service at https://sign-in.parish.example")).toBeVisible();
+  await expect(shown(page, "through the sign-in service at https://sign-in.parish.example")).toBeVisible();
 });

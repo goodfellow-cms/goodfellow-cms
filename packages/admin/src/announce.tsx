@@ -26,6 +26,8 @@ const regions = new Set<Region>();
 /** Messages waiting to be said, in order, each with what said it, so a newer message from it replaces its older one. */
 let pending: { message: string; from: object }[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** What said the words the regions hold now, so a status message that goes takes its words with it. */
+let held: object[] = [];
 /** What said a message through `announce()`, rather than a status message of its own. */
 const ANNOUNCED = {};
 
@@ -49,6 +51,7 @@ function reachable(): Region[] {
 function flush() {
   timer = undefined;
   const words = pending.map((item) => item.message).join(" ");
+  held = pending.map((item) => item.from);
   pending = [];
   const targets = reachable();
   for (const region of regions) region.show(targets.includes(region) ? words : "");
@@ -58,17 +61,25 @@ function say(message: string, from: object) {
   if (regions.size === 0) return;
   pending = [...pending.filter((item) => item.from !== from), { message, from }];
   // Cleared first, so saying the same words twice is read twice.
+  held = [];
   for (const region of regions) region.show("");
   if (timer) clearTimeout(timer);
   timer = setTimeout(flush, 50);
 }
 
-/** Drops a message from `from` that hasn't been said yet, as when the status message that said it has gone. */
+/**
+ * Drops a message from `from` that hasn't been said yet, as when the status message that said it has gone, and clears
+ * the regions if they hold its words, so nobody reading the page later finds a message that's no longer on screen.
+ */
 function withdraw(from: object) {
   pending = pending.filter((item) => item.from !== from);
   if (pending.length === 0 && timer) {
     clearTimeout(timer);
     timer = undefined;
+  }
+  if (held.includes(from)) {
+    held = [];
+    for (const region of regions) region.show("");
   }
 }
 
@@ -98,6 +109,7 @@ export function LiveRegion() {
       regions.delete(region);
       if (regions.size === 0) {
         pending = [];
+        held = [];
         if (timer) clearTimeout(timer);
         timer = undefined;
       }

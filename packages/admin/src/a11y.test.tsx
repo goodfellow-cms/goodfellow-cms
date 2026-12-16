@@ -143,6 +143,32 @@ describe("StatusMessage", () => {
     expect(region()?.textContent).toBe("");
   });
 
+  it("takes its words out of the live region when it goes, but leaves another message's", async () => {
+    const { rerender } = await draw(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>Someone else has published changes.</StatusMessage>
+      </>,
+    );
+    await wait(60);
+    expect(region()?.textContent).toBe("Someone else has published changes.");
+    await rerender(<LiveRegion />);
+    expect(region()?.textContent).toBe("");
+
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>Published.</StatusMessage>
+      </>,
+    );
+    await wait(60);
+    announce("Copied.");
+    await wait(60);
+    await rerender(<LiveRegion />);
+    expect(region()?.textContent).toBe("Copied.");
+  });
+
   it("is said in an open dialog's own region, since the rest of the page is inert", async () => {
     const { rerender } = await draw(<LiveRegion />);
     await rerender(

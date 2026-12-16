@@ -56,11 +56,7 @@ test("creates a collection of events, adds a weekly one, and shows it in calenda
     .filter({ visible: true })
     .first()
     .fill("Choir loft");
-  await expect(
-    editor(page)
-      .getByText(/^Next: /)
-      .filter({ visible: true }),
-  ).toContainText("7:30 PM");
+  await expect(shown(editor(page), /^Next: /).filter({ visible: true })).toContainText("7:30 PM");
   await publishInEditor(page);
   await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/collections/events/choir-practice.json")).toEqual({

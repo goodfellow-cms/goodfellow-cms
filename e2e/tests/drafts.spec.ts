@@ -1,7 +1,7 @@
 import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { type Page, test as plain } from "@playwright/test";
 import { files, GITHUB_SITE, routeToFake } from "./backends.js";
-import { canvas, editor, expect, field, openPageEditor, readSiteFile, test } from "./helpers.js";
+import { canvas, editor, expect, field, openPageEditor, readSiteFile, shown, test } from "./helpers.js";
 
 const DRAFT_BRANCH = /^goodfellow-draft-\d{8}-[a-z0-9]{6}$/;
 
@@ -39,7 +39,7 @@ plain("keeps several pages' changes in a draft, then publishes them in one save"
   await editHeading(page, "/about", "About us", "About our parish");
   const header = page.locator(".gfa-editor-header");
   await header.getByRole("button", { name: "Add to draft" }).click();
-  await expect(page.getByText("Added to the draft.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Added to the draft.", { exact: true })).toBeVisible();
 
   // The change is on a draft, not the live site, which isn't rebuilt.
   const [branch = ""] = draftBranches(fake);
