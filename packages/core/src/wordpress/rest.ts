@@ -30,7 +30,8 @@ const ANSWER_TIMEOUT = 60_000;
 /** The part of `fetch` reading a site uses, so core needs no DOM types. Pass the browser's or Node's `fetch`. */
 export type WordPressFetch = (
   url: string,
-  init: { headers: Record<string, string>; signal?: unknown },
+  /** `signal` is the platform's `AbortSignal`, typed `never` so that any `fetch` fits without DOM types. */
+  init: { headers: Record<string, string>; signal?: never },
 ) => Promise<{
   ok: boolean;
   status: number;
@@ -141,7 +142,7 @@ export async function fetchWordPressSite(address: string, options: FetchWordPres
       );
       response = await doFetch(url, {
         headers: { Accept: "application/json" },
-        ...(signal !== undefined && { signal }),
+        ...(signal !== undefined && { signal: signal as never }),
       });
     } catch {
       throw new WordPressReadError("unreachable", `${site} couldn't be reached, or doesn't let other sites read it.`);
