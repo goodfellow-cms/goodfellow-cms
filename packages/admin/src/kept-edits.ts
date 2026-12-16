@@ -1,7 +1,8 @@
 /**
  * What an editor has changed but not published, kept in this browser as they
  * type, so a closed tab, a crash, or a sign-in that ran out doesn't lose it.
- * Each is kept by site, by what's edited, and by draft, with what was
+ * Each is kept by site, by who's signed in, by what's edited, and by draft,
+ * so they're offered only to the person who made them, with what was
  * published when the changes started, so the editor can tell when someone
  * else has published since. They're removed once published or undone, after
  * `KEPT_EDIT_DAYS`, and on signing out, so the next person on this computer
@@ -35,10 +36,14 @@ export interface EditTarget {
   language?: string;
 }
 
-/** Where one thing's changes are kept: the site, what's edited, and the draft they go into, if any. */
-export function keptEditKey(site: string, target: EditTarget, draft?: string): string {
+/**
+ * Where one thing's changes are kept: the site, who's signed in (`person`, their login, in any case; none where the
+ * site has no sign-in), what's edited, and the draft they go into, if any.
+ */
+export function keptEditKey(site: string, target: EditTarget, draft?: string, person?: string): string {
   return JSON.stringify([
     site,
+    person?.toLowerCase() ?? "",
     draft ?? "",
     target.kind,
     target.kind === "template" ? "" : target.path,

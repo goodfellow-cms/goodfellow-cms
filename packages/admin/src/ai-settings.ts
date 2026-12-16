@@ -44,6 +44,19 @@ export function forgetAiKeys(): void {
   for (const provider of PROVIDER_IDS) keyStorage(provider).clear();
 }
 
+/**
+ * `signOut`, forgetting every saved AI key first, for each way a sign-in ends: the person signing out, and the git host
+ * or the site's server no longer accepting the sign-in, so the next person on this computer finds no key either way.
+ */
+export function forgettingAiKeys<Args extends unknown[], Result>(
+  signOut: (...args: Args) => Result,
+): (...args: Args) => Result {
+  return (...args) => {
+    forgetAiKeys();
+    return signOut(...args);
+  };
+}
+
 /** The services a site offers, in the order they're listed, with Claude first by default. */
 export function allowedProviders(ids: string[] | undefined): ProviderId[] {
   const allowed = PROVIDER_IDS.filter((id) => !ids || ids.includes(id));

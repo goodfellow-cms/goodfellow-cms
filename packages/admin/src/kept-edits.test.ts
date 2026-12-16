@@ -20,6 +20,13 @@ describe("keptEditKey", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it("keeps each person's changes apart, whatever the case of their login", () => {
+    const page = { kind: "page", path: "/about" };
+    expect(keptEditKey("s", page, undefined, "Ana")).not.toBe(keptEditKey("s", page, undefined, "ben"));
+    expect(keptEditKey("s", page, undefined, "Ana")).not.toBe(keptEditKey("s", page));
+    expect(keptEditKey("s", page, "draft", "Ana")).toBe(keptEditKey("s", page, "draft", "ana"));
+  });
+
   it("keeps a template's changes whichever item it shows them on", () => {
     expect(keptEditKey("s", { kind: "template", path: "/news/a", collection: "news" })).toBe(
       keptEditKey("s", { kind: "template", path: "/news/b", collection: "news" }),
