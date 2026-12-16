@@ -181,6 +181,7 @@ export function PuckEditor({
       ...(language && { language }),
     },
     drafts.current?.name,
+    account?.user.login,
   );
   // Whether changes kept before have been looked for, which keeping new ones waits for, and whether any have been kept since.
   const [keptChecked, setKeptChecked] = useState(false);
