@@ -13,6 +13,7 @@ import {
   UPDATES_FILE,
 } from "./content/paths.js";
 import type { GitUser } from "./git.js";
+import { trimChars } from "./trim.js";
 
 /**
  * The header every request from the admin panel carries. Browsers send custom
@@ -83,7 +84,7 @@ export function pathKey(path: string): string {
     .toUpperCase()
     .toLowerCase()
     .split("/")
-    .map((part) => part.replace(/[. ]+$/, ""))
+    .map((part) => trimChars(part, ". ", { start: false }))
     .join("/");
 }
 

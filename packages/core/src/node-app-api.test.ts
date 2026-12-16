@@ -1117,10 +1117,15 @@ describe("isSettingsPath", () => {
       "l\u0131b/utils.ts",
       "content/code./head.html",
       "content/code /head.html",
+      "content/code. . /head.html",
       "\uff4cib/utils.ts",
     ]) {
       expect(isSettingsPath(path), path).toBe(true);
     }
+    // In one pass, however many spaces a part ends with.
+    const started = Date.now();
+    expect(isSettingsPath(`content/pages/x${" ".repeat(100_000)}y.json`)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
     for (const path of [
       "content/pages/index.json",
       "content/collections/news/first.json",
