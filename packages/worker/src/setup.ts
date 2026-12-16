@@ -118,7 +118,7 @@ export function hasSetupCookie(header: string | undefined, value: string, port: 
 }
 
 /** What the setup page on this computer does with a request. */
-export type SetupRequestAnswer = "serve" | "to-ip" | "wrong-host" | "no-cookie" | "taken";
+export type SetupRequestAnswer = "serve" | "to-ip" | "wrong-host" | "no-cookie" | "no-key" | "taken";
 
 /**
  * Checks a request to the setup page `pnpm run setup` serves on 127.0.0.1. A website can point a name of its own at
@@ -126,18 +126,20 @@ export type SetupRequestAnswer = "serve" | "to-ip" | "wrong-host" | "no-cookie" 
  * state among it, and send codes of apps made in their own account: the page answers only under the name it's opened
  * at (`127.0.0.1:<port>`, or `localhost:<port>`, which it sends there, since the cookie belongs to one name), and
  * GitHub's way back (`/created…`) only with the cookie the page set, so only the browser that opened it. The page hands
- * that cookie out once (`given` once it has), so another program on this computer can't ask for the page, with its
- * state and cookie, after the browser has it.
+ * that cookie out once (`given` once it has), and only to a request with the `key` in the address the setup opens
+ * (`?key=`), so another program on this computer can't ask for the page, with its state and cookie, before the browser
+ * or after it.
  */
 export function setupRequest(
-  request: { host?: string; cookie?: string; path: string },
-  { port, cookie, given = false }: { port: number; cookie: string; given?: boolean },
+  request: { host?: string; cookie?: string; path: string; key?: string | null },
+  { port, cookie, key, given = false }: { port: number; cookie: string; key?: string; given?: boolean },
 ): SetupRequestAnswer {
   if (request.host === `localhost:${port}`) return "to-ip";
   if (request.host !== `127.0.0.1:${port}`) return "wrong-host";
-  const hasCookie = hasSetupCookie(request.cookie, cookie, port);
-  if (request.path.startsWith("/created") && !hasCookie) return "no-cookie";
-  if (given && !hasCookie) return "taken";
+  if (hasSetupCookie(request.cookie, cookie, port)) return "serve";
+  if (request.path.startsWith("/created")) return "no-cookie";
+  if (given) return "taken";
+  if (key !== undefined && request.key !== key) return "no-key";
   return "serve";
 }
 
@@ -155,23 +157,44 @@ export interface SetupRefusal {
  * scripts answer the same. A request under another name says nothing in the terminal, since any website can send them.
  */
 export function setupRefusal(
-  request: { host?: string; cookie?: string; path: string },
-  options: { port: number; cookie: string; given?: boolean },
+  request: { host?: string; cookie?: string; path: string; key?: string | null },
+  options: { port: number; cookie: string; key?: string; given?: boolean },
 ): SetupRefusal | undefined {
   const answer = setupRequest(request, options);
   const address = `http://127.0.0.1:${options.port}/`;
   const headers = { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8" };
-  if (answer === "to-ip") return { status: 303, headers: { location: address, "cache-control": "no-store" }, body: "" };
+  if (answer === "to-ip") {
+    // The same address under the page's own name, with the key it was opened with.
+    const location = request.key ? `${address}?key=${encodeURIComponent(request.key)}` : address;
+    return { status: 303, headers: { location, "cache-control": "no-store" }, body: "" };
+  }
   if (answer === "wrong-host") return { status: 403, headers, body: `This page answers only at ${address}\n` };
   if (answer === "no-cookie") {
     const problem = `GitHub came back to a browser that didn't open ${address}, so the app's keys weren't taken. Delete the app GitHub just created (in its settings, under Advanced), then create it again from ${address} in the browser that opened it, with cookies allowed.`;
     return { status: 403, headers, body: `${problem}\n`, problem };
   }
+  if (answer === "no-key") {
+    const problem = `${address} opens only from the whole address the setup printed in the terminal, with its key. Open that address.`;
+    return { status: 403, headers, body: `${problem}\n`, problem };
+  }
   if (answer === "taken") {
-    const problem = `${address} is already open in another browser window, and shows only there. Go on in that window, or stop this and run the setup again.`;
+    const problem = `${address} was opened already, and shows only in the browser window that opened it, which keeps a cookie for it. Go on in that window. If none has it, as when this browser is a private window or blocks cookies for 127.0.0.1, stop this and run the setup again in a browser that keeps cookies.`;
     return { status: 403, headers, body: `${problem}\n`, problem };
   }
   return undefined;
+}
+
+/**
+ * Gives each refused request's problem for the terminal the first time it comes, and nothing after, so a program asking
+ * again and again, or reloads in another browser, don't push the setup's own messages out of view.
+ */
+export function problemsToTell(): (refusal: SetupRefusal) => string | undefined {
+  const told = new Set<string>();
+  return ({ problem }) => {
+    if (!problem || told.has(problem)) return undefined;
+    told.add(problem);
+    return problem;
+  };
 }
 
 /** Turns the code GitHub came back with into the app's details. Each code works once, within an hour. */

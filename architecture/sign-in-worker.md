@@ -16,23 +16,24 @@ for package invariants.
 - **Setting it up from a browser:** owners deploy it with Cloudflare's Deploy to Cloudflare button from
   `goodfellow-cms/goodfellow-sign-in`, a public repository holding `packages/worker/deploy/` (`wrangler.json` with no
   `vars`, since the setup page writes its settings as secrets, which a var of the same name would clash with, and
-  `keep_vars`; `deploy.mjs`, which deploys with `--var WORKER_NAME:<its name>`; an exact Wrangler with its lockfile and
-  the `SITE_OVERRIDES` for what it installs; `update.mjs` and `update.yml`) and the worker bundled into one file
-  (`tsdown.bundle.config.ts`, `dist/bundle/worker.js`), which create-goodfellow's build carries as `templates/sign-in/`.
-  The deployed worker's `/setup` (`self-setup.ts`, only where `WORKER_NAME` is set, and its own address leads there
-  until it's set up, `isConfigured()`) takes a Cloudflare API token made from a link that fills in its permissions
-  (`TOKEN_TEMPLATE_URL`), finds itself in that token's accounts (refusing a token that reaches a worker of its name in
-  more than one), and writes its secrets through Cloudflare's API, taking forms only from its own page
-  (`Sec-Fetch-Site`, or else `Origin`): a new `SESSION_KEY` every time, never one already there, `ALLOWED_ORIGINS`
-  (always, `parseAddresses()`), then each app's keys and slug as the manifest flow gives them, at
-  `/setup/github/callback`. A token reaches only its own account's Workers, so nobody else can set up an owner's worker.
-  Between steps the token travels sealed under the new key in a `__Host-` cookie named by the key's `keyId()`, so a
-  version still running with the key before waits for the next, for half an hour at most, and is never kept, logged, or
-  shown; errors never show what Cloudflare or GitHub answered. Once set up, `/setup` only changes `ALLOWED_ORIGINS`,
-  with a token again. Copies update themselves: `update.yml` runs `update.mjs` weekly, which takes the highest
-  create-goodfellow release a day old from npm, never one lower than the copy has (`chooseRelease()`, recorded as
-  `goodfellowRelease` in its `package.json`), packs it with `--ignore-scripts`, checks before unpacking it that its
-  provenance, a signed in-toto statement read from npm's registry only (`attestationsAddress()`), names this
+  `keep_vars`; `deploy.mjs`, which deploys with `--var WORKER_NAME:<its name>` and a random `--var WORKER_ID:<hex>` each
+  deploy; an exact Wrangler with its lockfile and the `SITE_OVERRIDES` for what it installs; `update.mjs` and
+  `update.yml`) and the worker bundled into one file (`tsdown.bundle.config.ts`, `dist/bundle/worker.js`), which
+  create-goodfellow's build carries as `templates/sign-in/`. The deployed worker's `/setup` (`self-setup.ts`, only where
+  `WORKER_NAME` is set, and its own address leads there until it's set up, `isConfigured()`) takes a Cloudflare API
+  token made from a link that fills in its permissions (`TOKEN_TEMPLATE_URL`), finds itself in that token's accounts (a
+  worker of its name whose settings hold its `WORKER_ID`, where it has one; refusing a token that reaches more than 20
+  accounts, or such a worker in more than one, stopping at the second), and writes its secrets through Cloudflare's API,
+  taking forms only from its own page (`Sec-Fetch-Site`, or else `Origin`): a new `SESSION_KEY` every time, never one
+  already there, `ALLOWED_ORIGINS` (always, `parseAddresses()`), then each app's keys and slug as the manifest flow
+  gives them, at `/setup/github/callback`. A token reaches only its own account's Workers, so nobody else can set up an
+  owner's worker. Between steps the token travels sealed under the new key in a `__Host-` cookie named by the key's
+  `keyId()`, so a version still running with the key before waits for the next, for half an hour at most, and is never
+  kept, logged, or shown; errors never show what Cloudflare or GitHub answered. Once set up, `/setup` only changes
+  `ALLOWED_ORIGINS`, with a token again. Copies update themselves: `update.yml` runs `update.mjs` weekly, which takes
+  the highest create-goodfellow release a day old from npm, never one lower than the copy has (`chooseRelease()`,
+  recorded as `goodfellowRelease` in its `package.json`), packs it with `--ignore-scripts`, checks before unpacking it
+  that its provenance, a signed in-toto statement read from npm's registry only (`attestationsAddress()`), names this
   repository's `release.yml` and the file by the integrity worked out from its bytes (`provenanceProblem()`,
   `fileIntegrity()`), has `npm audit signatures` check that file alone, then copies its `templates/sign-in/` over,
   keeping the Worker's name, and pushes, which Cloudflare deploys; GitHub can't let a workflow change workflow files, so
@@ -42,14 +43,15 @@ for package invariants.
   address, creates both apps through GitHub's app manifest flow from a page it serves on 127.0.0.1 (`appManifest()` in
   `src/setup.ts`, whose permissions are what `PERMISSIONS` asks for; the page answers only at `127.0.0.1:<port>`,
   sending `localhost` there, and GitHub's way back only with the cookie it set, its own name for each port
-  (`setupCookieName()`), since a website can point a name of its own at this computer and read the page, both scripts
+  (`setupCookieName()`), which it gives out once, only at the address it opens with its `?key=`, since a website can
+  point a name of its own at this computer and read the page, and another program on it could ask first, both scripts
   answering through `setupRefusal()`, which says in the browser and the terminal what to do when GitHub comes back to
-  another browser; then it shows each app's address and owner, `createdAppSummary()`, and asks until the person answers
-  y or n, saving the keys only for y, since Enter pressed by habit would lose keys GitHub gives only once, as the
-  connector's setup does too), writes their slugs and `SETUP_ORIGINS` into `wrangler.jsonc` (`withVars()`), sets the
-  secrets with `wrangler secret bulk` through standard input, never in arguments or files, keeps an existing
-  `SESSION_KEY`, deploys again, and checks `/health`. Its testable parts are in `src/setup.ts`; `GITHUB_WEB` and
-  `GITHUB_API` point it at a fake GitHub.
+  another browser, each problem told in the terminal once (`problemsToTell()`); then it shows each app's address and
+  owner, `createdAppSummary()`, and asks until the person answers y or n, saving the keys only for y, since Enter
+  pressed by habit would lose keys GitHub gives only once, as the connector's setup does too), writes their slugs and
+  `SETUP_ORIGINS` into `wrangler.jsonc` (`withVars()`), sets the secrets with `wrangler secret bulk` through standard
+  input, never in arguments or files, keeps an existing `SESSION_KEY`, deploys again, and checks `/health`. Its testable
+  parts are in `src/setup.ts`; `GITHUB_WEB` and `GITHUB_API` point it at a fake GitHub.
 - **Flow** (`worker.ts`): `/github/check`, then `/github/start` to GitHub, and `/github/callback` back to the admin
   panel with a grant in `goodfellow_sign_in` (or a problem in `goodfellow_sign_in_error`), after the address's `#`, in
   the screen's own query (`#/settings/editors?goodfellow_sign_in=…`), so hosts' logs never see it, where `start` was
