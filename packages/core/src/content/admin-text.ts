@@ -185,7 +185,7 @@ export function adminTextOverlay(
 ): Record<string, string> {
   const table: Record<string, string> = { ...base };
   for (const [key, entry] of Object.entries(entries ?? {})) {
-    const english = options.keyedByEnglish ? key : base[key];
+    const english = options.keyedByEnglish ? key : Object.hasOwn(base, key) ? base[key] : undefined;
     if (!adminTextProblem(entry.text, english)) table[key] = entry.text;
   }
   return table;
