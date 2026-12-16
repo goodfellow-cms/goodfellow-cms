@@ -1,5 +1,5 @@
 import { PROVIDER_IDS, PROVIDERS, type ProviderId, type ProviderSettings } from "@goodfellow-cms/ai";
-import { credentialStorage, type StorageLike } from "@goodfellow-cms/core";
+import { credentialStorage, type SignInError, type StorageLike } from "@goodfellow-cms/core";
 import { useCallback, useState } from "react";
 
 const PREFERENCES_KEY = "goodfellow.ai";
@@ -45,15 +45,19 @@ export function forgetAiKeys(): void {
 }
 
 /**
- * `signOut`, forgetting every saved AI key first, for each way a sign-in ends: the person signing out, and the git host
- * or the site's server no longer accepting the sign-in, so the next person on this computer finds no key either way.
+ * `onSignInError` that ends the sign-in with `signOut`, first forgetting every saved AI key where the git host or the
+ * site's server no longer accepts the sign-in (`invalid`), so the next person on this computer finds no key. Other
+ * problems, such as a repository the account can't see, leave them. A browser that won't let the keys be removed
+ * still signs out.
  */
-export function forgettingAiKeys<Args extends unknown[], Result>(
-  signOut: (...args: Args) => Result,
-): (...args: Args) => Result {
-  return (...args) => {
-    forgetAiKeys();
-    return signOut(...args);
+export function forgettingAiKeys(signOut: (error: SignInError) => void): (error: SignInError) => void {
+  return (error) => {
+    try {
+      if (error.problem === "invalid") forgetAiKeys();
+    } catch {
+      // Storage this browser won't reach keeps nothing that can be removed here.
+    }
+    signOut(error);
   };
 }
 

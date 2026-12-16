@@ -37,13 +37,14 @@ export interface EditTarget {
 }
 
 /**
- * Where one thing's changes are kept: the site, who's signed in (`person`, their login, in any case; none where the
+ * Where one thing's changes are kept: the site, who's signed in (`person`, their login as the host or the site's server
+ * gives it, which keeps its case, so two logins a site's own sign-in tells apart by case stay apart; none where the
  * site has no sign-in), what's edited, and the draft they go into, if any.
  */
 export function keptEditKey(site: string, target: EditTarget, draft?: string, person?: string): string {
   return JSON.stringify([
     site,
-    person?.toLowerCase() ?? "",
+    person ?? "",
     draft ?? "",
     target.kind,
     target.kind === "template" ? "" : target.path,
