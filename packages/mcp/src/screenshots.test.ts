@@ -281,6 +281,17 @@ describe("pictureProxy", () => {
     }
   });
 
+  it("refuses a site whose name leads to this computer or a private network unless it's written as one", async () => {
+    for (const at of [["127.0.0.1"], ["93.184.215.14", "10.0.0.1"], ["fd00::1"]]) {
+      await expect(
+        pictureProxy(new URL("https://parish.example/"), { lookup: async () => at }),
+        at.join(" "),
+      ).rejects.toThrow(/parish\.example leads to this computer or a private network/);
+    }
+    const proxy = await pictureProxy(new URL("https://parish.example/"), { lookup: async () => ["93.184.215.14"] });
+    await proxy.close();
+  });
+
   it("gives up on a lookup of the site's name that outlasts the screenshot's time, before it listens", async () => {
     const started = Date.now();
     const stalled = pictureProxy(new URL("http://site.test/"), {
@@ -306,11 +317,11 @@ describe("pictureProxy", () => {
     });
     await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
     const port = (site.address() as AddressInfo).port;
-    const address = new URL(`http://site.test:${port}/`);
+    const address = new URL(`http://site.localhost:${port}/`);
     // The name points here as the proxy starts, and somewhere else afterwards.
     let at = ["127.0.0.1"];
     const proxy = await pictureProxy(address, {
-      lookup: async (host) => (host === "site.test" ? at : []),
+      lookup: async (host) => (host === "site.localhost" ? at : []),
       mayLoad: (target, method) => pictureMayLoad(target, address, method),
     });
     at = ["10.0.0.1"];
@@ -318,7 +329,7 @@ describe("pictureProxy", () => {
       new Promise<number>((done, fail) => {
         const proxyPort = Number(new URL(proxy.server).port);
         const request = httpRequest(
-          { host: "127.0.0.1", port: proxyPort, method, path: `http://site.test:${port}${path}` },
+          { host: "127.0.0.1", port: proxyPort, method, path: `http://site.localhost:${port}${path}` },
           (answer) => {
             answer.resume();
             answer.on("end", () => done(answer.statusCode ?? 0));
@@ -329,7 +340,7 @@ describe("pictureProxy", () => {
       });
     try {
       expect(await through("/about")).toBe(200);
-      expect(await connectTo(proxy.server, `site.test:${port}`)).toMatch(/ 200 /);
+      expect(await connectTo(proxy.server, `site.localhost:${port}`)).toMatch(/ 200 /);
       // A redirect keeps its method, so the proxy checks what a page's own request would be checked for.
       expect(await through("/__goodfellow/api/write", "POST")).toBe(403);
       expect(await through("/__goodfellow/api/files?dir=content")).toBe(403);

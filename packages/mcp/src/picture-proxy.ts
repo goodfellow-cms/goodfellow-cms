@@ -3,9 +3,10 @@
  * stays out of reach however the page asks: the browser's routes see only the first request, never a redirect, and
  * a host name checked by its spelling can resolve to a private address. The proxy resolves each host itself, refuses
  * one that resolves to this computer or a private network, and connects to the address it checked, so a name can't
- * resolve to another between the check and the connection. The site's own address is the one exception, since a
- * development server's is on this computer: it's resolved once, as the proxy starts, and always reached there, so its
- * name can't be pointed somewhere else afterwards. What it asks the site for over plain http is checked as the
+ * resolve to another between the check and the connection. The site's own address is resolved once, as the proxy
+ * starts, and always reached there, so its name can't be pointed somewhere else afterwards. It may be on this
+ * computer or a private network only where it's written as one, such as a development server's `localhost`, since
+ * the site's address can come from its content, which editors change. What it asks the site for over plain http is checked as the
  * browser's routes check the first request (`mayLoad`), since a redirect there keeps its method.
  */
 import type { LookupAddress, LookupOneOptions } from "node:dns";
@@ -114,6 +115,11 @@ export async function pictureProxy(site: URL, options: PictureProxyOptions = {})
   const siteAddresses = isIP(siteHost)
     ? [siteHost]
     : await (options.until === undefined ? asked : within(asked, options.until - Date.now()));
+  if (!isPrivateHost(site.hostname) && siteAddresses.some((address) => isPrivateHost(asHost(address)))) {
+    throw new Error(
+      `${site.hostname} leads to this computer or a private network, which pictures are kept from. Write the address as one, such as localhost, for a site there.`,
+    );
+  }
   // Every connection, the browser's and the proxy's own, so closing ends them all.
   const sockets = new Set<Socket>();
   const keep = (socket: Socket) => {
