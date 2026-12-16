@@ -312,6 +312,8 @@ ${yamlItems(
           ${BITBUCKET_PUBLISHES}
           script:
             - |
+              # As in the publish steps: a failed line must stop it before it pushes.
+              set -e
               case "$GOODFELLOW_TASK_REQUEST" in "" | *[!a-z0-9]*) echo "That isn't a request from the admin panel."; exit 1 ;; esac
               answer="$(mktemp)"
               if [ -f ${TASK_RESULT_FILE} ] && [ ! -L ${TASK_RESULT_FILE} ] && [ -s ${TASK_RESULT_FILE} ]; then
