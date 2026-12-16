@@ -191,7 +191,9 @@ Detailed reference for `docs/`, `templates/*`, `examples/*`, `create-goodfellow`
   `.github/sponsor-overrides.json` changes a sponsor's name, address, or logo, or hides them. Neither the README section
   nor the docs' list shows until someone is listed. `master` takes changes only through pull requests, so the workflow
   opens one and merges it, which needs Actions allowed to create pull requests in the repository's settings. The token
-  is saved in the `sponsors` environment, whose deployment branches the repository's settings limit to `master`.
+  is saved in the `sponsors` environment, whose deployment branches the repository's settings limit to `master`, and
+  only there, since a repository secret of the same name would be open to every branch. The job takes the environment as
+  a deployment, as GitHub doesn't document that `deployment: false` keeps its branch limit.
 - **The docs site:** the home page's Sponsors block (`docs/blocks/sponsors.tsx`) shows `.github/sponsors.json` as
   `docs.yml` copies it from `master` over the release it builds, so the list is current while the rest matches npm, and
   `sponsorsScript()` brings it up to date from `SPONSORS_RAW_URL` as the page loads, drawing only what `cleanSponsors()`
