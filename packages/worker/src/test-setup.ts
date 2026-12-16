@@ -40,6 +40,8 @@ export function setup(
      * it gives the installation the repository, as it does for a few seconds.
      */
     newRepositoryLag?: number;
+    /** How many repositories the worker remembers, fewer than it does, so a test can ask about more. */
+    maxRemembered?: number;
     /** Answers a request to GitHub in place of the fake, as `undefined` leaves it to the fake. */
     answer?: (method: string, url: string, body: unknown) => Response | undefined | Promise<Response | undefined>;
   } = {},
@@ -135,6 +137,7 @@ export function setup(
       waits.push(ms);
     },
     log: (line) => logged.push(line),
+    maxRemembered: options.maxRemembered,
   });
   // One browser, which keeps the cookie the worker ties sign-ins to, as browsers do, and sends it back with each
   // request, beside any cookie a test sends itself. `newBrowser()` forgets it, as another browser would lack it.

@@ -271,6 +271,54 @@ describe("signing in", () => {
     expect(lookups()).toBe(2);
   });
 
+  it("never forgets where the app is installed because of the many repositories anyone can ask about", async () => {
+    // Fewer than a worker remembers, which works the same way, so the test asks about fewer repositories.
+    const remembered = 20;
+    const { call, fake } = setup({ maxRemembered: remembered });
+    const lookups = (repo: string) =>
+      fake.requests.filter((request) => request.url.endsWith(`/repos/${repo}/installation`)).length;
+    expect((await call("/github/check?repo=parish/site", { origin: SITE })).status).toBe(200);
+    // One asker after another, as requests reach the worker, each remembered as not installed.
+    for (let i = 0; i <= remembered; i++) {
+      const response = await call(`/github/check?repo=parish/other-${i}`, { origin: SITE });
+      expect(await response.json(), `parish/other-${i}`).toMatchObject({ problem: "not-installed" });
+    }
+    expect(
+      fake.requests.filter((request) => /\/repos\/parish\/other-\d+\/installation$/.test(request.url)),
+    ).toHaveLength(remembered + 1);
+    expect((await call("/github/check?repo=parish/site", { origin: SITE })).status).toBe(200);
+    expect(lookups("parish/site")).toBe(1);
+    // The repository asked about first was forgotten, so GitHub is asked about it again.
+    await call("/github/check?repo=parish/other-0", { origin: SITE });
+    expect(lookups("parish/other-0")).toBe(2);
+  });
+
+  it("limits how often one address asks for checks, sign-ins, and tokens, with Cloudflare's rate limiter", async () => {
+    const asked: string[] = [];
+    const LOOKUPS = {
+      limit: async ({ key }: { key: string }) => {
+        asked.push(key);
+        return { success: asked.filter((found) => found === key).length <= 2 };
+      },
+    };
+    const { call } = setup({ env: { LOOKUPS } });
+    const check = (address: string) =>
+      call("/github/check?repo=parish/site", { origin: SITE, headers: { "cf-connecting-ip": address } });
+    expect((await check("203.0.113.1")).status).toBe(200);
+    expect((await check("203.0.113.1")).status).toBe(200);
+    const refused = await check("203.0.113.1");
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ problem: "unavailable" });
+    // Another address isn't limited by the first's requests, and nor are requests that ask GitHub nothing.
+    expect((await check("203.0.113.2")).status).toBe(200);
+    expect((await call("/health")).status).toBe(200);
+    expect(asked).toEqual(["203.0.113.1", "203.0.113.1", "203.0.113.1", "203.0.113.2"]);
+
+    // A limiter that can't answer leaves signing in working.
+    const broken = setup({ env: { LOOKUPS: { limit: () => Promise.reject(new Error("down")) } } });
+    expect((await broken.call("/github/check?repo=parish/site", { origin: SITE })).status).toBe(200);
+  });
+
   it("says the app isn't installed as soon as it's uninstalled, though it remembers installations", async () => {
     const { apps, post, signIn } = setup();
     const { body } = await signIn();
@@ -712,6 +760,48 @@ describe("a site whose code is in a repository of its own", () => {
     expect(renewed.code?.token).not.toBe(code.token);
     // Without asking, there's none.
     expect(await (await post("/github/token", { session: body.session })).json()).not.toHaveProperty("code");
+  });
+
+  it("gives tokens only for the first code repository a session asks about", async () => {
+    const context = withCode();
+    context.fake.addRepo("parish/other-code", {
+      files: { "goodfellow.config.tsx": CONFIG },
+      private: true,
+      collaborators: { maria: "read" },
+    });
+    context.apps.edit.installations = [
+      { id: 11, account: "parish", repositories: ["parish/site", "parish/site-code", "parish/other-code"] },
+    ];
+    const { fake, post, signIn } = context;
+    const asked = () => fake.requests.filter((request) => request.url.includes("/repos/parish/other-code")).length;
+    const { body } = await signIn("maria", "edit", { code: "parish/site-code" });
+    expect(body).toHaveProperty("code");
+    const other = (await (
+      await post("/github/token", { session: body.session, code: "parish/other-code" })
+    ).json()) as {
+      session: string;
+      token: string;
+    };
+    expect(other.token).toMatch(/^ghs_/);
+    expect(other).not.toHaveProperty("code");
+    expect(asked()).toBe(0);
+    // The session it gives back still asks about the first.
+    expect(
+      await (await post("/github/token", { session: other.session, code: "parish/site-code" })).json(),
+    ).toHaveProperty("code");
+
+    // A session that hasn't asked about one, such as one from before sessions kept it, keeps the first it asks about.
+    const plain = await signIn("maria", "edit");
+    const first = (await (
+      await post("/github/token", { session: plain.body.session, code: "parish/site-code" })
+    ).json()) as {
+      session: string;
+    };
+    expect(first).toHaveProperty("code");
+    expect(
+      await (await post("/github/token", { session: first.session, code: "parish/other-code" })).json(),
+    ).not.toHaveProperty("code");
+    expect(asked()).toBe(0);
   });
 
   it("gives none where the person's login on the code repository belongs to another account", async () => {
