@@ -2080,7 +2080,7 @@ export const strings: Strings = {
   "siteTransfer.note.uncopied":
     "Se dejan fuera porque son demasiado grandes o no se pueden mostrar con seguridad: {items}.",
   "siteTransfer.note.otherSpelling":
-    "Se dejan fuera porque sus nombres solo se distinguen de los archivos de este sitio por las mayúsculas o la escritura, y algunos equipos los leen como el mismo archivo: {items}.",
+    "Se dejan fuera porque sus nombres escriben de otra forma una de las carpetas o archivos de contenido de Goodfellow, por ejemplo con otras mayúsculas, y algunos equipos los leen como el mismo nombre: {items}.",
   "siteTransfer.note.stored":
     "Los archivos multimedia que guarda el servicio de almacenamiento del otro sitio no están en el archivo: {count}. Las páginas enlazan a donde se guardan.",
   "siteTransfer.note.storedMerged":

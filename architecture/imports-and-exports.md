@@ -131,13 +131,14 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   the site's whole. Replacing makes the site's content the export's and removes the rest. `NEVER_IMPORTED` (limits,
   update settings, media storage) and the Site address always stay, and neither they nor owners' settings come in under
   another spelling Windows or macOS reads as theirs (`pathKey()`), such as `content/CODE/head.html`; other files named
-  as the site's in another spelling are left out and listed (`other-spelling`). What uses blocks the site lacks is left
-  out, or brought in without them (`withoutMissingBlocks`); missing blocks the export installed from Goodfellow's
-  registry are `installable`, and counted present when `installing`. Media the export's storage keeps is linked at its
-  address (`withStoredAddresses()`), or listed in the site's storage where it's the same. Blocks set as only owners
-  would (`options.ownersOnly`, `ownersOnlyChanges()` against the site's files) are noted (`owners-blocks`), and a visit
-  counter's or comments service's script, or another form service, with custom code (`code`), and the admin panel's
-  words (`admin-text`). Notes are data the admin panel and `formatSiteImport()` put in words.
+  as the site's in another spelling are left out and listed (`other-spelling`), and replacing keeps the site's own copy
+  of each. What uses blocks the site lacks is left out, or brought in without them (`withoutMissingBlocks`); missing
+  blocks the export installed from Goodfellow's registry are `installable`, and counted present when `installing`. Media
+  the export's storage keeps is linked at its address (`withStoredAddresses()`), or listed in the site's storage where
+  it's the same. Blocks set as only owners would (`options.ownersOnly`, `ownersOnlyChanges()` against the site's files)
+  are noted (`owners-blocks`), and a visit counter's or comments service's script, or another form service, with custom
+  code (`code`), and the admin panel's words (`admin-text`). Notes are data the admin panel and `formatSiteImport()` put
+  in words.
 - **Where:** the Import / Export tab's `SiteImportSection` reads the zip with fflate, unpacking only the export's files
   and none past `MAX_TRANSFER_FILES` or `MAX_TRANSFER_BYTES` (`unzipTransfer()`, which `importSite()` uses too),
   compares media both have by their bytes (`sameMedia`), leaves out what uploads refuse (`uncopied`), re-plans as

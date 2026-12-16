@@ -197,6 +197,18 @@ describe("planSiteImport, adding", () => {
     });
   });
 
+  it("keeps the site's own copy of a file the export has only in another spelling, when replacing", async () => {
+    const other = json({ version: 1, fields: { title: "Picnic", date: "2026-07-02" } });
+    const { result, after } = await plan(
+      SITE,
+      { ...EXPORT, "content/Collections/news/picnic.json": other },
+      { replace: true, withoutMissingBlocks: true },
+    );
+    expect(after["content/Collections/news/picnic.json"]).toBeUndefined();
+    expect(after["content/collections/news/picnic.json"]).toBe(SITE["content/collections/news/picnic.json"]);
+    expect(result.notes).toContainEqual({ kind: "other-spelling", files: ["content/Collections/news/picnic.json"] });
+  });
+
   it("says when script comes in: custom code, a visit counter, or blocks set as only owners would", async () => {
     const owners = { "custom-html": { fields: ["sanitize"], defaults: { sanitize: true } } };
     const blocks = [...BLOCKS, "custom-html"];

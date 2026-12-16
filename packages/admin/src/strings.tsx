@@ -2173,7 +2173,7 @@ export const defaultStrings = {
     "This site's {collections} has other fields, so the other site's items in it are left out unless you choose the other site's collection above.",
   "siteTransfer.note.uncopied": "Left out, since they're too large or can't be shown safely: {items}.",
   "siteTransfer.note.otherSpelling":
-    "Left out, since their names differ from this site's files only in capital letters or spelling, which some computers read as the same file: {items}.",
+    "Left out, since their names spell one of Goodfellow's content folders or files another way, such as in other capital letters, which some computers read as the same name: {items}.",
   "siteTransfer.note.stored":
     "Media files the other site's storage service keeps aren't in the file: {count}. Pages link to where they're kept.",
   "siteTransfer.note.storedMerged":

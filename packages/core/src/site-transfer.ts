@@ -941,11 +941,14 @@ export async function planSiteImport(
     if (text !== undefined) await write(path, text);
   }
 
-  // Replacing: what the export doesn't have goes.
+  // Replacing: what the export doesn't have goes, apart from a file it has in another spelling, left out above, so the
+  // site keeps its own copy rather than neither.
   if (replace) {
+    const otherKeys = new Set(otherSpelling.map(pathKey));
     for (const path of site.files) {
       if (!TRANSFER_FOLDERS.some((folder) => path.startsWith(`${folder}/`))) continue;
       if (never.has(path) || protect.has(path) || out.has(path) || exported.has(path)) continue;
+      if (otherKeys.has(pathKey(path))) continue;
       remove(path);
       summary.removed += 1;
     }
