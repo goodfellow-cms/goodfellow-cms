@@ -59,7 +59,7 @@ import { filledRedirects, RedirectsEditor } from "./redirects-editor.js";
 import { type SettingsSection, sectionId, useUnsavedChanges } from "./router.js";
 import { useSignInExposed } from "./security-screen.js";
 import { describeContrast } from "./site-checks.js";
-import { type StringKey, useStrings } from "./strings.js";
+import { type StringKey, type Translate, useStrings } from "./strings.js";
 import { usePreviewScheme } from "./theme.js";
 import { Button, ErrorMessage, Field, PublishedNotice, TextField, useDebounced } from "./ui.js";
 import { useSitePages } from "./use-site-pages.js";
@@ -309,7 +309,7 @@ export function validate(draft: SiteSettings): { settings?: SiteSettings; errors
 }
 
 /** Translated validation message for the `sameAs` profiles field, if any. */
-export function sameAsError(errors: Record<string, string>, t: ReturnType<typeof useStrings>): string | undefined {
+export function sameAsError(errors: Record<string, string>, t: Translate): string | undefined {
   if (errors.sameAs) return t("general.sameAsTooMany");
   if (Object.keys(errors).some((key) => key.startsWith("sameAs."))) return t("general.sameAsInvalid");
   return undefined;
