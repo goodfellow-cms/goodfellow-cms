@@ -9,23 +9,26 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   is loaded only where sites are imported or exported) reads a WordPress site into one model (`WordPressSite` in
   `wordpress/model.ts`): from an export file with `readWordPressExport()` (`export-file.ts`), or from its address with
   `fetchWordPressSite()` (`rest.ts`), through WordPress's REST API, which allows browsers' requests but shows menus only
-  to people signed in, and content only as it's shown. `planWordPressImport(site, content, options)` (`import.ts`) works
-  out the file changes and the media to copy with no disk or network access, so the admin panel and the command line
-  import the same way. `htmlBlocks()` (`paste.ts`) is the same conversion for HTML pasted into an editor plugin:
-  `itemParts()` (block markup by its blocks, other HTML as shown, with no shortcodes expanded) and `partBlocks()`
-  without Sections, with `BlockWriter`'s `prefix` giving each paste ids of its own. Core has no DOM, so HTML and XML are
-  read with htmlparser2's documents (`html.ts`), never `DOMParser`.
+  to people signed in, and content only as it's shown, giving up on an answer longer than `MAX_ANSWER_BYTES` or slower
+  than `ANSWER_TIMEOUT`. `planWordPressImport(site, content, options)` (`import.ts`) works out the file changes and the
+  media to copy with no disk or network access, so the admin panel and the command line import the same way.
+  `htmlBlocks()` (`paste.ts`) is the same conversion for HTML pasted into an editor plugin: `itemParts()` (block markup
+  by its blocks, other HTML as shown, with no shortcodes expanded) and `partBlocks()` without Sections, with
+  `BlockWriter`'s `prefix` giving each paste ids of its own. Core has no DOM, so HTML and XML are read with
+  htmlparser2's documents (`html.ts`), never `DOMParser`.
 - **Blocks:** `parseBlocks()` (`blocks.ts`) reads saved block comments with a parser of its own, since WordPress's is
-  GPL-licensed. `itemParts()` (`convert.ts`) turns content into `Part`s: block by block where it has block comments,
-  element by element otherwise (classic content after `autoParagraphs()` and `expandShortcodes()`, and the API's shown
-  HTML, by WordPress's class names), noting what it simplifies (`ConversionNote`). Pages' parts become built-in blocks
-  (`pageBlocks()` in `page-blocks.ts`, `IMPORT_BLOCKS`, with rich text written by `richTextHtml()` with only what the
-  Text block's rich text keeps), and WordPress's blocks that have built-in blocks of their own (`WORDPRESS_BLOCKS`:
-  Separator, Pullquote, Preformatted, Verse, Details, Table, File, Audio, Media and text, Gallery, Page list, social
-  posts' embeds as `Embed`, files WordPress shows PDFs of as `Document`, and covers' overlay, height, and focal point on
-  Sections) become those where the site has them (`PageBlocksOptions.blocks`), and otherwise what the blocks above would
-  show, as before they existed; posts' become Markdown (`partsMarkdown()` in `markdown.ts`), since a collection of
-  Markdown items keeps their pictures, tables, and code.
+  GPL-licensed, in one pass however its comments are arranged. `itemParts()` (`convert.ts`) turns content into `Part`s:
+  block by block where it has block comments, element by element otherwise (classic content after `autoParagraphs()` and
+  `expandShortcodes()`, and the API's shown HTML, by WordPress's class names), noting what it simplifies
+  (`ConversionNote`); synced patterns that place each other are put in place at most `MAX_SYNCED_PLACED` times in an
+  item, the rest left out with a note. Pages' parts become built-in blocks (`pageBlocks()` in `page-blocks.ts`,
+  `IMPORT_BLOCKS`, with rich text written by `richTextHtml()` with only what the Text block's rich text keeps), and
+  WordPress's blocks that have built-in blocks of their own (`WORDPRESS_BLOCKS`: Separator, Pullquote, Preformatted,
+  Verse, Details, Table, File, Audio, Media and text, Gallery, Page list, social posts' embeds as `Embed`, files
+  WordPress shows PDFs of as `Document`, and covers' overlay, height, and focal point on Sections) become those where
+  the site has them (`PageBlocksOptions.blocks`), and otherwise what the blocks above would show, as before they
+  existed; posts' become Markdown (`partsMarkdown()` in `markdown.ts`), since a collection of Markdown items keeps their
+  pictures, tables, and code.
 - **Addresses:** pages keep theirs (or `unreservedPagePath()`'s, where theirs is reserved); posts are a `posts`
   collection whose address pattern is their old one where a pattern can say it, and `/news/{slug}` (or the first of
   `LIST_NAMES` no other collection uses) otherwise. Every link goes through the plan's `link()`, so links to imported
@@ -36,13 +39,14 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
 - **Media:** a plan lists `media` to copy, once per file whatever size of it content used (`mediaKey()`), and only what
   content uses. Callers download it, then plan again with `copied`, so content links to files that couldn't be copied
   where they are. The admin panel (`import-screen.tsx`, Site Settings' Import / Export tab) copies only from sites that
-  allow browsers' requests, through `prepareUpload()`; `importWordPress()` in `@goodfellow-cms/core/node`
-  (`node-wordpress.ts`, used by `goodfellow import wordpress`, `goodfellow-next import wordpress`, and
-  `create-goodfellow --wordpress`) copies every file it may, downloading with `readRemoteBytes()` (`hosts.ts`:
-  `readRemoteText()`'s rules, apart from the host it read the site from by its address, which the person chose;
-  attachments' addresses must be `http(s)`), removes JPEGs' Exif details with `withoutJpegDetails()`, and leaves out
-  SVGs, which only the admin panel can make safe, and files over `MAX_UPLOAD_BYTES`. `goodfellow dev` optimizes
-  htmlparser2 at startup, or Vite would reload the admin panel the first time the import screen loads it.
+  allow browsers' requests, through `prepareUpload()`, each file up to `MAX_COPIED_MEDIA_BYTES` and `COPY_MEDIA_TIMEOUT`
+  (`copyMedia()`); `importWordPress()` in `@goodfellow-cms/core/node` (`node-wordpress.ts`, used by
+  `goodfellow import wordpress`, `goodfellow-next import wordpress`, and `create-goodfellow --wordpress`) copies every
+  file it may, downloading with `readRemoteBytes()` (`hosts.ts`: `readRemoteText()`'s rules, apart from the host it read
+  the site from by its address, which the person chose; attachments' addresses must be `http(s)`), removes JPEGs' Exif
+  details with `withoutJpegDetails()`, and leaves out SVGs, which only the admin panel can make safe, and files over
+  `MAX_UPLOAD_BYTES`. `goodfellow dev` optimizes htmlparser2 at startup, or Vite would reload the admin panel the first
+  time the import screen loads it.
 - **Words:** what the import writes into content (the collection's and its fields' names, "All posts") comes from
   `WordPressImportNames`, which the admin panel fills from its string table; notes are data, which the admin panel and
   `formatWordPressImport()` put in words.
