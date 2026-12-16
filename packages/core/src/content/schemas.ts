@@ -43,6 +43,26 @@ const COLOR_FUNCTIONS = new Set([
   "max",
   "clamp",
   "var",
+  "env",
+  "alpha",
+  // CSS's math functions, which relative colors use on their channels, as in `oklch(from navy l c round(h, 10))`.
+  "round",
+  "mod",
+  "rem",
+  "abs",
+  "sign",
+  "sin",
+  "cos",
+  "tan",
+  "asin",
+  "acos",
+  "atan",
+  "atan2",
+  "pow",
+  "sqrt",
+  "hypot",
+  "log",
+  "exp",
 ]);
 
 /** Whether every function in a color is one of `COLOR_FUNCTIONS`, read in one pass. */

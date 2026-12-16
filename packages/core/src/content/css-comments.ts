@@ -7,7 +7,8 @@
  * Reading goes forwards only, searching on from each comment's start, so a
  * comment that never ends can't make the time it takes grow with the square
  * of the CSS's length. One that never ends stays, so what it names is still
- * listed.
+ * listed. Each comment leaves a space, since CSS reads one as a break between
+ * names, so `no-repeat` and a `url(` with only a comment between them are two.
  */
 export function withoutCssComments(css: string): string {
   let result = "";
@@ -51,7 +52,7 @@ export function withoutCssComments(css: string): string {
     if (char === "/" && css.charAt(at + 1) === "*") {
       const end = css.indexOf("*/", at + 2);
       if (end === -1) break;
-      result += css.slice(from, at);
+      result += `${css.slice(from, at)} `;
       from = end + 2;
       at = from;
       continue;

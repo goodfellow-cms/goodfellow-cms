@@ -20,7 +20,15 @@ const themeSchemaAccepts = (input: object) => siteSettingsSchema.safeParse({ ver
 describe("theme colors", () => {
   it("take color functions inside each other, but no function that loads anything", () => {
     const accepts = (primary: string) => themeSchemaAccepts({ colors: { primary } });
-    for (const color of ["#1e3a8a", "rgb(30 58 138)", "color-mix(in srgb, rgb(0 0 0) 40%, white)", "navy"]) {
+    for (const color of [
+      "#1e3a8a",
+      "rgb(30 58 138)",
+      "color-mix(in srgb, rgb(0 0 0) 40%, white)",
+      "navy",
+      "oklch(from navy l c round(h, 10))",
+      "rgb(from red r g b / abs(-0.5))",
+      "oklch(from navy l c sin(h))",
+    ]) {
       expect(accepts(color), color).toBe(true);
     }
     for (const color of [
