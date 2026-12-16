@@ -634,9 +634,9 @@ export class BitbucketBackend implements GitBackend {
 }
 
 /**
- * A commit's author as Bitbucket takes it, `Name <email>`: the name without `<`, `>` or control characters (C1 too), which
- * would end it early, and only an email address of one piece, or nothing where it isn't one, so Bitbucket names the
- * account that commits.
+ * A commit's author as Bitbucket takes it, `Name <email>`: the name without `<`, `>` or control characters (C1 too),
+ * which would end it early, and only an email address of one piece, or nothing where it isn't one, so Bitbucket names
+ * the account that commits.
  */
 export function rawAuthor(author: { name: string; email: string }): string | undefined {
   const email = author.email.trim();
