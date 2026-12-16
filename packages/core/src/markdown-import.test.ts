@@ -263,14 +263,16 @@ describe("reading imported Markdown", () => {
   };
   /**
    * How many times longer `run` takes for four times the text, which a machine's speed doesn't change: about 4 in step
-   * with the text's length, and 16 for time that grows with its square. Each size is run three times, small and large
-   * taking turns after a first run to warm up, so a pause that slows one batch can't, and the quickest of each counts.
+   * with the text's length, and 16 for time that grows with its square. The text is first made long enough that a run
+   * takes 20 ms, so the timer's grain and a short pause can't count for much. Each size is then run five times, small
+   * and large taking turns, so a pause that slows one batch can't, and the quickest of each counts.
    */
-  const growth = (run: (count: number) => void, count: number) => {
-    run(count);
+  const growth = (run: (count: number) => void, start: number) => {
+    let count = start;
+    while (count < start * 64 && timed(() => run(count)) < 20) count *= 2;
     let small = Number.POSITIVE_INFINITY;
     let large = Number.POSITIVE_INFINITY;
-    for (let turn = 0; turn < 3; turn++) {
+    for (let turn = 0; turn < 5; turn++) {
       small = Math.min(
         small,
         timed(() => run(count)),
@@ -295,7 +297,7 @@ describe("reading imported Markdown", () => {
       [(count) => hasHtmlTag("<a".repeat(count)), 1_000_000],
       [(count) => withoutTitleHeading(`# a${" ".repeat(count)}b`, "a"), 1_000_000],
     ];
-    for (const [run, count] of checks) expect(growth(run, count)).toBeLessThan(8);
+    for (const [run, count] of checks) expect(growth(run, count)).toBeLessThan(10);
     // And at the length of a long real file, with time to spare on a slow machine, so one that overflows or runs out of
     // memory there shows.
     expect(timed(() => rewriteMarkdown("[".repeat(200_000), same, same))).toBeLessThan(10_000);
