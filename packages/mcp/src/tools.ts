@@ -511,7 +511,7 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
     const refused = new Set<string>();
     for (const change of changes) {
       const { path } = change;
-      if (!isContentPath(path) || path === MEDIA_STORAGE_FILE) refused.add(path);
+      if (!isContentPath(path) || path.toLowerCase() === MEDIA_STORAGE_FILE) refused.add(path);
       else if (path === SITE_FILE) {
         if (!("content" in change) || !onlyClaudesSettings(await read(path), change.content)) refused.add(path);
       } else if (isSettingsPath(path) && path !== REDIRECTS_FILE) refused.add(path);

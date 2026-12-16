@@ -129,8 +129,9 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   redirects the site lacks; what both have differently is a `SiteImportConflict`, kept as the site has it unless `take`
   names it. A collection with other fields brings only the items that fit its fields (`itemsFit()`), or, taken, replaces
   the site's whole. Replacing makes the site's content the export's and removes the rest. `NEVER_IMPORTED` (limits,
-  update settings, media storage) and the Site address always stay. What uses blocks the site lacks is left out, or
-  brought in without them (`withoutMissingBlocks`); missing blocks the export installed from Goodfellow's registry are
+  update settings, media storage) and the Site address always stay, and neither they nor owners' settings come in under
+  another letter case, such as `content/CODE/head.html`. What uses blocks the site lacks is left out, or brought in
+  without them (`withoutMissingBlocks`); missing blocks the export installed from Goodfellow's registry are
   `installable`, and counted present when `installing`. Media the export's storage keeps is linked at its address
   (`withStoredAddresses()`), or listed in the site's storage where it's the same. Blocks set as only owners would
   (`options.ownersOnly`, `ownersOnlyChanges()` against the site's files) are noted (`owners-blocks`), and a visit

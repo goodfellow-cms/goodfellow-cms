@@ -75,7 +75,10 @@ export type AppSession =
  * permissions, custom CSS and code, collections' settings and templates, the
  * admin panel's text, and installed blocks' code.
  */
-export function isSettingsPath(path: string): boolean {
+export function isSettingsPath(written: string): boolean {
+  // Letter case aside, as where the repository is checked out on Windows or macOS, `content/CODE/head.html` is
+  // `content/code/head.html`. Goodfellow writes every one of these paths in lowercase.
+  const path = written.toLowerCase();
   if (path === SITE_FILE || path === REDIRECTS_FILE || path === UPDATES_FILE || path === PERMISSIONS_FILE) return true;
   if (path.startsWith(`${CONTENT_DIR}/styles/`) || path.startsWith(`${CONTENT_DIR}/code/`)) return true;
   // The admin panel's words, which every editor reads.

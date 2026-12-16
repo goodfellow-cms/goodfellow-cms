@@ -8,6 +8,7 @@
  * lost that the receiving site can show.
  */
 
+import { isSettingsPath } from "./app-api.js";
 import { mediaFileChange } from "./content/changes.js";
 import type { Collection } from "./content/collections.js";
 import { mediaDetailsOf } from "./content/credits.js";
@@ -534,7 +535,10 @@ export async function planSiteImport(
     own !== undefined &&
     own.plugin === storage.plugin &&
     trimChars(own.url, "/", { start: false }) === trimChars(storage.url, "/", { start: false });
-  const never = new Set<string>(NEVER_IMPORTED);
+  // Letter case aside, since a repository checked out on Windows or macOS reads `content/Permissions.json` as
+  // `content/permissions.json`.
+  const neverImported = new Set<string>(NEVER_IMPORTED);
+  const never = { has: (path: string) => neverImported.has(path.toLowerCase()) };
   const read = (path: string): string | undefined => {
     if (!exported.has(path) || never.has(path)) return undefined;
     const text = files.read(path);
@@ -908,7 +912,7 @@ export async function planSiteImport(
   }
 
   // Anything else the export has in its content folder.
-  const known = (path: string) =>
+  const handled = (path: string) =>
     path === SITE_FILE ||
     path === MENUS_FILE ||
     path === REDIRECTS_FILE ||
@@ -919,6 +923,9 @@ export async function planSiteImport(
     path.startsWith(`${SYNCED_BLOCKS_DIR}/`) ||
     path.startsWith(`${CONTENT_DIR}/layout/`) ||
     settingsFiles.includes(path);
+  // Owners' settings come only with them, above, and a file named as one handled above in other letters, such as
+  // `content/CODE/head.html`, is that file where the repository is checked out on Windows or macOS.
+  const known = (path: string) => handled(path) || handled(path.toLowerCase()) || isSettingsPath(path);
   for (const path of [...exported].filter((file) => file.startsWith(`${CONTENT_DIR}/`) && !known(file))) {
     if (!replace && siteFiles.has(path)) continue;
     const text = read(path);

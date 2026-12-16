@@ -1107,6 +1107,10 @@ describe("isSettingsPath", () => {
     ]) {
       expect(isSettingsPath(path), path).toBe(true);
     }
+    // In other letters, which a repository checked out on Windows or macOS reads as the same files.
+    for (const path of ["content/CODE/head.html", "content/Styles/custom.css", "content/Site.json", "Lib/utils.ts"]) {
+      expect(isSettingsPath(path), path).toBe(true);
+    }
     for (const path of [
       "content/pages/index.json",
       "content/collections/news/first.json",
