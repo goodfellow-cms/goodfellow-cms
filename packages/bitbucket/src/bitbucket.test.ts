@@ -991,6 +991,11 @@ describe("on a full-stack site's server", () => {
     expect(rawAuthor({ name: "", email: "ana@example.org" })).toBe("ana@example.org <ana@example.org>");
     expect(rawAuthor({ name: "Ana", email: "ana@example.org> <b@example.org" })).toBeUndefined();
     expect(rawAuthor({ name: "Ana", email: "not an address" })).toBeUndefined();
+    // Control characters, C1's too, never reach the author: taken out of the name, refused in the email address.
+    expect(rawAuthor({ name: "Ana\u0085Editor\u009b", email: "ana@example.org" })).toBe("Ana Editor <ana@example.org>");
+    expect(rawAuthor({ name: "Ana", email: "ana\u0000@example.org" })).toBeUndefined();
+    expect(rawAuthor({ name: "Ana", email: "ana@example\u001b.org" })).toBeUndefined();
+    expect(rawAuthor({ name: "Ana", email: "ana@example\u0085.org" })).toBeUndefined();
   });
 });
 

@@ -634,16 +634,17 @@ export class BitbucketBackend implements GitBackend {
 }
 
 /**
- * A commit's author as Bitbucket takes it, `Name <email>`: the name without `<`, `>` or control characters, which
+ * A commit's author as Bitbucket takes it, `Name <email>`: the name without `<`, `>` or control characters (C1 too), which
  * would end it early, and only an email address of one piece, or nothing where it isn't one, so Bitbucket names the
  * account that commits.
  */
 export function rawAuthor(author: { name: string; email: string }): string | undefined {
   const email = author.email.trim();
-  if (!/^[^\s<>@]+@[^\s<>@]+$/.test(email)) return undefined;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses
+  if (!/^[^\s<>@\u0000-\u001f\u007f-\u009f]+@[^\s<>@\u0000-\u001f\u007f-\u009f]+$/.test(email)) return undefined;
   const name = author.name
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it takes out
-    .replace(/[<>\u0000-\u001f\u007f]/g, " ")
+    .replace(/[<>\u0000-\u001f\u007f-\u009f]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   return `${name || email} <${email}>`;
