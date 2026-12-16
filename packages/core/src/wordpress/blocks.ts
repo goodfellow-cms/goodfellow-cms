@@ -38,10 +38,21 @@ interface Delimiter {
  */
 function* delimiters(content: string): Generator<Delimiter> {
   let close = -1;
+  // Where the spaces before `close`, and before a `/` just before it, start: every `<!--` before one `-->` ends there,
+  // so they're found once for it rather than again for each.
+  let trimmed = -1;
+  let trimmedSelfClosing = -1;
+  const spacesFrom = (end: number) => {
+    let at = end;
+    while (at > 0 && /\s/.test(content.charAt(at - 1))) at--;
+    return at;
+  };
   for (let open = content.indexOf("<!--"); open !== -1; open = content.indexOf("<!--", open + 1)) {
     if (close < open + 4) {
       close = content.indexOf("-->", open + 4);
       if (close === -1) return;
+      trimmed = spacesFrom(close);
+      trimmedSelfClosing = content.charAt(close - 1) === "/" ? spacesFrom(close - 1) : -1;
     }
     let name = open + 4;
     while (name < close && /\s/.test(content.charAt(name))) name++;
@@ -55,8 +66,7 @@ function* delimiters(content: string): Generator<Delimiter> {
     const end = selfClosing ? close - 1 : close;
     let attrs: string | undefined;
     if (end > after) {
-      let json = end;
-      while (json > after && /\s/.test(content.charAt(json - 1))) json--;
+      const json = Math.max(after, selfClosing ? trimmedSelfClosing : trimmed);
       if (json === end || content.charAt(after) !== "{" || content.charAt(json - 1) !== "}") continue;
       attrs = content.slice(after, end);
     }
@@ -104,6 +114,8 @@ function freeform(html: string): WordPressBlock {
 export function parseBlocks(content: string): WordPressBlock[] {
   const top: WordPressBlock[] = [];
   const stack: WordPressBlock[] = [];
+  // How many blocks of each name are open, so a closer for one that isn't doesn't look through them all.
+  const opened = new Map<string, number>();
   let last = 0;
 
   const addHtml = (html: string) => {
@@ -133,17 +145,24 @@ export function parseBlocks(content: string): WordPressBlock[] {
     last = index + length;
     if (closer) {
       // Close back to the block it names, closing any left open inside it.
-      const at = stack.map((block) => block.name).lastIndexOf(name);
-      if (at === -1) continue;
+      if (!opened.get(name)) continue;
+      let at = stack.length - 1;
+      while (stack[at]?.name !== name) at--;
       while (stack.length > at) {
         const block = stack.pop();
-        if (block) addBlock(block);
+        if (block) {
+          opened.set(block.name, (opened.get(block.name) ?? 1) - 1);
+          addBlock(block);
+        }
       }
       continue;
     }
     const block: WordPressBlock = { name, attrs: parseAttrs(attrs), innerBlocks: [], innerHTML: "", innerContent: [] };
     if (selfClosing) addBlock(block);
-    else stack.push(block);
+    else {
+      stack.push(block);
+      opened.set(name, (opened.get(name) ?? 0) + 1);
+    }
   }
   addHtml(content.slice(last));
   while (stack.length > 0) {
