@@ -5,8 +5,9 @@
  * one that resolves to this computer or a private network, and connects to the address it checked, so a name can't
  * resolve to another between the check and the connection. The site's own address is resolved once, as the proxy
  * starts, and always reached there, so its name can't be pointed somewhere else afterwards. It may be on this
- * computer or a private network only where it's written as one, such as a development server's `localhost`, since
- * the site's address can come from its content, which editors change. What it asks the site for over plain http is checked as the
+ * computer only where it's written as this computer's own address, such as a development server's `localhost`, and
+ * then every address it resolves to must be this computer's, and never on a private network, since the site's address
+ * can come from its content, which editors change. What it asks the site for over plain http is checked as the
  * browser's routes check the first request (`mayLoad`), since a redirect there keeps its method.
  */
 import type { LookupAddress, LookupOneOptions } from "node:dns";
@@ -14,7 +15,8 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { type AddressInfo, connect, isIP, type LookupFunction, type Socket } from "node:net";
 import { pipeline } from "node:stream";
-import { isPrivateHost } from "@goodfellow-cms/core";
+import { isLoopbackHost, isPrivateHost } from "@goodfellow-cms/core";
+import { ToolError } from "./content.js";
 
 /** Every address a host name resolves to. */
 export type Lookup = (host: string) => Promise<string[]>;
@@ -115,9 +117,13 @@ export async function pictureProxy(site: URL, options: PictureProxyOptions = {})
   const siteAddresses = isIP(siteHost)
     ? [siteHost]
     : await (options.until === undefined ? asked : within(asked, options.until - Date.now()));
-  if (!isPrivateHost(site.hostname) && siteAddresses.some((address) => isPrivateHost(asHost(address)))) {
-    throw new Error(
-      `${site.hostname} leads to this computer or a private network, which pictures are kept from. Write the address as one, such as localhost, for a site there.`,
+  // A site on this computer is written as its address, and leads nowhere else; any other leads nowhere private.
+  const allowed = isLoopbackHost(site.hostname)
+    ? (address: string) => isLoopbackHost(asHost(address))
+    : (address: string) => !isPrivateHost(asHost(address));
+  if (!siteAddresses.every(allowed)) {
+    throw new ToolError(
+      `There's no picture: ${site.hostname} leads to this computer or a private network, which pictures never show. A site on this computer can be pictured at a localhost address, such as its development server's.`,
     );
   }
   // Every connection, the browser's and the proxy's own, so closing ends them all.

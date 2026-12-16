@@ -20,15 +20,16 @@ first.
   case or percent-encoding and with dot segments resolved, as Next.js's rewrites do), every request, redirects included,
   through a proxy of its own on this computer (`pictureProxy()` in `picture-proxy.ts`) that resolves each host and
   connects only to addresses outside this computer and private networks, or to the site's own, resolved once as it
-  starts (on this computer or a private network only where its address is written as one, such as `localhost`) and asked
-  over plain http only for what `pictureMayLoad()` allows, since a redirect keeps its method, with service workers
-  blocked, other windows closed, no picture of a page redirected onto this computer or its network, and a draft's files
-  (`previewFiles()`, without `content/permissions.json`) handed only to the site's own preview page, checked again as
-  they're handed over, as the connector service's screenshots do too, settled on load, fonts, images, and a moment's
-  quiet rather than `networkidle`, at most `MAX_SCREENSHOT_HEIGHT` tall and `SCREENSHOT_TIME` long, tried again in a
-  fresh browser, the other one where there are both, when one closes, with `browserSaid()` passing on what it said), and
-  as the Claude Desktop extension, whose settings (`user_config` in `pack-extension.mjs`) are the sites, folders (a
-  `directory` setting whose folders are arguments) and a token for each host, which
+  starts (on this computer only where its address is written as this computer's, such as `localhost`, and then at
+  loopback addresses alone, and never on a private network) and asked over plain http only for what `pictureMayLoad()`
+  allows, since a redirect keeps its method, with service workers blocked, other windows closed, no picture of a page
+  redirected onto this computer or its network, and a draft's files (`previewFiles()`, without
+  `content/permissions.json`) handed only to the site's own preview page, checked again as they're handed over, as the
+  connector service's screenshots do too, settled on load, fonts, images, and a moment's quiet rather than
+  `networkidle`, at most `MAX_SCREENSHOT_HEIGHT` tall and `SCREENSHOT_TIME` long, tried again in a fresh browser, the
+  other one where there are both, when one closes, with `browserSaid()` passing on what it said), and as the Claude
+  Desktop extension, whose settings (`user_config` in `pack-extension.mjs`) are the sites, folders (a `directory`
+  setting whose folders are arguments) and a token for each host, which
   `pnpm --filter @goodfellow-cms/mcp pack-extension` (`scripts/pack-extension.mjs`) bundles into `goodfellow.mcpb` and
   `docs.yml` publishes on the docs site. `packages/connector` is the connector service, a Cloudflare Worker like the
   sign-in worker, for organizations to run (Goodfellow Cloud, planned, would run one for its sites): private, in

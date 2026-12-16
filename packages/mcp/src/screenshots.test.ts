@@ -3,6 +3,7 @@ import { createServer, request as httpRequest } from "node:http";
 import { type AddressInfo, connect } from "node:net";
 import { chromium } from "playwright-core";
 import { describe, expect, it } from "vitest";
+import { ToolError } from "./content.js";
 import { pictureProxy } from "./picture-proxy.js";
 import { browserEnvironment, browserSaid, localScreenshots, pictureMayLoad, sandboxFailed } from "./screenshots.js";
 
@@ -281,15 +282,33 @@ describe("pictureProxy", () => {
     }
   });
 
-  it("refuses a site whose name leads to this computer or a private network unless it's written as one", async () => {
-    for (const at of [["127.0.0.1"], ["93.184.215.14", "10.0.0.1"], ["fd00::1"]]) {
-      await expect(
-        pictureProxy(new URL("https://parish.example/"), { lookup: async () => at }),
-        at.join(" "),
-      ).rejects.toThrow(/parish\.example leads to this computer or a private network/);
+  it("refuses a site that leads to a private network, or to this computer unless it's written as this computer", async () => {
+    const refused = [
+      ["https://parish.example/", ["127.0.0.1"]],
+      ["https://parish.example/", ["93.184.215.14", "10.0.0.1"]],
+      ["https://parish.example/", ["fd00::1"]],
+      ["http://10.0.0.5/", []],
+      ["http://169.254.169.254/", []],
+      ["http://[fd00::1]/", []],
+      ["http://admin.localhost/", ["10.1.2.3"]],
+      ["http://localhost/", ["127.0.0.1", "169.254.169.254"]],
+    ] as const;
+    for (const [address, at] of refused) {
+      const host = new URL(address).hostname;
+      const refusal = pictureProxy(new URL(address), { lookup: async () => [...at] });
+      await expect(refusal, address).rejects.toThrow(ToolError);
+      await expect(refusal, address).rejects.toThrow(`There's no picture: ${host} leads to this computer`);
     }
-    const proxy = await pictureProxy(new URL("https://parish.example/"), { lookup: async () => ["93.184.215.14"] });
-    await proxy.close();
+    for (const [address, at] of [
+      ["https://parish.example/", ["93.184.215.14"]],
+      ["http://localhost/", ["127.0.0.1", "::1"]],
+      ["http://site.localhost/", ["127.0.0.1"]],
+      ["http://127.0.0.1/", []],
+      ["http://[::1]/", []],
+    ] as const) {
+      const proxy = await pictureProxy(new URL(address), { lookup: async () => [...at] });
+      await proxy.close();
+    }
   });
 
   it("gives up on a lookup of the site's name that outlasts the screenshot's time, before it listens", async () => {

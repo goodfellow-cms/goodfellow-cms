@@ -2,4 +2,4 @@
 "@goodfellow-cms/mcp": patch
 ---
 
-Screenshots reach a site on this computer or a private network only where its address is written as one, such as `localhost` or `192.168.1.5`; a name that leads there gets a message saying so.
+Screenshots reach a site on this computer only at a localhost address, such as its development server's, and never one on a private network; any other address that leads there gets a message saying so.
