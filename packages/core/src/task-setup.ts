@@ -262,6 +262,10 @@ ${TASK_JOB}:
   environment:
     name: ${TASK_ENVIRONMENT}
     action: prepare
+  # A runner of the project's own can keep a job's folder for the next: a fresh clone keeps anything a job that ran
+  # the site's code left there, such as git hooks or settings, out of this one.
+  variables:
+    GIT_STRATEGY: clone
   script:
 ${yamlItems(
   [

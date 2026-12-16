@@ -86,6 +86,11 @@ describe("the starters' task setup", () => {
     }
   });
 
+  it("runs a GitLab task from a fresh clone, never a folder another job used", () => {
+    const pipeline = parse(gitlabTaskJob("goodfellow")) as Record<string, { variables?: Record<string, string> }>;
+    expect(pipeline["plugin-task"]?.variables?.GIT_STRATEGY).toBe("clone");
+  });
+
   it("loads the site's config with no secrets, and runs the task from Goodfellow's runner with none of the site's code", () => {
     const workflow = parse(githubTaskWorkflow("goodfellow"));
     expect(workflow.permissions).toEqual({});

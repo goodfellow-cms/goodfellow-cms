@@ -48,7 +48,7 @@ describe("the GitLab publish job", () => {
     expect(check).toBeGreaterThan(script.indexOf(" am "));
     expect(lockfile).toBeGreaterThan(check);
     expect(script.indexOf(UPDATE_CHECK, lockfile)).toBeGreaterThan(lockfile);
-    expect(script.indexOf("git push")).toBeGreaterThan(script.lastIndexOf(UPDATE_CHECK));
+    expect(script.indexOf("core.hooksPath=/dev/null push")).toBeGreaterThan(script.lastIndexOf(UPDATE_CHECK));
     // The prepare job writes the lockfile before any of the site's code runs, and leaves it for the publish job
     // without running any after, so the publish job can keep it as it was written.
     const prepare = jobs.prepare?.script ?? [];
@@ -57,6 +57,18 @@ describe("the GitLab publish job", () => {
       /commit -m "Write package-lock\.json[^\n]*\n(?:\s*#.*\n)*\s*git format-patch [^\n]*\n\s*exit 0\n/,
     );
     expect(prepare.slice(1).join("\n")).toContain("npm ci");
+  });
+
+  it("starts from a fresh clone and a home of its own, and runs no git hooks", () => {
+    const job = jobs.publish as Job & { variables?: Record<string, string> };
+    expect(job.variables?.GIT_STRATEGY).toBe("clone");
+    const script = job.script.join("\n");
+    expect(script).toContain('home="$(mktemp -d)"');
+    expect(script).toContain('env -i HOME="$home" GIT_CONFIG_NOSYSTEM=1');
+    expect(script).not.toContain("/tmp/");
+    expect(
+      script.match(/\bgit (?:-c [^ ]+ )*(?:am|push)\b/g)?.every((git) => git.includes("core.hooksPath=/dev/null")),
+    ).toBe(true);
   });
 
   it("never keeps a lockfile from a job that ran the site's code first", () => {
