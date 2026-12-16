@@ -111,6 +111,22 @@ describe("writing calendar files", () => {
 describe("reading calendar files", () => {
   const window = { from: "2026-10-01", to: "2026-12-31" };
 
+  it("stops reading a file's repeats once it has read enough", () => {
+    const events = Array.from({ length: 30 }, (_, index) =>
+      [
+        "BEGIN:VEVENT",
+        `UID:every-minute-${index}`,
+        "DTSTAMP:20261001T000000Z",
+        "DTSTART:20261001T000000Z",
+        "RRULE:FREQ=MINUTELY",
+        "SUMMARY:Often",
+        "END:VEVENT",
+      ].join("\r\n"),
+    );
+    const text = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Test//EN", ...events, "END:VCALENDAR", ""].join("\r\n");
+    expect(readCalendar(text, { ...window, timeZone: "UTC" }).length).toBeLessThanOrEqual(10_000);
+  });
+
   it("reads back what it writes", () => {
     const text = calendarFile(
       [

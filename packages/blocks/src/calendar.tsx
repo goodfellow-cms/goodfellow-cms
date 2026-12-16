@@ -402,6 +402,8 @@ function CalendarView({ isEditing, ...props }: CalendarProps & { id?: string; is
 /** How long a build reuses another calendar it has read. */
 const FEED_CACHE_MS = 10 * 60_000;
 const FEED_LIMIT = 10 * 1024 * 1024;
+/** How many calendars a build or server keeps at once, dropping the oldest first. */
+const FEED_CACHE_SIZE = 50;
 const feedCache = new Map<string, { at: number; text: Promise<string> }>();
 
 /**
@@ -411,15 +413,20 @@ const feedCache = new Map<string, { at: number; text: Promise<string> }>();
  */
 export async function fetchFeed(address: string, fetcher?: typeof fetch): Promise<string> {
   const url = address.trim().replace(/^webcals?:\/\//i, "https://");
+  const now = Date.now();
+  // Calendars read too long ago go, so a server that runs for weeks doesn't keep every calendar it ever read.
+  for (const [key, entry] of feedCache) if (now - entry.at >= FEED_CACHE_MS) feedCache.delete(key);
   const cached = feedCache.get(url);
-  if (cached && Date.now() - cached.at < FEED_CACHE_MS) return cached.text;
+  if (cached) return cached.text;
+  // A Map keeps the order calendars were read in, so the first is the oldest.
+  while (feedCache.size >= FEED_CACHE_SIZE) feedCache.delete(feedCache.keys().next().value as string);
   const text = readRemoteText(url, {
     what: "calendar",
     accept: "text/calendar",
     limit: FEED_LIMIT,
     fetch: fetcher as unknown as RemoteFetch | undefined,
   });
-  feedCache.set(url, { at: Date.now(), text });
+  feedCache.set(url, { at: now, text });
   text.catch(() => feedCache.delete(url));
   return text;
 }

@@ -193,6 +193,27 @@ function setup(
 }
 
 describe("appApi", () => {
+  it("stops reading a body once it's too large, whatever its length says", async () => {
+    const { call } = setup();
+    let sent = 0;
+    const piece = new Uint8Array(1024 * 1024);
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent++;
+        controller.enqueue(piece);
+      },
+    });
+    const answer = await call("files", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+      duplex: "half",
+    } as RequestInit);
+    expect(answer.status).toBe(400);
+    expect(await answer.json()).toMatchObject({ message: "That's too large." });
+    expect(sent).toBeLessThan(100);
+  });
+
   it("says who's signed in, or where to sign in", async () => {
     const { call, signIn } = setup();
     expect(await (await call("session")).json()).toEqual({

@@ -295,11 +295,35 @@ async function refusedChanges(
   return undefined;
 }
 
+/** A request's body as text, read a piece at a time and stopped once it's more than `MAX_BODY_BYTES`, whatever its `Content-Length` says. */
+async function limitedText(request: Request): Promise<string> {
+  const reader = request.body?.getReader();
+  if (!reader) return "";
+  const pieces: Uint8Array[] = [];
+  let read = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    read += value.byteLength;
+    if (read > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new BadRequest("That's too large.");
+    }
+    pieces.push(value);
+  }
+  const bytes = new Uint8Array(read);
+  let at = 0;
+  for (const piece of pieces) {
+    bytes.set(piece, at);
+    at += piece.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 async function readBody(request: Request): Promise<Record<string, unknown>> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) throw new BadRequest("Send JSON.");
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) throw new BadRequest("That's too large.");
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw new BadRequest("That's too large.");
+  const text = await limitedText(request);
   try {
     const body = JSON.parse(text) as unknown;
     if (typeof body !== "object" || body === null) throw new BadRequest("Send an object.");

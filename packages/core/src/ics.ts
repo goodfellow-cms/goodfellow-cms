@@ -375,10 +375,16 @@ function textOf(event: ICAL.Event, name: string): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
+/** How many repeats a calendar file's events are followed for in all, so a file with many repeating events can't hold up a build. */
+const MAX_FEED_STEPS = 200_000;
+/** How many occurrences are read from one calendar file at most. */
+const MAX_FEED_OCCURRENCES = 10_000;
+
 /**
  * The events in a calendar file between two dates, in the site's time zone,
  * oldest first. Repeats, skipped dates, changed and cancelled occurrences are
- * followed. Anything a feed says that can't be read is left out.
+ * followed. Anything a feed says that can't be read is left out, and so is
+ * whatever's past `MAX_FEED_STEPS` repeats or `MAX_FEED_OCCURRENCES` occurrences.
  */
 export function readCalendar(text: string, options: FeedOptions): FeedOccurrence[] {
   const siteZone = isTimeZone(options.timeZone) ? options.timeZone : undefined;
@@ -386,6 +392,7 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
   const stop = zonedInstant(addDays(options.to, 2), siteZone).getTime();
   const years: [number, number] = [Number(options.from.slice(0, 4)) - 1, Number(options.to.slice(0, 4)) + 1];
   const found: FeedOccurrence[] = [];
+  let steps = 0;
 
   for (const calendar of parseCalendars(text)) {
     addMissingZones(calendar, years);
@@ -400,13 +407,17 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
       } catch {}
     }
     // Changed occurrences replace the ones their RECURRENCE-ID names; ones without their event stand alone.
+    // The first repeating event with each UID, as a list's find would give.
+    const repeating = new Map<string, ICAL.Event>();
+    for (const event of events) if (event.isRecurring() && !repeating.has(event.uid)) repeating.set(event.uid, event);
     for (const change of changes) {
-      const event = events.find((candidate) => candidate.uid === change.uid && candidate.isRecurring());
+      const event = repeating.get(change.uid);
       if (event) event.relateException(change);
       else events.push(change);
     }
 
     const add = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time) => {
+      if (found.length >= MAX_FEED_OCCURRENCES) return;
       if (textOf(item, "status")?.toUpperCase() === "CANCELLED") return;
       const first = siteTime(start, siteZone);
       // An all-day event's end is the day after its last day.
@@ -429,14 +440,16 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
     };
 
     for (const event of events) {
+      if (steps >= MAX_FEED_STEPS || found.length >= MAX_FEED_OCCURRENCES) break;
       try {
         if (!event.isRecurring()) {
+          steps++;
           add(event, event.startDate, event.endDate);
           continue;
         }
         keepLeapDay(event);
         const iterator = event.iterator();
-        for (let steps = 0; steps < MAX_STEPS; steps++) {
+        for (let own = 0; own < MAX_STEPS && steps < MAX_FEED_STEPS; own++, steps++) {
           const next = iterator.next();
           if (!next || instantOf(next, siteZone) > stop) break;
           const details = event.getOccurrenceDetails(next);

@@ -10,7 +10,7 @@ import {
 } from "@goodfellow-cms/core";
 import { createPageRenderer } from "@goodfellow-cms/react/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { type CalendarProps, googleCalendarLink, outlookLink, readFeed } from "./calendar.js";
+import { type CalendarProps, fetchFeed, googleCalendarLink, outlookLink, readFeed } from "./calendar.js";
 import { listChanges } from "./calendar-data.js";
 import { blocks, categories } from "./index.js";
 
@@ -237,6 +237,19 @@ describe("Calendar", () => {
     const outlook = new URL(outlookLink(item, content.settings));
     expect(outlook.searchParams.get("startdt")).toBe("2026-10-04T13:00:00.000Z");
     expect(outlook.searchParams.get("location")).toBe("Church");
+  });
+
+  it("keeps only so many calendars it has read", async () => {
+    const fetcher = vi.fn(async () => new Response("BEGIN:VCALENDAR\r\nEND:VCALENDAR"));
+    const read = (index: number) =>
+      fetchFeed(`https://calendars.example.org/${index}.ics`, fetcher as unknown as typeof fetch);
+    for (let index = 0; index < 60; index++) await read(index);
+    expect(fetcher).toHaveBeenCalledTimes(60);
+    // The newest are kept, and the first has gone, so it's read again.
+    await read(59);
+    expect(fetcher).toHaveBeenCalledTimes(60);
+    await read(0);
+    expect(fetcher).toHaveBeenCalledTimes(61);
   });
 
   it("reads another calendar's events, and builds without them if it can't", async () => {
