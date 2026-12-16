@@ -99,9 +99,7 @@ The site is built by GitHub Actions, GitLab CI, Cloudflare Pages or Workers, Net
 
 ## How Goodfellow's code is reviewed
 
-Goodfellow's code is checked for security problems as it changes, not once:
-
-- **Pull requests** are reviewed automatically by [CodeRabbit](https://www.coderabbit.ai) and by Claude, with Claude Code's `/code-review`, which leave what they find on the lines it's about. A status on each pull request fails until every finding has been resolved, fixed or answered. Claude reviews pull requests from branches of Goodfellow's own repository once CI passes; it doesn't review ones from forks, since GitHub gives their runs no secrets.
+Goodfellow's code is reviewed as it changes, and the whole of it has had secu- **Pull requests** get general code reviews, which look for bugs, security problems among them, from [CodeRabbit](https://www.coderabbit.ai) and from Claude, with Claude Code's `/code-review`. Each leaves what it finds on the lines it's about, and a status on the pull request fails until every finding's thread has been resolved. Neither reviews drafts, Dependabot's pull requests, or pull requests labelled to skip it. Claude reviews a pull request once, after its CI first passes, and again only when someone asks, and doesn't review other bots' pull requests or ones from forks, since GitHub gives forks' runs no secrets.ves their runs no secrets.
 - **The whole codebase,** every repository in the [goodfellow-cms organization](https://github.com/goodfellow-cms) with its plugins, themes, and translations, has had several security reviews of its own, by several frontier AI models, the latest with Cloudflare's [security audit skill](https://github.com/cloudflare/security-audit-skill).
 - **Every finding is followed to a fix:** each one is tracked until a later review has checked its fix, and one whose fix leaves a gap goes back on the list. The review that began in December 2026 found 71 problems, and all 71 are now fixed and checked.
 
