@@ -367,6 +367,85 @@ describe("writeEarlyLockfile", () => {
     expect(JSON.parse(await readFile(join(dir, "package.json"), "utf8")).dependencies[NAME]).toBe("1.1.0");
   });
 
+  it("refuses what the early release brings that's younger than anything else an install adds", async () => {
+    const now = new Date("2026-10-30T12:00:00Z");
+    const registry = (age: number) =>
+      fakePlugins({
+        now,
+        plugins: [
+          {
+            name: NAME,
+            releases: [
+              { version: "1.0.0", files: {}, provenance: true, repository: REPO },
+              { version: "1.1.0", files: {}, provenance: true, repository: REPO, age: 1 },
+            ],
+          },
+        ],
+        packages: [{ name: "tiny-dep", releases: [{ version: "2.0.0", files: {}, age }] }],
+      });
+    const fromNpm = (name: string, version: string) =>
+      `https://registry.npmjs.org/${name}/-/${name.split("/").pop()}-${version}.tgz`;
+    const writing = async (
+      age: number,
+      options: { also?: Record<string, object>; fetch?: (fetch: typeof globalThis.fetch) => typeof fetch } = {},
+    ) => {
+      await site({ provenance: source, early: { from: "1.0.0", ...source } }, "1.0.0");
+      const lock = join(dir, "package-lock.json");
+      const before = await readFile(lock, "utf8");
+      let calls = 0;
+      const fetch = registry(age).fetch as typeof globalThis.fetch;
+      const written = writeEarlyLockfile(dir, {
+        fetch: options.fetch ? options.fetch(fetch) : fetch,
+        verify: fakeVerifier,
+        now,
+        npm: async () => {
+          calls += 1;
+          // The plugin's install adds it and a package it needs, published as long ago as `age` says.
+          if (calls === 2) {
+            const written = JSON.parse(await readFile(lock, "utf8"));
+            written.packages[`node_modules/${NAME}`] = { version: "1.1.0", resolved: fromNpm(NAME, "1.1.0") };
+            written.packages["node_modules/tiny-dep"] = { version: "2.0.0", resolved: fromNpm("tiny-dep", "2.0.0") };
+            Object.assign(written.packages, options.also);
+            await writeFile(lock, JSON.stringify(written));
+          }
+          return 0;
+        },
+      });
+      return { written, before, lock };
+    };
+    const refused = await writing(1);
+    await expect(refused.written).rejects.toThrow(/brings tiny-dep 2\.0\.0, published less than 3 days ago/);
+    expect(JSON.parse(await readFile(join(dir, "package.json"), "utf8")).dependencies[NAME]).toBe("1.1.0");
+    // The lockfile npm wrote on the way is put back too.
+    expect(await readFile(refused.lock, "utf8")).toBe(refused.before);
+    await rm(dir, { recursive: true, force: true });
+
+    // A registry that can't be asked says so, rather than that the package is young.
+    const unasked = await writing(5, {
+      fetch: (fetch) => async (input, init) =>
+        String(input).includes("tiny-dep") ? new Response("", { status: 503 }) : fetch(input, init),
+    });
+    await expect(unasked.written).rejects.toThrow(/npm couldn't say when tiny-dep 2\.0\.0 was published.*503/);
+    expect(await readFile(unasked.lock, "utf8")).toBe(unasked.before);
+    await rm(dir, { recursive: true, force: true });
+
+    // What a package brings in its own tarball, packages from elsewhere, and the site's own folders aren't asked
+    // about, since npm's registry doesn't have them.
+    const elsewhere = await writing(5, {
+      also: {
+        [`node_modules/${NAME}/node_modules/patched`]: {
+          version: "1.0.0-patched",
+          inBundle: true,
+          resolved: fromNpm("patched", "1.0.0-patched"),
+        },
+        "node_modules/@acme/util": { version: "2.0.0", resolved: "https://npm.acme.dev/@acme/util/-/util-2.0.0.tgz" },
+        "node_modules/from-git": { version: "1.0.0", resolved: "git+ssh://git@example.org/from-git.git#abc" },
+        "packages/my-ws": { version: "1.0.0" },
+      },
+    });
+    expect((await elsewhere.written).written).toBe(true);
+  });
+
   it("fails, writing nothing, when the record lies about where the release came from", async () => {
     // As a browser that says the release was built by the same workflow when it wasn't.
     await site({ provenance: source, early: { from: "1.0.0", ...source } }, "1.0.0");

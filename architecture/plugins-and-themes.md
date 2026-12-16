@@ -116,18 +116,21 @@ for repo-wide rules.
   against npm's `integrity`, `verifiedSource()`), `checkEarlyInstall()` checks both releases; `writeEarlyLockfile()`
   (the `goodfellow-early` bin of `@goodfellow-cms/core`, which lockfile jobs run with `EARLY_COMMAND`, `npm exec` at the
   release of core the site names, never from its own packages, when `EARLY_CHECK` finds an early record) writes the
-  lockfile with the rest at three days old and each early plugin with `--before` its own publish time, failing loudly
-  and changing nothing otherwise; the starters' build jobs don't run after the lockfile job failed. Themes have no
-  lockfile, so `goodfellow build` and `goodfellow-next finish` run `checkEarlyTheme()`, which reads the release before
-  from git's history, and stops a build whose checkout is too shallow to have it while the release is still young.
-  `appApi()` checks early installs in `write` and `review` (`earlyInstallsIn()` in core's `early-installs.ts`, then
-  `AppApiOptions.provenance`, an `EarlyInstallCheck` such as `nodeProvenance()`, which `goodfellowApi({ provenance })`
-  passes on), owners only, answering `early-refused` with reasons, or `early-unavailable` without a check, since
-  Sigstore needs Node; the session's `earlyInstalls` (`Account.earlyInstalls`) says whether the server checks them, and
-  the Plugins and Themes screens offer **Install now** on full-stack sites only where it does. The broker asks before
-  them in its own words (`confirmEarly`, `theme-early`). The admin panel offers **Install now** only to owners, and on
-  the Plugins screen only where the setup runs it (`writesEarlyLockfile()`). Tests use `fakeVerifier()` and the fakes'
-  attestations (`FakeThemeRelease.workflow`, `builtBy`, `badSignature`).
+  lockfile with the rest at three days old and each early plugin with `--before` its own publish time, then checks that
+  every other release those installs added is three days old too (`youngReleases()`, from npm's `time`, for releases
+  from npm's registry that aren't in a package's own tarball, `lockedReleases()`), failing loudly, with the lockfile put
+  back, where one isn't or the registry can't say; the starters' build jobs don't run after the lockfile job failed.
+  Themes have no lockfile, so `goodfellow build` and `goodfellow-next finish` run `checkEarlyTheme()`, which reads the
+  release before from git's history, and stops a build whose checkout is too shallow to have it while the release is
+  still young. `appApi()` checks early installs in `write` and `review` (`earlyInstallsIn()` in core's
+  `early-installs.ts`, then `AppApiOptions.provenance`, an `EarlyInstallCheck` such as `nodeProvenance()`, which
+  `goodfellowApi({ provenance })` passes on), owners only, answering `early-refused` with reasons, or
+  `early-unavailable` without a check, since Sigstore needs Node; the session's `earlyInstalls`
+  (`Account.earlyInstalls`) says whether the server checks them, and the Plugins and Themes screens offer **Install
+  now** on full-stack sites only where it does. The broker asks before them in its own words (`confirmEarly`,
+  `theme-early`). The admin panel offers **Install now** only to owners, and on the Plugins screen only where the setup
+  runs it (`writesEarlyLockfile()`). Tests use `fakeVerifier()` and the fakes' attestations
+  (`FakeThemeRelease.workflow`, `builtBy`, `badSignature`).
 - **Tasks** (`tasks`, `PluginTask`, core's `plugin-tasks.ts`) are work an admin module asks the site's CI to do with
   secrets the admin panel never holds (`api.task(id, input)`, the plugin frame's `task` request): the page checks the
   plugin declared it, makes a key pair for that request alone (`taskKeys()`), and calls the backend's optional `tasks`
