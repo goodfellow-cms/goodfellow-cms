@@ -503,7 +503,7 @@ export class GitLabBackend implements GitBackend {
     // Only paths written one way: `./.gitlab-ci.yml` or `content/../x` could reach a file no check saw.
     if (changes.some((change) => !isPlainPath(change.path))) throw new GitApiError(400, "That isn't a file's path.");
     if (this.contentOnly) assertContentChanges(changes);
-    // GitLab has no "only if the branch hasn't moved" option, so check first. The
+    // GitLab has no "only if the branch hasn't moved" option, so check first, and again once committed. The
     // per-file last_commit_id below still protects the files being saved from races.
     // The branch's newest commit, leaving the revision reads are pinned to where it is when it has moved.
     if ((await this.head()) !== expectedRevision) throw new ConflictError();
@@ -539,8 +539,9 @@ export class GitLabBackend implements GitBackend {
     const toApply = actions.filter((action) => action !== undefined);
     if (toApply.length === 0) return { revision: expectedRevision };
 
+    let commit: { id: string; parent_ids?: string[] };
     try {
-      const commit = await gitlabJson<{ id: string; parent_ids?: string[] }>(this.api, this.repo("/commits"), {
+      commit = await gitlabJson<{ id: string; parent_ids?: string[] }>(this.api, this.repo("/commits"), {
         method: "POST",
         body: {
           branch: this.branch,
@@ -552,22 +553,60 @@ export class GitLabBackend implements GitBackend {
           }),
         },
       });
-      this.pinned = commit.id;
-      // Straight on top of the commit listed, its files are that listing with these changes, so the next
-      // save, such as Claude's next change to a draft, needn't list every folder and read the files again.
-      if (commit.parent_ids?.length === 1 && commit.parent_ids[0] === expectedRevision) {
-        await this.carryTree(existing, commit.id, changes).catch(() => {});
-      }
-      return { revision: commit.id };
     } catch (error) {
-      if (!(error instanceof GitApiError)) throw error;
-      if (error.status === 403) throw new SignInError("cant-publish", "This GitLab account can't publish to the site.");
-      // A file changed or appeared since the editor loaded, or the branch moved.
-      const fileConflict = error.status === 400 && /already exists|changed since/i.test(error.message);
-      // The branch as it is now, leaving reads where the editor loaded them, as the check before does.
-      if (fileConflict || (await this.head()) !== expectedRevision) throw new ConflictError();
-      throw error;
+      return this.refused(error, expectedRevision);
     }
+    // Someone else's commit landed between the check above and this one, and this save was checked against
+    // the site before it. Like a host that can commit "only if the branch hasn't moved", it goes back, so
+    // it's checked again against the site as it is now, and so does a save whose parent can't be read. GitLab
+    // can't refuse such a commit as GitHub's `expectedHeadOid` and Bitbucket's `parents` do, so for that moment
+    // the branch has it, which may start a deploy, and keeps it and its revert in its history.
+    const parents =
+      commit.parent_ids ??
+      (await gitlabJson<{ parent_ids?: string[] }>(this.api, this.repo(`/commits/${commit.id}`)).then(
+        (found) => found.parent_ids,
+        () => undefined,
+      ));
+    if (parents?.length !== 1 || parents[0] !== expectedRevision) {
+      await this.undo(commit.id, message);
+      throw new ConflictError();
+    }
+    this.pinned = commit.id;
+    // Straight on top of the commit listed, its files are that listing with these changes, so the next
+    // save, such as Claude's next change to a draft, needn't list every folder and read the files again.
+    await this.carryTree(existing, commit.id, changes).catch(() => {});
+    return { revision: commit.id };
+  }
+
+  /**
+   * Reverts a commit of this backend's that landed on a newer revision than the one it was checked against. GitLab's
+   * revert takes no author, so the revert is the token's account's, even where the commit was an editor's.
+   */
+  private async undo(revision: string, message: string): Promise<void> {
+    try {
+      await gitlabJson(this.api, this.repo(`/commits/${revision}/revert`), {
+        method: "POST",
+        body: { branch: this.branch },
+      });
+    } catch (error) {
+      const summary = message.split("\n")[0];
+      throw new Error(
+        `"${summary}" was saved on top of someone else's newer change, and GitLab wouldn't revert it (${
+          error instanceof Error ? error.message : String(error)
+        }). Check the site's history before saving again.`,
+      );
+    }
+  }
+
+  /** The error to throw for a commit GitLab refused. */
+  private async refused(error: unknown, expectedRevision: string): Promise<never> {
+    if (!(error instanceof GitApiError)) throw error;
+    if (error.status === 403) throw new SignInError("cant-publish", "This GitLab account can't publish to the site.");
+    // A file changed or appeared since the editor loaded, or the branch moved.
+    const fileConflict = error.status === 400 && /already exists|changed since/i.test(error.message);
+    // The branch as it is now, leaving reads where the editor loaded them, as the check before does.
+    if (fileConflict || (await this.head()) !== expectedRevision) throw new ConflictError();
+    throw error;
   }
 
   /** Lists `revision`'s editable files as `before`'s with `changes` made, keeping the text written. */
