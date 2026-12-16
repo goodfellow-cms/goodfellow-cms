@@ -19,7 +19,9 @@ import { fakeWordPress, SAMPLE_IMAGE, SAMPLE_WORDPRESS_URL, sampleWordPressExpor
 import { readWordPressExport } from "./wordpress.js";
 
 let root: string;
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(async () => {
+  if (root) await rm(root, { recursive: true, force: true });
+});
 
 async function site() {
   root = await mkdtemp(join(tmpdir(), "goodfellow-wordpress-"));
@@ -34,6 +36,49 @@ async function site() {
 }
 
 const fetcher = (wordpress = fakeWordPress()) => wordpress.fetch as unknown as typeof fetch;
+
+/** A name from the site or a file read, with what would start a new line or a log command. */
+const HOSTILE = "x\n::error::y\u2028##[group]z";
+
+/** Checks each line of a report is one line, with none of HOSTILE's commands, and that it was printed `times` times. */
+function expectOneLineEach(report: string, times: number) {
+  for (const line of report.split("\n")) {
+    expect(line).not.toMatch(/^::|##\[|[\r\u2028\u2029]/);
+  }
+  expect(report.split("x ::error::y ## [group]z").length - 1).toBe(times);
+}
+
+describe("the Markdown reports", () => {
+  it("write each line of an import's report as one line, whatever the files' names hold", () => {
+    const report = formatMarkdownImport({
+      written: false,
+      files: [],
+      copied: [],
+      skipped: [],
+      plan: {
+        summary: { pages: ["/a"], replaced: [HOSTILE], collections: [{ id: HOSTILE, path: HOSTILE, items: 1 }] },
+        media: [],
+        notes: [{ kind: "drafts", files: [HOSTILE] }],
+      },
+    } as unknown as Parameters<typeof formatMarkdownImport>[0]);
+    expectOneLineEach(report, 4);
+  });
+
+  it("write each line of an export's report as one line, naming the folder as it is", () => {
+    const report = formatMarkdownExport(
+      {
+        folder: "/site/out\tmd",
+        export: {
+          summary: { pages: 1, items: 0, menus: 0, media: 0 },
+          notes: [{ kind: "left-out-block", name: HOSTILE, items: [HOSTILE] }],
+        },
+      } as unknown as Parameters<typeof formatMarkdownExport>[0],
+      "/site",
+    );
+    expect(report.split("\n")[0]).toBe('Wrote "out\\tmd", a folder of Markdown files with:');
+    expectOneLineEach(report, 2);
+  });
+});
 
 describe("importing a WordPress site on disk", () => {
   it("writes its pages, posts and the media they use, with names of their own", async () => {
@@ -65,15 +110,39 @@ describe("importing a WordPress site on disk", () => {
       copied: [],
       skipped: [],
       plan: {
-        summary: { pages: ["/a\n::error::x"], replaced: [], menus: [] },
+        summary: {
+          pages: ["/a"],
+          replaced: [HOSTILE],
+          menus: [HOSTILE],
+          syncedBlocks: [HOSTILE],
+          collection: { id: HOSTILE, path: HOSTILE },
+          posts: 1,
+        },
         media: [],
         notes: [{ kind: "converted", note: "shortcode", name: "b\r::warning::y ##[group]z", items: ["About"] }],
       },
     } as unknown as Parameters<typeof formatWordPressImport>[0]);
-    for (const line of report.split("\n")) expect(line).not.toMatch(/^::|##\[|\r/);
+    expectOneLineEach(report, 5);
     expect(report).toContain("The [b ::warning::y ## [group]z] shortcode");
   });
 
+  it("names the file written as it is, quoted where it can't be shown on one line", () => {
+    const exported = (file: string) =>
+      formatWordPressExport(
+        {
+          file,
+          export: {
+            summary: { pages: 1, posts: 0, categories: 0, tags: 0, menus: 0, media: 0 },
+            notes: [{ kind: "left-out-block", name: HOSTILE, items: [HOSTILE] }],
+          },
+        } as unknown as Parameters<typeof formatWordPressExport>[0],
+        "/site",
+      );
+    expect(exported("/site/out site.xml").split("\n")[0]).toBe("Wrote out site.xml, a WordPress export file with:");
+    const report = exported("/site/out\tsite\n##[x].xml");
+    expect(report.split("\n")[0]).toBe('Wrote "out\\tsite\\n\\u0023\\u0023[x].xml", a WordPress export file with:');
+    expectOneLineEach(report, 2);
+  });
   it("reads a site from its address, and leaves media it can't download where it is", async () => {
     await site();
     const wordpress = fakeWordPress();

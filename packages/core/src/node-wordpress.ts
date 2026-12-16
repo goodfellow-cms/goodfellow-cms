@@ -306,6 +306,19 @@ export async function exportWordPress(
   return { file: written, export: result };
 }
 
+/**
+ * A path written, as it is, or quoted with escapes where it holds a control character or `##[`, so the line still
+ * names the file on disk and stays one line.
+ */
+export function shownPath(path: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it looks for.
+  if (!/[\u0000-\u001f\u007f-\u009f\u2028\u2029]|##\[/.test(path)) return path;
+  return JSON.stringify(path).replace(
+    /[\u007f-\u009f\u2028\u2029#]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
 const listed = (items: string[]) =>
   items.slice(0, 3).join(", ") + (items.length > 3 ? `, and ${items.length - 3} more` : "");
 
@@ -332,7 +345,7 @@ export function formatWordPressExport(result: ExportWordPressResult, from = proc
   const near = relative(from, result.file);
   const shown = near && !near.startsWith("..") ? near : result.file;
   const lines = [
-    `Wrote ${shown}, a WordPress export file with:`,
+    `Wrote ${shownPath(shown)}, a WordPress export file with:`,
     `- ${plural(summary.pages, "page")}`,
     `- ${plural(summary.posts, "post")}${summary.categories || summary.tags ? `, with ${plural(summary.categories, "category", "categories")} and ${plural(summary.tags, "tag")}` : ""}`,
     `- ${plural(summary.menus, "menu")}`,
@@ -341,8 +354,9 @@ export function formatWordPressExport(result: ExportWordPressResult, from = proc
     'Import it in WordPress with Tools → Import → WordPress, and check "Download and import file attachments".',
   ];
   if (notes.length) lines.push("", "Check these:", ...notes.map((note) => `- ${exportNoteLine(note)}`));
-  // Names and notes come from the site or the files read, so each line stays one line, with no control characters.
-  return lines.map(oneLine).join("\n");
+  // Names and notes come from the site or the files read, so each line stays one line, with no control characters; the
+  // first names the file written, which shownPath() has already made one line.
+  return lines.map((line, at) => (at === 0 ? line : oneLine(line))).join("\n");
 }
 
 /** Folders never read from a Markdown folder: tools' own and hidden ones. */
@@ -589,13 +603,14 @@ export function formatMarkdownExport(result: ExportMarkdownResult, from = proces
   const near = relative(from, result.folder);
   const shown = near && !near.startsWith("..") ? near : result.folder;
   const lines = [
-    `Wrote ${shown}, a folder of Markdown files with:`,
+    `Wrote ${shownPath(shown)}, a folder of Markdown files with:`,
     `- ${plural(summary.pages, "page")}`,
     `- ${plural(summary.items, "collection item")}`,
     `- ${plural(summary.menus, "menu")}, in menus.json`,
     `- ${plural(summary.media, "media file")}, in media/`,
   ];
   if (notes.length) lines.push("", "Check these:", ...notes.map((note) => `- ${markdownExportNoteLine(note)}`));
-  // Names and notes come from the site or the files read, so each line stays one line, with no control characters.
-  return lines.map(oneLine).join("\n");
+  // Names and notes come from the site or the files read, so each line stays one line, with no control characters; the
+  // first names the file written, which shownPath() has already made one line.
+  return lines.map((line, at) => (at === 0 ? line : oneLine(line))).join("\n");
 }
