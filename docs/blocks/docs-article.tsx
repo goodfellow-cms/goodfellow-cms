@@ -1,8 +1,27 @@
-import { entryTitle, pageUrl, structuredDataScript } from "@goodfellow-cms/core";
-import { useSite } from "@goodfellow-cms/react";
+import { entryTitle, getPageHead, isMembersOnly, type Page, pageUrl, structuredDataScript } from "@goodfellow-cms/core";
+import { type SiteContextValue, useSite } from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 
 const REPOSITORY = "https://github.com/goodfellow-cms/goodfellow-cms";
+
+/**
+ * Whether search engines are told about the entry's page, as `describesPage()`
+ * decides for the page's own structured data: the site has an address, and the
+ * page isn't hidden from them (`noIndex`), for members only, or one a block
+ * added. An entry's page is its collection's template, and the site is already
+ * in the page's language, so the page is rebuilt from what `useSite()` has.
+ */
+function describesEntryPage({ settings, path, collection, collections, entry, view }: SiteContextValue): boolean {
+  if (!settings.url || !collection || !entry) return false;
+  if (view && view.path !== path) return false;
+  const page: Page = {
+    path,
+    file: entry.file,
+    content: { version: 1, data: collection.settings.template },
+    entry: { collection: collection.id, slug: entry.slug },
+  };
+  return !getPageHead(settings, page).noIndex && !isMembersOnly(page, collections);
+}
 
 /**
  * Tells search engines and AI tools about a documentation page, as schema.org's
@@ -10,8 +29,9 @@ const REPOSITORY = "https://github.com/goodfellow-cms/goodfellow-cms";
  * visible: it's structured data only, for the docs collection template.
  */
 function DocsArticleView() {
-  const { settings, entry, path } = useSite();
-  if (!settings.url || !entry) return null;
+  const site = useSite();
+  const { settings, entry, path } = site;
+  if (!settings.url || !entry || !describesEntryPage(site)) return null;
   const headline = entryTitle(entry);
   if (!headline) return null;
   const description =
