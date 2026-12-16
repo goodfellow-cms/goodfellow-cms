@@ -27,13 +27,14 @@ Detailed reference for collections, sourced collections, synced blocks, calendar
 - **Rich text from entries** is rendered through a hidden `richtext` field that `resolveData` fills in, so it's cleaned
   like any other rich text (see Puck's Rich text). Never render an entry's HTML directly.
 - **Markdown items:** a collection with `markdown: { body }` stores items as `<slug>.md`, the body field as the Markdown
-  and the other fields as YAML front matter (`parseMarkdownEntry()` and `serializeMarkdownEntry()`; the admin panel
-  writes them through `entryFileChange()`, and `collectionSettingsChanges()` converts every item when the setting
-  changes). The loaded body is Markdown, not HTML. Entry field renders it with `markdownParts()` rather than Puck's rich
-  text, which would drop tables, heading ids, and highlighted code; `markdownToHtml()` is safe by construction (HTML is
-  escaped, and only `isSafeUrl()` addresses are kept), so its output is the one entry HTML rendered directly. The
-  formatted editor's HTML goes back to Markdown with `editedMarkdown()`, which keeps the original when only its spelling
-  would change, and Markdown that `canFormatMarkdown()` rejects is edited as Markdown only.
+  and the other fields as YAML front matter (`parseMarkdownEntry()` and `serializeMarkdownEntry()`, which read none with
+  more than `MAX_FRONT_MATTER_ANCHORS` anchors and aliases, `parseFrontMatter()`, as the Markdown import doesn't either;
+  the admin panel writes them through `entryFileChange()`, and `collectionSettingsChanges()` converts every item when
+  the setting changes). The loaded body is Markdown, not HTML. Entry field renders it with `markdownParts()` rather than
+  Puck's rich text, which would drop tables, heading ids, and highlighted code; `markdownToHtml()` is safe by
+  construction (HTML is escaped, and only `isSafeUrl()` addresses are kept), so its output is the one entry HTML
+  rendered directly. The formatted editor's HTML goes back to Markdown with `editedMarkdown()`, which keeps the original
+  when only its spelling would change, and Markdown that `canFormatMarkdown()` rejects is edited as Markdown only.
 - **More field types:** `yesno` (`true`, or nothing: `isEmptyValue(false)`), `item` (an item's name, or names with
   `multiple`, of the `collection` it names; `linkedItems()`), `images` (addresses, `imagesOf()`), `file` (an address)
   and `group` (rows of `GROUP_FIELD_TYPES` fields, at most `MAX_GROUP_FIELDS`, `groupRows()`). `entryFileChange()`

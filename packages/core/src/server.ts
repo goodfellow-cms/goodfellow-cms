@@ -17,4 +17,5 @@ export {
   type PluginServer,
   type PublishedChanges,
 } from "./server-app-api.js";
+export { boundedText } from "./server-bounded-text.js";
 export { isCleanSvg, unsafeMediaChanges } from "./svg-check.js";

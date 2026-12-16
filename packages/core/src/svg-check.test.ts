@@ -48,6 +48,19 @@ describe("whether an SVG is clean", () => {
   });
 });
 
+describe("an SVG's nesting", () => {
+  it("is read only as deep as drawings go, and answers false past that rather than failing", () => {
+    const nested = (depth: number) => svg(`${"<g>".repeat(depth)}<rect width="1" height="1"/>${"</g>".repeat(depth)}`);
+    expect(isCleanSvg(nested(255))).toBe(true);
+    expect(isCleanSvg(nested(256))).toBe(false);
+    expect(isCleanSvg(nested(20_000))).toBe(false);
+    // Many shapes side by side, closed or self-closing, nest no deeper.
+    expect(isCleanSvg(svg('<g><rect width="1" height="1"/></g>'.repeat(5_000)))).toBe(true);
+    // A closing tag for an element that isn't open closes nothing, as the parser reads it.
+    expect(isCleanSvg(svg(`${"<g></rect>".repeat(300)}${"</g>".repeat(300)}`))).toBe(false);
+  });
+});
+
 describe("media changes a server refuses", () => {
   const bytes = (text: string) => new TextEncoder().encode(text);
   it("are files the site can't use by the name they're saved under, and SVGs that aren't clean", () => {

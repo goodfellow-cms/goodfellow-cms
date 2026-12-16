@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundedText } from "./bounded.js";
-import { MAX_REMEMBERED, remember } from "./worker.js";
+import { boundedText } from "./server-bounded-text.js";
 
 /** An answer streamed in pieces with no length given, as an address someone else chose might send. */
 function streamed(pieces: string[]): Response {
@@ -25,14 +24,24 @@ describe("boundedText", () => {
     expect(await boundedText(response, 1_000)).toBeUndefined();
     expect(await boundedText(new Response("x".repeat(10), { headers: { "content-length": "10" } }), 5)).toBeUndefined();
   });
-});
 
-describe("remember", () => {
-  it("forgets what it remembered longest ago past its limit", () => {
-    const map = new Map<number, number>();
-    for (let key = 0; key < MAX_REMEMBERED + 5; key++) remember(map, key, key);
-    expect(map.size).toBe(MAX_REMEMBERED);
-    expect(map.has(0)).toBe(false);
-    expect(map.has(MAX_REMEMBERED + 4)).toBe(true);
+  it("gives up on a body said to be larger before reading it, and lets the sender's stream go", async () => {
+    let cancelled = false;
+    const body = new ReadableStream({
+      pull(controller) {
+        controller.enqueue(new TextEncoder().encode("x".repeat(100)));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const request = new Request("https://example.org/", {
+      method: "POST",
+      body,
+      headers: { "content-length": "100000000" },
+      duplex: "half",
+    } as RequestInit);
+    expect(await boundedText(request, 1_000)).toBeUndefined();
+    expect(cancelled).toBe(true);
   });
 });

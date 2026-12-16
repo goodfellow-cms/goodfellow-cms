@@ -205,6 +205,14 @@ describe("planMarkdownImport", () => {
     ]);
   });
 
+  it("keeps a page whose front matter has more anchors and aliases than a page needs, without reading them", async () => {
+    const front = Array.from({ length: 101 }, (_, at) => `f${at}: &a${at} x`).join("\n");
+    const files = { "index.md": `---\ntitle: Many\n${front}\n---\n\nHello.\n` };
+    const content = await loadSiteContent(source(STARTER));
+    const plan = planMarkdownImport(Object.keys(files), (file) => files[file as keyof typeof files], content);
+    expect(plan.notes).toContainEqual({ kind: "front-matter", files: ["index.md"] });
+  });
+
   it("leaves the site with no broken links", async () => {
     const { site, plan } = await importFolder({ folders: { visit: "pages" } });
     const media = ["/media/logo.svg", ...plan.media.map((copy) => `/${copy.path.slice("public/".length)}`)];
