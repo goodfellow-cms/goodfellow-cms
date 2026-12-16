@@ -23,7 +23,7 @@ function ProblemList({ content, problems }: { content: SiteContent; problems: Si
 }
 
 /** Names as a list in the admin panel's language, which it sets on the page: "Jobs, Events, and News". */
-function listOf(names: string[]): string {
+export function listOf(names: string[]): string {
   const language = typeof document === "undefined" ? "en" : document.documentElement.lang || "en";
   return new Intl.ListFormat(language, { type: "conjunction" }).format(names);
 }

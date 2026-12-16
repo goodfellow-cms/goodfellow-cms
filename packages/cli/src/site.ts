@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import {
   type AdminSite,
   type CollectionSources,
   type ContentSource,
   CUSTOM_CSS_FILE,
+  customCssBuildProblem,
   type GoodfellowConfig,
   loadSiteContent,
   loadSourcedContent,
@@ -146,10 +147,24 @@ export interface StylesEntries {
 }
 
 /**
+ * Stops with a `SiteSetupError` where the site's custom CSS has rules that load files (`customCssBuildProblem()`).
+ * Tailwind reads the custom CSS with the site's stylesheet, so such a rule, such as @plugin, which runs a file, would let
+ * whoever writes content (in a content repository, anyone who can push to it) run code in the build. `goodfellow dev`
+ * checks it before it starts anything; a change it watches afterwards is the developer's own.
+ */
+export async function checkCustomCss(root: string): Promise<void> {
+  const customCss = join(root, CUSTOM_CSS_FILE);
+  if (!existsSync(customCss)) return;
+  const problem = customCssBuildProblem(await readFile(customCss, "utf8"));
+  if (problem) throw new SiteSetupError(problem);
+}
+
+/**
  * Writes the stylesheets Vite builds: the site's stylesheet followed by the
  * admin's custom CSS (unlayered, so it overrides block styles), and one without
  * the custom CSS for admin previews. They live in node_modules/.goodfellow so
- * they never show up in the site's repository.
+ * they never show up in the site's repository. Custom CSS with rules that load
+ * files (`customCssBuildProblem()`) stops it with a `SiteSetupError`.
  */
 export async function writeStylesEntries(root: string, config: GoodfellowConfig): Promise<StylesEntries> {
   const styles = resolve(root, config.styles ?? "src/styles.css");
@@ -163,7 +178,10 @@ export async function writeStylesEntries(root: string, config: GoodfellowConfig)
   const importPath = (file: string) => JSON.stringify(relative(dir, file).split("\\").join("/"));
   const siteLines = [`@import ${importPath(styles)};`];
   const customCss = join(root, CUSTOM_CSS_FILE);
-  if (existsSync(customCss)) siteLines.push(`@import ${importPath(customCss)};`);
+  if (existsSync(customCss)) {
+    await checkCustomCss(root);
+    siteLines.push(`@import ${importPath(customCss)};`);
+  }
 
   await mkdir(dir, { recursive: true });
   const entries = { site: join(dir, "styles.css"), preview: join(dir, "preview.css") };
