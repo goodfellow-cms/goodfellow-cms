@@ -201,6 +201,17 @@ describe("the setup page", () => {
     expect(again.headers.get("set-cookie")).toContain("Max-Age=0");
   });
 
+  it("reads no more of a form than its fields need", async () => {
+    const { fetch, secrets } = fakes();
+    const worker = createWorker({ fetch });
+    const response = await worker.fetch(post("/setup/token", { token: TOKEN, addresses: "x".repeat(70_000) }), {
+      WORKER_NAME: "sign-in",
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain("more than this page");
+    expect(secrets).toEqual({});
+  });
+
   it("changes the addresses of a set-up worker only with a token, and checks them", async () => {
     const { fetch, secrets } = fakes();
     const worker = createWorker({ fetch });

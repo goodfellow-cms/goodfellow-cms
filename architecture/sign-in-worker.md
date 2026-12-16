@@ -56,21 +56,22 @@ for package invariants.
   given `fragment=1` (`StateData.fragment`; older admin panels get the query, which `signInReturn()` still reads), which
   `/github/session` exchanges, with the PKCE verifier only that tab has, for a session and the first token (the setup
   page's grant holds GitHub's one-time code, exchanged only then, so its address never carries a way to the person's
-  token); `/github/token` renews it about once an hour. Each POST's body is read no further than `MAX_BODY`
-  (`boundedText()` from `@goodfellow-cms/core/server`, which the company example's Stripe webhook shares), answering 413
-  past it. With `install=1` (`RedirectOptions.install`, offered where the problem is `not-installed`), `start` goes to
-  the app's install page instead, which signs the person in too, since the apps request authorization during
-  installation; the address can only be checked once it's installed, so the callback checks it then, and answers with a
-  page, never a redirect, if it isn't the site's. Bodies are sent as `text/plain` JSON, so browsers send no preflight.
-  Installations are remembered for a few minutes, and that the app isn't on a repository for a minute
-  (`MISSED_INSTALLATION_MS`), since each lookup is signed as the app and shares the hourly limit every site's tokens are
-  made within (at most `MAX_REMEMBERED` repositories, `remember()`, since anyone can ask about any); coming back from
-  installing, and the setup page's check of a repository it has just made, ask again, and the addresses `/github/check`
-  and `/github/start` compare with for two (`ADDRESS_CHECK_MS`, since anyone can ask for those), while giving a token
-  always reads them again; where GitHub refuses a remembered one, as once the app is uninstalled or the repository taken
-  out of it, `withInstallation()` looks it up again, so the person is told `not-installed`, never `unavailable`.
-- **Nothing stored:** the person's own GitHub token is revoked in the callback, once it's shown who they are and that
-  they may sign in; after that, each `/github/token` checks they still may with the installation token
+  token); `/github/token` renews it about once an hour. Each POST's body is read only until a piece takes it past
+  `MAX_BODY`, and none of that piece is kept (`boundedText()` from `@goodfellow-cms/core/server`, which the company
+  example's Stripe webhook shares), answering 413 past it; the setup page's forms are read the same way, up to
+  `MAX_FORM_BYTES`, answering 400. With `install=1` (`RedirectOptions.install`, offered where the problem is
+  `not-installed`), `start` goes to the app's install page instead, which signs the person in too, since the apps
+  request authorization during installation; the address can only be checked once it's installed, so the callback checks
+  it then, and answers with a page, never a redirect, if it isn't the site's. Bodies are sent as `text/plain` JSON, so
+  browsers send no preflight. Installations are remembered for a few minutes, and that the app isn't on a repository for
+  a minute (`MISSED_INSTALLATION_MS`), since each lookup is signed as the app and shares the hourly limit every site's
+  tokens are made within (at most `MAX_REMEMBERED` repositories, `remember()`, since anyone can ask about any); coming
+  back from installing, and the setup page's check of a repository it has just made, ask again, and the addresses
+  `/github/check` and `/github/start` compare with for two (`ADDRESS_CHECK_MS`, since anyone can ask for those), while
+  giving a token always reads them again; where GitHub refuses a remembered one, as once the app is uninstalled or the
+  repository taken out of it, `withInstallation()` looks it up again, so the person is told `not-installed`, never
+  `unavailable`. - **Nothing stored:** the person's own GitHub token is revoked in the callback, once it's shown who
+  they are and that they may sign in; after that, each `/github/token` checks they still may with the installation token
   (`collaborators/{login}/permission`). Sessions are sealed with AES-GCM (`seal.ts`, under `SESSION_KEY`, each sealed
   value bound to its kind and given an expiry) and hold only who and which site, and when they signed in (`signedInAt`):
   renewing reseals a session only until its lifetime since then (`sealSession()`), so a session in use still ends. The

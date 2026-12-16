@@ -111,7 +111,10 @@ function nestsTooDeeply(text: string): boolean {
         const at = open.lastIndexOf(text.slice(start, end));
         if (at !== -1) open.length = at;
       },
-      onselfclosingtag: ignore,
+      onselfclosingtag() {
+        // A self-closing element is as deep as one closed with its own tag, though nothing goes inside it.
+        if (!tooDeep && open.length + 1 > MAX_SVG_DEPTH) tooDeep = true;
+      },
       onattribdata: ignore,
       onattribentity: ignore,
       onattribend: ignore,

@@ -141,6 +141,55 @@ describe("reading calendar files", () => {
     expect(found.find(({ title }) => title === "Morning prayer")).toMatchObject({ start: "2026-10-01T06:00" });
   }, 120_000);
 
+  it("shares the limit on repeats among a file's calendars, events that don't repeat first in all of them", () => {
+    const event = (uid: string, start: string, summary: string, rule?: string) =>
+      [
+        "BEGIN:VEVENT",
+        `UID:${uid}`,
+        "DTSTAMP:20261001T000000Z",
+        `DTSTART:${start}`,
+        ...(rule ? [`RRULE:${rule}`] : []),
+        `SUMMARY:${summary}`,
+        "END:VEVENT",
+      ].join("\r\n");
+    const calendar = (...events: string[]) =>
+      ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Test//EN", ...events, "END:VCALENDAR"].join("\r\n");
+    const text = `${[
+      calendar(
+        ...Array.from({ length: 10 }, (_, index) =>
+          event(`before-${index}`, "20260901T000000Z", "Before", "FREQ=MINUTELY"),
+        ),
+      ),
+      calendar(event("harvest", "20261004T100000Z", "Harvest festival")),
+    ].join("\r\n")}\r\n`;
+    const found = readCalendar(text, { from: "2026-10-01", to: "2026-10-31", timeZone: "UTC" });
+    expect(found.find(({ title }) => title === "Harvest festival")).toMatchObject({ start: "2026-10-04T10:00" });
+  }, 120_000);
+
+  it("leaves out an event whose UID can't be read, and keeps the rest of its file", () => {
+    const text = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Test//EN",
+      "BEGIN:VEVENT",
+      "UID;VALUE=DATE-TIME:garbage",
+      "DTSTAMP:20261001T000000Z",
+      "DTSTART:20261005T180000Z",
+      "RRULE:FREQ=WEEKLY;COUNT=3",
+      "SUMMARY:Unreadable",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:choir",
+      "DTSTAMP:20261001T000000Z",
+      "DTSTART:20261006T190000Z",
+      "SUMMARY:Choir",
+      "END:VEVENT",
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n");
+    expect(readCalendar(text, { ...window, timeZone: "UTC" }).map(({ title }) => title)).toEqual(["Choir"]);
+  });
+
   it("reads changed occurrences whose event the file leaves out, even ones that repeat", () => {
     const text = [
       "BEGIN:VCALENDAR",

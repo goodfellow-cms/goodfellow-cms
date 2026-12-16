@@ -101,7 +101,8 @@ and [architecture/nextjs.md](nextjs.md).
   `sitePath()`, so no spelling of another site's address gets through, and one on a page a block adds names that page's,
   coming back to the page pressed on, `ButtonPlace.back`), so `checkoutAddress()` sells only what owners chose, to
   someone signed in, from the site's own pages; `returnFromCheckout()` and the webhook (`webhookResponse()`, signed
-  events only, whose body it reads no further than `MAX_WEBHOOK_BODY` (core's `boundedText()`), each acted on once by a
+  events only, whose body it stops reading at the piece that takes it past `MAX_WEBHOOK_BODY`, keeping none of that
+  piece (core's `boundedText()`), each acted on once by a
   `STRIPE_EVENT_IDENTIFIER` row, `claimRow()`, `handling:` and the request's own id while it's acted on, which another
   request may take over only after `STRIPE_EVENT_LEASE_SECONDS`, answering 409 until then, a request that fails letting
   go only of its own, and `handled` once done) both re-read what they write from Stripe, one request at a time for each

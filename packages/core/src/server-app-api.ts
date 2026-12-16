@@ -306,7 +306,8 @@ async function limitedText(request: Request): Promise<string> {
     if (done) break;
     read += value.byteLength;
     if (read > MAX_BODY_BYTES) {
-      await reader.cancel().catch(() => {});
+      // Not waited for: a request someone kept a clone of lets go only once the clone is read or let go too.
+      reader.cancel().catch(() => {});
       throw new BadRequest("That's too large.");
     }
     pieces.push(value);

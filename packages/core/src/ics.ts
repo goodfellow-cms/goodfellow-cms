@@ -413,10 +413,10 @@ function earliestFirst(a: FeedOccurrence, b: FeedOccurrence): number {
  * The events in a calendar file between two dates, in the site's time zone,
  * oldest first. Repeats, skipped dates, changed and cancelled occurrences are
  * followed. Anything a feed says that can't be read is left out. A file is
- * followed for `MAX_FEED_STEPS` repeats in all, counting those before the dates:
- * events that don't repeat first, then repeating ones, those with the fewest
- * repeats to follow first, so a file with many leaves out the costliest. Of what's
- * found, the earliest `MAX_FEED_OCCURRENCES` are kept.
+ * followed for `MAX_FEED_STEPS` repeats in all, counting those before the dates,
+ * across every calendar it holds: events that don't repeat first, then repeating
+ * ones, those with the fewest repeats to follow first, so a file with many leaves
+ * out the costliest. Of what's found, the earliest `MAX_FEED_OCCURRENCES` are kept.
  */
 export function readCalendar(text: string, options: FeedOptions): FeedOccurrence[] {
   const siteZone = isTimeZone(options.timeZone) ? options.timeZone : undefined;
@@ -428,6 +428,8 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
   let latest: string | undefined;
   let steps = 0;
 
+  // Every calendar in the file is read first, so the limit on repeats is shared by them all.
+  const all: ICAL.Event[] = [];
   for (const calendar of parseCalendars(text)) {
     addMissingZones(calendar, years);
     const events: ICAL.Event[] = [];
@@ -442,66 +444,73 @@ export function readCalendar(text: string, options: FeedOptions): FeedOccurrence
     }
     // Changed occurrences replace the ones their RECURRENCE-ID names, in the first repeating event with their UID; ones
     // without their event stand alone, since ical.js can't relate one changed occurrence to another.
+    // A UID that can't be read leaves its event out of this, and the event itself out once it's added.
     const repeating = new Map<string, ICAL.Event>();
-    for (const event of events) if (event.isRecurring() && !repeating.has(event.uid)) repeating.set(event.uid, event);
+    for (const event of events) {
+      const uid = safely(() => event.uid, undefined);
+      if (uid !== undefined && safely(() => event.isRecurring(), false) && !repeating.has(uid))
+        repeating.set(uid, event);
+    }
     for (const change of changes) {
-      const event = repeating.get(change.uid);
-      if (event) event.relateException(change);
+      const uid = safely(() => change.uid, undefined);
+      const event = uid === undefined ? undefined : repeating.get(uid);
+      if (event) safely(() => event.relateException(change), undefined);
       else events.push(change);
     }
+    all.push(...events);
+  }
 
-    const add = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time) => {
-      if (textOf(item, "status")?.toUpperCase() === "CANCELLED") return;
-      const first = siteTime(start, siteZone);
-      if (latest !== undefined && first > latest) return;
-      // An all-day event's end is the day after its last day.
-      const last = start.isDate && end.isDate ? addDays(siteTime(end, siteZone), -1) : siteTime(end, siteZone);
-      const ends = last > first ? last : undefined;
-      if (datePart(ends ?? first) < options.from || datePart(first) > options.to) return;
-      const url = textOf(item, "url");
-      const place = textOf(item, "location");
-      const description = textOf(item, "description");
-      found.push({
-        uid: item.uid ?? first,
-        title: textOf(item, "summary") ?? "(no title)",
-        start: first,
-        ...(ends && { end: ends }),
-        allDay: start.isDate,
-        ...(place && { place }),
-        ...(description && { description }),
-        ...(url && /^https?:\/\//i.test(url) && { url }),
-      });
-      // Kept to the earliest, now and then, rather than for each one.
-      if (found.length >= 2 * MAX_FEED_OCCURRENCES) {
-        found = found.sort(earliestFirst).slice(0, MAX_FEED_OCCURRENCES);
-        latest = found.at(-1)?.start;
-      }
-    };
+  const add = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time) => {
+    if (textOf(item, "status")?.toUpperCase() === "CANCELLED") return;
+    const first = siteTime(start, siteZone);
+    if (latest !== undefined && first > latest) return;
+    // An all-day event's end is the day after its last day.
+    const last = start.isDate && end.isDate ? addDays(siteTime(end, siteZone), -1) : siteTime(end, siteZone);
+    const ends = last > first ? last : undefined;
+    if (datePart(ends ?? first) < options.from || datePart(first) > options.to) return;
+    const url = textOf(item, "url");
+    const place = textOf(item, "location");
+    const description = textOf(item, "description");
+    found.push({
+      uid: item.uid ?? first,
+      title: textOf(item, "summary") ?? "(no title)",
+      start: first,
+      ...(ends && { end: ends }),
+      allDay: start.isDate,
+      ...(place && { place }),
+      ...(description && { description }),
+      ...(url && /^https?:\/\//i.test(url) && { url }),
+    });
+    // Kept to the earliest, now and then, rather than for each one.
+    if (found.length >= 2 * MAX_FEED_OCCURRENCES) {
+      found = found.sort(earliestFirst).slice(0, MAX_FEED_OCCURRENCES);
+      latest = found.at(-1)?.start;
+    }
+  };
 
-    const once = events.filter((event) => !safely(() => event.isRecurring(), true));
-    const costs = new Map(events.map((event) => [event, repeatCost(event, stop)]));
-    const repeats = events
-      .filter((event) => safely(() => event.isRecurring(), true))
-      .sort((a, b) => (costs.get(a) ?? 0) - (costs.get(b) ?? 0));
-    for (const event of [...once, ...repeats]) {
-      if (steps >= MAX_FEED_STEPS) break;
-      try {
-        if (!event.isRecurring()) {
-          steps++;
-          add(event, event.startDate, event.endDate);
-          continue;
-        }
-        keepLeapDay(event);
-        const iterator = event.iterator();
-        for (let own = 0; own < MAX_STEPS && steps < MAX_FEED_STEPS; own++, steps++) {
-          const next = iterator.next();
-          if (!next || instantOf(next, siteZone) > stop) break;
-          const details = event.getOccurrenceDetails(next);
-          add(details.item, details.startDate, details.endDate);
-        }
-      } catch {
-        // Leaves out an event whose times or repeats can't be read.
+  const once = all.filter((event) => !safely(() => event.isRecurring(), true));
+  const costs = new Map(all.map((event) => [event, repeatCost(event, stop)]));
+  const repeats = all
+    .filter((event) => safely(() => event.isRecurring(), true))
+    .sort((a, b) => (costs.get(a) ?? 0) - (costs.get(b) ?? 0));
+  for (const event of [...once, ...repeats]) {
+    if (steps >= MAX_FEED_STEPS) break;
+    try {
+      if (!event.isRecurring()) {
+        steps++;
+        add(event, event.startDate, event.endDate);
+        continue;
       }
+      keepLeapDay(event);
+      const iterator = event.iterator();
+      for (let own = 0; own < MAX_STEPS && steps < MAX_FEED_STEPS; own++, steps++) {
+        const next = iterator.next();
+        if (!next || instantOf(next, siteZone) > stop) break;
+        const details = event.getOccurrenceDetails(next);
+        add(details.item, details.startDate, details.endDate);
+      }
+    } catch {
+      // Leaves out an event whose times or repeats can't be read.
     }
   }
   return found.sort(earliestFirst).slice(0, MAX_FEED_OCCURRENCES);

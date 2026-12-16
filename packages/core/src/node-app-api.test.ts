@@ -181,6 +181,7 @@ function setup(
   const post = (endpoint: string, body: unknown) =>
     call(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return {
+    api,
     repo,
     ...server,
     errors,
@@ -212,6 +213,25 @@ describe("appApi", () => {
     expect(answer.status).toBe(400);
     expect(await answer.json()).toMatchObject({ message: "That's too large." });
     expect(sent).toBeLessThan(100);
+  });
+
+  it("answers a body that's too large without waiting on a clone of the request nobody reads", async () => {
+    const { api } = setup();
+    const piece = new Uint8Array(1024 * 1024);
+    const request = new Request("https://parish.example/api/goodfellow/files", {
+      method: "POST",
+      headers: { [APP_API_HEADER]: "1", "sec-fetch-site": "same-origin", "content-type": "application/json" },
+      body: new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.enqueue(piece);
+        },
+      }),
+      duplex: "half",
+    } as RequestInit);
+    const kept = request.clone();
+    const answer = await api(request, "files");
+    expect(answer.status).toBe(400);
+    await kept.body?.cancel();
   });
 
   it("asks for an object where a body is JSON but no object", async () => {

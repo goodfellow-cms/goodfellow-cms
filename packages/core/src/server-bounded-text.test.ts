@@ -44,4 +44,26 @@ describe("boundedText", () => {
     expect(await boundedText(request, 1_000)).toBeUndefined();
     expect(cancelled).toBe(true);
   });
+
+  it("gives up without waiting on a clone of the request nobody reads", async () => {
+    const said = new Request("https://example.org/", {
+      method: "POST",
+      body: "xx",
+      headers: { "content-length": "2" },
+    });
+    const keptSaid = said.clone();
+    expect(await boundedText(said, 1)).toBeUndefined();
+    const sent = new Request("https://example.org/", {
+      method: "POST",
+      body: new ReadableStream({
+        pull(controller) {
+          controller.enqueue(new TextEncoder().encode("xx"));
+        },
+      }),
+      duplex: "half",
+    } as RequestInit);
+    const keptSent = sent.clone();
+    expect(await boundedText(sent, 1)).toBeUndefined();
+    await Promise.all([keptSaid.body?.cancel(), keptSent.body?.cancel()]);
+  });
 });

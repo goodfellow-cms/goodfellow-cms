@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCleanSvg, unsafeMediaChanges } from "./svg-check.js";
+import { isCleanSvg, MAX_SVG_DEPTH, unsafeMediaChanges } from "./svg-check.js";
 import { cssWithoutOutsideAddresses } from "./svg-rules.js";
 
 const svg = (body: string, attributes = "") =>
@@ -50,9 +50,14 @@ describe("whether an SVG is clean", () => {
 
 describe("an SVG's nesting", () => {
   it("is read only as deep as drawings go, and answers false past that rather than failing", () => {
-    const nested = (depth: number) => svg(`${"<g>".repeat(depth)}<rect width="1" height="1"/>${"</g>".repeat(depth)}`);
-    expect(isCleanSvg(nested(255))).toBe(true);
-    expect(isCleanSvg(nested(256))).toBe(false);
+    // The svg element, then `depth` groups, then a shape, self-closing or not.
+    const nested = (depth: number, shape = '<rect width="1" height="1"/>') =>
+      svg(`${"<g>".repeat(depth)}${shape}${"</g>".repeat(depth)}`);
+    const closed = '<rect width="1" height="1"></rect>';
+    expect(isCleanSvg(nested(MAX_SVG_DEPTH - 2))).toBe(true);
+    expect(isCleanSvg(nested(MAX_SVG_DEPTH - 2, closed))).toBe(true);
+    expect(isCleanSvg(nested(MAX_SVG_DEPTH - 1))).toBe(false);
+    expect(isCleanSvg(nested(MAX_SVG_DEPTH - 1, closed))).toBe(false);
     expect(isCleanSvg(nested(20_000))).toBe(false);
     // Many shapes side by side, closed or self-closing, nest no deeper.
     expect(isCleanSvg(svg('<g><rect width="1" height="1"/></g>'.repeat(5_000)))).toBe(true);
