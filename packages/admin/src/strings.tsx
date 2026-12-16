@@ -2076,6 +2076,8 @@ export const defaultStrings = {
   "export.note.noPages":
     "Collections without pages of their own aren't in the file, since WordPress's posts each have a page: {collections}.",
   "export.note.hidden": "Hidden by their schedule, so they're drafts in the file: {items}.",
+  "export.note.members":
+    "For members only, so they're private in the file, which only the WordPress site's editors and administrators can read, or drafts while they wait to be shown, and menu links to them are left out: {items}.",
   "export.note.redirects": "Redirects aren't in the file, since WordPress needs a plugin for them: {count}.",
   "export.note.noAddress":
     "The site has no address yet, so WordPress can't copy its media. Set it on the General tab, then download the file again.",

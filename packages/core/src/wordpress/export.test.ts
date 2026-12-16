@@ -304,6 +304,66 @@ describe("WordPress export files", () => {
     expect(wordPressExportName(content)).toBe("st-brendan-s.wordpress.xml");
   });
 
+  it("writes members' pages and items as private, or drafts while they wait, leaves menu links to them out, and says so", async () => {
+    const files = {
+      ...FILES,
+      "content/menus.json": json({
+        version: 1,
+        menus: {
+          main: [
+            { label: "Home", href: "/" },
+            {
+              label: "Council",
+              href: "/parish-council",
+              children: [{ label: "Staff", href: "/about/staff" }],
+            },
+            { label: "April", href: "/minutes/april" },
+          ],
+        },
+      }),
+      "content/pages/parish-council.json": json({
+        version: 1,
+        data: { root: { props: { title: "Parish council", visibility: "members" } } },
+      }),
+      "content/collections/minutes/_collection.json": json({
+        version: 1,
+        name: "Minutes",
+        entryName: "Minutes",
+        path: "/minutes/{slug}",
+        visibility: "members",
+        fields: [{ name: "title", label: "Title", type: "text" }],
+      }),
+      "content/collections/minutes/march.json": json({ version: 1, fields: { title: "March meeting" } }),
+      "content/collections/minutes/april.json": json({
+        version: 1,
+        showFrom: "2026-11-29T08:00",
+        fields: { title: "April meeting" },
+      }),
+    };
+    const content = await loadSiteContent(source(files));
+    const result = wordPressExport(content, { mediaFiles: MEDIA, now: NOW });
+    const statusOf = (title: string) =>
+      result.xml
+        .split("<item>")
+        .find((item) => item.includes(`<title><![CDATA[${title}]]></title>`))
+        ?.match(/<wp:status><!\[CDATA\[(\w+)\]\]><\/wp:status>/)?.[1];
+    expect(statusOf("Parish council")).toBe("private");
+    expect(statusOf("March meeting")).toBe("private");
+    // WordPress can't schedule a private post, so one waiting to be shown is a draft until then.
+    expect(statusOf("April meeting")).toBe("draft");
+    expect(statusOf("About")).toBe("publish");
+    // Menu links to them are left out, and a link under one moves to the top.
+    const menu = readWordPressExport(result.xml).menus?.[0];
+    expect(menu?.items.map((item) => [item.label, item.parent])).toEqual([
+      ["Home", 0],
+      ["Staff", 0],
+    ]);
+    expect(result.notes).toContainEqual({
+      kind: "members",
+      items: expect.arrayContaining(["Parish council", "March meeting", "April meeting"]),
+    });
+  });
+
   it("writes a heading's alignment only from the ones it knows, and names files with a stray % in their address", async () => {
     const content = await loadSiteContent(
       source({
