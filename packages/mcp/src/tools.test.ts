@@ -691,6 +691,9 @@ describe("changing a site", () => {
       // In other letters, which a repository checked out on Windows or macOS reads as the same files.
       ["content/CODE/head.html", [{ path: "content/CODE/head.html", content: "<script></script>" }]],
       ["content/Media-storage.json", [{ path: "content/Media-storage.json", content: '{"version":1}' }]],
+      ["content/\u017ftyles/custom.css", [{ path: "content/\u017ftyles/custom.css", content: "body{}" }]],
+      // Only Site Settings as Goodfellow names them are Claude's to change, so the change is clearly refused.
+      ["content/Site.json", [{ path: "content/Site.json", content: JSON.stringify(site) }]],
       ["content/permissions.json", [{ path: "content/permissions.json", content: '{"version":1,"editors":{}}' }]],
       [
         "content/site.json",

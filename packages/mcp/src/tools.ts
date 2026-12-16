@@ -49,6 +49,7 @@ import {
   ownersOnlyFields,
   pageFileChange,
   pageFileToPath,
+  pathKey,
   publishProblems,
   RateLimitError,
   REDIRECTS_FILE,
@@ -511,9 +512,14 @@ export function registerTools(server: McpServer, context: ConnectorContext): voi
     const refused = new Set<string>();
     for (const change of changes) {
       const { path } = change;
-      if (!isContentPath(path) || path.toLowerCase() === MEDIA_STORAGE_FILE) refused.add(path);
-      else if (path === SITE_FILE) {
-        if (!("content" in change) || !onlyClaudesSettings(await read(path), change.content)) refused.add(path);
+      // Other spellings of an owners' file, as Windows and macOS read them, are that file (`pathKey()`): only
+      // Goodfellow's own spelling of Site Settings and redirects is Claude's to change.
+      const key = pathKey(path);
+      if (!isContentPath(path) || key === MEDIA_STORAGE_FILE) refused.add(path);
+      else if (key === SITE_FILE) {
+        if (path !== SITE_FILE || !("content" in change) || !onlyClaudesSettings(await read(path), change.content)) {
+          refused.add(path);
+        }
       } else if (isSettingsPath(path) && path !== REDIRECTS_FILE) refused.add(path);
     }
     // Templates' blocks, which have every block, those only templates may have included: a synced block can place

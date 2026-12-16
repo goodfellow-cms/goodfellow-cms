@@ -8,7 +8,7 @@
  * lost that the receiving site can show.
  */
 
-import { isSettingsPath } from "./app-api.js";
+import { isSettingsPath, pathKey } from "./app-api.js";
 import { mediaFileChange } from "./content/changes.js";
 import type { Collection } from "./content/collections.js";
 import { mediaDetailsOf } from "./content/credits.js";
@@ -311,6 +311,8 @@ export type SiteImportNote =
   | { kind: "collection-differs"; collections: string[] }
   /** Media files left out, too large to copy. */
   | { kind: "uncopied"; files: string[] }
+  /** Files named as Goodfellow's in other letters or spellings, as another system wrote them, left out. */
+  | { kind: "other-spelling"; files: string[] }
   /** Media the export's storage keeps, which isn't in it: content links to where it's kept. */
   | { kind: "stored-media"; count: number; merged: boolean }
   /** The export's other languages, added to the site so its pages in them load. */
@@ -538,7 +540,7 @@ export async function planSiteImport(
   // Letter case aside, since a repository checked out on Windows or macOS reads `content/Permissions.json` as
   // `content/permissions.json`.
   const neverImported = new Set<string>(NEVER_IMPORTED);
-  const never = { has: (path: string) => neverImported.has(path.toLowerCase()) };
+  const never = { has: (path: string) => neverImported.has(pathKey(path)) };
   const read = (path: string): string | undefined => {
     if (!exported.has(path) || never.has(path)) return undefined;
     const text = files.read(path);
@@ -923,9 +925,16 @@ export async function planSiteImport(
     path.startsWith(`${SYNCED_BLOCKS_DIR}/`) ||
     path.startsWith(`${CONTENT_DIR}/layout/`) ||
     settingsFiles.includes(path);
-  // Owners' settings come only with them, above, and a file named as one handled above in other letters, such as
-  // `content/CODE/head.html`, is that file where the repository is checked out on Windows or macOS.
-  const known = (path: string) => handled(path) || handled(path.toLowerCase()) || isSettingsPath(path);
+  // Owners' settings come only with them, above. A file named as one handled above in another spelling, such as
+  // `content/Collections/news/a.json`, is that file where the repository is checked out on Windows or macOS
+  // (`pathKey()`), so it isn't brought in as a file of its own, and the notes list it.
+  const otherSpelling: string[] = [];
+  const known = (path: string) => {
+    if (handled(path) || isSettingsPath(path)) return true;
+    if (!handled(pathKey(path))) return false;
+    otherSpelling.push(path);
+    return true;
+  };
   for (const path of [...exported].filter((file) => file.startsWith(`${CONTENT_DIR}/`) && !known(file))) {
     if (!replace && siteFiles.has(path)) continue;
     const text = read(path);
@@ -961,6 +970,7 @@ export async function planSiteImport(
   if (taken.length > 0) notes.push({ kind: "taken", items: taken });
   if (differing.length > 0) notes.push({ kind: "collection-differs", collections: differing });
   if (notCopied.length > 0) notes.push({ kind: "uncopied", files: notCopied });
+  if (otherSpelling.length > 0) notes.push({ kind: "other-spelling", files: otherSpelling.sort() });
   try {
     const text = files.read(INSTALLED_PLUGINS_FILE);
     const plugins = text === undefined ? [] : Object.keys((JSON.parse(text) as { plugins?: object }).plugins ?? {});
