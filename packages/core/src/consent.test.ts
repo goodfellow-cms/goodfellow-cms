@@ -359,6 +359,19 @@ describe("held-back head code", () => {
     }
   });
 
+  it("holds back a link by any copy of its href, its imagesrcset, and a refresh by any copy of http-equiv", () => {
+    const held = (html: string) => isHeldHeadElement(parseHeadCode(html)[0] as HeadElement, "https://example.org");
+    expect(held('<link rel="stylesheet" href="/a.css" href="https://tracker.example/a.css">')).toBe(true);
+    expect(held('<link rel="stylesheet" href="https://tracker.example/a.css" href="/a.css">')).toBe(true);
+    expect(
+      held('<link rel="preload" as="image" href="/a.png" imagesrcset="/a.png 1x, https://tracker.example/b.png 2x">'),
+    ).toBe(true);
+    expect(held('<link rel="preload" as="image" href="/a.png" imagesrcset="/a.png 1x, /b.png 2x">')).toBe(false);
+    expect(held('<meta http-equiv="content-type" http-equiv="refresh" content="0;url=https://tracker.example">')).toBe(
+      true,
+    );
+  });
+
   it("holds back styles that load from other sites, a base, and a refresh", () => {
     const held = (html: string) => isHeldHeadElement(parseHeadCode(html)[0] as HeadElement, "https://example.org");
     expect(held("<style>@import url(https://tracker.example.com/a.css);</style>")).toBe(true);

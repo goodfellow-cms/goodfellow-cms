@@ -17,6 +17,14 @@ describe("withoutCssComments", () => {
     expect(withoutCssComments("a{b:myurl(/*);c:1*/)}")).toBe("a{b:myurl()}");
   });
 
+  it("reads a url( ending a longer name as that function's, so an image-set() inside it is still read", () => {
+    const css = 'a{background:xurl(image-set("https://tracker.example/x.png" 1x))}';
+    expect(cssImageSetStrings(css)).toEqual(["https://tracker.example/x.png"]);
+    expect(themeCssLoads(css)).toContain("https://tracker.example/x.png");
+    // A url( at a name's start is still one.
+    expect(cssImageSetStrings('a{background:url(image-set("x" 1x))}')).toEqual([]);
+  });
+
   it("carries a string over an escaped CR LF, as one line break", () => {
     const css = 'a{content:"/*"} b{content:"\\\r\n*/*"} c{background:url(https://tracker.example/x)} d{content:"*/"}';
     expect(withoutCssComments(css)).toBe(css);

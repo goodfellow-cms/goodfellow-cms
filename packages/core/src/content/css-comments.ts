@@ -146,6 +146,15 @@ function codePoint(hex: string): string {
 }
 
 /**
+ * Whether the character before `at` in CSS continues a name (a letter, digit, `-`, `_`, or any non-ASCII character),
+ * so that a `url(` starting at `at` is the end of a longer function's name, such as `xurl(`, which loads nothing and
+ * whose parentheses hold CSS like any other function's.
+ */
+export function continuesCssName(text: string, at: number): boolean {
+  return at > 0 && /[\w\u0080-\uffff-]/.test(text.charAt(at - 1));
+}
+
+/**
  * The strings `image-set()` (and `-webkit-image-set()`) loads, which it reads
  * as addresses without a `url(`. Strings inside its own functions, such as
  * `type("image/avif")`, aren't addresses, and `url()`s are read elsewhere;
@@ -154,7 +163,8 @@ function codePoint(hex: string): string {
  * quote or at a line break) or an escape is passed over whole, so
  * `content: "image-set("` opens nothing, an unquoted `url(…)` is one token to
  * its `)`, quotes and all, and an escaped parenthesis, as in `url(a\(b)`,
- * opens and closes nothing. Reading never goes back, and a pattern is tried
+ * opens and closes nothing. A `url(` at the end of a longer name, as in
+ * `xurl(`, isn't one (`continuesCssName()`). Reading never goes back, and a pattern is tried
  * only at a letter that could start one, so the time it takes grows with the
  * CSS's length alone.
  */
@@ -201,7 +211,7 @@ export function cssImageSetStrings(text: string): string[] {
       continue;
     }
     const letter = char.toLowerCase();
-    const afterUrl = letter === "u" ? matchAt(url, at) : undefined;
+    const afterUrl = letter === "u" && !continuesCssName(text, at) ? matchAt(url, at) : undefined;
     if (afterUrl !== undefined) {
       // An unquoted address is one token to its ")".
       let end = afterUrl;

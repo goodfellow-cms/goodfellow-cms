@@ -23,6 +23,41 @@ export const THEME_COLORS = [
 
 export type ThemeColor = (typeof THEME_COLORS)[number];
 
+/** The functions a color may use, by name, which load nothing; `""` is plain parentheses, as in `calc((1 + 2) * 3)`. */
+const COLOR_FUNCTIONS = new Set([
+  "",
+  "rgb",
+  "rgba",
+  "hsl",
+  "hsla",
+  "hwb",
+  "lab",
+  "lch",
+  "oklab",
+  "oklch",
+  "color",
+  "color-mix",
+  "light-dark",
+  "calc",
+  "min",
+  "max",
+  "clamp",
+  "var",
+]);
+
+/** Whether every function in a color is one of `COLOR_FUNCTIONS`, read in one pass. */
+function onlyColorFunctions(value: string): boolean {
+  let name = "";
+  for (const char of value.toLowerCase()) {
+    if (char === "(") {
+      if (!COLOR_FUNCTIONS.has(name)) return false;
+      name = "";
+    } else if (/[a-z-]/.test(char)) name += char;
+    else name = "";
+  }
+  return true;
+}
+
 /**
  * A CSS color such as `#1e3a8a`, `rgb(30 58 138)` or `oklch(0.4 0.1 260)`.
  * Restricted to characters colors actually use, so a value can't break out of
@@ -35,7 +70,9 @@ const cssColor = z
   .regex(
     /^\s*(#[0-9a-fA-F]{3,8}|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\([^()]*(\([^()]*\)[^()]*)*\)|[a-zA-Z]+)\s*$/,
     "must be a CSS color, such as #1e3a8a or rgb(30 58 138)",
-  );
+  )
+  // The pattern lets a color function hold others, so `color-mix()` takes `rgb()`; none of them may be `url()`.
+  .refine(onlyColorFunctions, "must be a CSS color, such as #1e3a8a or rgb(30 58 138)");
 
 /** A Google Fonts family name, such as `Inter` or `Cinzel Decorative`. */
 const fontFamily = z.string().regex(/^[a-zA-Z0-9 ]{1,60}$/, "must be a font name, such as Inter or Cinzel Decorative");
