@@ -16,6 +16,8 @@ describe("whether an SVG is clean", () => {
     expect(isCleanSvg(svg("<style><![CDATA[.a{fill:red}]]></style><g/>"))).toBe(true);
     expect(isCleanSvg(`<?xml version="1.0" encoding="UTF-8"?>${svg("<g/>")}`)).toBe(true);
     expect(isCleanSvg(`<?xml version='1.0' encoding='utf8'?>${svg("<g/>")}`)).toBe(true);
+    // Any of UTF-8's names that browsers know.
+    expect(isCleanSvg(`<?xml version="1.0" encoding="unicode-1-1-utf-8"?>${svg("<g/>")}`)).toBe(true);
   });
 
   it("is false of a file a browser could read in another encoding than the check's UTF-8", () => {
@@ -43,7 +45,7 @@ describe("whether an SVG is clean", () => {
       "<style>.a{background:\\75 rl(https://tracker.example/d.png)}</style>",
       '<animate attributeName="href" to="javascript:alert(1)"/>',
       '<animate attributeName="a:href" to="https://tracker.example/"/>',
-      '<set attributeName="a:onclick" to="alert(1)"/>',
+      '<animate attributeName="a:onclick" to="alert(1)"/>',
       "<!-- a comment -->",
       '<?xml-stylesheet href="https://evil.example/x.xsl"?>',
     ]) {

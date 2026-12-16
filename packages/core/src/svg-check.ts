@@ -81,11 +81,21 @@ function textOf(node: AnyNode): string {
   return "children" in node ? (node.children as AnyNode[]).map(textOf).join("") : "";
 }
 
+/** The names the Encoding Standard gives UTF-8, which browsers read a declared encoding by. */
+const UTF8_LABELS = new Set([
+  "unicode-1-1-utf-8",
+  "unicode11utf8",
+  "unicode20utf8",
+  "utf-8",
+  "utf8",
+  "x-unicode20utf8",
+]);
+
 /** Whether an XML declaration names UTF-8 as its encoding, or no encoding, which XML reads as UTF-8. */
 function declaresUtf8(declaration: string): boolean {
   if (!/\bencoding\b/i.test(declaration)) return true;
   const encoding = /\bencoding\s*=\s*(["'])([^"']*)\1/i.exec(declaration)?.[2];
-  return encoding !== undefined && /^utf-?8$/i.test(encoding.trim());
+  return encoding !== undefined && UTF8_LABELS.has(encoding.trim().toLowerCase());
 }
 
 /**

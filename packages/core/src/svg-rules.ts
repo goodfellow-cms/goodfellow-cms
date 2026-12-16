@@ -163,7 +163,7 @@ export function keepsSvgElement(localName: string, animates: string | null): boo
   if (localName.startsWith("animate")) {
     const name = normalizedSvgValue(animates ?? "");
     const local = name.slice(name.lastIndexOf(":") + 1);
-    if (isLink(name) || local === "href" || local.startsWith("on")) return false;
+    if (local === "href" || local.startsWith("on")) return false;
   }
   return true;
 }
