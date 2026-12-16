@@ -333,6 +333,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      # Whether this release builds a demo, so the deploy job knows whether one must be there to add.
+      demo: ${{ steps.made.outputs.demo }}
     env:
       REUSED: ${{ needs.check.outputs.reused }}
     steps:
@@ -381,7 +384,22 @@ jobs:
       - if: hashFiles('docs/scripts/screenshots.mjs') != ''
         run: node scripts/screenshots.mjs dist "" "$RUNNER_TEMP/sign-in-preview"
         working-directory: docs
-      # Only the demo's folder and the screenshots; releases from before the demo have neither.
+      # Both folders, even where a release makes only one, so the artifact keeps them as folders. upload-artifact
+      # stores a link as the file it leads to, so the deploy job couldn't tell one from a file: none may go up.
+      - name: Check what it made
+        id: made
+        working-directory: docs
+        run: |
+          mkdir -p dist/demo dist/screenshots
+          links=$(find dist/demo dist/screenshots -type l)
+          if [ -n "$links" ]; then
+            echo "::error::The demo job left links, which would publish what they lead to:"
+            echo "$links"
+            exit 1
+          fi
+          if [ -f scripts/demo.mjs ]; then echo "demo=true" >> "$GITHUB_OUTPUT"; fi
+      # Only the demo's folder and the screenshots; releases from before the demo have neither, and one that has a
+      # demo must leave it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-demo
@@ -389,7 +407,7 @@ jobs:
             docs/dist/demo/
             docs/dist/screenshots/
           retention-days: 1
-          if-no-files-found: ignore
+          if-no-files-found: ${{ steps.made.outputs.demo == 'true' && 'error' || 'ignore' }}
 
   deploy:
     # Uploads what the build job built to Cloudflare Pages, running none of its code.
@@ -441,19 +459,29 @@ jobs:
         run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name docs --dir "$RUNNER_TEMP/docs"
       # The demo job installed packages from npm with no lockfile, so only its demo folder and its screenshots, as
       # pictures, go live, never anything else it left: the docs and the Claude extension are the build job's.
+      # The demo job checked that it left no links, which the artifact would have stored as the files they lead to.
       - name: Add the demo and the screenshots
         env:
           GH_TOKEN: ${{ github.token }}
+          DEMO: ${{ needs.demo.outputs.demo }}
         run: |
-          made="$RUNNER_TEMP/demo"
-          if ! gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name docs-demo --dir "$made"; then
+          if [ "$DEMO" != true ]; then
             echo "::notice::There's no demo to add: releases from before it don't build one."
             exit 0
           fi
+          # A release with a demo must have it, or the docs would go live without it, so a failed download stops here.
+          made="$RUNNER_TEMP/demo"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name docs-demo --dir "$made"
           unexpected=$(
             find "$made" -mindepth 1 -maxdepth 1 ! \( -type d \( -name demo -o -name screenshots \) \)
-            find "$made" -type l
-            if [ -d "$made/screenshots" ]; then find "$made/screenshots" -mindepth 1 ! \( -type f -name '*.png' \); fi
+            if [ -d "$made/screenshots" ]; then
+              find "$made/screenshots" -mindepth 1 ! \( -type f -name '*.png' \)
+              # Pictures by what they hold, not only their names.
+              find "$made/screenshots" -type f -name '*.png' -exec sh -c '
+                for file; do
+                  [ "$(head -c 8 "$file" | od -An -tx1 | tr -d " \n")" = 89504e470d0a1a0a ] || echo "$file"
+                done' sh {} +
+            fi
           )
           if [ -n "$unexpected" ]; then
             echo "::error::The demo job left more than the demo and its screenshots:"
