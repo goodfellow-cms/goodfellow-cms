@@ -323,6 +323,15 @@ describe("redirectsFollowMoves", () => {
     expect(await follows(site, "not JSON", changes)).toBe(false);
   });
 
+  it("refuses a redirect from an address a folder's page has on the site", async () => {
+    const folders = { ...site, "content/pages/events/index.json": page };
+    const changes = await moving(folders, [["/about", "/about-us"]]);
+    const redirects = [...JSON.parse(redirectsIn(changes) ?? "{}").redirects, { from: "/events", to: "/about-us" }];
+    const after = file(redirects, "Moved to {page}. ");
+    expect(await follows(folders, after, withRedirects(changes, after))).toBe(false);
+    expect(await follows(site, after, withRedirects(changes, after))).toBe(true);
+  });
+
   it("refuses redirects for pages the draft only deletes or changes", async () => {
     const changes: FileChange[] = [
       { path: "content/pages/news.json", delete: true },

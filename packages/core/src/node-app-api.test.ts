@@ -1119,6 +1119,13 @@ describe("isSettingsPath", () => {
       "content/code /head.html",
       "content/code. . /head.html",
       "\uff4cib/utils.ts",
+      // A stream of the file, characters macOS passes over, and short names Windows gives long ones.
+      "content/site.json::$DATA",
+      "content/code:x/head.html",
+      "content/st\u200cyles/custom.css",
+      "co\ufeffntent/code/head.html",
+      "CONTEN~1/code/head.html",
+      "content/SITE~1.JSO",
     ]) {
       expect(isSettingsPath(path), path).toBe(true);
     }

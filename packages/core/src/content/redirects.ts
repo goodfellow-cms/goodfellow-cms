@@ -232,6 +232,7 @@ export async function redirectsFollowMoves(
   const left = new Set<string>();
   const kept = new Set<string>();
   const took = new Set<string>();
+  const written: Array<{ path: string; file: string }> = [];
   for (const change of changes) {
     if (!change.path.startsWith(`${PAGES_DIR}/`) || !change.path.endsWith(".json")) continue;
     let path: string;
@@ -243,9 +244,14 @@ export async function redirectsFollowMoves(
     if ("delete" in change) left.add(path);
     else {
       kept.add(path);
-      if (!(await published(change.path))) took.add(path);
+      written.push({ path, file: change.path });
     }
   }
+  // Looked up together, since a move can change many pages' links, and each is a read from the git host.
+  const onSite = await Promise.all(written.map(({ file }) => published(file)));
+  written.forEach(({ path }, at) => {
+    if (!onSite[at]) took.add(path);
+  });
 
   // Each moved page's addresses, by where it is now: the one it had on the site, and any it had only in the draft.
   const moves = new Map<string, { from: string[]; had: string[] }>();
@@ -263,9 +269,10 @@ export async function redirectsFollowMoves(
       move.from.push(from);
       continue;
     }
-    // An address a page had only in the draft: no page there on the site, or now.
+    // An address a page had only in the draft: no page there on the site, as a file or a folder's page, or now.
     const file = fileOf(from);
     if (!file || kept.has(from) || (await published(file))) return false;
+    if (from !== "/" && (await published(file.replace(/\.json$/, "/index.json")))) return false;
     move.had.push(from);
   }
   const movedTo = new Map<string, string>();

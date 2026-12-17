@@ -930,6 +930,12 @@ export async function planSiteImport(
   // (`pathKey()`), so it isn't brought in as a file of its own, and the notes list it.
   const otherSpelling: string[] = [];
   const known = (path: string) => {
+    // An owners' file or one never imported, in another spelling, is left out like the rest.
+    const settings = isSettingsPath(path) && !handled(path);
+    if (settings || (never.has(path) && pathKey(path) !== path)) {
+      otherSpelling.push(path);
+      return true;
+    }
     if (handled(path) || isSettingsPath(path)) return true;
     if (!handled(pathKey(path))) return false;
     otherSpelling.push(path);

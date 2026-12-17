@@ -174,7 +174,11 @@ describe("planSiteImport, adding", () => {
       "content/Site.json": json({ version: 1, title: "St. Brendan" }),
       "content/notes.json": json({ version: 1 }),
     };
-    const { after } = await plan(SITE, { ...exported });
+    const { after, result } = await plan(SITE, { ...exported });
+    expect(result.notes).toContainEqual({
+      kind: "other-spelling",
+      files: ["content/CODE/head.html", "content/Permissions.json", "content/Site.json"],
+    });
     expect(after["content/Permissions.json"]).toBeUndefined();
     expect(after["content/CODE/head.html"]).toBeUndefined();
     expect(after["content/Site.json"]).toBeUndefined();

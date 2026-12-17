@@ -297,7 +297,12 @@ describe("pictureProxy", () => {
       const host = new URL(address).hostname;
       const refusal = pictureProxy(new URL(address), { lookup: async () => [...at] });
       await expect(refusal, address).rejects.toThrow(ToolError);
-      await expect(refusal, address).rejects.toThrow(`There's no picture: ${host} leads to this computer`);
+      const loopbackName = host === "localhost" || host.endsWith(".localhost");
+      await expect(refusal, address).rejects.toThrow(
+        loopbackName
+          ? `There's no picture: ${host} is a name for this computer, but it leads to an address that isn't this computer's.`
+          : `There's no picture: ${host} leads to this computer`,
+      );
     }
     for (const [address, at] of [
       ["https://parish.example/", ["93.184.215.14"]],

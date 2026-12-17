@@ -122,6 +122,11 @@ export async function pictureProxy(site: URL, options: PictureProxyOptions = {})
     ? (address: string) => isLoopbackHost(asHost(address))
     : (address: string) => !isPrivateHost(asHost(address));
   if (!siteAddresses.every(allowed)) {
+    if (isLoopbackHost(site.hostname)) {
+      throw new ToolError(
+        `There's no picture: ${site.hostname} is a name for this computer, but it leads to an address that isn't this computer's. Picture the site at localhost or 127.0.0.1 instead.`,
+      );
+    }
     throw new ToolError(
       `There's no picture: ${site.hostname} leads to this computer or a private network, which pictures never show. A site on this computer can be pictured at a localhost address, such as its development server's.`,
     );
