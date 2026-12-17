@@ -1,5 +1,5 @@
 import { Marked, type Token, type Tokens } from "marked";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { Lexer, parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { isExternalLink, isSafeUrl, NEW_TAB } from "../external-links.js";
 
 export { isSafeUrl };
@@ -24,6 +24,23 @@ import { withoutTags } from "./tags.js";
 /** Front matter between two lines of `---`, each a whole line, so `title: Foo ---` never ends it. */
 const FRONT_MATTER = /^---\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
+/** The most anchors (`&`) and aliases (`*`) front matter may use; the YAML library reads many slowly. */
+export const MAX_FRONT_MATTER_ANCHORS = 100;
+
+/**
+ * Front matter's YAML, read only where it has no more than `MAX_FRONT_MATTER_ANCHORS` anchors and aliases, counted from
+ * its tokens so a string or comment that holds `&` or `*` doesn't count. Throws, as the YAML library does, otherwise.
+ */
+export function parseFrontMatter(yaml: string): unknown {
+  let marks = 0;
+  for (const token of new Lexer().lex(yaml)) {
+    if ((token.startsWith("&") || token.startsWith("*")) && ++marks > MAX_FRONT_MATTER_ANCHORS) {
+      throw new Error(`it uses more than ${MAX_FRONT_MATTER_ANCHORS} anchors (&) and aliases (*)`);
+    }
+  }
+  return parseYaml(yaml);
+}
+
 /**
  * Reads a Markdown entry into the same shape as a JSON entry, `{ version, fields }`,
  * with the body under `body`. Throws with a plain message if the file can't be read.
@@ -33,7 +50,7 @@ export function parseMarkdownEntry(text: string, body: string): Record<string, u
   if (!match) throw new Error('must start with front matter: a line "---", the fields, then another "---".');
   let front: unknown;
   try {
-    front = parseYaml(match[1] ?? "") ?? {};
+    front = parseFrontMatter(match[1] ?? "") ?? {};
   } catch (error) {
     throw new Error(`has front matter that isn't valid YAML (${(error as Error).message.split("\n")[0]}).`);
   }

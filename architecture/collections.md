@@ -27,13 +27,14 @@ Detailed reference for collections, sourced collections, synced blocks, calendar
 - **Rich text from entries** is rendered through a hidden `richtext` field that `resolveData` fills in, so it's cleaned
   like any other rich text (see Puck's Rich text). Never render an entry's HTML directly.
 - **Markdown items:** a collection with `markdown: { body }` stores items as `<slug>.md`, the body field as the Markdown
-  and the other fields as YAML front matter (`parseMarkdownEntry()` and `serializeMarkdownEntry()`; the admin panel
-  writes them through `entryFileChange()`, and `collectionSettingsChanges()` converts every item when the setting
-  changes). The loaded body is Markdown, not HTML. Entry field renders it with `markdownParts()` rather than Puck's rich
-  text, which would drop tables, heading ids, and highlighted code; `markdownToHtml()` is safe by construction (HTML is
-  escaped, and only `isSafeUrl()` addresses are kept), so its output is the one entry HTML rendered directly. The
-  formatted editor's HTML goes back to Markdown with `editedMarkdown()`, which keeps the original when only its spelling
-  would change, and Markdown that `canFormatMarkdown()` rejects is edited as Markdown only.
+  and the other fields as YAML front matter (`parseMarkdownEntry()` and `serializeMarkdownEntry()`, which read none with
+  more than `MAX_FRONT_MATTER_ANCHORS` anchors and aliases, `parseFrontMatter()`, as the Markdown import doesn't either;
+  the admin panel writes them through `entryFileChange()`, and `collectionSettingsChanges()` converts every item when
+  the setting changes). The loaded body is Markdown, not HTML. Entry field renders it with `markdownParts()` rather than
+  Puck's rich text, which would drop tables, heading ids, and highlighted code; `markdownToHtml()` is safe by
+  construction (HTML is escaped, and only `isSafeUrl()` addresses are kept), so its output is the one entry HTML
+  rendered directly. The formatted editor's HTML goes back to Markdown with `editedMarkdown()`, which keeps the original
+  when only its spelling would change, and Markdown that `canFormatMarkdown()` rejects is edited as Markdown only.
 - **More field types:** `yesno` (`true`, or nothing: `isEmptyValue(false)`), `item` (an item's name, or names with
   `multiple`, of the `collection` it names; `linkedItems()`), `images` (addresses, `imagesOf()`), `file` (an address)
   and `group` (rows of `GROUP_FIELD_TYPES` fields, at most `MAX_GROUP_FIELDS`, `groupRows()`). `entryFileChange()`
@@ -217,8 +218,12 @@ Detailed reference for collections, sourced collections, synced blocks, calendar
   `readCalendar()` reads feeds with ical.js, which follows their repeats, `EXDATE`, `RDATE`, `RECURRENCE-ID`, and
   `DURATION`; it adds a `VTIMEZONE` from `Intl` for zones a feed names but doesn't describe, leaves out cancellations,
   and moves times into the site's zone. ical.js moves a yearly February 29 to March 1 in other years, so `repeatRule()`
-  and `keepLeapDay()` spell such rules out (`BYMONTH=2;BYMONTHDAY=29`). A feed that can't be read leaves the page
-  without it, with a warning.
+  and `keepLeapDay()` spell such rules out (`BYMONTH=2;BYMONTHDAY=29`). It follows no more than `MAX_FEED_STEPS` repeats
+  from one file, events that don't repeat first, then repeating ones by `repeatCost()`, cheapest first, and keeps its
+  earliest `MAX_FEED_OCCURRENCES` occurrences, and `fetchFeed()` keeps up to `FEED_CACHE_SIZE` feeds for
+  `FEED_CACHE_MS`. Each event is made with no exceptions given, since ical.js would otherwise look through the whole
+  calendar for each one, and a changed occurrence goes only to the first repeating event with its UID. A feed that
+  can't be read leaves the page without it, with a warning.
 - **The admin panel** edits events with `EventField` (`event-field.tsx`), which the AI assistant fills in through the
   `event` hint (`AiFieldHint`): `start` and `end`, checked with `eventValueProblem()`, while `toValues()` keeps the
   event's `repeat`, or the whole event where the new times don't fit it. New collections can start from
