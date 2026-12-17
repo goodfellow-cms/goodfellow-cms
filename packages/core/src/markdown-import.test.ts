@@ -215,10 +215,14 @@ describe("planMarkdownImport", () => {
 
   it("keeps a page whose front matter has more anchors and aliases than a page needs, without reading them", async () => {
     const front = Array.from({ length: 101 }, (_, at) => `f${at}: &a${at} x`).join("\n");
-    const files = { "index.md": `---\ntitle: Many\n${front}\n---\n\nHello.\n` };
+    const files = { "anchors.md": `---\ntitle: Many\n${front}\n---\n\nHello.\n` };
     const content = await loadSiteContent(source(STARTER));
     const plan = planMarkdownImport(Object.keys(files), (file) => files[file as keyof typeof files], content);
-    expect(plan.notes).toContainEqual({ kind: "front-matter", files: ["index.md"] });
+    expect(plan.notes).toContainEqual({ kind: "front-matter", files: ["anchors.md"] });
+    expect(plan.summary.pages).toEqual(["/anchors"]);
+    const page = plan.changes.find((change) => change.path === "content/pages/anchors.json");
+    expect(page?.content).toContain("Hello.");
+    expect(json(page?.content).data.root.props.title).toBe("Anchors");
   });
 
   it("leaves the site with no broken links", async () => {
