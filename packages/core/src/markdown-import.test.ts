@@ -221,8 +221,9 @@ describe("planMarkdownImport", () => {
     expect(plan.notes).toContainEqual({ kind: "front-matter", files: ["anchors.md"] });
     expect(plan.summary.pages).toEqual(["/anchors"]);
     const page = plan.changes.find((change) => change.path === "content/pages/anchors.json");
-    expect(page?.content).toContain("Hello.");
-    expect(json(page?.content).data.root.props.title).toBe("Anchors");
+    const text = page && "content" in page ? page.content : undefined;
+    expect(text).toContain("Hello.");
+    expect(json(text).data.root.props.title).toBe("Anchors");
   });
 
   it("leaves the site with no broken links", async () => {
