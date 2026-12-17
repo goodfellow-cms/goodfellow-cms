@@ -173,19 +173,18 @@ CodeRabbit, and Claude's review workflow. See [AGENTS.md](../AGENTS.md) for the 
 
 ## Review rounds
 
-CodeRabbit reviews at most one push per hour per repository, so every extra round costs at least an hour. In pull
-requests #333, #337, and #402, the first review's findings were spread across many files and fixed in one round; most
-of the later rounds came from one fix each that was patched again and again, each patch adding a new mechanism with
-failures of its own for the next review to find. These rules keep that from happening.
+CodeRabbit reviews at most one push per hour per repository, so every extra round costs at least an hour. A first
+review's findings are usually spread across many files and fixed in one round; long reviews come from one fix that is
+patched again and again, each patch adding a new mechanism with failures of its own for the next review to find. These
+rules keep that from happening.
 
 - **Scope is fixed once review starts.** Add no unrelated change to a pull request in review: no dependency update,
   other fix, or merge of another branch (merging `master` to keep up is fine). Each one is new code for the next review
-  and can cost a round of its own, as a Vite update added during #402's review did. Open another pull request instead.
+  and can cost a round of its own. Open another pull request instead.
 - **Stop patching after the second mechanism.** If fixing a finding needs a second new mechanism on top of the first (a
   lock and then its renewal, a marker and then recovery when writing it fails), stop. Look for a design that removes
   the whole class of failure, such as state that becomes useless instead of state that has to be cleaned up, or move
-  that fix to a pull request of its own so it doesn't hold up the rest. #337's invitation lock and #333's cross-tab
-  draft clearing each took four or more rounds this way.
+  that fix to a pull request of its own so it doesn't hold up the rest.
 - **Fix by severity, not by likelihood.** Security and privacy findings, and ones that lose or corrupt data, get a real
   fix however unlikely they are. For other functionality, a finding that needs two independent failures at once or an
   unusual delay (a full browser storage and an aborted transaction, a response slower than a lock's lifetime) can be
@@ -194,12 +193,10 @@ failures of its own for the next review to find. These rules keep that from happ
   security one, nor does "Minor" make it safe to accept.
 - **Check that each test catches its bug.** A test that "fails before the fix" can fail for the wrong reason, or not
   reach the fixed code at all. Undo the fix and confirm the test fails at the step the fix changed, not earlier in a
-  mock or setup; avoid wall-clock timing (use fake timers). Five later findings in those three pull requests were tests
-  that didn't prove what they claimed.
+  mock or setup; avoid wall-clock timing (use fake timers).
 - **One push per round.** Answer every finding, nitpicks and outside-the-diff ones included, then push the round's fixes
   together. CodeRabbit pauses its automatic reviews after a number of reviewed commits
-  (`reviews.auto_review.auto_pause_after_reviewed_commits`), as it did on #333 and #337; `@coderabbitai review` asks
-  again.
+  (`reviews.auto_review.auto_pause_after_reviewed_commits`); `@coderabbitai review` asks again.
 
 ## Local setup and conventions
 
