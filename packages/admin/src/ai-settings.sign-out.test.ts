@@ -74,6 +74,17 @@ describe("AI settings open as a sign-in ends", () => {
     expect(localStorage.getItem("goodfellow.ai.key.openai")).toBeNull();
     expect(sessionStorage.getItem("goodfellow.ai.key.openai")).toBeNull();
 
+    // A key asked for before the keys are forgotten, but applied after, isn't saved either way.
+    for (const remember of [true, false]) {
+      await act(async () => {
+        settings?.[1]({ apiKey: "queued", remember });
+        forgettingAiKeys(() => {})(invalid);
+      });
+      expect(localStorage.getItem("goodfellow.ai.key.openai")).toBeNull();
+      expect(sessionStorage.getItem("goodfellow.ai.key.openai")).toBeNull();
+      expect(settings?.[0].apiKey).toBeUndefined();
+    }
+
     // Whoever signs in next can still type one.
     await act(async () => settings?.[1]({ apiKey: "next", remember: true }));
     expect(localStorage.getItem("goodfellow.ai.key.openai")).toBe("next");

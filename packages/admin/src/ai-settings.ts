@@ -98,20 +98,25 @@ export function useAiSettings(providers: ProviderId[]) {
 
   // A key forgotten while these settings are open goes from them too, so changing Remember can't save it again; a key
   // typed afterwards, such as by whoever signs in next, is kept as usual.
-  const seen = useRef(forgotten);
+  const opened = useRef(forgotten);
   useEffect(() => {
     const drop = () => setState((current) => ({ ...current, apiKey: undefined }));
     forgetting.add(drop);
+    // Keys forgotten between the first render and now went before these settings could hear of it.
+    if (opened.current !== forgotten) drop();
     return () => {
       forgetting.delete(drop);
     };
   }, []);
 
-  const update = useCallback((changes: Partial<AiSettingsState>) => {
+  const update = useCallback((asked: Partial<AiSettingsState>) => {
+    const askedAt = forgotten;
     setState((was) => {
-      // A change asked for before the keys were forgotten, and applied after, doesn't bring the old key back.
-      const current = seen.current === forgotten ? was : { ...was, apiKey: undefined };
-      seen.current = forgotten;
+      // A change asked for before the keys were forgotten, and applied after, neither keeps the old key nor saves the
+      // one it carried.
+      const stale = askedAt !== forgotten;
+      const current = stale ? { ...was, apiKey: undefined } : was;
+      const changes: Partial<AiSettingsState> = stale ? { ...asked, apiKey: undefined } : asked;
       const switching = changes.provider !== undefined && changes.provider !== current.provider;
       const provider = changes.provider ?? current.provider;
       const preferences = loadPreferences();
