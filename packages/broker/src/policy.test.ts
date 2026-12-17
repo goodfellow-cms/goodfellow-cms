@@ -98,6 +98,14 @@ describe("what the broker asks before making a call", () => {
     expect(await decide({ path: "write", args: [withPackage(older)], target }, SITE)).toEqual(refused);
     const scripts = JSON.stringify({ ...JSON.parse(installed), scripts: { build: "node x.js" } });
     expect(await decide({ path: "write", args: [withPackage(scripts)], target }, SITE)).toEqual(refused);
+
+    // A draft that changes only the record's details, published on top of the site as it is.
+    const redated = { ...was, "goodfellow-plugin-guestbook": { ...entry("1.0.0"), installed: "2026-10-26" } };
+    const draft = { changes: async () => [{ path: "plugins/installed/installed.json", content: record(redated) }] };
+    const live = { ...target, user: { login: "maria" } } as unknown as GitBackend;
+    const published = await decide({ path: "draft.publish", args: ["Publish all"], target: draft }, SITE, live);
+    expect(published).toMatchObject({ action: "ask" });
+    expect(published).not.toEqual(refused);
   });
 
   it("asks about a theme installed before it's three days old, naming where it says it was built", async () => {

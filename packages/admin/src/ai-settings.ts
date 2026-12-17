@@ -1,6 +1,6 @@
 import { PROVIDER_IDS, PROVIDERS, type ProviderId, type ProviderSettings } from "@goodfellow-cms/ai";
 import { credentialStorage, type SignInError, type StorageLike } from "@goodfellow-cms/core";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const PREFERENCES_KEY = "goodfellow.ai";
 const keyStorage = (provider: ProviderId) => credentialStorage(`goodfellow.ai.key.${provider}`);
@@ -39,8 +39,15 @@ function savePreferences(preferences: Preferences): void {
   }
 }
 
-/** Removes every saved AI key from this browser, such as when the editor signs out. */
+/** The open AI settings, told when the keys are forgotten so none keeps one to save again. */
+const forgetting = new Set<() => void>();
+/** How many times the keys have been forgotten, so settings opened before can tell theirs is gone. */
+let forgotten = 0;
+
+/** Removes every saved AI key from this browser, such as when the editor signs out, and from the settings open. */
 export function forgetAiKeys(): void {
+  forgotten += 1;
+  for (const drop of forgetting) drop();
   for (const provider of PROVIDER_IDS) keyStorage(provider).clear();
 }
 
@@ -89,8 +96,22 @@ export function useAiSettings(providers: ProviderId[]) {
     };
   });
 
+  // A key forgotten while these settings are open goes from them too, so changing Remember can't save it again; a key
+  // typed afterwards, such as by whoever signs in next, is kept as usual.
+  const seen = useRef(forgotten);
+  useEffect(() => {
+    const drop = () => setState((current) => ({ ...current, apiKey: undefined }));
+    forgetting.add(drop);
+    return () => {
+      forgetting.delete(drop);
+    };
+  }, []);
+
   const update = useCallback((changes: Partial<AiSettingsState>) => {
-    setState((current) => {
+    setState((was) => {
+      // A change asked for before the keys were forgotten, and applied after, doesn't bring the old key back.
+      const current = seen.current === forgotten ? was : { ...was, apiKey: undefined };
+      seen.current = forgotten;
       const switching = changes.provider !== undefined && changes.provider !== current.provider;
       const provider = changes.provider ?? current.provider;
       const preferences = loadPreferences();

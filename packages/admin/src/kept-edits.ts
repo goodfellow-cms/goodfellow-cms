@@ -37,21 +37,22 @@ export interface EditTarget {
 }
 
 /**
- * Where one thing's changes are kept: the site, who's signed in (`person`, their login as the host or the site's server
- * gives it, which keeps its case, so two logins a site's own sign-in tells apart by case stay apart; none where the
- * site has no sign-in), what's edited, and the draft they go into, if any.
+ * Where one thing's changes are kept: the site, what's edited, the draft they go into, if any, and who's signed in
+ * (`person`, their login as the host or the site's server gives it, which keeps its case, so two logins a site's own
+ * sign-in tells apart by case stay apart). Where the site has no sign-in, the key is the one earlier versions wrote, so
+ * changes kept before an update are still offered.
  */
 export function keptEditKey(site: string, target: EditTarget, draft?: string, person?: string): string {
-  return JSON.stringify([
+  const parts = [
     site,
-    person ?? "",
     draft ?? "",
     target.kind,
     target.kind === "template" ? "" : target.path,
     target.collection ?? "",
     target.entry ?? "",
     target.language ?? "",
-  ]);
+  ];
+  return JSON.stringify(person === undefined ? parts : [...parts, person]);
 }
 
 /** A kept value, if it's one this module wrote and isn't past `KEPT_EDIT_DAYS`. */

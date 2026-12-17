@@ -609,8 +609,8 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
    * from the site's `content/permissions.json` at `source`, their limits, so
    * a plugin can hold them to what the admin panel would, such as keeping
    * those limited away from the media library from storing files. Where the
-   * permissions can't be read, an editor's limits allow nothing, so a plugin
-   * never takes them for someone with none.
+   * permissions can't be read, anyone's limits allow nothing, an owner's
+   * included, so a plugin never takes them for someone with none.
    */
   async function pluginEditor(editor: AppEditor, source: () => Promise<ContentSource>): Promise<PluginServerEditor> {
     let limits: EditorLimits | undefined;
@@ -622,7 +622,8 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
       limits = limitsFor(permissions, editor.login);
     } catch (error) {
       onError(error);
-      if (editor.role !== "owner") limits = NO_LIMITS_ALLOWED;
+      // Owners can be limited too, and the write path holds them to it, so they get the same.
+      limits = NO_LIMITS_ALLOWED;
     }
     return {
       login: editor.login,

@@ -29,6 +29,13 @@ describe("keptEditKey", () => {
     expect(keptEditKey("s", page, "draft", "Ana")).toBe(keptEditKey("s", page, "draft", "Ana"));
   });
 
+  it("finds changes kept before an update on a site with no sign-in", () => {
+    const before = JSON.stringify(["s", "draft", "entry", "/news/a", "news", "a", "es"]);
+    expect(
+      keptEditKey("s", { kind: "entry", path: "/news/a", collection: "news", entry: "a", language: "es" }, "draft"),
+    ).toBe(before);
+  });
+
   it("keeps a template's changes whichever item it shows them on", () => {
     expect(keptEditKey("s", { kind: "template", path: "/news/a", collection: "news" })).toBe(
       keptEditKey("s", { kind: "template", path: "/news/b", collection: "news" }),

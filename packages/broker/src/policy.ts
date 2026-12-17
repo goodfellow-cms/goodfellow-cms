@@ -443,7 +443,9 @@ export async function decide(
     // The changes the admin panel asked to publish, where it gave them (`serveBackend()` has made them again), or the draft's.
     const given = (args[1] as { changes?: FileChange[] } | undefined)?.changes;
     const changes = given ?? (await (target as { changes(): Promise<FileChange[]> }).changes());
-    return (await outsideTheirLimits(backend, changes)) ?? questionsFor(changes, siteUrl);
+    // Checked against the site as it's published, which the draft's changes go on top of.
+    const live = backend ? (path: string) => backend.read(path) : undefined;
+    return (await outsideTheirLimits(backend, changes)) ?? questionsFor(changes, siteUrl, live);
   }
   if (path === "updates.start") return { action: "ask", questions: [{ kind: "update", release: String(args[0]) }] };
   if (path === "editors.invite") {

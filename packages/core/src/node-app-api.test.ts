@@ -1226,6 +1226,10 @@ describe("plugins' server modules", () => {
     }));
     expect((await down.api(own(), "plugins/goodfellow-plugin-storage/sign")).status).toBe(200);
     expect(down.editors[0]?.limits).toEqual(nothing);
+    // An owner can be limited too, so an owner is told the same.
+    const owner = pluginApi(OWEN, { ...FILES, "content/permissions.json": '{"version":1,"people":{"owen":' });
+    expect((await owner.api(own(), "plugins/goodfellow-plugin-storage/sign")).status).toBe(200);
+    expect(owner.editors[0]?.limits).toEqual(nothing);
   });
 
   it("answer their own addresses, told who's signed in only for the site's own pages", async () => {

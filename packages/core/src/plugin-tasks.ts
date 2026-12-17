@@ -149,7 +149,9 @@ function serverEditor(value: unknown): PluginServerEditor | undefined {
  * inside their input stays their input.
  */
 export function withTaskEditor(input: string, editor: PluginServerEditor): string {
-  return JSON.stringify({ [SERVER_INPUT]: { editor, input: JSON.parse(input) as unknown } });
+  // The editor's input as they sent it, not parsed and written again, which would change numbers such as `-0` and
+  // `1e400`, and could fail on deeply nested input: the task parses it once, as it would unwrapped.
+  return JSON.stringify({ [SERVER_INPUT]: { editor, input } });
 }
 
 /**
@@ -167,8 +169,8 @@ export function taskInputParts(input: string): { input: string; editor?: PluginS
   if (!isServerInput(parsed)) return { input };
   const wrapped = parsed[SERVER_INPUT] as { editor?: unknown; input?: unknown } | null;
   const editor = serverEditor(wrapped?.editor);
-  if (!editor) return { input };
-  return { input: JSON.stringify(wrapped?.input ?? null), editor };
+  if (!editor || typeof wrapped?.input !== "string") return { input };
+  return { input: wrapped.input, editor };
 }
 
 /** A task's answer as it's left for the admin panel: sealed, or, where the task couldn't start at all, only that. */

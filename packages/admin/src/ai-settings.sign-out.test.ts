@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { SignInError } from "@goodfellow-cms/core";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { forgettingAiKeys } from "./ai-settings.js";
+import { forgettingAiKeys, useAiSettings } from "./ai-settings.js";
+
+// React's act() checks this, as a test framework that renders components sets it.
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 afterEach(() => {
   localStorage.clear();
@@ -39,5 +44,39 @@ describe("forgettingAiKeys", () => {
     });
     forgettingAiKeys(signOut)(new SignInError("invalid", "Sign in again."));
     expect(signOut).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("AI settings open as a sign-in ends", () => {
+  it("can't save the forgotten key again, but keep a key typed afterwards", async () => {
+    localStorage.setItem("goodfellow.ai.key.openai", "kept");
+    let settings: ReturnType<typeof useAiSettings> | undefined;
+    function Settings() {
+      settings = useAiSettings(["openai"]);
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(createElement(Settings)));
+    expect(settings?.[0].apiKey).toBe("kept");
+    const invalid = new SignInError("invalid", "Sign in again.");
+
+    // Changing Remember after the keys are forgotten, and in the same moment as they are.
+    await act(async () => forgettingAiKeys(() => {})(invalid));
+    await act(async () => settings?.[1]({ remember: true }));
+    expect(localStorage.getItem("goodfellow.ai.key.openai")).toBeNull();
+    expect(settings?.[0].apiKey).toBeUndefined();
+    await act(async () => settings?.[1]({ apiKey: "typed", remember: true }));
+    await act(async () => {
+      settings?.[1]({ remember: false });
+      forgettingAiKeys(() => {})(invalid);
+      settings?.[1]({ remember: true });
+    });
+    expect(localStorage.getItem("goodfellow.ai.key.openai")).toBeNull();
+    expect(sessionStorage.getItem("goodfellow.ai.key.openai")).toBeNull();
+
+    // Whoever signs in next can still type one.
+    await act(async () => settings?.[1]({ apiKey: "next", remember: true }));
+    expect(localStorage.getItem("goodfellow.ai.key.openai")).toBe("next");
+    await act(async () => root.unmount());
   });
 });

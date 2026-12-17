@@ -61,6 +61,15 @@ describe("tasks' inputs from a full-stack site's server", () => {
     expect(taskInputParts(withTaskEditor('{"a":1}', editor))).toEqual({ input: '{"a":1}', editor });
   });
 
+  it("passes on the editor's input exactly as they sent it", () => {
+    for (const sent of ["-0", "1e400", " [1, 2] ", `${"[".repeat(5000)}${"]".repeat(5000)}`]) {
+      expect(taskInputParts(withTaskEditor(sent, editor))).toEqual({ input: sent, editor });
+    }
+    // An input the server didn't wrap as text is the editor's own.
+    const unwrapped = JSON.stringify({ goodfellowServer: { editor, input: { a: 1 } } });
+    expect(taskInputParts(unwrapped)).toEqual({ input: unwrapped });
+  });
+
   it("reads no one from a wrapper whose details aren't as the server writes them", () => {
     for (const forged of [
       { login: "alice", role: "editor", limits: { pages: "/about" } },
