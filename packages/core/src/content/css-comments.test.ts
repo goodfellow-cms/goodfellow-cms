@@ -107,6 +107,14 @@ describe("customCssBuildRules", () => {
     expect(customCssBuildRules("a{b:url(x')}'@plugin './x.mjs';")).toEqual(["@plugin"]);
   });
 
+  it("reads a /* in an unquoted url() as Tailwind does too, where it starts a comment", () => {
+    // A browser reads the /* as part of the address and the quote after it as a string; Tailwind reads a comment.
+    expect(customCssBuildRules('a{b:url(/*) " */ } @plugin "./x.js"; c{d:"x"}')).toEqual(["@plugin"]);
+    expect(customCssBuildRules("a{b:url(/*) ' */ } @config './x.js'; c{d:'x'}")).toEqual(["@config"]);
+    // A comment inside an address that holds only an address hides nothing.
+    expect(customCssBuildRules(".a{background:url(https://x.example/a/*b*/c.png)}")).toEqual([]);
+  });
+
   it("leaves rules that load nothing, and @import of a web address, which Tailwind leaves to browsers", () => {
     const css = [
       '@import "https://fonts.googleapis.com/css2?family=Lora";',

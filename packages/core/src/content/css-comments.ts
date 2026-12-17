@@ -9,8 +9,10 @@
  * of the CSS's length. One that never ends stays, so what it names is still
  * listed. Each comment leaves a space, since CSS reads one as a break between
  * names, so `no-repeat` and a `url(` with only a comment between them are two.
+ * With `urls` false, a `/*` in an unquoted `url(` starts a comment too, as
+ * Tailwind's parser, which doesn't know `url()`, reads it.
  */
-export function withoutCssComments(css: string): string {
+export function withoutCssComments(css: string, urls = true): string {
   let result = "";
   let from = 0;
   let at = 0;
@@ -44,7 +46,7 @@ export function withoutCssComments(css: string): string {
       const name = css.slice(at, end);
       at = end;
       // Only `url`, at most 3 characters with up to 8 for each escape, is worth reading.
-      if (css.charAt(end) === "(" && name.length <= 27 && cssUnescaped(name).toLowerCase() === "url") {
+      if (urls && css.charAt(end) === "(" && name.length <= 27 && cssUnescaped(name).toLowerCase() === "url") {
         at = unquotedUrlEnd(css, end + 1) ?? at;
       }
       continue;
@@ -289,10 +291,18 @@ function importAddress(text: string, from: number): string | undefined {
  * string or an unquoted `url()` that holds only an address. Tailwind reads an
  * unquoted `url()` like any other text, so one holding anything that could end
  * a declaration or a rule or start a string there (`; { }`, quotes, `\`) is
- * read through. Reading goes forwards only.
+ * read through. Comments are taken out both as browsers read them and as
+ * Tailwind does, where a `/*` in an unquoted `url(` starts one, and what
+ * either reading finds is listed. Reading goes forwards only.
  */
 export function customCssBuildRules(css: string): string[] {
-  const text = withoutCssComments(css);
+  const found = buildRulesIn(withoutCssComments(css));
+  for (const rule of buildRulesIn(withoutCssComments(css, false))) if (!found.includes(rule)) found.push(rule);
+  return found;
+}
+
+/** The build at-rules `customCssBuildRules()` finds in CSS whose comments are already taken out. */
+function buildRulesIn(text: string): string[] {
   const found: string[] = [];
   let at = 0;
   while (at < text.length) {
