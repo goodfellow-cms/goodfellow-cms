@@ -9,13 +9,16 @@
  * of the CSS's length. One that never ends stays, so what it names is still
  * listed. Each comment leaves a space, since CSS reads one as a break between
  * names, so `no-repeat` and a `url(` with only a comment between them are two.
- * With `urls` false, a `/*` in an unquoted `url(` starts a comment too, as
- * Tailwind's parser, which doesn't know `url()`, reads it.
+ * With `urls` false, CSS is read as Tailwind's parser reads it: a `/*` in an
+ * unquoted `url(` starts a comment too, since it doesn't know `url()`, and a
+ * comment leaves nothing, so `@pl` and `ugin` with one between them read
+ * as `@plugin`.
  */
 export function withoutCssComments(css: string, urls = true): string {
   let result = "";
   let from = 0;
   let at = 0;
+  const closes: UrlCloses = { from: 0, at: -1 };
   while (at < css.length) {
     const char = css.charAt(at);
     if (char === '"' || char === "'") {
@@ -47,14 +50,14 @@ export function withoutCssComments(css: string, urls = true): string {
       at = end;
       // Only `url`, at most 3 characters with up to 8 for each escape, is worth reading.
       if (urls && css.charAt(end) === "(" && name.length <= 27 && cssUnescaped(name).toLowerCase() === "url") {
-        at = unquotedUrlEnd(css, end + 1) ?? at;
+        at = unquotedUrlEnd(css, end + 1, closes) ?? at;
       }
       continue;
     }
     if (char === "/" && css.charAt(at + 1) === "*") {
       const end = css.indexOf("*/", at + 2);
       if (end === -1) break;
-      result += `${css.slice(from, at)} `;
+      result += `${css.slice(from, at)}${urls ? " " : ""}`;
       from = end + 2;
       at = from;
       continue;
@@ -98,15 +101,31 @@ function nameEnd(css: string, at: number): number {
 }
 
 /**
- * Where an unquoted `url(` that `from` is just inside ends: after its `)`, as browsers read it, passing over
- * escapes; `undefined` where its address is quoted, which is a string read as any other.
+ * The last `)` an unquoted `url(` was read to (`at`, or CSS's length where there was none), and where that reading
+ * started (`from`). A later `url(` starting between them ends at the same place, since a `url(` and the spaces after
+ * it can't start inside an escape, so it isn't read again: with many `url(`s and no `)`, each would otherwise read on
+ * to the end, taking time that grows with the square of the CSS's length.
  */
-function unquotedUrlEnd(css: string, from: number): number | undefined {
+interface UrlCloses {
+  from: number;
+  at: number;
+}
+
+/**
+ * Where an unquoted `url(` that `from` is just inside ends: after its `)`, as browsers read it, passing over
+ * escapes; `undefined` where its address is quoted, which is a string read as any other. `closes` keeps where the
+ * last one ended, for one reading of the same CSS.
+ */
+function unquotedUrlEnd(css: string, from: number, closes: UrlCloses): number | undefined {
   let at = from;
   while (/[ \t\n\r\f]/.test(css.charAt(at))) at += 1;
   const first = css.charAt(at);
   if (first === '"' || first === "'") return undefined;
+  if (at >= closes.from && at <= closes.at) return closes.at + 1;
+  const start = at;
   while (at < css.length && css.charAt(at) !== ")") at += css.charAt(at) === "\\" ? 2 : 1;
+  closes.from = start;
+  closes.at = at;
   return at + 1;
 }
 
@@ -257,7 +276,7 @@ const passedOnImport = (address: string) => /^https?:\/\//.test(address) && !add
  * The address `@import` names, read from just after its name: the string, or
  * the `url()`'s address, quoted or not, or `undefined` where it names neither.
  */
-function importAddress(text: string, from: number): string | undefined {
+function importAddress(text: string, from: number, closes: UrlCloses): string | undefined {
   let at = from;
   while (/[ \t\n\r\f]/.test(text.charAt(at))) at += 1;
   const quoted = (start: number) => {
@@ -277,7 +296,7 @@ function importAddress(text: string, from: number): string | undefined {
   while (/[ \t\n\r\f]/.test(text.charAt(at))) at += 1;
   const inUrl = quoted(at);
   if (inUrl !== undefined) return inUrl;
-  const close = unquotedUrlEnd(text, at) ?? at;
+  const close = unquotedUrlEnd(text, at, closes) ?? at;
   return text.slice(at, close - 1).trim();
 }
 
@@ -292,8 +311,9 @@ function importAddress(text: string, from: number): string | undefined {
  * unquoted `url()` like any other text, so one holding anything that could end
  * a declaration or a rule or start a string there (`; { }`, quotes, `\`) is
  * read through. Comments are taken out both as browsers read them and as
- * Tailwind does, where a `/*` in an unquoted `url(` starts one, and what
- * either reading finds is listed. Reading goes forwards only.
+ * Tailwind does, where a `/*` in an unquoted `url(` starts one and a comment
+ * leaves nothing, joining `@pl` and `ugin` with one between them into
+ * `@plugin`, and what either reading finds is listed. Reading goes forwards only.
  */
 export function customCssBuildRules(css: string): string[] {
   const found = buildRulesIn(withoutCssComments(css));
@@ -304,6 +324,7 @@ export function customCssBuildRules(css: string): string[] {
 /** The build at-rules `customCssBuildRules()` finds in CSS whose comments are already taken out. */
 function buildRulesIn(text: string): string[] {
   const found: string[] = [];
+  const closes: UrlCloses = { from: 0, at: -1 };
   let at = 0;
   while (at < text.length) {
     const char = text.charAt(at);
@@ -326,7 +347,7 @@ function buildRulesIn(text: string): string[] {
       at = Math.max(end, at + 1);
       if (!BUILD_AT_RULES.has(name)) continue;
       if (name === "import") {
-        const address = importAddress(text, at);
+        const address = importAddress(text, at, closes);
         if (address !== undefined && passedOnImport(address)) continue;
       }
       if (!found.includes(`@${name}`)) found.push(`@${name}`);
@@ -341,7 +362,7 @@ function buildRulesIn(text: string): string[] {
       const name = text.slice(at, end);
       at = end;
       if (text.charAt(end) === "(" && name.length <= 27 && cssUnescaped(name).toLowerCase() === "url") {
-        const close = unquotedUrlEnd(text, end + 1);
+        const close = unquotedUrlEnd(text, end + 1, closes);
         // Skipped only where Tailwind, which doesn't know url(), would read nothing in it but the address.
         if (close !== undefined && !/[;{}"'\\]/.test(text.slice(end + 1, close - 1))) at = close;
       }

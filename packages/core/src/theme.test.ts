@@ -28,6 +28,7 @@ describe("theme colors", () => {
       "oklch(from navy l c round(h, 10))",
       "rgb(from red r g b / abs(-0.5))",
       "oklch(from navy l c sin(h))",
+      "light-dark(white, contrast-color(white))",
     ]) {
       expect(accepts(color), color).toBe(true);
     }

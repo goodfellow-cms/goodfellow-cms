@@ -115,6 +115,18 @@ describe("customCssBuildRules", () => {
     expect(customCssBuildRules(".a{background:url(https://x.example/a/*b*/c.png)}")).toEqual([]);
   });
 
+  it("joins a name split by a comment, as Tailwind does, which reads no break there", () => {
+    expect(customCssBuildRules('@pl/**/ugin "./x.mjs";')).toEqual(["@plugin"]);
+    expect(customCssBuildRules('@con/* a */fig "./c.js";')).toEqual(["@config"]);
+    expect(customCssBuildRules('@im/**/port "./y.css";')).toEqual(["@import"]);
+    expect(customCssBuildRules('@ref/**/erence "./r.css";')).toEqual(["@reference"]);
+    expect(customCssBuildRules('@sou/**/rce "../";')).toEqual(["@source"]);
+    expect(customCssBuildRules("@tail/**/wind utilities;")).toEqual(["@tailwind"]);
+    // As browsers read it, a comment is a break, so `@pl` and `ugin` are two names; either reading is listed.
+    expect(withoutCssComments("@pl/**/ugin")).toBe("@pl ugin");
+    expect(withoutCssComments("@pl/**/ugin", false)).toBe("@plugin");
+  });
+
   it("leaves rules that load nothing, and @import of a web address, which Tailwind leaves to browsers", () => {
     const css = [
       '@import "https://fonts.googleapis.com/css2?family=Lora";',
@@ -145,6 +157,8 @@ describe("customCssBuildRules", () => {
     customCssBuildRules(`${"@import ".repeat(20000)}${"url(".repeat(20000)}`);
     customCssBuildRules("@import url(".repeat(20000));
     customCssBuildRules(`@import "${"@import '".repeat(20000)}`);
+    // Each url( has no ), and the ; after it means it's read through, so each could read on to the end.
+    customCssBuildRules("@import url(;".repeat(20000));
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });

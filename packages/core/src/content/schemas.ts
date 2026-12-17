@@ -38,6 +38,7 @@ const COLOR_FUNCTIONS = new Set([
   "color",
   "color-mix",
   "light-dark",
+  "contrast-color",
   "calc",
   "min",
   "max",
