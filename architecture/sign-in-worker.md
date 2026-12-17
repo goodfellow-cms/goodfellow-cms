@@ -122,9 +122,9 @@ for package invariants.
   Cloudflare's rate limiter, the `LOOKUPS` binding in both Wrangler configs, 60 a minute for each address, counted
   under the worker's own host too since an account's workers can share a namespace, answering `unavailable` with 429
   past it, since the app's hourly limit at GitHub is every site's. It slows one address, not many together; the worker
-  keeps no count itself, and runs unlimited without the binding. Missing installations are remembered apart from found ones (`missedInstallations`), so asking
-  about many repositories never forgets a site's, and a session gives code tokens only for the first code repository it
-  asked about (`SessionData.codeRepo`, `codeFor()`).
+  keeps no count itself, and runs unlimited without the binding. Missing installations are remembered apart from found
+  ones (`missedInstallations`), so asking about many repositories never forgets a site's, and a session gives code
+  tokens only for the first code repository it asked about (`SessionData.codeRepo`, `codeFor()`).
 - **Naming it, and GitLab's and Bitbucket's own:** Site Settings' Security tab (`SignInSection` in
   `sign-in-settings.tsx`) publishes the backend line's `signIn` on GitHub, once the service's `/health` says it's set
   up, and walks owners through GitLab's application or Bitbucket's consumer form, with each value to copy
