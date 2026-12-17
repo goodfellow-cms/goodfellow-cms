@@ -28,7 +28,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
 import { updateSettingsFileChange } from "./changes.js";
 import { OwnerTokenActive, OwnerTokenForm } from "./owner-token.js";
-import { type StringKey, useStrings } from "./strings.js";
+import { type StringKey, type Translate, useStrings } from "./strings.js";
 import { Button, ErrorMessage } from "./ui.js";
 
 /** Where each release's changes are described. */
@@ -492,28 +492,44 @@ function UpdatesPanel() {
   );
 }
 
+/**
+ * What the Updates screen says of the site's last update run: what it did, and, where it did more than move Next.js,
+ * a line of its own saying it moved Next.js too.
+ */
+export function lastRunText(run: UpdateRun, t: Translate, date: string): { message: string; moved?: string } {
+  const result = run.result;
+  const nextjs = result?.nextjs && !result.nextjs.waits ? result.nextjs : undefined;
+  if (run.state === "running") return { message: t("updates.last.running") };
+  if (run.state === "updated") {
+    const message = result?.to
+      ? t(result.rollback ? "updates.last.wentBack" : "updates.last.updated", { date, version: result.to })
+      : t("updates.last.updatedSome", { date });
+    return { message, ...(nextjs && { moved: t("updates.nextjs.moved", nextjs) }) };
+  }
+  if (run.state === "up-to-date") {
+    // Where it also brought the site's own files up to date, Next.js wasn't all it changed.
+    if (nextjs && (result?.files?.length ?? 0) > 0) {
+      return { message: t("updates.last.updatedSome", { date }), moved: t("updates.nextjs.moved", nextjs) };
+    }
+    if (nextjs) return { message: t("updates.last.nextjs", { date, version: nextjs.to }) };
+    return { message: t(result?.paused ? "updates.last.paused" : "updates.last.upToDate", { date }) };
+  }
+  if (run.state === "failed") {
+    const why = result?.step && STEP_TEXT[result.step];
+    return {
+      message: `${t("updates.last.failed", { date })}${why ? ` ${t(why, { version: result?.to ?? "" })}` : ""}`,
+    };
+  }
+  return { message: t("updates.last.unknown", { date }) };
+}
+
 function LastRun({ run }: { run?: UpdateRun }) {
   const t = useStrings();
   const { account } = useAdmin();
   const host = account?.hostName ?? "";
   if (!run) return <p>{t("updates.last.none")}</p>;
-  const date = formatDate(run.date);
+  const { message, moved } = lastRunText(run, t, formatDate(run.date));
   const result = run.result;
-  let message: string;
-  if (run.state === "running") message = t("updates.last.running");
-  else if (run.state === "updated") {
-    message = result?.to
-      ? t(result.rollback ? "updates.last.wentBack" : "updates.last.updated", { date, version: result.to })
-      : t("updates.last.updatedSome", { date });
-  } else if (run.state === "up-to-date") {
-    message =
-      result?.nextjs && !result.nextjs.waits
-        ? t("updates.last.nextjs", { date, version: result.nextjs.to })
-        : t(result?.paused ? "updates.last.paused" : "updates.last.upToDate", { date });
-  } else if (run.state === "failed") {
-    const why = result?.step && STEP_TEXT[result.step];
-    message = `${t("updates.last.failed", { date })}${why ? ` ${t(why, { version: result?.to ?? "" })}` : ""}`;
-  } else message = t("updates.last.unknown", { date });
   const kept = result?.kept ?? [];
   const cause = result?.cause;
   const nextjs = run.state === "running" ? undefined : result?.nextjs;
@@ -521,7 +537,7 @@ function LastRun({ run }: { run?: UpdateRun }) {
   return (
     <div className="gfa-form">
       <p role={run.state === "running" ? "status" : undefined}>{message}</p>
-      {nextjs && !nextjs.waits && run.state === "updated" && <p>{t("updates.nextjs.moved", nextjs)}</p>}
+      {moved && <p>{moved}</p>}
       {nextjs?.waits === "setup" && (
         <p className="gfa-notice" role="note">
           {t("updates.nextjs.waits", nextjs)}
