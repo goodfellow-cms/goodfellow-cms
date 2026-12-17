@@ -5,6 +5,7 @@ import {
   normalizedRepository,
   provenanceAttestation,
   readProvenanceSource,
+  sameRef,
   tagForm,
 } from "./provenance.js";
 import { fakePlugins } from "./themes-testing.js";
@@ -64,11 +65,22 @@ describe("mayInstallEarly", () => {
     expect(tagForm("refs/tags/v2.1.0-beta.1")).toBe("refs/tags/vN.N.N");
     expect(tagForm("refs/tags/v2.1.0+build.5")).toBe("refs/tags/vN.N.N");
     expect(tagForm("refs/tags/v2.1.0-rc.1+build-5")).toBe("refs/tags/vN.N.N");
-    expect(tagForm("refs/tags/release-v2.1.0")).toBe("refs/tags/release");
+    expect(tagForm("refs/tags/release-v2.1.0")).toBe("refs/tags/release-vN.N.N");
+    expect(tagForm("refs/tags/my-plugin-v1.2.3-rc.1")).toBe("refs/tags/my-plugin-vN.N.N");
+    expect(tagForm("refs/tags/my-evil")).toBe("refs/tags/my-evil");
+    expect(tagForm("refs/tags/pkg2-v1.0.0")).toBe("refs/tags/pkgN-vN.N.N");
+    expect(tagForm("refs/tags/pkg2-v3")).toBe("refs/tags/pkgN-vN");
+    expect(tagForm("refs/tags/v2")).toBe("refs/tags/vN");
+    expect(sameRef("refs/tags/pkg2-evil", "refs/tags/pkg2-v1.0.0")).toBe(false);
+    expect(sameRef("refs/tags/pkg2-evil", "refs/tags/pkg2-v3")).toBe(false);
+    expect(sameRef("refs/tags/my-evil", "refs/tags/my-plugin-v1.2.3")).toBe(false);
+    expect(sameRef("refs/tags/my-plugin-v1.3.0", "refs/tags/my-plugin-v1.2.3")).toBe(true);
     expect(tagForm("refs/heads/main")).toBe("refs/heads/main");
     const long = `refs/tags/+${"-".repeat(200_000)}!`;
     const started = Date.now();
     expect(tagForm(long)).toBe(long);
+    const numbers = `refs/tags/v${"1.".repeat(100_000)}x`;
+    expect(tagForm(numbers)).toBe(numbers.replace(/\d+/g, "N"));
     expect(Date.now() - started).toBeLessThan(1_000);
   });
 });

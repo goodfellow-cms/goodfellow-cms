@@ -78,20 +78,34 @@ export function normalizedRepository(url: string): string {
     .toLowerCase();
 }
 
-/** The characters a prerelease's and build's suffixes are made of, with their `-` and `+`. */
+/** The characters a tag's name ends in: its version, and a prerelease's and build's suffixes with their `-` and `+`. */
 const SUFFIX_CHARACTER = /^[0-9A-Za-z.+-]$/;
+const isDigit = (character: string | undefined) => character !== undefined && character >= "0" && character <= "9";
 
 /**
- * A tag's form, without its numbers or a prerelease's or build's suffix: `refs/tags/v2.1.0-beta.1` → `refs/tags/vN.N.N`.
- * The suffix is found from the end in one pass, since a ref is the release's word.
+ * A tag's form, without its numbers or a prerelease's or build's suffix: `refs/tags/v2.1.0-beta.1` → `refs/tags/vN.N.N`,
+ * and `refs/tags/my-plugin-v1.2.3` → `refs/tags/my-plugin-vN.N.N`. The suffix is the part after the version: the first
+ * run of numbers and dots with a dot in it that ends the name or a `-` or `+` follows, else a run that ends the name,
+ * else the first run a `-` or `+` follows. Each run is read once, since a ref is the release's word.
  */
 export function tagForm(ref: string): string {
-  // Where the run of suffix characters at the end starts: the suffix starts at its first `-` or `+`.
+  // Where the run of characters a tag's name ends in starts.
   let start = ref.length;
   while (start > 0 && SUFFIX_CHARACTER.test(ref.charAt(start - 1))) start--;
-  let cut = start;
-  while (cut < ref.length && ref[cut] !== "-" && ref[cut] !== "+") cut++;
-  return ref.slice(0, cut).replace(/\d+/g, "N");
+  let dotted: number | undefined;
+  let ending: number | undefined;
+  let plain: number | undefined;
+  for (let at = start; at < ref.length && dotted === undefined; at++) {
+    if (!isDigit(ref[at]) || isDigit(ref[at - 1]) || ref[at - 1] === ".") continue;
+    let end = at;
+    while (end < ref.length && (isDigit(ref[end]) || ref[end] === ".")) end++;
+    if (end < ref.length && ref[end] !== "-" && ref[end] !== "+") continue;
+    if (ref.slice(at, end).includes(".")) dotted = end;
+    else if (end === ref.length) ending = end;
+    else plain ??= end;
+    at = end;
+  }
+  return ref.slice(0, dotted ?? ending ?? plain ?? ref.length).replace(/\d+/g, "N");
 }
 
 /**
