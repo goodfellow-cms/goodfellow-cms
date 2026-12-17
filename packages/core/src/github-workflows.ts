@@ -163,7 +163,7 @@ export const UPDATE_CHECK = [
   'if (changed.includes(settingsFile)) { const text = show("HEAD", settingsFile); const after = json("HEAD", settingsFile); const before = settings(json(process.env.BASE, settingsFile)); const now = settings(after);',
   'if (text === undefined || !after || typeof after !== "object" || Array.isArray(after)) refuse(settingsFile, "not settings"); else {',
   'for (const key of Object.keys(after)) if (!["version", "automatic", "skip"].includes(key)) refuse(settingsFile, key);',
-  'if (typeof now.version !== "number" || (!same(before.version, now.version) && now.version !== settingsVersion)) refuse(settingsFile, "version");',
+  'if (typeof now.version !== "number" || !Object.hasOwn(after, "version") || (!same(before.version, now.version) && now.version !== settingsVersion)) refuse(settingsFile, "version");',
   'if (typeof now.automatic !== "boolean" || !same(before.automatic, now.automatic)) refuse(settingsFile, "automatic");',
   'const was = Array.isArray(before.skip) ? before.skip : []; if (!Array.isArray(now.skip) || now.skip.some((item) => typeof item !== "string")) refuse(settingsFile, "skip"); else {',
   'const from = release(process.env.BASE); const to = release("HEAD");',

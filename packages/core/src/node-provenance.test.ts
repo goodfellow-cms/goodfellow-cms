@@ -420,6 +420,12 @@ describe("writeEarlyLockfile", () => {
     expect(await readFile(refused.lock, "utf8")).toBe(refused.before);
     await rm(dir, { recursive: true, force: true });
 
+    // As npm writes it where omit-lockfile-registry-resolved is set: no `resolved`, still from npm's registry.
+    const unresolved = await writing(1, { also: { "node_modules/tiny-dep": { version: "2.0.0" } } });
+    await expect(unresolved.written).rejects.toThrow(/brings tiny-dep 2\.0\.0, published less than 3 days ago/);
+    expect(await readFile(unresolved.lock, "utf8")).toBe(unresolved.before);
+    await rm(dir, { recursive: true, force: true });
+
     // A registry that can't be asked says so, rather than that the package is young.
     const unasked = await writing(5, {
       fetch: (fetch) => async (input, init) =>

@@ -175,7 +175,7 @@ globalThis.fetch = async (url) => tarballs[url] ? new Response(readFileSync(tarb
         "node_modules/string-width-cjs": { ...fromNpm("string-width", "4.2.3"), name: "string-width" },
       }),
     );
-    await write("content/updates.json", "{}\n");
+    await write("content/updates.json", `${JSON.stringify({ version: 1, automatic: true, skip: [] }, null, 2)}\n`);
     expect(await check()).toEqual({ passed: true, output: "" });
   });
 
@@ -218,6 +218,9 @@ globalThis.fetch = async (url) => tarballs[url] ? new Response(readFileSync(tarb
     await refused("^0.9.2", { version: 1, automatic: null, skip: ["0.8.4"] }, "automatic");
     await refused("^0.9.2", { version: 1, automatic: true, skip: null }, "skip");
     await refused("^0.9.2", { version: null, automatic: true, skip: ["0.8.4"] }, "version");
+    // The file's schema needs its version, so leaving it out isn't the version it was.
+    await refused("^0.9.2", { automatic: true, skip: ["0.8.4"] }, "version");
+    await refused("^0.9.2", {}, "version");
     // The release gone from is skipped only where the update went back from it.
     await refused("^0.9.2", { version: 1, automatic: true, skip: ["0.8.4", "0.9.2"] }, "skipping 0.9.2");
     await refused("^0.10.0", { version: 1, automatic: true, skip: ["0.8.4", "0.9.2"] }, "skipping 0.9.2");

@@ -453,7 +453,7 @@ interface LockEntry {
 /**
  * Every release a lockfile installs from npm's registry, as `name@version`: not the site's own folders, links, or
  * what a package brings inside its own tarball (`inBundle`), and not packages from other registries or elsewhere,
- * whose publishing dates npm's registry doesn't have.
+ * whose publishing dates npm's registry doesn't have. An entry with no `resolved` counts as npm's registry's.
  */
 function lockedReleases(lock: unknown): Set<string> {
   const packages = (lock as { packages?: Record<string, LockEntry> })?.packages;
@@ -461,7 +461,12 @@ function lockedReleases(lock: unknown): Set<string> {
   for (const [path, entry] of Object.entries(packages ?? {})) {
     const at = path.lastIndexOf("node_modules/");
     if (at === -1 || entry?.link || entry?.inBundle || typeof entry?.version !== "string") continue;
-    if (typeof entry.resolved !== "string" || !entry.resolved.startsWith(`${NPM_REGISTRY}/`)) continue;
+    // npm leaves `resolved` out for its registry's packages where omit-lockfile-registry-resolved is set.
+    if (
+      entry.resolved !== undefined &&
+      (typeof entry.resolved !== "string" || !entry.resolved.startsWith(`${NPM_REGISTRY}/`))
+    )
+      continue;
     const name = typeof entry.name === "string" ? entry.name : path.slice(at + "node_modules/".length);
     releases.add(`${name}@${entry.version}`);
   }
