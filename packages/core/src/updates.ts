@@ -561,9 +561,10 @@ export interface UpdateResult {
   rollback?: boolean;
   /**
    * Where the update moved the site's Next.js (`planNextjs()`), from which release to which; or, with `waits`, where
-   * it would have, but the site's setup files check updates with a check that refuses it (`setupRefusesNextjs()`).
+   * it would have, but the site's setup files check updates with a check that refuses it (`setupRefusesNextjs()`),
+   * or a later update moves it (`later`), such as once the site's Goodfellow release is old enough.
    */
-  nextjs?: { from: string; to: string; waits?: "setup" };
+  nextjs?: { from: string; to: string; waits?: "setup" | "later" };
 }
 
 /**

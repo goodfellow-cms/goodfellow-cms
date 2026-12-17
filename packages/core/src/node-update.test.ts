@@ -1192,9 +1192,13 @@ describe("goodfellow update on a Next.js site", () => {
   it("moves it to the release Goodfellow's Next.js sites use where npm doesn't say which the release used", async () => {
     await nextSite({ next: "16.3.8" });
     const { run } = commands();
-    const result = await update({ root, fetchJson, run, registry: REGISTRY, log: () => {}, env: {} });
+    const lines: string[] = [];
+    const result = await update({ root, fetchJson, run, registry: REGISTRY, log: (line) => lines.push(line), env: {} });
     expect(result.nextjs).toEqual({ from: "16.3.8", to: SITE_NEXT });
     expect(JSON.parse(await read("package.json")).dependencies.next).toBe(SITE_NEXT);
+    expect(lines).toContain(
+      `npm doesn't say which Next.js @goodfellow-cms/next 0.4.2 uses, so the update takes ${SITE_NEXT}.`,
+    );
   });
 
   it("leaves a Next.js release the site chose itself, and says so", async () => {
@@ -1276,6 +1280,7 @@ describe("goodfellow update on a Next.js site", () => {
     expect(await update({ ...options, now: new Date("2026-10-02T12:00:00.000Z") })).toEqual({
       state: "up-to-date",
       from: "0.4.2",
+      nextjs: { from: "16.5.1", to: SITE_NEXT, waits: "later" },
     });
     expect(ran).toEqual([]);
     expect(lines.join("\n")).toContain(`Next.js ${SITE_NEXT} is installed by a later update`);
@@ -1292,6 +1297,85 @@ describe("goodfellow update on a Next.js site", () => {
     const pkg = JSON.parse(await read("package.json"));
     expect(pkg.dependencies.next).toBe(SITE_NEXT);
     expect(pkg.devDependencies["eslint-config-next"]).toBe(SITE_NEXT);
+  });
+
+  /** npm, where `@goodfellow-cms/react`'s releases came out at `time`. */
+  const withTimes =
+    (time: Record<string, string>) =>
+    async (url: string): Promise<unknown> =>
+      url === "https://registry.npmjs.org/@goodfellow-cms/react"
+        ? { ...((await fetchJson(url)) as object), time }
+        : fetchJson(url);
+
+  it("times a Next.js-only move off the Goodfellow release that's installed, where it's newer than the range", async () => {
+    await nextSite({ next: "16.5.1" }, "^0.4.2");
+    // A developer installed 0.4.3 a day after it came out, which the range allows.
+    const lock = JSON.parse(await read("package-lock.json"));
+    lock.packages["node_modules/@goodfellow-cms/react"].version = "0.4.3";
+    await writeFile(join(root, "package-lock.json"), JSON.stringify(lock));
+    const { ran, run } = commands();
+    const result = await update({
+      root,
+      fetchJson: withTimes({ "0.4.2": "2026-10-01T12:00:00.000Z", "0.4.3": "2026-10-09T12:00:00.000Z" }),
+      run,
+      registry: REGISTRY,
+      commit: true,
+      log: () => {},
+      env: {},
+      now: new Date("2026-10-10T12:00:00.000Z"),
+    });
+    expect(result).toEqual({
+      state: "up-to-date",
+      from: "0.4.2",
+      nextjs: { from: "16.5.1", to: SITE_NEXT, waits: "later" },
+    });
+    expect(ran).toEqual([]);
+    expect(JSON.parse(await read("package.json")).dependencies.next).toBe("16.5.1");
+  });
+
+  it("says why a Next.js-only move waits where npm doesn't say when the site's Goodfellow release came out", async () => {
+    await nextSite({ next: "16.5.1" }, "0.4.2");
+    const { ran, run } = commands();
+    const lines: string[] = [];
+    const result = await update({
+      root,
+      fetchJson: withTimes({}),
+      run,
+      registry: REGISTRY,
+      commit: true,
+      log: (line) => lines.push(line),
+      env: {},
+      now: new Date("2026-10-10T12:00:00.000Z"),
+    });
+    expect(result.nextjs).toEqual({ from: "16.5.1", to: SITE_NEXT, waits: "later" });
+    expect(ran).toEqual([]);
+    expect(lines).toContain(
+      `Next.js stays at 16.5.1 for now, rather than moving to ${SITE_NEXT}: npm doesn't say when Goodfellow 0.4.2 came out, which says when npm surely has its Next.js.`,
+    );
+  });
+
+  it("installs Goodfellow without moving Next.js where the site's setup files can't be read, and says so", async () => {
+    await nextSite({ next: "16.5.1" });
+    // A folder where a workflow file would be, which reading it as one fails on.
+    await mkdir(join(root, ".github/workflows/deploy.yml"), { recursive: true });
+    const { run } = commands();
+    const lines: string[] = [];
+    const result = await update({
+      root,
+      fetchJson: withAdapter(SITE_NEXT),
+      run,
+      registry: REGISTRY,
+      commit: true,
+      log: (line) => lines.push(line),
+      env: {},
+    });
+    expect(result).toMatchObject({
+      state: "updated",
+      to: "0.4.2",
+      nextjs: { from: "16.5.1", to: SITE_NEXT, waits: "later" },
+    });
+    expect(JSON.parse(await read("package.json")).dependencies.next).toBe("16.5.1");
+    expect(lines.join("\n")).toContain("the site's setup files can't be read (");
   });
 
   it("puts Next.js back where the site doesn't build with it", async () => {

@@ -527,6 +527,7 @@ function LastRun({ run }: { run?: UpdateRun }) {
           {t("updates.nextjs.waits", nextjs)}
         </p>
       )}
+      {nextjs?.waits === "later" && <p>{t("updates.nextjs.later", nextjs)}</p>}
       {cause && (
         <details className="gfa-details">
           <summary>{t("details.show")}</summary>

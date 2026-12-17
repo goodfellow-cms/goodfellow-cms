@@ -2199,6 +2199,7 @@ export const strings: Strings = {
   "updates.nextjs.moved": "Next.js pasó de {from} a {to}, la versión que usan los sitios Next.js de Goodfellow.",
   "updates.nextjs.waits":
     "Por ahora, este sitio sigue con Next.js {from}: sus archivos de configuración son de antes de que las actualizaciones movieran Next.js, así que rechazarían {to}. Cuando quien se ocupe del código los ponga al día, las actualizaciones lo moverán solas.",
+  "updates.nextjs.later": "Por ahora, Next.js sigue en {from}. Una actualización de otra noche lo moverá a {to}.",
   "updates.kept":
     "Alguien cambió estos archivos de los bloques del sitio, así que la actualización los dejó como estaban. Quien se ocupe del código puede compararlos con las versiones nuevas:",
   "updates.error.load": "No se pudieron comprobar las actualizaciones. Comprueba tu conexión e inténtalo de nuevo.",

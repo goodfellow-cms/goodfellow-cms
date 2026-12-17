@@ -417,7 +417,9 @@ async function updateSite(
       ? { nextjs: { from: nextjs.from, to: nextjs.to } }
       : nextjs.state === "setup"
         ? { nextjs: { from: nextjs.from, to: nextjs.to, waits: "setup" } }
-        : {};
+        : nextjs.state === "later"
+          ? { nextjs: { from: nextjs.from, to: nextjs.to, waits: "later" } }
+          : {};
   const logNextjs = () => {
     if (nextjs.state === "own") {
       log(`Next.js stays at ${nextjs.from}, which the site chose itself: Goodfellow's Next.js sites use ${nextjs.to}.`);
@@ -425,9 +427,11 @@ async function updateSite(
       log(
         `Next.js stays at ${nextjs.from} for now: this site's setup files check updates with a check from before updates moved Next.js, which would refuse ${nextjs.to}. Once a developer brings them up to date, as "Upgrading an older site" in Goodfellow's docs says, updates move it by themselves.`,
       );
+    } else if (nextjs.state === "later" && nextjs.why) {
+      log(`Next.js stays at ${nextjs.from} for now, rather than moving to ${nextjs.to}: ${nextjs.why}`);
     } else if (nextjs.state === "later") {
       log(
-        `Next.js ${nextjs.to} is installed by a later update: updates that change only Next.js wait until the site's Goodfellow release is ${RELEASE_AGE_DAYS} days old, as the job that publishes them does.`,
+        `Next.js ${nextjs.to} is installed by a later update: updates that change only Next.js wait until the Goodfellow release the site has installed is ${RELEASE_AGE_DAYS} days old, as the job that publishes them does.`,
       );
     }
   };
@@ -502,7 +506,7 @@ async function updateSite(
    */
   async function siteNextjs(
     release: string,
-  ): Promise<NextjsPlan | { state: "setup" | "later"; from: string; to: string }> {
+  ): Promise<NextjsPlan | { state: "setup" | "later"; from: string; to: string; why?: string }> {
     const site = JSON.parse(packageText) as {
       dependencies?: Record<string, string>;
       devDependencies?: Record<string, string>;
@@ -516,25 +520,55 @@ async function updateSite(
         | undefined;
       const released = adapter?.devDependencies?.next;
       if (typeof released === "string" && releaseVersion(released) === released) version = released;
+      // An older Next.js than the new release's is still one Goodfellow's sites use, and npm has it.
+      else log(`npm doesn't say which Next.js ${NEXTJS_ADAPTER} ${to} uses, so the update takes ${SITE_NEXT}.`);
     }
     const plan = planNextjs(site, version);
     if (plan.state !== "move") return plan;
     // A job that runs the site's setup files' check publishes what's only committed here, and one from before
     // updates moved Next.js refuses the whole update where it changes it, so Goodfellow is updated without it.
-    if (options.commit && !options.publish && setupRefusesNextjs(await setupTexts())) {
-      return { state: "setup", from: plan.from, to: plan.to };
+    if (options.commit && !options.publish) {
+      // A setup file that can't be read only keeps Next.js where it is: Goodfellow itself is still updated.
+      let texts: (string | undefined)[];
+      try {
+        texts = await setupTexts();
+      } catch (error) {
+        const why = `the site's setup files can't be read (${error instanceof Error ? error.message : String(error)}).`;
+        return { state: "later", from: plan.from, to: plan.to, why };
+      }
+      if (setupRefusesNextjs(texts)) return { state: "setup", from: plan.from, to: plan.to };
     }
     // With no Goodfellow release to install, the job that publishes the update writes the lockfile with what npm had
     // `RELEASE_AGE_DAYS` ago, so this waits until Next.js's release is surely that old: it came out before the
-    // site's Goodfellow release, which carries it.
+    // Goodfellow release that's installed, which carries it. That can be newer than the one package.json names, where
+    // it names a range, so the later of the two counts.
     if (!to) {
-      const time = (packument as { time?: Record<string, unknown> } | undefined)?.time?.[release];
+      const installed = await installedRelease();
+      const carrier = installed && compareReleases(installed, release) > 0 ? installed : release;
+      const time = (packument as { time?: Record<string, unknown> } | undefined)?.time?.[carrier];
       const published = typeof time === "string" ? Date.parse(time) : Number.NaN;
-      if (Number.isNaN(published) || now.getTime() - published < RELEASE_AGE_DAYS * DAY) {
+      if (Number.isNaN(published)) {
+        const why = `npm doesn't say when Goodfellow ${carrier} came out, which says when npm surely has its Next.js.`;
+        return { state: "later", from: plan.from, to: plan.to, why };
+      }
+      if (now.getTime() - published < RELEASE_AGE_DAYS * DAY) {
         return { state: "later", from: plan.from, to: plan.to };
       }
     }
     return plan;
+  }
+
+  /** The release of `VERSION_PACKAGE` that `package-lock.json` installs, where it says one. */
+  async function installedRelease(): Promise<string | undefined> {
+    try {
+      const lock = JSON.parse((await read("package-lock.json")) ?? "{}") as {
+        packages?: Record<string, { version?: unknown }>;
+      };
+      const version = lock.packages?.[`node_modules/${VERSION_PACKAGE}`]?.version;
+      return typeof version === "string" && releaseVersion(version) === version ? version : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** The text of the site's setup files that can check an update before it's published. */

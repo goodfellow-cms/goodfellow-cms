@@ -2290,6 +2290,7 @@ export const defaultStrings = {
   "updates.nextjs.moved": "Next.js went from {from} to {to}, the release Goodfellow's Next.js sites use.",
   "updates.nextjs.waits":
     "This site stays on Next.js {from} for now: its setup files are from before updates moved Next.js, so they'd refuse {to}. Once a developer brings them up to date, updates move it by themselves.",
+  "updates.nextjs.later": "Next.js stays at {from} for now. A later night's update moves it to {to}.",
   "updates.kept":
     "Someone changed these files of the site's blocks, so the update left them as they were. A developer can compare them with the new versions:",
   "updates.error.load": "The updates couldn't be checked. Check your connection and try again.",
