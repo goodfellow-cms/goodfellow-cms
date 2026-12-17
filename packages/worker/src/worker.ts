@@ -501,7 +501,7 @@ const MAX_DESCRIPTION_BYTES = 1_000_000;
 export const MAX_REMEMBERED = 1_000;
 
 /** What `WorkerEnv.LOOKUPS` limits: each can cost a request signed as the app. */
-const LIMITED_PATHS = new Set(["/github/check", "/github/start", "/github/token"]);
+const LIMITED_PATHS = new Set(["/github/check", "/github/start", "/github/token", "/github/session"]);
 
 /** How long a worker remembers that the app isn't installed on a repository. */
 export const MISSED_INSTALLATION_MS = 60_000;
@@ -1133,7 +1133,9 @@ export function createWorker(options: WorkerOptions = {}) {
 
       // Checks, sign-ins, and tokens can each cost a request signed as the app, which every site's tokens share.
       if (LIMITED_PATHS.has(path) && env.LOOKUPS) {
-        const key = request.headers.get("cf-connecting-ip") ?? "unknown";
+        // Cloudflare shares a limiter's counts between an account's workers that name the same namespace, so each
+        // worker counts under its own address.
+        const key = `${url.host} ${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
         // A limiter that can't answer leaves signing in working.
         const { success } = await env.LOOKUPS.limit({ key }).catch(() => ({ success: true }));
         if (!success) {

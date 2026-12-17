@@ -14,7 +14,9 @@
     "ALLOWED_ORIGINS": ""
   },
   // How often one address may ask for checks, sign-ins, and tokens (`WorkerEnv.LOOKUPS`): plenty for editors who share
-  // an office's address, and few enough that nobody can use up the app's hourly limit at GitHub that every site shares.
+  // an office's address, and few enough that one address alone is slow to use up the app's hourly limit at GitHub that
+  // every site shares, though many addresses together still could. Counts are kept by the worker's own address too,
+  // since workers in one account that name the same namespace share it.
   "ratelimits": [{ "name": "LOOKUPS", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }]
   // `pnpm run setup` sets these and the secrets, which `npx wrangler secret put NAME` can also set: EDIT_APP_ID,
   // EDIT_CLIENT_ID, EDIT_CLIENT_SECRET, EDIT_PRIVATE_KEY, OWNER_APP_ID, OWNER_CLIENT_ID, OWNER_CLIENT_SECRET,

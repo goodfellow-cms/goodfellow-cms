@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { challengeFor } from "./seal.js";
-import { base64, editKey, SITE, setup } from "./test-setup.js";
+import { base64, editKey, SITE, setup, WORKER } from "./test-setup.js";
 import {
   CODE_PERMISSIONS,
   isLocalAddress,
@@ -314,10 +314,20 @@ describe("signing in", () => {
     expect(start.status).toBe(429);
     expect(start.headers.get("content-type")).toContain("text/html");
     expect(await start.text()).toContain("isn't working right now");
+    // Exchanging a grant for a session can ask GitHub for tokens too, and one grant can be exchanged until it expires.
+    const exchange = await call("/github/session", {
+      method: "POST",
+      origin: SITE,
+      body: JSON.stringify({ grant: "x", verifier: "y".repeat(43) }),
+      headers: { "content-type": "text/plain", "cf-connecting-ip": "203.0.113.1" },
+    });
+    expect(exchange.status).toBe(429);
     // Another address isn't limited by the first's requests, and nor are requests that ask GitHub nothing.
     expect((await check("203.0.113.2")).status).toBe(200);
     expect((await call("/health")).status).toBe(200);
-    expect(asked).toEqual(["203.0.113.1", "203.0.113.1", "203.0.113.1", "203.0.113.1", "203.0.113.2"]);
+    // Counted under the worker's own address too, since an account's workers can share the limiter's namespace.
+    const host = new URL(WORKER).host;
+    expect(asked).toEqual([1, 1, 1, 1, 1, 2].map((last) => `${host} 203.0.113.${last}`));
 
     // A limiter that can't answer leaves signing in working.
     const broken = setup({ env: { LOOKUPS: { limit: () => Promise.reject(new Error("down")) } } });
