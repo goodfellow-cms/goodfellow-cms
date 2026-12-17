@@ -13,7 +13,7 @@ import { mediaFileChange } from "./content/changes.js";
 import type { Collection } from "./content/collections.js";
 import { mediaDetailsOf } from "./content/credits.js";
 import { ContentError } from "./content/errors.js";
-import { allPages, type ContentSource, loadSiteContent, type SiteContent } from "./content/load.js";
+import { allPages, type ContentSource, loadSiteContent, parseEntryFile, type SiteContent } from "./content/load.js";
 import { type MediaStorage, mediaStorageFileSchema, withStoredAddresses } from "./content/media-storage.js";
 import { type OwnersOnlyFields, ownersOnlyChanges } from "./content/owners-only.js";
 import {
@@ -660,6 +660,19 @@ export async function planSiteImport(
     if (await write(page.file, text)) summary.pages += 1;
   }
 
+  // A site's item that the export has only in another spelling (`pathKey()`), such as
+  // `content/Collections/news/a.json`, stays rather than neither copy, where it still loads with the collection's
+  // settings the import writes.
+  const exportedKeys = new Map<string, string[]>();
+  for (const path of exported) exportedKeys.set(pathKey(path), [...(exportedKeys.get(pathKey(path)) ?? []), path]);
+  const spelledOtherwise = (file: string) => (exportedKeys.get(pathKey(file)) ?? []).some((path) => path !== file);
+  const stillLoads = async (file: string) => {
+    const collection = from.collections.find((candidate) => file.startsWith(`${COLLECTIONS_DIR}/${candidate.id}/`));
+    if (!collection || !into.collections.some((own) => own.entries.some((entry) => entry.file === file))) return true;
+    const text = await site.read(file);
+    return text !== undefined && parseEntryFile(collection.settings, file, text).ok;
+  };
+
   // Collections and their items.
   const differing: string[] = [];
   for (const collection of from.collections) {
@@ -699,7 +712,10 @@ export async function planSiteImport(
       // Taken whole: the site's items the export doesn't have go, as do ones it keeps in another format.
       if (existing && !replace) {
         const kept = new Set(collection.entries.map((entry) => entry.file));
-        for (const entry of existing.entries) if (!kept.has(entry.file)) remove(entry.file);
+        for (const entry of existing.entries) {
+          if (kept.has(entry.file) || (spelledOtherwise(entry.file) && (await stillLoads(entry.file)))) continue;
+          remove(entry.file);
+        }
       }
       continue;
     }
@@ -954,7 +970,7 @@ export async function planSiteImport(
     for (const path of site.files) {
       if (!TRANSFER_FOLDERS.some((folder) => path.startsWith(`${folder}/`))) continue;
       if (never.has(path) || protect.has(path) || out.has(path) || exported.has(path)) continue;
-      if (otherKeys.has(pathKey(path))) continue;
+      if (otherKeys.has(pathKey(path)) && (await stillLoads(path))) continue;
       remove(path);
       summary.removed += 1;
     }

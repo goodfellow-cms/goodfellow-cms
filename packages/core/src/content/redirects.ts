@@ -253,7 +253,8 @@ export async function redirectsFollowMoves(
     if (!onSite[at]) took.add(path);
   });
 
-  // Each moved page's addresses, by where it is now: the one it had on the site, and any it had only in the draft.
+  // Each moved page's addresses, by where it is now: the one it had on the site, if it was there, and any it had only
+  // in the draft, as a page the draft made has.
   const moves = new Map<string, { from: string[]; had: string[] }>();
   const repointed: Array<[from: string, to: string]> = [];
   for (const [from, to] of now.redirects) {
@@ -277,7 +278,7 @@ export async function redirectsFollowMoves(
   }
   const movedTo = new Map<string, string>();
   for (const [to, move] of moves) {
-    if (move.from.length !== 1) return false;
+    if (move.from.length > 1) return false;
     for (const from of [...move.from, ...move.had]) movedTo.set(from, to);
   }
 

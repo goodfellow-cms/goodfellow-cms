@@ -332,6 +332,16 @@ describe("redirectsFollowMoves", () => {
     expect(await follows(site, after, withRedirects(changes, after))).toBe(true);
   });
 
+  it("takes the redirect a move writes for a page the draft made", async () => {
+    const made = { ...site, "content/pages/fresh.json": page };
+    // The site never had it, so the draft neither adds nor deletes its first file.
+    const changes = (await moving(made, [["/fresh", "/final"]])).filter(
+      ({ path }) => path !== "content/pages/fresh.json",
+    );
+    expect(redirectsIn(changes)).toContain("/fresh");
+    expect(await follows(site, redirectsIn(changes), changes)).toBe(true);
+  });
+
   it("refuses redirects for pages the draft only deletes or changes", async () => {
     const changes: FileChange[] = [
       { path: "content/pages/news.json", delete: true },
