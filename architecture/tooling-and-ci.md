@@ -184,13 +184,15 @@ rules keep that from happening.
 - **Stop patching after the second mechanism.** If fixing a finding needs a second new mechanism on top of the first (a
   lock and then its renewal, a marker and then recovery when writing it fails), stop. Look for a design that removes
   the whole class of failure, such as state that becomes useless instead of state that has to be cleaned up, or move
-  that fix to a pull request of its own so it doesn't hold up the rest.
+  that fix to a pull request of its own so it doesn't hold up the rest. A security, privacy, or data-loss problem that
+  the pull request itself introduces can't wait for a later one: fix it here, or take out the change that brought it.
 - **Fix by severity, not by likelihood.** Security and privacy findings, and ones that lose or corrupt data, get a real
   fix however unlikely they are. For other functionality, a finding that needs two independent failures at once or an
   unusual delay (a full browser storage and an aborted transaction, a response slower than a lock's lifetime) can be
   accepted instead: say what happens and why it's accepted in a comment by the code (and the docs, if users could see
-  it), reply in the thread, and resolve it. CodeRabbit's "Major" or "Critical" label alone doesn't make a finding a
-  security one, nor does "Minor" make it safe to accept.
+  it), reply in the thread, and resolve it. A finding outside the diff has no thread, so that comment by the code is
+  its whole answer. CodeRabbit's "Major" or "Critical" label alone doesn't make a finding a security one, nor does
+  "Minor" make it safe to accept.
 - **Check that each test catches its bug.** A test that "fails before the fix" can fail for the wrong reason, or not
   reach the fixed code at all. Undo the fix and confirm the test fails at the step the fix changed, not earlier in a
   mock or setup; avoid wall-clock timing (use fake timers).

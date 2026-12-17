@@ -152,8 +152,7 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
 
 - **Agent docs and line length:** wrap prose in `AGENTS.md` and `architecture/*.md` at 120 characters (excluding tables,
   code blocks, and the Turborepo block). Keep root `AGENTS.md` ≤ 16 KB, each nested `AGENTS.md` ≤ 8 KB, and any
-  root-to-nested chain ≤ 24 KB (`packages/core/src/agent-docs.test.ts` enforces limits, wrapping, and links). Put deep
-  notes in `architecture/*.md`.
+  root-to-nested chain ≤ 24 KB (`packages/core/src/agent-docs.test.ts` enforces limits, wrapping, and links).
 - **Programs and long text:** spawn commands via `commandToRun()` or `npmCommand()` (never `shell: true` with an arg
   list), normalize globs with `slashes()`, avoid polynomial regexes on long text (`slow-patterns.test.ts`), and escape
   inline script values (`jsString()`, `scriptString()`, `scriptValue()`) instead of raw `JSON.stringify()`.
@@ -167,12 +166,13 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
 - **Changesets:** any change to a published package needs one (`pnpm changeset`); see [RELEASING.md](RELEASING.md).
 - **Pull request size:** at most 100 files (CodeRabbit's limit); split larger ones into self-contained PRs that pass CI
   with their own changeset.
-- **Review before pushing:** CodeRabbit reviews one push an hour. Before every push, review the whole diff and fix each
-  problem's whole class: alternate encodings/spellings, other routes or renderers, concurrent races (prefer DB
-  guarantees over check-then-write), timing leaks, and new surface opened by the fix. Give each code fix a test that
-  fails at the fixed step when the fix is undone; read full check output.
-- **Review rounds:** see [rules](architecture/tooling-and-ci.md#review-rounds): no unrelated changes in review,
-  rethink a fix needing a second new mechanism, and truly fix security, privacy, and data-loss findings.
+- **Review before pushing:** before every push, review the whole diff and fix each problem's whole class (or accept it
+  per Review rounds): alternate encodings/spellings, other routes or renderers, concurrent races (prefer DB guarantees
+  over check-then-write), timing leaks, and new surface opened by the fix. Give each code fix a test that fails at the
+  fixed step with the fix undone; read full check output.
+- **Review rounds** ([rules](architecture/tooling-and-ci.md#review-rounds)): CodeRabbit reviews one push an hour, so add
+  nothing unrelated, rethink fixes needing a second new mechanism, and accept only unlikely findings outside security,
+  privacy, and data loss.
 - **The name:** use **Goodfellow CMS** where search engines and registries look (docs site name/home page, README first
   line, npm descriptions, Desktop extension, structured data); use **Goodfellow** everywhere else.
 - **Docs and forms:** keep `README.md` and `CONTRIBUTING.md` short, add new subsystems to `.github/ISSUE_TEMPLATE/`'s
