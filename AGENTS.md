@@ -164,21 +164,20 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
   external text alone.
 - **Actions:** pin this repo's workflow actions to commit SHAs with version comments. Sites' workflows use GitHub's own
   actions by major tag (`actions/checkout@v5`) and no third-party actions (`site-actions.test.ts`).
-- **Changesets:** any change to a published package needs one (`pnpm changeset`); see [RELEASING.md](RELEASING.md) and
-  [architecture/tooling-and-ci.md](architecture/tooling-and-ci.md).
-- **Pull request size:** keep PRs to at most 100 files (CodeRabbit's free-plan limit). Split larger changes into
-  self-contained PRs that pass CI with their own changeset.
-- **Review before pushing:** CodeRabbit reviews at most one push per hour per repository. Before every push (including
-  review fixes), review the whole diff and fix each problem's whole class: alternate encodings/spellings, other routes
-  or renderers, concurrent races (prefer DB guarantees over check-then-write), timing leaks, and new surface opened by
-  the fix. Give each code fix a test that fails before the fix, read full check output, and document accepted trade-offs
-  in comments and docs.
+- **Changesets:** any change to a published package needs one (`pnpm changeset`); see [RELEASING.md](RELEASING.md).
+- **Pull request size:** at most 100 files (CodeRabbit's limit); split larger ones into self-contained PRs that pass CI
+  with their own changeset.
+- **Review before pushing:** CodeRabbit reviews one push an hour. Before every push, review the whole diff and fix each
+  problem's whole class: alternate encodings/spellings, other routes or renderers, concurrent races (prefer DB
+  guarantees over check-then-write), timing leaks, and new surface opened by the fix. Give each code fix a test that
+  fails at the fixed step when the fix is undone; read full check output.
+- **Review rounds:** see [rules](architecture/tooling-and-ci.md#review-rounds): no unrelated changes in review,
+  rethink a fix needing a second new mechanism, and truly fix security, privacy, and data-loss findings.
 - **The name:** use **Goodfellow CMS** where search engines and registries look (docs site name/home page, README first
   line, npm descriptions, Desktop extension, structured data); use **Goodfellow** everywhere else.
 - **Docs and forms:** keep `README.md` and `CONTRIBUTING.md` short, add new subsystems to `.github/ISSUE_TEMPLATE/`'s
-  bug form ("Where is the problem?"), update `docs/content/collections/docs/` for user-visible changes, and search docs,
-  `README.md`, `AGENTS.md` files, `architecture/`, and package READMEs for stale mentions or promises ("will", "yet",
-  "planned").
+  bug form ("Where is the problem?"), update `docs/content/collections/docs/` for user-visible changes, and search all
+  docs and READMEs (`AGENTS.md` and `architecture/` too) for stale mentions or promises ("will", "yet", "planned").
 
 ## Terminology
 
