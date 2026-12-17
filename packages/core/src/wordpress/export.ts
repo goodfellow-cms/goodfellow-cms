@@ -20,6 +20,7 @@ import { dateField } from "../content/entry-details.js";
 import type { SiteContent } from "../content/load.js";
 import { isSafeUrl, markdownToHtml } from "../content/markdown.js";
 import { mediaKind } from "../content/media-files.js";
+import { linkTarget } from "../content/page-address.js";
 import { MEDIA_DIR } from "../content/paths.js";
 import { cleanRichText } from "../content/sanitize.js";
 import { type Schedule, scheduleState } from "../content/schedule.js";
@@ -738,9 +739,10 @@ ${postmeta("_menu_item_url", meta.url)}
       return id;
     };
     // A link to a page or post that isn't public, such as one for members only, is left out with its label, and a
-    // link under it goes to the menu's top level.
+    // link under it goes to the menu's top level. Its page is found without what comes after `#` or `?`.
     const shown = (href: string) => {
-      const target = itemIds.get(href.replace(/\/+$/, "") || "/");
+      const page = linkTarget(href);
+      const target = itemIds.get(page?.kind === "page" ? page.path : href.replace(/\/+$/, "") || "/");
       return !target || target.status === "publish" || target.status === "future";
     };
     for (const entry of entries) {

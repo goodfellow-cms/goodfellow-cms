@@ -315,9 +315,13 @@ describe("WordPress export files", () => {
             {
               label: "Council",
               href: "/parish-council",
-              children: [{ label: "Staff", href: "/about/staff" }],
+              children: [
+                { label: "Staff", href: "/about/staff" },
+                { label: "Minutes", href: "/parish-council?view=minutes" },
+              ],
             },
             { label: "April", href: "/minutes/april" },
+            { label: "Council minutes", href: "/parish-council#minutes" },
           ],
         },
       }),

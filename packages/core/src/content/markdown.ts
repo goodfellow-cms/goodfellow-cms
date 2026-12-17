@@ -318,10 +318,31 @@ const escapeHtmlLine = (line: string) => line.replace(/&/g, "&amp;").replace(/</
  * block of HTML, so the lines it held would be read as Markdown, where the site shows them as text.
  */
 function markdownAsText(line: string): string {
-  return line
-    .replace(/[\\`*_[\]~|]/g, "\\$&")
-    .replace(/^(#{1,6}(?=\s|$)|[-+](?=\s|$)|>|=+\s*$|-+\s*$)/, "\\$1")
-    .replace(/^(\d+)([.)])(?=\s|$)/, "$1\\$2");
+  return (
+    line
+      .replace(/[\\`*_[\]~|]/g, "\\$&")
+      .replace(/^(#{1,6}(?=\s|$)|[-+](?=\s|$)|>|=+\s*$|-+\s*$)/, "\\$1")
+      .replace(/^(\d+)([.)])(?=\s|$)/, "$1\\$2")
+      // Addresses and email addresses, which GitHub's Markdown makes links of, as text too.
+      .replace(/\b(https?|ftp):/gi, "$1\\:")
+      .replace(/\b(www)\./gi, "$1\\.")
+      .replace(/@/g, "\\@")
+  );
+}
+
+/** A table row's cells, split where GitHub's Markdown splits them: at each `|` not escaped with `\`. */
+function tableCells(row: string): string[] {
+  const cells: string[] = [];
+  let start = 0;
+  for (let at = 0; at < row.length; at++) {
+    if (row[at] === "\\") at++;
+    else if (row[at] === "|") {
+      cells.push(row.slice(start, at));
+      start = at + 1;
+    }
+  }
+  cells.push(row.slice(start));
+  return cells;
 }
 
 /**
@@ -367,8 +388,23 @@ export function markdownWithHtmlAsText(markdown: string): string {
         if (end >= 0) keep(end + last.length);
       } else if (token.type === "list") walk((token as Tokens.List).items);
       else if (token.type === "table") {
-        const table = token as Tokens.Table;
-        for (const cell of [...table.header, ...table.rows.flat()]) walk(cell.tokens);
+        // A cell's tokens lose the `\` before an escaped `|`, so they can't be found as they're written: each row
+        // is found as it is, and each of its cells read on its own.
+        for (const line of token.raw.split("\n")) {
+          const row = line.trim();
+          if (!row) continue;
+          const at = markdown.indexOf(row, cursor);
+          if (at < 0) continue;
+          keep(at);
+          // Spaces before a cell's text are kept as they are, so many of them aren't read as code.
+          written += tableCells(row)
+            .map((cell) => {
+              const before = /^\s*/.exec(cell)?.[0] ?? "";
+              return before + markdownWithHtmlAsText(cell.slice(before.length));
+            })
+            .join("|");
+          cursor = at + row.length;
+        }
       } else if ("tokens" in token && token.tokens && token.type !== "code" && token.type !== "codespan")
         walk(token.tokens);
       else find(token.raw, false);

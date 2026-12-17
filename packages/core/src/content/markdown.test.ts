@@ -7,6 +7,7 @@ import {
   markdownParts,
   markdownText,
   markdownToHtml,
+  markdownWithHtmlAsText,
   parseMarkdownEntry,
   serializeMarkdownEntry,
 } from "./markdown.js";
@@ -170,6 +171,36 @@ describe("markdownParts", () => {
   it("gives plain text for summaries", () => {
     expect(markdownText("# Hi\n\nSome **bold** & <i>more</i>.")).toBe("Hi Some bold & <i>more</i>.");
     expect(markdownText("Fish &mdash; chips &copy; 2026")).toBe("Fish — chips © 2026");
+  });
+});
+
+describe("markdownWithHtmlAsText", () => {
+  it("makes no links of addresses in a block of HTML, which the site shows as text", () => {
+    const written = markdownWithHtmlAsText("<div>\nhttps://example.com and www.example.org\nme@example.com\n</div>\n");
+    expect(markdownToHtml(written)).not.toContain("<a");
+    expect(markdownToHtml(written)).toContain("https://example.com and www.example.org\nme@example.com");
+    // Outside one, they're left as they are.
+    expect(markdownWithHtmlAsText("See https://example.com.")).toBe("See https://example.com.");
+  });
+
+  it("escapes the HTML in a table's cells, and leaves code with an escaped | as it is", () => {
+    const table = "| Code | HTML |\n| --- | --- |\n| `<b>\\|` | <b>x</b> |\n|     <i>y</i> | z |\n";
+    expect(markdownWithHtmlAsText(table)).toBe(
+      "| Code | HTML |\n| --- | --- |\n| `<b>\\|` | &lt;b>x&lt;/b> |\n|     &lt;i>y&lt;/i> | z |\n",
+    );
+  });
+
+  it("reads a long table in time that grows with it, not with its square", () => {
+    const rows = (count: number) => `| a | b |\n| - | - |\n${"| `x\\|` | <b>y</b> |\n".repeat(count)}`;
+    const time = (text: string) => {
+      const start = performance.now();
+      markdownWithHtmlAsText(text);
+      return performance.now() - start;
+    };
+    time(rows(200));
+    const small = time(rows(1_000));
+    const large = time(rows(16_000));
+    expect(large).toBeLessThan(Math.max(small, 5) * 64);
   });
 });
 
