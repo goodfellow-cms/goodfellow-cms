@@ -265,18 +265,31 @@ export function cssImageSetStrings(text: string): string[] {
 const BUILD_AT_RULES = new Set(["plugin", "config", "import", "reference", "source", "tailwind"]);
 
 /**
- * Whether `@import`'s address, as written, is one Tailwind passes on to
- * browsers rather than reading itself: it leaves only addresses starting
- * `http://` or `https://` (in lower case, with no escapes, which it doesn't
- * read) alone, so anything else is a file it would load.
+ * Whether `@import`'s address, as written from `start` to `end` in the CSS,
+ * is one Tailwind passes on to browsers rather than reading itself: it leaves
+ * only addresses starting `http://` or `https://` (in lower case, with no
+ * escapes, which it doesn't read) alone, so anything else is a file it would
+ * load. `slashes` keeps where the last backslash search started and what it
+ * found (`at`, or -1 for none), for one reading of the same CSS, so addresses
+ * that run on to the end of a `url(` with no `)` aren't searched again.
  */
-const passedOnImport = (address: string) => /^https?:\/\//.test(address) && !address.includes("\\");
+function passedOnImport(text: string, [start, end]: [number, number], slashes: UrlCloses): boolean {
+  const web = /https?:\/\//y;
+  web.lastIndex = start;
+  if (!web.test(text) || web.lastIndex > end) return false;
+  if (!(start >= slashes.from && (slashes.at === -1 || start <= slashes.at))) {
+    slashes.from = start;
+    slashes.at = text.indexOf("\\", start);
+  }
+  return slashes.at === -1 || slashes.at >= end;
+}
 
 /**
- * The address `@import` names, read from just after its name: the string, or
- * the `url()`'s address, quoted or not, or `undefined` where it names neither.
+ * Where the address `@import` names starts and ends, read from just after its
+ * name: the string, or the `url()`'s address, quoted or not, or `undefined`
+ * where it names neither.
  */
-function importAddress(text: string, from: number, closes: UrlCloses): string | undefined {
+function importAddress(text: string, from: number, closes: UrlCloses): [number, number] | undefined {
   let at = from;
   while (/[ \t\n\r\f]/.test(text.charAt(at))) at += 1;
   const quoted = (start: number) => {
@@ -286,7 +299,7 @@ function importAddress(text: string, from: number, closes: UrlCloses): string | 
     while (end < text.length && text.charAt(end) !== quote && !/[\n\r\f]/.test(text.charAt(end))) {
       end += text.charAt(end) === "\\" ? 2 : 1;
     }
-    return text.slice(start + 1, end);
+    return [start + 1, end] as [number, number];
   };
   const string = quoted(at);
   if (string !== undefined) return string;
@@ -297,7 +310,7 @@ function importAddress(text: string, from: number, closes: UrlCloses): string | 
   const inUrl = quoted(at);
   if (inUrl !== undefined) return inUrl;
   const close = unquotedUrlEnd(text, at, closes) ?? at;
-  return text.slice(at, close - 1).trim();
+  return [at, Math.max(close - 1, at)];
 }
 
 /**
@@ -325,6 +338,7 @@ export function customCssBuildRules(css: string): string[] {
 function buildRulesIn(text: string): string[] {
   const found: string[] = [];
   const closes: UrlCloses = { from: 0, at: -1 };
+  const slashes: UrlCloses = { from: Number.POSITIVE_INFINITY, at: -1 };
   let at = 0;
   while (at < text.length) {
     const char = text.charAt(at);
@@ -348,7 +362,7 @@ function buildRulesIn(text: string): string[] {
       if (!BUILD_AT_RULES.has(name)) continue;
       if (name === "import") {
         const address = importAddress(text, at, closes);
-        if (address !== undefined && passedOnImport(address)) continue;
+        if (address !== undefined && passedOnImport(text, address, slashes)) continue;
       }
       if (!found.includes(`@${name}`)) found.push(`@${name}`);
       continue;

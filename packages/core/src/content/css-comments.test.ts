@@ -161,6 +161,19 @@ describe("customCssBuildRules", () => {
     customCssBuildRules("@import url(;".repeat(20000));
     expect(performance.now() - start).toBeLessThan(1000);
   });
+
+  it("reads each web address once, even where none has its )", () => {
+    // Each address runs on to the end of the CSS, and the ; after it means the next @import is read too.
+    const time = (count: number) => {
+      const css = "@import url(https://x;".repeat(count);
+      const start = performance.now();
+      customCssBuildRules(css);
+      return performance.now() - start;
+    };
+    time(5000);
+    const small = time(5000);
+    expect(time(80000)).toBeLessThan(Math.max(small, 5) * 64);
+  });
 });
 
 describe("customCssBuildProblem", () => {
