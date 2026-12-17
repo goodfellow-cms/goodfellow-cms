@@ -334,6 +334,29 @@ describe("signing in", () => {
     expect((await broken.call("/github/check?repo=parish/site", { origin: SITE })).status).toBe(200);
   });
 
+  it("limits how often one address exchanges the same grant, though the grant works again until it expires", async () => {
+    const asked: string[] = [];
+    const LOOKUPS = {
+      limit: async ({ key }: { key: string }) => {
+        asked.push(key);
+        return { success: asked.filter((found) => found === key).length <= 2 };
+      },
+    };
+    const { call, redirect } = setup({ env: { LOOKUPS } });
+    const { back, verifier } = await redirect("maria");
+    const grant = back.searchParams.get("goodfellow_sign_in");
+    const exchange = () =>
+      call("/github/session", {
+        method: "POST",
+        origin: SITE,
+        body: JSON.stringify({ grant, verifier }),
+        headers: { "content-type": "text/plain", "cf-connecting-ip": "203.0.113.9" },
+      });
+    expect((await exchange()).status).toBe(200);
+    expect((await exchange()).status).toBe(200);
+    expect((await exchange()).status).toBe(429);
+  });
+
   it("says the app isn't installed as soon as it's uninstalled, though it remembers installations", async () => {
     const { apps, post, signIn } = setup();
     const { body } = await signIn();
