@@ -3,6 +3,7 @@
 // page people come back to, write what they bought into the `entitlement` table (lib/entitlements.ts). Every answer
 // is read from Stripe itself, never from what the browser or an event's order says, so a replayed, late, or forged
 // event can only make the site ask Stripe again.
+import { boundedText } from "@goodfellow-cms/core/server";
 import Stripe from "stripe";
 import { claimRow, type SiteAuth } from "./auth.ts";
 import { escapeHtml } from "./email.ts";
@@ -753,6 +754,9 @@ export const STRIPE_EVENT_LEASE_SECONDS = 5 * 60;
 const HANDLING = "handling";
 const HANDLED = "handled";
 
+/** The most an event's body may hold: Stripe's events are a few kilobytes, and their lists ten items at most. */
+const MAX_WEBHOOK_BODY = 4 * 1024 * 1024;
+
 /**
  * Answers Stripe's webhook: checks the event's signature against the body exactly as it came, with
  * `STRIPE_WEBHOOK_SECRET`, before reading anything in it; does each event once, by its id, kept as long as Stripe
@@ -772,10 +776,11 @@ export async function webhookResponse(
   if (!secret || !siteEnv.STRIPE_SECRET_KEY) return new Response("Payments aren't set up.", { status: 503 });
   const stripe = options.stripe ?? stripeFor(siteEnv);
   const signature = request.headers.get("stripe-signature");
-  const body = await request.text();
+  if (!signature) return new Response("That isn't Stripe's.", { status: 400 });
+  const body = await boundedText(request, MAX_WEBHOOK_BODY);
+  if (body === undefined) return new Response("That's longer than Stripe's events are.", { status: 413 });
   let event: Stripe.Event;
   try {
-    if (!signature) throw new Error("No signature.");
     event = await stripe.webhooks.constructEventAsync(
       body,
       signature,

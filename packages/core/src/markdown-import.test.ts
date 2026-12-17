@@ -213,6 +213,19 @@ describe("planMarkdownImport", () => {
     ]);
   });
 
+  it("keeps a page whose front matter has more anchors and aliases than a page needs, without reading them", async () => {
+    const front = Array.from({ length: 101 }, (_, at) => `f${at}: &a${at} x`).join("\n");
+    const files = { "anchors.md": `---\ntitle: Many\n${front}\n---\n\nHello.\n` };
+    const content = await loadSiteContent(source(STARTER));
+    const plan = planMarkdownImport(Object.keys(files), (file) => files[file as keyof typeof files], content);
+    expect(plan.notes).toContainEqual({ kind: "front-matter", files: ["anchors.md"] });
+    expect(plan.summary.pages).toEqual(["/anchors"]);
+    const page = plan.changes.find((change) => change.path === "content/pages/anchors.json");
+    const text = page && "content" in page ? page.content : undefined;
+    expect(text).toContain("Hello.");
+    expect(json(text).data.root.props.title).toBe("Anchors");
+  });
+
   it("leaves the site with no broken links", async () => {
     const { site, plan } = await importFolder({ folders: { visit: "pages" } });
     const media = ["/media/logo.svg", ...plan.media.map((copy) => `/${copy.path.slice("public/".length)}`)];
@@ -254,12 +267,16 @@ describe("reading imported Markdown", () => {
     return performance.now() - started;
   };
   /**
-   * How many times longer `run` takes for four times the text, which a machine's speed doesn't change: about 4 in step
-   * with the text's length, and 16 for time that grows with its square. Each size is run three times, small and large
-   * taking turns after a first run to warm up, so a pause that slows one batch can't, and the quickest of each counts.
+   * How many times longer `run` takes for 64 times the text: 64 in step with the text's length, and 4,096 for time that
+   * grows with its square. A machine's speed doesn't change that, and the line between them is far enough from both
+   * that a pause, a busy machine or the larger text no longer fitting in a processor's cache, which can make it several
+   * times slower, can't move one past it. The text is first made up to 16 times longer, until a run takes 5 ms, so the
+   * timer's grain can't count for much and the largest text still fits in a string. Each size is then run three times,
+   * small and large taking turns, and the quickest of each counts.
    */
-  const growth = (run: (count: number) => void, count: number) => {
-    run(count);
+  const growth = (run: (count: number) => void, start: number) => {
+    let count = start;
+    while (count < start * 16 && timed(() => run(count)) < 5) count *= 2;
     let small = Number.POSITIVE_INFINITY;
     let large = Number.POSITIVE_INFINITY;
     for (let turn = 0; turn < 3; turn++) {
@@ -269,7 +286,7 @@ describe("reading imported Markdown", () => {
       );
       large = Math.min(
         large,
-        timed(() => run(count * 4)),
+        timed(() => run(count * 64)),
       );
     }
     return large / small;
@@ -278,16 +295,16 @@ describe("reading imported Markdown", () => {
   it("takes time in step with a file's length, whatever's in it", () => {
     const same = (address: string) => address;
     const checks: Array<[(count: number) => void, number]> = [
-      [(count) => rewriteMarkdown("[".repeat(count), same, same), 20_000],
-      [(count) => rewriteMarkdown("[a\n".repeat(count), same, same), 10_000],
+      [(count) => rewriteMarkdown("[".repeat(count), same, same), 2_000],
+      [(count) => rewriteMarkdown("[a\n".repeat(count), same, same), 1_000],
       [(count) => rewriteMarkdown(`[a](${" ".repeat(count)}x`, same, same), 20_000],
       [(count) => rewriteMarkdown(`[a](x${" ".repeat(count)}"t`, same, same), 20_000],
-      [(count) => hasTemplateCode("{{<".repeat(count)), 100_000],
-      [(count) => hasTemplateCode("{%".repeat(count)), 100_000],
-      [(count) => hasHtmlTag("<a".repeat(count)), 1_000_000],
-      [(count) => withoutTitleHeading(`# a${" ".repeat(count)}b`, "a"), 1_000_000],
+      [(count) => hasTemplateCode("{{<".repeat(count)), 10_000],
+      [(count) => hasTemplateCode("{%".repeat(count)), 10_000],
+      [(count) => hasHtmlTag("<a".repeat(count)), 15_000],
+      [(count) => withoutTitleHeading(`# a${" ".repeat(count)}b`, "a"), 30_000],
     ];
-    for (const [run, count] of checks) expect(growth(run, count)).toBeLessThan(8);
+    for (const [run, count] of checks) expect(growth(run, count)).toBeLessThan(1024);
     // And at the length of a long real file, with time to spare on a slow machine, so one that overflows or runs out of
     // memory there shows.
     expect(timed(() => rewriteMarkdown("[".repeat(200_000), same, same))).toBeLessThan(10_000);

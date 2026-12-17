@@ -33,9 +33,9 @@
  */
 
 import { isLoopbackHost, isPrivateHost } from "@goodfellow-cms/core";
+import { boundedText } from "@goodfellow-cms/core/server";
 import { pkcs8Key } from "@goodfellow-cms/github/app";
 import githubAppJwt from "universal-github-app-jwt";
-import { boundedText } from "./bounded.js";
 import {
   type App,
   type GitHubConfig,
@@ -221,6 +221,8 @@ const SESSION_LIFETIME = 12 * 3_600_000;
 const REMEMBERED_SESSION_LIFETIME = 30 * 24 * 3_600_000;
 /** The setup page's session, which holds the person's own token, lasts only as long as creating a site takes. */
 const SETUP_SESSION_LIFETIME = 30 * 60_000;
+/** The most a request's body may hold: a session, a code and a repository's name and description are far less. */
+const MAX_BODY = 64 * 1024;
 
 /** The person signed in, as the admin panel shows them and commits name them. */
 export interface SignedInUser {
@@ -806,8 +808,10 @@ export function createWorker(options: WorkerOptions = {}) {
     }
 
     async function readBody(): Promise<Record<string, unknown>> {
+      const text = await boundedText(request, MAX_BODY);
+      if (text === undefined) throw new Problem("bad-request", 413);
       try {
-        const body = JSON.parse(await request.text()) as unknown;
+        const body = JSON.parse(text) as unknown;
         if (body && typeof body === "object") return body as Record<string, unknown>;
       } catch {
         // Answered below.

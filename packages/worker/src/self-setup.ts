@@ -20,6 +20,7 @@
  * addresses, which needs a token again.
  */
 
+import { boundedText } from "@goodfellow-cms/core/server";
 import { base64UrlEncode, createSealer } from "./seal.js";
 import {
   type AppKind,
@@ -78,6 +79,9 @@ export interface SelfSetupOptions {
 }
 
 class SetupProblem extends Error {}
+
+/** How much of a form the setup page reads: its fields are a token, a few addresses and a name. */
+const MAX_FORM_BYTES = 64 * 1024;
 
 /** Whether the worker has everything it needs to sign people in. */
 export function isConfigured(env: WorkerEnv): boolean {
@@ -210,7 +214,9 @@ export function createSelfSetup(options: SelfSetupOptions) {
     if (site ? site !== "same-origin" : origin !== url.origin) throw new SetupProblem("Send the form from this page.");
     const type = request.headers.get("content-type") ?? "";
     if (!type.startsWith("application/x-www-form-urlencoded")) throw new SetupProblem("Send the form from this page.");
-    return new URLSearchParams(await request.text());
+    const text = await boundedText(request, MAX_FORM_BYTES);
+    if (text === undefined) throw new SetupProblem("That's more than this page's forms send.");
+    return new URLSearchParams(text);
   }
 
   /** The page for the next app to make, or the end. */
