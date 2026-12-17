@@ -311,9 +311,23 @@ export function markdownText(markdown: string): string {
     .trim();
 }
 
+const escapeHtmlLine = (line: string) => line.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
 /**
- * Markdown with the HTML in it written as text: each piece of HTML is escaped (`&` and `<`), so a program that shows
- * Markdown's HTML as HTML shows it as text, as `markdownToHtml` does. Code is left as it is.
+ * A line of a block of HTML with its Markdown written as text: once the block's HTML is escaped, it's no longer a
+ * block of HTML, so the lines it held would be read as Markdown, where the site shows them as text.
+ */
+function markdownAsText(line: string): string {
+  return line
+    .replace(/[\\`*_[\]~|]/g, "\\$&")
+    .replace(/^(#{1,6}(?=\s|$)|[-+](?=\s|$)|>|=+\s*$|-+\s*$)/, "\\$1")
+    .replace(/^(\d+)([.)])(?=\s|$)/, "$1\\$2");
+}
+
+/**
+ * Markdown with the HTML in it written as text: each piece of HTML is escaped (`&` and `<`), and the Markdown in a block
+ * of it too, so a program that shows Markdown's HTML as HTML shows it as text, as `markdownToHtml` does. Code is left
+ * as it is.
  */
 export function markdownWithHtmlAsText(markdown: string): string {
   const marked = new Marked({ gfm: true, async: false });
@@ -328,20 +342,20 @@ export function markdownWithHtmlAsText(markdown: string): string {
   // Tokens don't say where they are, and inside a list or a quote their lines lose their indent and markers, so each
   // line of each token with no tokens inside it is found in turn after the last. Every one is found, text and escapes
   // included, so a piece of HTML is never taken for an earlier copy of its characters, such as an escaped one.
-  const find = (raw: string, asText: boolean) => {
+  const find = (raw: string, asText: boolean, block = false) => {
     for (const line of raw.split("\n")) {
       const piece = line.trim();
       if (!piece) continue;
       const at = markdown.indexOf(piece, cursor);
       if (at < 0) continue;
       keep(at);
-      written += asText ? piece.replace(/&/g, "&amp;").replace(/</g, "&lt;") : piece;
+      written += asText ? escapeHtmlLine(block ? markdownAsText(piece) : piece) : piece;
       cursor = at + piece.length;
     }
   };
   const walk = (tokens: Token[]) => {
     for (const token of tokens) {
-      if (token.type === "html") find(token.raw, true);
+      if (token.type === "html") find(token.raw, true, (token as Tokens.HTML).block);
       else if (token.type === "link" || token.type === "image") {
         // Its text may hold HTML, and its address may hold the characters of HTML after it, so the address is
         // passed over once the text has been read.
