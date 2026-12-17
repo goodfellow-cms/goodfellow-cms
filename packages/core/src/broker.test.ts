@@ -10,7 +10,7 @@ import {
   withBrokerConfig,
 } from "./broker.js";
 import { CommentsError } from "./comments.js";
-import { ConflictError, type FileChange } from "./content/store.js";
+import { ConflictError, type FileChange, PartlyPublishedError } from "./content/store.js";
 import { EditorsError } from "./editors.js";
 import type { GitBackend } from "./git.js";
 import { RateLimitError } from "./rate-limits.js";
@@ -176,7 +176,8 @@ function memoryBackend() {
     async list(dir: string) {
       return [...files.keys()].filter((path) => path.startsWith(`${dir}/`));
     },
-    async write(changes: FileChange[], { expectedRevision }: { expectedRevision: string }) {
+    async write(changes: FileChange[], { message, expectedRevision }: { message: string; expectedRevision: string }) {
+      if (message === "Kept") throw new PartlyPublishedError();
       if (expectedRevision !== revision) throw new ConflictError();
       for (const change of changes) if ("content" in change) files.set(change.path, change.content);
       revision = "b".repeat(40);
@@ -381,6 +382,9 @@ describe("the broker's backend in the admin panel", () => {
     expect(files.get("content/pages/a.json")).toBe("{}");
     await expect(remote.write([], { message: "Again", expectedRevision: revision })).rejects.toBeInstanceOf(
       ConflictError,
+    );
+    await expect(remote.write([], { message: "Kept", expectedRevision: revision })).rejects.toBeInstanceOf(
+      PartlyPublishedError,
     );
     await expect(remote.read("content/rate-limited.json")).rejects.toSatisfy(
       (err: unknown) =>
