@@ -498,9 +498,11 @@ function LastRun({ run }: { run?: UpdateRun }) {
   const { account } = useAdmin();
   const host = account?.hostName ?? "";
   // Once a run's been seen running here, its outcome is a status message too, so it's said when the run ends; an
-  // outcome that was there when the screen opened isn't news.
-  const [watched, setWatched] = useState(false);
-  if (run?.state === "running" && !watched) setWatched(true);
+  // outcome that was there when the screen opened isn't news, and neither is an older run's, as the last run can be
+  // once a rebuild that skipped the update job ends.
+  const id = run && (run.detailsUrl ?? run.date ?? "");
+  const [watched, setWatched] = useState<string>();
+  if (run?.state === "running" && watched !== id) setWatched(id);
   if (!run) return <p>{t("updates.last.none")}</p>;
   const date = formatDate(run.date);
   const result = run.result;
@@ -521,7 +523,7 @@ function LastRun({ run }: { run?: UpdateRun }) {
 
   return (
     <div className="gfa-form">
-      {watched ? <StatusMessage>{message}</StatusMessage> : <p>{message}</p>}
+      {watched === id ? <StatusMessage>{message}</StatusMessage> : <p>{message}</p>}
       {cause && (
         <details className="gfa-details">
           <summary>{t("details.show")}</summary>
