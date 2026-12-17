@@ -10,7 +10,7 @@ import {
 } from "@goodfellow-cms/core";
 import { createPageRenderer } from "@goodfellow-cms/react/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { type CalendarProps, googleCalendarLink, outlookLink, readFeed } from "./calendar.js";
+import { type CalendarProps, fetchFeed, googleCalendarLink, outlookLink, readFeed } from "./calendar.js";
 import { listChanges } from "./calendar-data.js";
 import { blocks, categories } from "./index.js";
 
@@ -237,6 +237,48 @@ describe("Calendar", () => {
     const outlook = new URL(outlookLink(item, content.settings));
     expect(outlook.searchParams.get("startdt")).toBe("2026-10-04T13:00:00.000Z");
     expect(outlook.searchParams.get("location")).toBe("Church");
+  });
+
+  it("keeps only so many calendars it has read", async () => {
+    const fetcher = vi.fn(async () => new Response("BEGIN:VCALENDAR\r\nEND:VCALENDAR"));
+    const read = (index: number) =>
+      fetchFeed(`https://calendars.example.org/${index}.ics`, fetcher as unknown as typeof fetch);
+    for (let index = 0; index < 60; index++) await read(index);
+    expect(fetcher).toHaveBeenCalledTimes(60);
+    // The newest are kept, and the first has gone, so it's read again.
+    await read(59);
+    expect(fetcher).toHaveBeenCalledTimes(60);
+    await read(0);
+    expect(fetcher).toHaveBeenCalledTimes(61);
+  });
+
+  it("drops the calendar read longest ago first, and keeps one read again after a failed read", async () => {
+    const empty = () => new Response("BEGIN:VCALENDAR\r\nEND:VCALENDAR");
+    let fail: (error: Error) => void = () => {};
+    const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+      String(input).endsWith("/slow.ics") && fetcher.mock.calls.length === 1
+        ? new Promise<Response>((_, reject) => {
+            fail = reject;
+          })
+        : empty(),
+    );
+    const read = (name: string) =>
+      fetchFeed(`https://feeds.example.org/${name}.ics`, fetcher as unknown as typeof fetch);
+    const slow = read("slow");
+    for (let index = 0; index < 50; index++) await read(`${index}`);
+    // Read again, the one read before the rest is kept when another comes.
+    await read("0");
+    const calls = fetcher.mock.calls.length;
+    await read("50");
+    await read("0");
+    expect(fetcher).toHaveBeenCalledTimes(calls + 1);
+    // The slow read was dropped, then read again; its failing doesn't drop the new one.
+    await read("slow");
+    fail(new Error("gone"));
+    await expect(slow).rejects.toThrow();
+    const before = fetcher.mock.calls.length;
+    await read("slow");
+    expect(fetcher).toHaveBeenCalledTimes(before);
   });
 
   it("reads another calendar's events, and builds without them if it can't", async () => {

@@ -60,6 +60,17 @@ describe("Markdown entries", () => {
     expect(() => parseMarkdownEntry("---\ntitle: [unclosed\n---\n", "body")).toThrow(/isn't valid YAML/);
     expect(() => parseMarkdownEntry("---\n- a list\n---\n", "body")).toThrow(/lists fields/);
   });
+
+  it("read no front matter with more anchors and aliases than a page needs, which YAML reads slowly", () => {
+    const anchors = (count: number) =>
+      `---\n${Array.from({ length: count }, (_, at) => `f${at}: &a${at} x`).join("\n")}\n---\n`;
+    const fields = (text: string) => parseMarkdownEntry(text, "body").fields as Record<string, unknown>;
+    expect(Object.keys(fields(anchors(100)))).toHaveLength(101);
+    expect(() => parseMarkdownEntry(anchors(101), "body")).toThrow(/more than 100 anchors/);
+    // A string, a comment or text that holds & or * is no anchor.
+    const quoted = `---\ntitle: "${"&a *b ".repeat(200)}" # ${"&c ".repeat(200)}\nbody: |\n  ${"*d ".repeat(200)}\n---\n`;
+    expect(fields(quoted).title).toMatch(/^&a \*b/);
+  });
 });
 
 describe("markdownToHtml", () => {

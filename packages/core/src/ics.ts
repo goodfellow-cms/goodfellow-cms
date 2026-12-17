@@ -375,77 +375,167 @@ function textOf(event: ICAL.Event, name: string): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
+/** How many repeats a calendar file's events are followed for in all, so a file with many repeating events can't hold up a build. */
+const MAX_FEED_STEPS = 200_000;
+/** How many occurrences are read from one calendar file at most: the earliest. */
+const MAX_FEED_OCCURRENCES = 10_000;
+
+/** Roughly how many seconds apart a rule's repeats are, before its `BY` parts, to follow cheap rules first. */
+const REPEAT_SECONDS: Record<string, number> = {
+  SECONDLY: 1,
+  MINUTELY: 60,
+  HOURLY: 3600,
+  DAILY: 86_400,
+  WEEKLY: 604_800,
+  MONTHLY: 2_629_746,
+  YEARLY: 31_556_952,
+};
+
+/**
+ * Roughly how many repeats an event takes to follow up to `stop`: its dates listed one by one, and for a rule, how far
+ * it runs from the start, up to its own end where that's sooner, over how often it repeats, but no more than its count.
+ */
+function repeatCost(event: ICAL.Event, stop: number): number {
+  try {
+    const listed = event.component
+      .getAllProperties("rdate")
+      .reduce((total, property) => total + property.getValues().length, 0);
+    const rule = event.component.getFirstPropertyValue("rrule") as ICAL.Recur | null;
+    if (!rule) return listed;
+    const end = rule.until ? Math.min(stop / 1000, rule.until.toUnixTime()) : stop / 1000;
+    const every = (REPEAT_SECONDS[rule.freq ?? ""] ?? 1) * Math.max(1, rule.interval ?? 1);
+    const spread = Math.max(0, end - event.startDate.toUnixTime()) / every;
+    return listed + (rule.count ? Math.min(spread, rule.count) : spread);
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+function earliestFirst(a: FeedOccurrence, b: FeedOccurrence): number {
+  return a.start.localeCompare(b.start) || a.title.localeCompare(b.title);
+}
+
 /**
  * The events in a calendar file between two dates, in the site's time zone,
  * oldest first. Repeats, skipped dates, changed and cancelled occurrences are
- * followed. Anything a feed says that can't be read is left out.
+ * followed. Anything a feed says that can't be read is left out. A file is
+ * followed for `MAX_FEED_STEPS` repeats in all, counting those before the dates,
+ * across every calendar it holds: events that don't repeat first, then repeating
+ * ones, those with the fewest repeats to follow first, so a file with many leaves
+ * out the costliest. Of what's found, the earliest `MAX_FEED_OCCURRENCES` are kept.
  */
 export function readCalendar(text: string, options: FeedOptions): FeedOccurrence[] {
   const siteZone = isTimeZone(options.timeZone) ? options.timeZone : undefined;
   // A day either side, since moving to the site's time zone can change an occurrence's date.
   const stop = zonedInstant(addDays(options.to, 2), siteZone).getTime();
   const years: [number, number] = [Number(options.from.slice(0, 4)) - 1, Number(options.to.slice(0, 4)) + 1];
-  const found: FeedOccurrence[] = [];
+  let found: FeedOccurrence[] = [];
+  // Once more than enough are found, the latest start kept, since later ones would go.
+  let latest: string | undefined;
+  let steps = 0;
 
+  // Every calendar in the file is read first, so the limit on repeats is shared by them all.
+  const all: ICAL.Event[] = [];
   for (const calendar of parseCalendars(text)) {
     addMissingZones(calendar, years);
     const events: ICAL.Event[] = [];
     const changes: ICAL.Event[] = [];
     for (const component of calendar.getAllSubcomponents("vevent")) {
       try {
-        const event = new ICAL.Event(component);
-        // Checks its start can be read, since ical.js reads times only when they're asked for.
-        if (!event.startDate) continue;
-        (event.isRecurrenceException() ? changes : events).push(event);
+        // No exceptions given, since ical.js would otherwise look through every event in the calendar for each one,
+        // which takes time with the square of their number; changed occurrences are related below, by UID.
+        const event = new ICAL.Event(component, { exceptions: [] });
+        // Checks the times that place it can be read, since ical.js reads times only when they're asked for: a
+        // changed occurrence's RECURRENCE-ID, and its start where it has one, since one that only cancels may have
+        // none; else its start.
+        if (event.isRecurrenceException()) {
+          if (event.recurrenceId && (!component.hasProperty("dtstart") || event.startDate)) changes.push(event);
+        } else if (event.startDate) events.push(event);
       } catch {}
     }
-    // Changed occurrences replace the ones their RECURRENCE-ID names; ones without their event stand alone.
-    for (const change of changes) {
-      const event = events.find((candidate) => candidate.uid === change.uid && candidate.isRecurring());
-      if (event) event.relateException(change);
-      else events.push(change);
-    }
-
-    const add = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time) => {
-      if (textOf(item, "status")?.toUpperCase() === "CANCELLED") return;
-      const first = siteTime(start, siteZone);
-      // An all-day event's end is the day after its last day.
-      const last = start.isDate && end.isDate ? addDays(siteTime(end, siteZone), -1) : siteTime(end, siteZone);
-      const ends = last > first ? last : undefined;
-      if (datePart(ends ?? first) < options.from || datePart(first) > options.to) return;
-      const url = textOf(item, "url");
-      const place = textOf(item, "location");
-      const description = textOf(item, "description");
-      found.push({
-        uid: item.uid ?? first,
-        title: textOf(item, "summary") ?? "(no title)",
-        start: first,
-        ...(ends && { end: ends }),
-        allDay: start.isDate,
-        ...(place && { place }),
-        ...(description && { description }),
-        ...(url && /^https?:\/\//i.test(url) && { url }),
-      });
-    };
-
+    // Changed occurrences replace the ones their RECURRENCE-ID names, in the first repeating event with their UID; ones
+    // without their event stand alone, since ical.js can't relate one changed occurrence to another.
+    // A UID that can't be read leaves its event out of this, and the event itself out once it's added.
+    const repeating = new Map<string, ICAL.Event>();
     for (const event of events) {
-      try {
-        if (!event.isRecurring()) {
-          add(event, event.startDate, event.endDate);
-          continue;
-        }
-        keepLeapDay(event);
-        const iterator = event.iterator();
-        for (let steps = 0; steps < MAX_STEPS; steps++) {
-          const next = iterator.next();
-          if (!next || instantOf(next, siteZone) > stop) break;
+      const uid = safely(() => event.uid, undefined);
+      if (uid !== undefined && safely(() => event.isRecurring(), false) && !repeating.has(uid))
+        repeating.set(uid, event);
+    }
+    for (const change of changes) {
+      const uid = safely(() => change.uid, undefined);
+      const event = uid === undefined ? undefined : repeating.get(uid);
+      if (event) safely(() => event.relateException(change), undefined);
+      else if (safely(() => change.startDate, undefined)) events.push(change);
+    }
+    for (const event of events) all.push(event);
+  }
+
+  const add = (item: ICAL.Event, start: ICAL.Time, end: ICAL.Time) => {
+    if (textOf(item, "status")?.toUpperCase() === "CANCELLED") return;
+    const first = siteTime(start, siteZone);
+    if (latest !== undefined && first > latest) return;
+    // An all-day event's end is the day after its last day.
+    const last = start.isDate && end.isDate ? addDays(siteTime(end, siteZone), -1) : siteTime(end, siteZone);
+    const ends = last > first ? last : undefined;
+    if (datePart(ends ?? first) < options.from || datePart(first) > options.to) return;
+    const url = textOf(item, "url");
+    const place = textOf(item, "location");
+    const description = textOf(item, "description");
+    found.push({
+      uid: item.uid ?? first,
+      title: textOf(item, "summary") ?? "(no title)",
+      start: first,
+      ...(ends && { end: ends }),
+      allDay: start.isDate,
+      ...(place && { place }),
+      ...(description && { description }),
+      ...(url && /^https?:\/\//i.test(url) && { url }),
+    });
+    // Kept to the earliest, now and then, rather than for each one.
+    if (found.length >= 2 * MAX_FEED_OCCURRENCES) {
+      found = found.sort(earliestFirst).slice(0, MAX_FEED_OCCURRENCES);
+      latest = found.at(-1)?.start;
+    }
+  };
+
+  const once = all.filter((event) => !safely(() => event.isRecurring(), true));
+  const costs = new Map(all.map((event) => [event, repeatCost(event, stop)]));
+  const repeats = all
+    .filter((event) => safely(() => event.isRecurring(), true))
+    .sort((a, b) => (costs.get(a) ?? 0) - (costs.get(b) ?? 0));
+  for (const event of [...once, ...repeats]) {
+    if (steps >= MAX_FEED_STEPS) break;
+    try {
+      if (!event.isRecurring()) {
+        steps++;
+        add(event, event.startDate, event.endDate);
+        continue;
+      }
+      keepLeapDay(event);
+      const iterator = event.iterator();
+      for (let own = 0; own < MAX_STEPS && steps < MAX_FEED_STEPS; own++, steps++) {
+        const next = iterator.next();
+        if (!next || instantOf(next, siteZone) > stop) break;
+        // Leaves out an occurrence whose times can't be read, rather than the rest of its event, since a changed
+        // occurrence that only cancels may have no times of its own.
+        safely(() => {
           const details = event.getOccurrenceDetails(next);
           add(details.item, details.startDate, details.endDate);
-        }
-      } catch {
-        // Leaves out an event whose times or repeats can't be read.
+        }, undefined);
       }
+    } catch {
+      // Leaves out an event whose times or repeats can't be read.
     }
   }
-  return found.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+  return found.sort(earliestFirst).slice(0, MAX_FEED_OCCURRENCES);
+}
+
+/** What `read` gives, or `fallback` where it throws. */
+function safely<T>(read: () => T, fallback: T): T {
+  try {
+    return read();
+  } catch {
+    return fallback;
+  }
 }
