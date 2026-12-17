@@ -150,6 +150,8 @@ export interface SetupRefusal {
   body: string;
   /** For the terminal, since the person may be looking there rather than at the browser. */
   problem?: string;
+  /** The app the problem is about, `edit` or `owner`, where each time it comes means GitHub created that app. */
+  app?: string;
 }
 
 /**
@@ -171,7 +173,8 @@ export function setupRefusal(
   if (answer === "wrong-host") return { status: 403, headers, body: `This page answers only at ${address}\n` };
   if (answer === "no-cookie") {
     const problem = `GitHub came back to a browser that didn't open ${address}, so the app's keys weren't taken. Delete the app GitHub just created (in its settings, under Advanced), then create it again from ${address} in the browser that opened it, with cookies allowed.`;
-    return { status: 403, headers, body: `${problem}\n`, problem };
+    const app = /^\/created\/(edit|owner)$/.exec(request.path)?.[1];
+    return { status: 403, headers, body: `${problem}\n`, problem, ...(app && { app }) };
   }
   if (answer === "no-key") {
     const problem = `${address} opens only from the whole address the setup printed in the terminal, with its key. Open that address.`;
@@ -186,13 +189,15 @@ export function setupRefusal(
 
 /**
  * Gives each refused request's problem for the terminal the first time it comes, and nothing after, so a program asking
- * again and again, or reloads in another browser, don't push the setup's own messages out of view.
+ * again and again, or reloads in another browser, don't push the setup's own messages out of view. A problem about one
+ * of the apps is told once for each app, since each is an app GitHub created that the person has to delete.
  */
 export function problemsToTell(): (refusal: SetupRefusal) => string | undefined {
   const told = new Set<string>();
-  return ({ problem }) => {
-    if (!problem || told.has(problem)) return undefined;
-    told.add(problem);
+  return ({ problem, app }) => {
+    const key = `${app ?? ""} ${problem}`;
+    if (!problem || told.has(key)) return undefined;
+    told.add(key);
     return problem;
   };
 }

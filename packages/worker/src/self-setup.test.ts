@@ -174,7 +174,9 @@ describe("the setup page", () => {
     const elsewhere = await worker.fetch(post("/setup/token", { token: TOKEN, addresses: "parish.example" }), {
       WORKER_NAME: "renamed",
     });
-    expect(await elsewhere.text()).toContain("reach this sign-in service (renamed)");
+    const missing = await elsewhere.text();
+    expect(missing).toContain("reach this sign-in service (renamed)");
+    expect(missing).not.toContain("try again");
     expect(secrets).toEqual({});
 
     // A callback without the setup's own cookie makes nothing.
@@ -201,7 +203,10 @@ describe("the setup page", () => {
     const worker = createWorker({ fetch });
     const fields = { token: TOKEN, addresses: "parish.example" };
     const elsewhere = await worker.fetch(post("/setup/token", fields), { WORKER_NAME: "sign-in", WORKER_ID: "id-c" });
-    expect(await elsewhere.text()).toContain("reach this sign-in service (sign-in)");
+    const refused = await elsewhere.text();
+    expect(refused).toContain("reach this sign-in service (sign-in)");
+    // A worker of its name with another id may be this one, while a new deploy takes over.
+    expect(refused).toContain("try again in a minute");
     expect(secrets).toEqual({});
     await worker.fetch(post("/setup/token", fields), { WORKER_NAME: "sign-in", WORKER_ID: "id-a" });
     expect(Object.keys(secrets).sort()).toEqual(["ALLOWED_ORIGINS", "SESSION_KEY"]);

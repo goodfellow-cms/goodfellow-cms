@@ -309,10 +309,15 @@ describe("signing in", () => {
     const refused = await check("203.0.113.1");
     expect(refused.status).toBe(429);
     expect(await refused.json()).toEqual({ problem: "unavailable" });
+    // A sign-in the browser went to gets a page to read.
+    const start = await call("/github/start?repo=parish/site", { headers: { "cf-connecting-ip": "203.0.113.1" } });
+    expect(start.status).toBe(429);
+    expect(start.headers.get("content-type")).toContain("text/html");
+    expect(await start.text()).toContain("isn't working right now");
     // Another address isn't limited by the first's requests, and nor are requests that ask GitHub nothing.
     expect((await check("203.0.113.2")).status).toBe(200);
     expect((await call("/health")).status).toBe(200);
-    expect(asked).toEqual(["203.0.113.1", "203.0.113.1", "203.0.113.1", "203.0.113.2"]);
+    expect(asked).toEqual(["203.0.113.1", "203.0.113.1", "203.0.113.1", "203.0.113.1", "203.0.113.2"]);
 
     // A limiter that can't answer leaves signing in working.
     const broken = setup({ env: { LOOKUPS: { limit: () => Promise.reject(new Error("down")) } } });

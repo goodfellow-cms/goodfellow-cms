@@ -995,7 +995,8 @@ export function createWorker(options: WorkerOptions = {}) {
     /**
      * The code repository a token may be asked for: the one asked, if it's the one the session first asked about, or
      * the session hasn't asked about one. Each one asked about can cost requests signed as the app, so a session can't
-     * ask about another, even where it wasn't given a token for the first.
+     * ask about another, even where it wasn't given a token for the first. Sessions are kept by the browser, so one
+     * sealed before it asked about any can be sent again; the limit on how often one address may ask bounds those.
      */
     function codeFor(session: SessionData, code: unknown): string | undefined {
       const repo = session.repo;
@@ -1135,7 +1136,11 @@ export function createWorker(options: WorkerOptions = {}) {
         const key = request.headers.get("cf-connecting-ip") ?? "unknown";
         // A limiter that can't answer leaves signing in working.
         const { success } = await env.LOOKUPS.limit({ key }).catch(() => ({ success: true }));
-        if (!success) throw new Problem("unavailable", 429);
+        if (!success) {
+          // A sign-in is a page the browser went to, so it gets a page to read, not an answer for a script.
+          if (path === "/github/start") return page("unavailable", 429);
+          throw new Problem("unavailable", 429);
+        }
       }
 
       if (path === "/github/check" && request.method === "GET") {

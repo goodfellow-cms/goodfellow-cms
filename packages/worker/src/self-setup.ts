@@ -187,13 +187,18 @@ export function createSelfSetup(options: SelfSetupOptions) {
       throw new SetupProblem(`That token reaches more than ${MAX_ACCOUNTS} Cloudflare accounts. ${onlyOne}`);
     }
     const matches: string[] = [];
+    let others = 0;
     for (const account of ids) {
       const found = await cloudflare(
         env,
         token,
         `/accounts/${account}/workers/scripts/${encodeURIComponent(name)}/settings`,
       );
-      if (!found.ok || !isThisWorker(env, found.result)) continue;
+      if (!found.ok) continue;
+      if (!isThisWorker(env, found.result)) {
+        others += 1;
+        continue;
+      }
       matches.push(account);
       // A second is enough to refuse the token, and looking further only spends the request's subrequests.
       if (matches.length > 1) {
@@ -204,8 +209,10 @@ export function createSelfSetup(options: SelfSetupOptions) {
     }
     const [account] = matches;
     if (account) return account;
+    // Each deploy has an id of its own, so while a new deploy takes over, the one answering isn't the one Cloudflare lists.
+    const deploying = others > 0 ? " If the service was deployed in the last few minutes, try again in a minute." : "";
     throw new SetupProblem(
-      `That token can't reach this sign-in service (${name}). Make the token in the Cloudflare account the service was deployed to.`,
+      `That token can't reach this sign-in service (${name}). Make the token in the Cloudflare account the service was deployed to.${deploying}`,
     );
   }
 

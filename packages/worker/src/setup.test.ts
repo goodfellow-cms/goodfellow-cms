@@ -238,6 +238,20 @@ describe("problemsToTell", () => {
     expect(toTell(taken)).toBeUndefined();
     expect(toTell({ status: 403, headers: {}, body: "" })).toBeUndefined();
   });
+
+  it("tells a browser without the cookie once for each app GitHub created", () => {
+    const toTell = problemsToTell();
+    const back = (path: string) => {
+      const refused = setupRefusal({ host: "127.0.0.1:4321", path }, { port: 4321, cookie: "a" });
+      if (!refused) throw new Error("Not refused");
+      return refused;
+    };
+    expect(toTell(back("/created/edit"))).toContain("Delete the app GitHub just created");
+    expect(toTell(back("/created/edit"))).toBeUndefined();
+    expect(toTell(back("/created/owner"))).toContain("Delete the app GitHub just created");
+    expect(toTell(back("/created/other"))).toContain("Delete the app GitHub just created");
+    expect(toTell(back("/created/another"))).toBeUndefined();
+  });
 });
 
 describe("setupRefusal", () => {
