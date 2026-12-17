@@ -270,8 +270,8 @@ ${TASK_JOB}:
   script:
 ${yamlItems(
   [
-    // A folder of this job's own, since a runner of the project's own keeps /tmp between jobs.
-    'runner="$(mktemp -d)"',
+    // A folder of this job's own, since a runner of the project's own keeps /tmp between jobs, removed as the job ends.
+    'runner="$(mktemp -d)"; trap \'rm -rf "$runner"\' EXIT',
     ...taskRunnerInstallLines("$runner"),
     "npm ci --ignore-scripts",
     `${taskRunner("$runner")} --description ${TASK_DESCRIPTION} --out ${TASK_RESULT_FILE}`,

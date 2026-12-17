@@ -162,6 +162,8 @@ export const defaultStrings = {
   "publish.offline": "Your changes couldn't be published. Check your connection and try again.",
   "publish.forbidden":
     "Your account can't publish to this site any more. Ask one of the site's owners to give you access again.",
+  "publish.partlyPublished":
+    "Your changes were saved on top of someone else's newer change and couldn't be taken back. Check the site's history before you publish again.",
   "publish.rateLimited": "{host} is getting too many requests from this account. Wait a minute, then publish again.",
   "publish.rateLimitedNoHost":
     "The site's host is getting too many requests from this account. Wait a minute, then publish again.",

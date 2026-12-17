@@ -3,6 +3,7 @@ import {
   ConflictError,
   EDITABLE_FOLDERS,
   loadSiteContent,
+  PartlyPublishedError,
   SignInError,
   type StorageLike,
   writeChanges,
@@ -706,6 +707,7 @@ describe("publishing", () => {
       expectedRevision: start,
     });
     await expect(saving).rejects.toThrow(/"Mine" was saved on top of someone else's newer change/);
+    await expect(saving).rejects.toBeInstanceOf(PartlyPublishedError);
     await expect(saving).rejects.not.toBeInstanceOf(ConflictError);
   });
 

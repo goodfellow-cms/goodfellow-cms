@@ -158,6 +158,8 @@ export const strings: Strings = {
   "publish.offline": "No se pudieron publicar tus cambios. Comprueba tu conexión e inténtalo de nuevo.",
   "publish.forbidden":
     "Tu cuenta ya no puede publicar en este sitio. Pide a uno de los propietarios del sitio que vuelva a darte acceso.",
+  "publish.partlyPublished":
+    "Tus cambios se guardaron encima del cambio más reciente de otra persona y no se pudieron deshacer. Revisa el historial del sitio antes de volver a publicar.",
   "publish.rateLimited":
     "{host} está recibiendo demasiadas solicitudes de esta cuenta. Espera un minuto y vuelve a publicar.",
   "publish.rateLimitedNoHost":

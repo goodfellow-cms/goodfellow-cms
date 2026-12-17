@@ -28,6 +28,7 @@ import {
   type OwnersOnlyFields,
   outsideLimits,
   ownersOnlyChanges,
+  PartlyPublishedError,
   type PluginServerEditor,
   PluginTaskError,
   type PluginTaskRequest,
@@ -625,6 +626,8 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
       // The repository's answers stay on the server: they're about its token, not the editor's sign-in.
       if (error instanceof SignInError) return json(502, { error: "git-sign-in", problem: error.problem });
       if (error instanceof GitApiError) return json(502, { error: "git", status: error.status });
+      // A save that stayed on the branch: the editor checks the site's history, not tries again.
+      if (error instanceof PartlyPublishedError) return json(502, { error: "partly-published" });
       return json(500, { error: "server-error" });
     }
   };

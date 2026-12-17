@@ -20,6 +20,7 @@ import {
   isPlainPath,
   LOCKFILE_JOB,
   type PagesDomains,
+  PartlyPublishedError,
   type PluginTasks,
   REBUILD_JOB,
   type RepositoryVisibility,
@@ -590,7 +591,7 @@ export class GitLabBackend implements GitBackend {
       });
     } catch (error) {
       const summary = message.split("\n")[0];
-      throw new Error(
+      throw new PartlyPublishedError(
         `"${summary}" was saved on top of someone else's newer change, and GitLab wouldn't revert it (${
           error instanceof Error ? error.message : String(error)
         }). Check the site's history before saving again.`,

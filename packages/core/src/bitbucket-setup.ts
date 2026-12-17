@@ -297,8 +297,8 @@ ${yamlItems(["npm ci --prefer-offline || true", `npx ${cli} task --describe --ou
           script:
 ${yamlItems(
   [
-    // A folder of this step's own, since a runner of the workspace's own can keep /tmp between steps.
-    'runner="$(mktemp -d)"',
+    // A folder of this step's own, since a runner of the workspace's own can keep /tmp between steps, removed as it ends.
+    'runner="$(mktemp -d)"; trap \'rm -rf "$runner"\' EXIT',
     ...taskRunnerInstallLines("$runner"),
     "npm ci --ignore-scripts",
     `${taskRunner("$runner")} --description ${TASK_DESCRIPTION} --out "$BITBUCKET_CLONE_DIR/../${TASK_RESULT_FILE}" || true`,

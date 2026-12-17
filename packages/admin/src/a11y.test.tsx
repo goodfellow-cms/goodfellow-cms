@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { GitApiError, RateLimitError } from "@goodfellow-cms/core";
+import { GitApiError, PartlyPublishedError, RateLimitError } from "@goodfellow-cms/core";
 import { act, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
@@ -156,6 +156,7 @@ describe("publishErrorKind", () => {
     expect(publishErrorKind(new TypeError("Cannot read properties of undefined (reading 'path')"))).toBe("other");
     expect(publishErrorKind(new Error("boom"), false)).toBe("offline");
     expect(publishErrorKind(new GitApiError(403, "Forbidden"))).toBe("forbidden");
+    expect(publishErrorKind(new PartlyPublishedError())).toBe("partlyPublished");
     // A draft or file someone else removed answers 404 too, so it isn't taken as lost access.
     expect(publishErrorKind(new GitApiError(404, "Not Found"))).toBe("other");
     expect(publishErrorKind(new RateLimitError(429, undefined, "GitHub"))).toBe("rateLimited");
