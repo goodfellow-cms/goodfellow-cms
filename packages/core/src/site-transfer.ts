@@ -13,7 +13,7 @@ import { mediaFileChange } from "./content/changes.js";
 import type { Collection } from "./content/collections.js";
 import { mediaDetailsOf } from "./content/credits.js";
 import { ContentError } from "./content/errors.js";
-import { allPages, type ContentSource, loadSiteContent, parseEntryFile, type SiteContent } from "./content/load.js";
+import { allPages, type ContentSource, loadSiteContent, type SiteContent } from "./content/load.js";
 import { type MediaStorage, mediaStorageFileSchema, withStoredAddresses } from "./content/media-storage.js";
 import { type OwnersOnlyFields, ownersOnlyChanges } from "./content/owners-only.js";
 import {
@@ -661,17 +661,12 @@ export async function planSiteImport(
   }
 
   // A site's item that the export has only in another spelling (`pathKey()`), such as
-  // `content/Collections/news/a.json`, stays rather than neither copy, where it still loads with the collection's
-  // settings the import writes.
+  // `content/Collections/news/a.json`, stays rather than neither copy, where the resulting site still loads.
   const exportedKeys = new Map<string, string[]>();
   for (const path of exported) exportedKeys.set(pathKey(path), [...(exportedKeys.get(pathKey(path)) ?? []), path]);
   const spelledOtherwise = (file: string) => (exportedKeys.get(pathKey(file)) ?? []).some((path) => path !== file);
-  const stillLoads = async (file: string) => {
-    const collection = from.collections.find((candidate) => file.startsWith(`${COLLECTIONS_DIR}/${candidate.id}/`));
-    if (!collection || !into.collections.some((own) => own.entries.some((entry) => entry.file === file))) return true;
-    const text = await site.read(file);
-    return text !== undefined && parseEntryFile(collection.settings, file, text).ok;
-  };
+  /** Files kept only because the export has them in another spelling; true when dropping one counts in `removed`. */
+  const retained = new Map<string, boolean>();
 
   // Collections and their items.
   const differing: string[] = [];
@@ -713,7 +708,11 @@ export async function planSiteImport(
       if (existing && !replace) {
         const kept = new Set(collection.entries.map((entry) => entry.file));
         for (const entry of existing.entries) {
-          if (kept.has(entry.file) || (spelledOtherwise(entry.file) && (await stillLoads(entry.file)))) continue;
+          if (kept.has(entry.file)) continue;
+          if (spelledOtherwise(entry.file)) {
+            retained.set(entry.file, false);
+            continue;
+          }
           remove(entry.file);
         }
       }
@@ -952,6 +951,10 @@ export async function planSiteImport(
       otherSpelling.push(path);
       return true;
     }
+    if (pathKey(path) !== path && handled(pathKey(path))) {
+      otherSpelling.push(path);
+      return true;
+    }
     if (handled(path) || isSettingsPath(path)) return true;
     if (!handled(pathKey(path))) return false;
     otherSpelling.push(path);
@@ -970,9 +973,65 @@ export async function planSiteImport(
     for (const path of site.files) {
       if (!TRANSFER_FOLDERS.some((folder) => path.startsWith(`${folder}/`))) continue;
       if (never.has(path) || protect.has(path) || out.has(path) || exported.has(path)) continue;
-      if (otherKeys.has(pathKey(path)) && (await stillLoads(path))) continue;
+      if (otherKeys.has(pathKey(path))) {
+        retained.set(path, true);
+        continue;
+      }
       remove(path);
       summary.removed += 1;
+    }
+  }
+
+  // Any file kept only because the export had it in another spelling must still leave a loadable site.
+  if (retained.size > 0) {
+    const siteCache = new Map<string, Promise<string | undefined>>();
+    const readSite = (path: string) => {
+      let text = siteCache.get(path);
+      if (!text) {
+        text = site.read(path);
+        siteCache.set(path, text);
+      }
+      return text;
+    };
+    const loads = async (dropped: Set<string>) => {
+      const filesAfter: string[] = [];
+      for (const path of siteFiles) {
+        if (dropped.has(path)) continue;
+        const change = out.get(path);
+        if (change && "delete" in change) continue;
+        filesAfter.push(path);
+      }
+      for (const [path, change] of out) {
+        if (!("delete" in change) && !siteFiles.has(path)) filesAfter.push(path);
+      }
+      const afterSource: ContentSource = {
+        read: async (path) => {
+          if (dropped.has(path)) return undefined;
+          const change = out.get(path);
+          if (change) return "content" in change ? change.content : undefined;
+          return siteFiles.has(path) ? readSite(path) : undefined;
+        },
+        list: async (dir) => filesAfter.filter((path) => path.startsWith(`${dir}/`)),
+      };
+      try {
+        await loadSiteContent(afterSource);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (!(await loads(new Set()))) {
+      const rank = (path: string) => (path === SITE_FILE ? 0 : path.endsWith("/_collection.json") ? 1 : 2);
+      const ordered = [...retained.entries()].sort(([a], [b]) => rank(a) - rank(b));
+      const dropped = new Set(ordered.map(([path]) => path));
+      for (const [path] of ordered) {
+        dropped.delete(path);
+        if (!(await loads(dropped))) dropped.add(path);
+      }
+      for (const path of dropped) {
+        remove(path);
+        if (retained.get(path)) summary.removed += 1;
+      }
     }
   }
 

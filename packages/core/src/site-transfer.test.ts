@@ -252,6 +252,79 @@ describe("planSiteImport, adding", () => {
     }
   });
 
+  it("keeps the site's own copy when the export has it with an uppercase extension, when replacing", async () => {
+    const other = json({ version: 1, fields: { title: "Picnic", date: "2026-07-02" } });
+    const { result, after } = await plan(
+      SITE,
+      { ...EXPORT, "content/collections/news/picnic.JSON": other },
+      { replace: true, withoutMissingBlocks: true },
+    );
+    expect(after["content/collections/news/picnic.JSON"]).toBeUndefined();
+    expect(after["content/collections/news/picnic.json"]).toBe(SITE["content/collections/news/picnic.json"]);
+    expect(result.notes).toContainEqual({ kind: "other-spelling", files: ["content/collections/news/picnic.JSON"] });
+    await loadSiteContent(memorySource(after));
+  });
+
+  it("drops an alternate-spelling item whose collection settings don't survive replacement", async () => {
+    const exported: Record<string, string> = {
+      "content/site.json": json({ version: 1, title: "St. Brendan" }),
+      "content/pages/index.json": page("Welcome to St. Brendan"),
+      "content/Collections/news/picnic.json": json({ version: 1, fields: { title: "Picnic", date: "2026-07-02" } }),
+    };
+    const { after } = await plan(SITE, exported, { replace: true, withoutMissingBlocks: true });
+    expect(after["content/collections/news/_collection.json"]).toBeUndefined();
+    expect(after["content/collections/news/picnic.json"]).toBeUndefined();
+    await loadSiteContent(memorySource(after));
+  });
+
+  it("drops an alternate-spelling item whose language the replacement site no longer enables", async () => {
+    const site = {
+      ...SITE,
+      "content/site.json": json({
+        version: 1,
+        title: "St. Jude",
+        language: "en",
+        languages: [
+          { code: "en", name: "English" },
+          { code: "fr", name: "Français" },
+        ],
+      }),
+      "content/collections/news/picnic.json": json({
+        version: 1,
+        inLanguage: "fr",
+        fields: { title: "Picnic", date: "2026-07-02" },
+      }),
+    };
+    const exported = {
+      ...EXPORT,
+      "content/Collections/news/picnic.json": json({
+        version: 1,
+        inLanguage: "fr",
+        fields: { title: "Picnic", date: "2026-07-02" },
+      }),
+    };
+    const { after } = await plan(site, exported, { replace: true, withoutMissingBlocks: true });
+    expect(after["content/collections/news/picnic.json"]).toBeUndefined();
+    await loadSiteContent(memorySource(after));
+  });
+
+  it("drops an alternate-spelling item whose final address collides with an imported page", async () => {
+    const exported = {
+      ...EXPORT,
+      "content/collections/news/_collection.json": json({ ...NEWS, path: "/stories/{slug}" }),
+      "content/pages/stories/picnic.json": json({
+        version: 1,
+        data: { root: { props: { title: "Picnic" } }, content: [] },
+      }),
+      "content/Collections/news/picnic.json": json({ version: 1, fields: { title: "Picnic", date: "2026-07-02" } }),
+    };
+    for (const options of [{ take: new Set(["collection:news"]) }, { replace: true, withoutMissingBlocks: true }]) {
+      const { after } = await plan(SITE, exported, options);
+      expect(after["content/collections/news/picnic.json"]).toBeUndefined();
+      await loadSiteContent(memorySource(after));
+    }
+  });
+
   it("says when script comes in: custom code, a visit counter, or blocks set as only owners would", async () => {
     const owners = { "custom-html": { fields: ["sanitize"], defaults: { sanitize: true } } };
     const blocks = [...BLOCKS, "custom-html"];
