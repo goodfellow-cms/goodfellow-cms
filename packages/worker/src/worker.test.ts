@@ -726,11 +726,40 @@ describe("installing while signing in", () => {
     const back = await call(`/github/callback?${new URLSearchParams({ code, state })}`);
     expect(new URL(back.headers.get("location") ?? "").searchParams.get("goodfellow_sign_in")).toBeTruthy();
     release();
-    await first;
-    // The older answer came last, but what's remembered is the installation the newer lookup found.
+    // The older answer came last, so both it and later checks use the installation the newer lookup found.
+    expect((await first).status).toBe(200);
     expect(await (await call("/github/check?repo=parish/site", { origin: SITE })).json()).not.toMatchObject({
       problem: "not-installed",
     });
+  });
+
+  it("answers not-installed when a newer lookup already found the app uninstalled", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let held = false;
+    const { apps, call, fake, post, signIn } = setup({
+      answer: async (_method, url) => {
+        if (held || !url.endsWith("/repos/parish/site/installation")) return undefined;
+        held = true;
+        await gate;
+        return Response.json({ id: 11 });
+      },
+    });
+    // Start a check that hits GitHub, and hold its positive answer while another call sees the app uninstalled.
+    const first = call("/github/check?repo=parish/site", { origin: SITE });
+    await vi.waitFor(() => expect(held).toBe(true));
+    const { body } = await signIn();
+    apps.edit.installations = [];
+    expect((await post("/github/token", { session: body.session })).status).toBe(409);
+    const before = fake.requests.length;
+    release();
+    const firstResponse = await first;
+    expect(firstResponse.status).toBe(409);
+    expect(await firstResponse.json()).toMatchObject({ problem: "not-installed" });
+    // The stale positive answer must not be used to request a token or look up the installation again.
+    expect(fake.requests.length).toBe(before);
   });
 
   it("never goes back to an address the site's settings don't give, nor without the site chosen", async () => {

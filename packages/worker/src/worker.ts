@@ -622,9 +622,11 @@ export function createWorker(options: WorkerOptions = {}) {
       if (!fresh && found && now() - found.at < 5 * 60_000) return found.id;
       if (!fresh && missed && now() - missed.at < MISSED_INSTALLATION_MS) return undefined;
       const turn = ++lookups;
-      const keep = (id: number | undefined) => {
-        const latest = Math.max(installations.get(key)?.turn ?? 0, missedInstallations.get(key)?.turn ?? 0);
-        if (latest >= turn) return;
+      const keep = (id: number | undefined): number | undefined => {
+        const current = installations.get(key);
+        const currentMiss = missedInstallations.get(key);
+        const latest = Math.max(current?.turn ?? 0, currentMiss?.turn ?? 0);
+        if (latest >= turn) return current && current.turn >= (currentMiss?.turn ?? 0) ? current.id : undefined;
         if (id === undefined) {
           installations.delete(key);
           remember(missedInstallations, key, { at: now(), turn }, maxRemembered);
@@ -632,17 +634,16 @@ export function createWorker(options: WorkerOptions = {}) {
           missedInstallations.delete(key);
           remember(installations, key, { id, at: now(), turn }, maxRemembered);
         }
+        return id;
       };
       try {
         const { id } = await githubJson<{ id: number }>(config, `/repos/${repoPath(repo)}/installation`, {
           auth: { bearer: await jwtFor(app) },
         });
-        keep(id);
-        return id;
+        return keep(id);
       } catch (error) {
         if (error instanceof GitHubError && error.status === 404) {
-          keep(undefined);
-          return undefined;
+          return keep(undefined);
         }
         throw error;
       }
