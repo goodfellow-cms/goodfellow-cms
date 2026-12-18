@@ -1,4 +1,14 @@
-import { canvas, editor, expect, openPageEditor, publishInEditor, readJson, test, writeSiteFile } from "./helpers.js";
+import {
+  canvas,
+  editor,
+  expect,
+  openPageEditor,
+  publishInEditor,
+  readJson,
+  shown,
+  test,
+  writeSiteFile,
+} from "./helpers.js";
 
 /** A page with the blocks made for WordPress's own. */
 function libraryPage() {
@@ -78,7 +88,7 @@ test("shows WordPress's blocks on the site, and edits a table's cells in a grid"
   await expect(canvas(page).locator("td strong, td b").filter({ hasText: "Monday" })).toBeVisible();
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.")).toBeVisible();
+  await expect(shown(page, "Published.")).toBeVisible();
   const saved = readJson("content/pages/library.json") as {
     data: { content: Array<{ type: string; props: Record<string, unknown> }> };
   };
@@ -89,8 +99,8 @@ test("shows WordPress's blocks on the site, and edits a table's cells in a grid"
     ["Sunday", "10:30", ""],
     ["<b>Monday</b>", "", ""],
   ]);
-  const shown = await (await request.get("/library")).text();
-  expect(shown).toMatch(/<td class="gf-table-cell[^"]*"><b>Monday<\/b><\/td>/);
+  const tableHtml = await (await request.get("/library")).text();
+  expect(tableHtml).toMatch(/<td class="gf-table-cell[^"]*"><b>Monday<\/b><\/td>/);
 
   // Sound files are chosen from the media library's sound files only.
   await canvas(page).locator('[data-puck-component="Audio-1"]').click();

@@ -26,6 +26,7 @@ import {
 } from "@goodfellow-cms/core";
 import { useCallback, useEffect, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { updateSettingsFileChange } from "./changes.js";
 import { OwnerTokenActive, OwnerTokenForm } from "./owner-token.js";
 import { type StringKey, type Translate, useStrings } from "./strings.js";
@@ -267,7 +268,7 @@ function UpdatesPanel() {
 
   if (!updates) return null;
   if (error) return <ErrorMessage message={t("updates.error.load")} error={error} />;
-  if (!loaded) return <p role="status">{t("updates.loading")}</p>;
+  if (!loaded) return <StatusMessage>{t("updates.loading")}</StatusMessage>;
   const { current, previous, settings, available, setup, last, owner, nightly } = loaded;
   const needsToken = problem instanceof UpdatesError && problem.problem === "not-allowed" && ownerAccess;
 
@@ -458,7 +459,7 @@ function UpdatesPanel() {
               {t("updates.rebuild.button")}
             </Button>
           </div>
-          {rebuilding && <p role="status">{t("updates.rebuild.started")}</p>}
+          {rebuilding && <StatusMessage>{t("updates.rebuild.started")}</StatusMessage>}
         </>
       )}
 
@@ -484,7 +485,7 @@ function UpdatesPanel() {
           error={problem}
         />
       )}
-      {started && last?.state !== "running" && <p role="status">{t("updates.started")}</p>}
+      {started && last?.state !== "running" && <StatusMessage>{t("updates.started")}</StatusMessage>}
 
       <h2 className="gfa-section-title">{t("updates.last.title")}</h2>
       <LastRun run={last} />
@@ -527,6 +528,12 @@ function LastRun({ run }: { run?: UpdateRun }) {
   const t = useStrings();
   const { account } = useAdmin();
   const host = account?.hostName ?? "";
+  // Once a run's been seen running here, its outcome is a status message too, so it's said when the run ends; an
+  // outcome that was there when the screen opened isn't news, and neither is an older run's, as the last run can be
+  // once a rebuild that skipped the update job ends.
+  const id = run && (run.detailsUrl ?? run.date ?? "");
+  const [watched, setWatched] = useState<string>();
+  if (run?.state === "running" && watched !== id) setWatched(id);
   if (!run) return <p>{t("updates.last.none")}</p>;
   const { message, moved } = lastRunText(run, t, formatDate(run.date));
   const result = run.result;
@@ -536,7 +543,7 @@ function LastRun({ run }: { run?: UpdateRun }) {
 
   return (
     <div className="gfa-form">
-      <p role={run.state === "running" ? "status" : undefined}>{message}</p>
+      {watched === id ? <StatusMessage>{message}</StatusMessage> : <p>{message}</p>}
       {moved && <p>{moved}</p>}
       {nextjs?.waits === "setup" && (
         <p className="gfa-notice" role="note">

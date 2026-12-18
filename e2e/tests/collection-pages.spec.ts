@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { editor, expect, publishInEditor, readJson, test, writeSiteFile } from "./helpers.js";
+import { editor, expect, publishInEditor, readJson, shown, test, writeSiteFile } from "./helpers.js";
 
 /** A visible control in the item editor's sidebar; Puck renders hidden copies of its fields. */
 function sidebar(page: Page, label: string) {
@@ -53,7 +53,7 @@ test("adds tags to a collection, tags an item, and lists each tag on pages of it
   await page.getByRole("button", { name: "Add choice" }).click();
   await page.getByLabel("Choice 2").fill("Music");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/collections/news/_collection.json").fields).toContainEqual({
     name: "topics",
     label: "Topics",
@@ -68,7 +68,7 @@ test("adds tags to a collection, tags an item, and lists each tag on pages of it
   await sidebar(page, "Music").check();
   await sidebar(page, "Parish life").check();
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   // In the order the collection lists them.
   expect(readJson("content/collections/news/welcome.json")).toMatchObject({
     fields: { topics: ["parish-life", "music"] },

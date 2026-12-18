@@ -17,6 +17,7 @@ import {
 } from "@goodfellow-cms/core";
 import { FieldLabel } from "@puckeditor/core";
 import { useState } from "react";
+import { StatusMessage } from "./announce.js";
 import { type StringKey, useStrings } from "./strings.js";
 
 type Every = EventRepeat["every"];
@@ -307,9 +308,9 @@ export function EventField({ id, label, hint, value, onChange, language, timeZon
             )}
 
             {shown && (
-              <p className="gfa-puck-hint" role="status">
+              <StatusMessage className="gfa-puck-hint">
                 {t(repeat ? "event.next" : "event.when", { when: formatOccurrence(shown, language) })}
-              </p>
+              </StatusMessage>
             )}
           </>
         )}

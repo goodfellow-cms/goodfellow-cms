@@ -35,6 +35,7 @@ import {
 } from "@goodfellow-cms/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import {
   codeFileChanges,
   customCssFileChange,
@@ -553,13 +554,13 @@ function ContrastNotes({ problems, dark }: { problems: SiteProblem[]; dark: bool
   );
   if (contrast.length === 0) return null;
   return (
-    <div className="gfa-notice" role="status">
+    <StatusMessage as="div" className="gfa-notice">
       <ul className="gfa-check-list">
         {contrast.map((problem) => (
           <li key={`${problem.text} ${problem.background}`}>{describeContrast(t, problem)}</li>
         ))}
       </ul>
-    </div>
+    </StatusMessage>
   );
 }
 

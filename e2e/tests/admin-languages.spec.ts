@@ -3,7 +3,7 @@ import { fakeAi } from "@goodfellow-cms/ai/testing";
 import { type FakeTheme, fakeLanguagePacks, sampleLanguagePackFiles } from "@goodfellow-cms/core/testing";
 import type { Page } from "@playwright/test";
 import { GITHUB_SITE, routeToFake } from "./backends.js";
-import { canvas, editor, expect, openPageEditor, readSiteFile, test, writeSiteFile } from "./helpers";
+import { canvas, editor, expect, openPageEditor, readSiteFile, shown, test, writeSiteFile } from "./helpers";
 
 const french = readFileSync(new URL("../fixtures/admin-text/fr.json", import.meta.url), "utf8");
 
@@ -110,7 +110,7 @@ test("translates the admin panel into a new language with the editor's AI servic
   await page.getByLabel("Its name, in that language").fill("Français");
   await page.getByRole("button", { name: "Add and translate" }).click();
 
-  await expect(page.getByText(/^Translated and published \d+ strings\.$/)).toBeVisible({ timeout: 60_000 });
+  await expect(shown(page, /^Translated and published \d+ strings\.$/)).toBeVisible({ timeout: 60_000 });
   const file = JSON.parse(readSiteFile("content/admin-text/fr.json"));
   expect(file).toMatchObject({ version: 1, name: "Français" });
   expect(file.strings["nav.pages"]).toMatchObject({ text: "FR Pages", source: expect.stringMatching(/^[0-9a-f]{8}$/) });
@@ -135,7 +135,7 @@ test("changes the admin panel's own English words, and edits a site's language s
   await expect(pages).toHaveAttribute("placeholder", "Pages");
   await pages.fill("Our pages");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   const english = JSON.parse(readSiteFile("content/admin-text/en.json"));
   expect(english.strings["nav.pages"]).toMatchObject({ text: "Our pages" });
   // The admin panel says it at once, with no English beside its own English.
@@ -157,7 +157,7 @@ test("changes the admin panel's own English words, and edits a site's language s
   await page.getByLabel("Search").fill("nav.pages");
   await page.getByRole("checkbox", { name: "Read by someone who speaks it" }).check();
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   const file = JSON.parse(readSiteFile("content/admin-text/fr.json"));
   expect(file.strings["signIn.redirect"]).toMatchObject({ text: "Se connecter avec {host}" });
   expect(file.strings["nav.pages"]).toMatchObject({ text: "Les pages", reviewed: true });
@@ -198,7 +198,7 @@ test("installs a language pack, updates it keeping the owner's words, and remove
   await expect(page.getByText("The admin panel in Deutsch (de)")).toBeVisible();
   await expect(page.getByText(/^With it, \d+ of the admin panel's \d+ strings are in Deutsch\.$/)).toBeVisible();
   await page.getByRole("button", { name: "Install and publish" }).click();
-  await expect(page.getByText("The admin panel in Deutsch is installed from goodfellow-language-de.")).toBeVisible();
+  await expect(shown(page, "The admin panel in Deutsch is installed from goodfellow-language-de.")).toBeVisible();
   const installed = JSON.parse(readSiteFile("content/admin-text/de.json"));
   expect(installed.pack).toMatchObject({ name: "goodfellow-language-de", release: "1.0.0" });
   expect(installed.strings["nav.pages"]).toMatchObject({ text: "Seiten", pack: expect.any(String) });
@@ -217,7 +217,7 @@ test("installs a language pack, updates it keeping the owner's words, and remove
   await page.getByRole("button", { name: "Show goodfellow-language-de" }).click();
   await expect(page.getByText("You have your own words for 1 strings", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Update to 1.1.0" }).click();
-  await expect(page.getByText("The admin panel in Deutsch is installed from goodfellow-language-de.")).toBeVisible();
+  await expect(shown(page, "The admin panel in Deutsch is installed from goodfellow-language-de.")).toBeVisible();
   const updated = JSON.parse(readSiteFile("content/admin-text/de.json"));
   expect(updated.pack.release).toBe("1.1.0");
   expect(updated.strings["publish.button"].text).toBe("Jetzt veröffentlichen");
@@ -228,7 +228,7 @@ test("installs a language pack, updates it keeping the owner's words, and remove
   await expect(page.getByText("Version 1.1.0 is installed, the newest offered.")).toBeVisible();
   await page.getByRole("button", { name: "Remove the pack" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove the pack" }).click();
-  await expect(page.getByText("goodfellow-language-de is removed.")).toBeVisible();
+  await expect(shown(page, "goodfellow-language-de is removed.")).toBeVisible();
   const left = JSON.parse(readSiteFile("content/admin-text/de.json"));
   expect(left).not.toHaveProperty("pack");
   expect(left.strings).toEqual({ "nav.pages": { text: "Unsere Seiten" } });

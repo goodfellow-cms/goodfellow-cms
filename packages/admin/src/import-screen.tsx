@@ -9,6 +9,7 @@ import type {
 } from "@goodfellow-cms/core/wordpress";
 import { useRef, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { MarkdownExportSection } from "./markdown-export.js";
 import { MarkdownImportSection } from "./markdown-import.js";
 import { fileName, MAX_UPLOAD_BYTES, mediaUrl } from "./media.js";
@@ -145,9 +146,7 @@ function ExportSection() {
       </p>
       {result && (
         <>
-          <p role="status" className="gfa-notice gfa-notice-success">
-            {t("export.done")}
-          </p>
+          <StatusMessage className="gfa-notice gfa-notice-success">{t("export.done")}</StatusMessage>
           <ul className="gfa-import-summary">
             <li>{t("export.summary.pages", { count: String(result.summary.pages) })}</li>
             <li>{t("export.summary.posts", { count: String(result.summary.posts) })}</li>
@@ -419,7 +418,7 @@ export function ImportScreen() {
                 )}
               </Field>
             </form>
-            {stage.kind === "reading" && <p role="status">{t("import.reading")}</p>}
+            {stage.kind === "reading" && <StatusMessage>{t("import.reading")}</StatusMessage>}
             <MarkdownImportSection />
             <SiteImportSection />
             <ExportSection />
@@ -428,9 +427,9 @@ export function ImportScreen() {
           </>
         ) : stage.kind === "done" ? (
           <>
-            <p role="status" className="gfa-notice gfa-notice-success">
+            <StatusMessage className="gfa-notice gfa-notice-success">
               {t("import.done", { title: stage.site.title || stage.site.url })}
-            </p>
+            </StatusMessage>
             <Notes plan={stage.plan} />
             <p className="gfa-import-actions">
               <AppLink href="#/pages" className="gfa-button gfa-button-primary">
@@ -460,9 +459,11 @@ export function ImportScreen() {
               </>
             )}
             {stage.kind === "copying" && (
-              <p role="status">{t("import.copying", { done: String(stage.done), total: String(stage.total) })}</p>
+              <StatusMessage>
+                {t("import.copying", { done: String(stage.done), total: String(stage.total) })}
+              </StatusMessage>
             )}
-            {stage.kind === "publishing" && <p role="status">{t("import.publishing")}</p>}
+            {stage.kind === "publishing" && <StatusMessage>{t("import.publishing")}</StatusMessage>}
           </>
         )}
       </div>

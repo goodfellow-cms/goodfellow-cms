@@ -1,7 +1,7 @@
 import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { expect, type Page, test } from "@playwright/test";
 import { files, GITHUB_SITE, routeToFake } from "./backends.js";
-import { canvas, editor } from "./helpers.js";
+import { canvas, editor, shown } from "./helpers.js";
 
 const PERMISSIONS = {
   version: 1,
@@ -42,7 +42,7 @@ test("an editor with limits changes only what's theirs, and submits the rest for
   await canvas(page).getByRole("heading", { name: "About us" }).click();
   await editor(page).locator('input[name="text"]:visible').fill("About our parish");
   await header.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByText("Published.")).toBeVisible();
+  await expect(shown(page, "Published.")).toBeVisible();
   expect(fake.repo.files().get("content/pages/about.json")).toContain("About our parish");
 
   // Moving it changes the menus and the home page's link to it, which aren't hers: those go to review.

@@ -7,6 +7,7 @@ import {
   publishInEditor,
   readJson,
   readSiteFile,
+  shown,
   test,
 } from "./helpers.js";
 
@@ -26,7 +27,7 @@ test("saves a block as a synced block, changes it once for every page, then deta
   expect(readJson("content/synced-blocks/welcome-band.json").title).toBe("Welcome band");
   await expect(canvas(page).getByRole("heading", { name: "Welcome to my site" })).toBeVisible();
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/pages/index.json")).toContain('"block": "welcome-band"');
 
   // The site shows its blocks in its place.
@@ -48,7 +49,7 @@ test("saves a block as a synced block, changes it once for every page, then deta
   await canvas(page).locator('[data-puck-component="Heading-hero"]').click();
   await field(page, "text").fill("Welcome, everyone");
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/synced-blocks/welcome-band.json")).toContain("Welcome, everyone");
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Welcome, everyone" })).toBeVisible();
@@ -60,7 +61,7 @@ test("saves a block as a synced block, changes it once for every page, then deta
   await expect(canvas(page).getByText("Synced block: Welcome band")).toBeHidden();
   await expect(canvas(page).getByRole("heading", { name: "Welcome, everyone" })).toBeVisible();
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   const home = readSiteFile("content/pages/index.json");
   expect(home).not.toContain("SyncedBlock");
   expect(home).toContain("Welcome, everyone");

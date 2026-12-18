@@ -20,6 +20,8 @@
  * only read it and its workflow runs, or for an owner, run them: once the
  * code's `goodfellow.config.tsx` names the site's repository, and GitHub says
  * the person can see the code repository (or for an owner, publish to it).
+ * The session keeps the first code repository it asks about, and gives
+ * tokens for that one alone.
  *
  * The site setup page signs in the same way, with `/github/setup/*` creating
  * the repository. Creating it needs the person's own token, so the setup
@@ -89,8 +91,20 @@ export interface WorkerEnv {
    * computer don't have it, and have no setup page.
    */
   WORKER_NAME?: string;
+  /**
+   * A random value the deploy script gives each deploy, which the setup page looks for in the worker it finds by name,
+   * so a worker of the same name in another account the token reaches isn't taken for this one.
+   */
+  WORKER_ID?: string;
   /** For tests. Defaults to Cloudflare's API, `https://api.cloudflare.com/client/v4`. */
   CLOUDFLARE_API?: string;
+  /**
+   * Cloudflare's rate limiter (`ratelimits` in `wrangler.jsonc`), which limits
+   * how often one address may ask for checks, sign-ins, and tokens, since each
+   * can cost a request signed as the app, and every site's tokens share the
+   * app's hourly limit. Without it, nothing is limited.
+   */
+  LOOKUPS?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 
 export interface WorkerOptions {
@@ -101,6 +115,8 @@ export interface WorkerOptions {
   sleep?: (ms: number) => Promise<void>;
   /** For tests: where the worker says what GitHub answered when it can't go on. Defaults to `console.error`. */
   log?: (line: string) => void;
+  /** For tests: how many repositories' installations and addresses it remembers. Defaults to `MAX_REMEMBERED`. */
+  maxRemembered?: number;
 }
 
 /**
@@ -265,6 +281,11 @@ interface SessionData {
   user: SignedInUser;
   /** The person's own GitHub token: only in the setup page's session, which needs it to create the repository. */
   tokens?: UserTokens;
+  /**
+   * The code repository the session first asked a token for, whether it was given or not. Tokens are given for it
+   * alone, so one session can't ask about repository after repository.
+   */
+  codeRepo?: string;
 }
 
 interface GrantData extends SessionData {
@@ -481,13 +502,16 @@ const MAX_DESCRIPTION_BYTES = 1_000_000;
  */
 export const MAX_REMEMBERED = 1_000;
 
+/** What `WorkerEnv.LOOKUPS` limits: each can cost a request signed as the app. */
+const LIMITED_PATHS = new Set(["/github/check", "/github/start", "/github/token", "/github/session"]);
+
 /** How long a worker remembers that the app isn't installed on a repository. */
 export const MISSED_INSTALLATION_MS = 60_000;
 
-/** Sets `key` in `map`, forgetting the entry set longest ago where it holds `MAX_REMEMBERED` already. */
-export function remember<K, V>(map: Map<K, V>, key: K, value: V): void {
+/** Sets `key` in `map`, forgetting the entry set longest ago where it holds `max` already. */
+export function remember<K, V>(map: Map<K, V>, key: K, value: V, max = MAX_REMEMBERED): void {
   map.delete(key);
-  while (map.size >= MAX_REMEMBERED) {
+  while (map.size >= max) {
     const oldest = map.keys().next();
     if (oldest.done) break;
     map.delete(oldest.value);
@@ -499,9 +523,12 @@ export function createWorker(options: WorkerOptions = {}) {
   const now = options.now ?? Date.now;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const log = options.log ?? ((line: string) => console.error(line));
+  const maxRemembered = options.maxRemembered ?? MAX_REMEMBERED;
   const sealers = new Map<string, Promise<Sealer>>();
   // `turn` counts lookups as they start, so one that ends after a later one began never replaces what that one found.
-  const installations = new Map<string, { id: number | undefined; at: number; turn: number }>();
+  // Where the app isn't installed is kept apart, so asking about many repositories never forgets where it is.
+  const installations = new Map<string, { id: number; at: number; turn: number }>();
+  const missedInstallations = new Map<string, { at: number; turn: number }>();
   let lookups = 0;
   // Sites' addresses as the last check found them, so checks anyone can ask for don't each cost GitHub requests.
   const checkedAddresses = new Map<string, { addresses: SiteAddress[]; at: number }>();
@@ -592,24 +619,33 @@ export function createWorker(options: WorkerOptions = {}) {
      */
     async function installationFor(app: App, repo: string, fresh = false): Promise<number | undefined> {
       const key = `${app.id}:${repo.toLowerCase()}`;
-      const cached = installations.get(key);
-      const lifetime = cached?.id === undefined ? MISSED_INSTALLATION_MS : 5 * 60_000;
-      if (!fresh && cached && now() - cached.at < lifetime) return cached.id;
+      const found = installations.get(key);
+      const missed = missedInstallations.get(key);
+      if (!fresh && found && now() - found.at < 5 * 60_000) return found.id;
+      if (!fresh && missed && now() - missed.at < MISSED_INSTALLATION_MS) return undefined;
       const turn = ++lookups;
-      const keep = (id: number | undefined) => {
-        const latest = installations.get(key);
-        if (!latest || latest.turn < turn) remember(installations, key, { id, at: now(), turn });
+      const keep = (id: number | undefined): number | undefined => {
+        const current = installations.get(key);
+        const currentMiss = missedInstallations.get(key);
+        const latest = Math.max(current?.turn ?? 0, currentMiss?.turn ?? 0);
+        if (latest >= turn) return current && current.turn >= (currentMiss?.turn ?? 0) ? current.id : undefined;
+        if (id === undefined) {
+          installations.delete(key);
+          remember(missedInstallations, key, { at: now(), turn }, maxRemembered);
+        } else {
+          missedInstallations.delete(key);
+          remember(installations, key, { id, at: now(), turn }, maxRemembered);
+        }
+        return id;
       };
       try {
         const { id } = await githubJson<{ id: number }>(config, `/repos/${repoPath(repo)}/installation`, {
           auth: { bearer: await jwtFor(app) },
         });
-        keep(id);
-        return id;
+        return keep(id);
       } catch (error) {
         if (error instanceof GitHubError && error.status === 404) {
-          keep(undefined);
-          return undefined;
+          return keep(undefined);
         }
         throw error;
       }
@@ -795,7 +831,7 @@ export function createWorker(options: WorkerOptions = {}) {
       } finally {
         await revoke(reader.token);
       }
-      remember(checkedAddresses, key, { addresses, at: now() });
+      remember(checkedAddresses, key, { addresses, at: now() }, maxRemembered);
       return verdict(addresses, installation);
     }
 
@@ -943,9 +979,11 @@ export function createWorker(options: WorkerOptions = {}) {
         if (!(await siteAddresses(repo, issued.token)).some((address) => address.origin === session.origin)) {
           throw new Problem("wrong-address", 403);
         }
-        const sealed = await sealSession(session);
+        const codeName = codeFor(session, code);
+        // The session keeps the code repository it first asked about, so its later tokens are for that one alone.
+        const sealed = await sealSession(codeName ? { ...session, codeRepo: codeName } : session);
         // Last, so nothing after it can fail and leave the code repository's token unheld.
-        const codeToken = await issueCode(session, code);
+        const codeToken = codeName ? await issueCode(session, codeName) : undefined;
         return {
           session: sealed,
           token: issued.token,
@@ -957,6 +995,22 @@ export function createWorker(options: WorkerOptions = {}) {
         await revoke(issued.token);
         throw error;
       }
+    }
+
+    /**
+     * The code repository a token may be asked for: the one asked, if it's the one the session first asked about, or
+     * the session hasn't asked about one. Each one asked about can cost requests signed as the app, so a session can't
+     * ask about another, even where it wasn't given a token for the first. Sessions are kept by the browser, so one
+     * sealed before it asked about any can be sent again; the limit on how often one address may ask bounds those.
+     */
+    function codeFor(session: SessionData, code: unknown): string | undefined {
+      const repo = session.repo;
+      if (typeof code !== "string" || !isRepositoryName(code) || !repo || code.toLowerCase() === repo.toLowerCase()) {
+        return undefined;
+      }
+      if (session.purpose === "setup") return undefined;
+      if (session.codeRepo !== undefined && session.codeRepo.toLowerCase() !== code.toLowerCase()) return undefined;
+      return code;
     }
 
     /** Whether the person may use the code repository as the token would, asked with that token. */
@@ -990,12 +1044,9 @@ export function createWorker(options: WorkerOptions = {}) {
      * can't give one: Goodfellow isn't installed there, it isn't this site's
      * code, or the person can't see it. Signing in works either way.
      */
-    async function issueCode(session: SessionData, code: unknown) {
+    async function issueCode(session: SessionData, code: string) {
       const repo = session.repo;
-      if (typeof code !== "string" || !isRepositoryName(code) || !repo || code.toLowerCase() === repo.toLowerCase()) {
-        return undefined;
-      }
-      if (session.purpose === "setup") return undefined;
+      if (!repo || session.purpose === "setup") return undefined;
       const app = appFor(session.purpose);
       const installation = await installationFor(app, code);
       if (installation === undefined) return undefined;
@@ -1083,6 +1134,20 @@ export function createWorker(options: WorkerOptions = {}) {
           ok: Boolean(apps.edit && env.SESSION_KEY),
           apps: Object.fromEntries(Object.entries(apps).map(([kind, app]) => [kind, { slug: app.slug }])),
         });
+      }
+
+      // Checks, sign-ins, and tokens can each cost a request signed as the app, which every site's tokens share.
+      if (LIMITED_PATHS.has(path) && env.LOOKUPS) {
+        // Cloudflare shares a limiter's counts between an account's workers that name the same namespace, so each
+        // worker counts under its own address.
+        const key = `${url.host} ${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
+        // A limiter that can't answer leaves signing in working.
+        const { success } = await env.LOOKUPS.limit({ key }).catch(() => ({ success: true }));
+        if (!success) {
+          // A sign-in is a page the browser went to, so it gets a page to read, not an answer for a script.
+          if (path === "/github/start") return page("unavailable", 429);
+          throw new Problem("unavailable", 429);
+        }
       }
 
       if (path === "/github/check" && request.method === "GET") {

@@ -6,7 +6,7 @@ import { checkEarlyTheme, EarlyInstallError } from "@goodfellow-cms/core/node";
 import { type FakeTheme, fakeThemes, fakeVerifier, sampleThemeFiles } from "@goodfellow-cms/core/testing";
 import type { Page } from "@playwright/test";
 import { site } from "../scripts/site.mjs";
-import { expect, readJson, readSiteFile, test, writeSiteFile } from "./helpers.js";
+import { expect, readJson, readSiteFile, shown, test, writeSiteFile } from "./helpers.js";
 
 /** npm's registry and jsDelivr, answering for the themes given. */
 async function routeToThemes(page: Page, themes: FakeTheme[]) {
@@ -24,7 +24,7 @@ async function routeToThemes(page: Page, themes: FakeTheme[]) {
 async function publishPast(page: Page, button: string, done: RegExp) {
   await page.getByRole("button", { name: button, exact: true }).click();
   const checks = page.getByRole("dialog", { name: "Publish anyway?" });
-  const notice = page.getByText(done);
+  const notice = shown(page, done);
   await expect(checks.or(notice)).toBeVisible({ timeout: 30_000 });
   if (await checks.isVisible()) await checks.getByRole("button", { name: "Publish anyway" }).click();
   await expect(notice).toBeVisible({ timeout: 30_000 });
@@ -110,7 +110,7 @@ test("installs a theme, updates it keeping what the owner changed, and removes i
   await page.locator(".gfa-theme-installed").getByRole("button", { name: "Remove" }).click();
   const dialog = page.getByRole("dialog", { name: "Remove Harbor?" });
   await dialog.getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByText("Harbor is removed.")).toBeVisible({ timeout: 30_000 });
+  await expect(shown(page, "Harbor is removed.")).toBeVisible({ timeout: 30_000 });
   expect(existsSync(join(site as string, "content/styles/theme.json"))).toBe(false);
   expect(readSiteFile("content/styles/custom.css")).not.toContain("Theme CSS");
   // The owner's own color stays; the theme's background goes back to the default.

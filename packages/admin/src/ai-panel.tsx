@@ -35,6 +35,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
 import { type ApplyReport, answeredBlocks, countBlocks, valuesReport } from "./ai-report.js";
 import { allowedProviders, useAiSettings, useStockPhotoChoice } from "./ai-settings.js";
+import { StatusMessage } from "./announce.js";
 import { mediaFileChange, pageTitle } from "./changes.js";
 import { inSentence } from "./collection-screen.js";
 import type { EditorChange } from "./frame/protocol.js";
@@ -732,21 +733,17 @@ export function AiPanel({ context, editor }: { context: AiContext; editor: AiEdi
       </div>
 
       {status.type === "working" && (
-        <p className="gfa-notice" role="status">
+        <StatusMessage className="gfa-notice">
           {status.characters > 0 ? t("ai.progress", { count: String(status.characters) }) : t("ai.working")}
-        </p>
+        </StatusMessage>
       )}
-      {status.type === "photos" && (
-        <p className="gfa-notice" role="status">
-          {t("ai.photos.finding")}
-        </p>
-      )}
+      {status.type === "photos" && <StatusMessage className="gfa-notice">{t("ai.photos.finding")}</StatusMessage>}
       {status.type === "done" && (
         <>
-          <p className="gfa-notice gfa-notice-success" role="status">
+          <StatusMessage className="gfa-notice gfa-notice-success">
             {t("ai.done")}
             {status.photos?.added.length ? ` ${t("ai.photos.added", { names: status.photos.added.join(", ") })}` : null}
-          </p>
+          </StatusMessage>
           {status.report && <ApplyReportText report={status.report} />}
           {status.photos && <PhotoProblems report={status.photos} />}
         </>

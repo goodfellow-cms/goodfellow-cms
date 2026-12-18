@@ -2,6 +2,7 @@ import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { expect, test } from "@playwright/test";
 import { builtSites } from "../scripts/site.mjs";
 import { files, routeToFake } from "./backends.js";
+import { shown } from "./helpers.js";
 
 const SITE = `http://localhost:${builtSites.content.port}`;
 
@@ -48,7 +49,7 @@ test("publishes to the content repository, and leaves blocks and updates to the 
   await page.goto(`${SITE}/admin/#/settings/general`);
   await page.getByLabel("Site name").fill("St. Joseph's");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(fake.repo.files().get("content/site.json")).toContain("St. Joseph's");
 });
 

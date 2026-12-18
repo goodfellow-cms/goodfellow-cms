@@ -2,6 +2,7 @@ import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { fakeGitLab } from "@goodfellow-cms/gitlab/testing";
 import { expect, type Page, test } from "@playwright/test";
 import { files, GITHUB_SITE, GITLAB_SITE, routeToFake } from "./backends.js";
+import { shown } from "./helpers.js";
 
 /** Publishes a change to the site's name, and returns once it's been published. */
 async function publishSiteName(page: Page, head: () => string) {
@@ -24,7 +25,7 @@ test("explains a GitHub rebuild that failed installing packages", async ({ page 
   // A build that fails never deploys, so only the workflow run says it failed.
   fake.failBuild(revision, "Run npm ci");
 
-  await expect(page.getByText("The live site couldn't be updated")).toBeVisible({ timeout: 15_000 });
+  await expect(shown(page, "The live site couldn't be updated")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "What went wrong?" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("The site's packages couldn't be installed");
@@ -53,7 +54,7 @@ test("explains a GitLab rebuild that failed on a content file, and links to its 
     ].join("\n"),
   });
 
-  await expect(page.getByText("The live site couldn't be updated")).toBeVisible({ timeout: 15_000 });
+  await expect(shown(page, "The live site couldn't be updated")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "What went wrong?" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("because content/pages/about.json has a problem");

@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { site } from "../scripts/site.mjs";
-import { canvas, expect, readJson, readSiteFile, test, writeSiteFile } from "./helpers.js";
+import { canvas, expect, readJson, readSiteFile, shown, test, writeSiteFile } from "./helpers.js";
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
@@ -31,7 +31,7 @@ test("adds a language, translates a page, and says when the translation is out o
   await expect(card.getByRole("heading", { name: "Español" })).toBeVisible();
   await card.getByLabel("Site name").fill("Mi sitio");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({
     languages: [{ code: "es" }],
     translations: { es: { title: "Mi sitio" } },
@@ -142,7 +142,7 @@ test("gives each language its own menus", async ({ page }) => {
   await page.getByRole("tab", { name: "main" }).click();
   await page.getByLabel("Label").first().fill("Inicio");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   const menus = readJson("content/menus.json") as {
     menus: Record<string, Array<{ label: string }>>;
     languages: Record<string, Record<string, Array<{ label: string }>>>;

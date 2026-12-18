@@ -1,6 +1,7 @@
 import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { expect, test } from "@playwright/test";
 import { files, GITHUB_SITE, routeToFake } from "./backends.js";
+import { shown } from "./helpers.js";
 
 test("an owner sets up comments in a project of their own and moderates them on a GitHub site", async ({ page }) => {
   const fake = fakeGitHub({
@@ -31,7 +32,7 @@ test("an owner sets up comments in a project of their own and moderates them on 
   await expect(page.getByText("This tab is using a GitHub token of your own for comments.")).toBeVisible();
   await page.getByRole("button", { name: "Set up comments" }).click();
 
-  await expect(page.getByText("Last step: install Giscus")).toBeVisible();
+  await expect(shown(page, "Last step: install Giscus")).toBeVisible();
   await expect(page.getByRole("link", { name: "Install Giscus" })).toHaveAttribute(
     "href",
     /^https:\/\/github\.com\/apps\/giscus\/installations\/new\/permissions\?target_id=\d+$/,

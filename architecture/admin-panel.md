@@ -150,6 +150,18 @@ Detailed reference for `@goodfellow-cms/admin` internals and demo mode. Read
 - **Published:** "Published." shows just under the Publish button with `PublishedNotice` (in `ui.tsx`, inside the
   button's `gfa-header-actions`), placed on the screen since editors' headers clip what hangs below them, and goes after
   a few seconds or as soon as the screen has unpublished changes again.
+- **Status messages:** messages that appear after something happens, such as "Published." or "Loading…", are drawn with
+  `StatusMessage` (or `useStatus()`, as `PublishedNotice` does) from `announce.tsx`, never with `role="status"`, since
+  some screen readers don't read a status element that mounts already holding its text (a test fails if one is left).
+  Each stays where it's seen, and its words, without its buttons or fields, go to the `LiveRegion` that `Shell` and
+  the editor's frame draw for as long as they're open, when it appears and whenever they change. Each `Dialog` draws
+  its own region, since an open modal dialog makes the rest of the page inert, and messages go to the region in the
+  dialog opened last. Messages that come at once are said together; a hidden copy, as Puck draws of its fields, says
+  nothing until it's shown, and a message that goes before it's said isn't said late. A message that goes or empties
+  takes its words out of the regions too, once every message said with it has gone, so they don't hold a message that's
+  no longer on screen. A message drawn in the same render as a region uses it; where no live region is listening once a
+  message is first drawn, as in unit tests, it keeps `role="status"`. End-to-end tests find messages with
+  `statusMessages()` and their words with `shown()`, which leaves out the live regions' copies.
 - **The site's host:** `useOutsideHost()` (`site-host.ts`) reads the site's setup files at the loaded revision with
   `versions.readAt()`, since `read()` covers only the editable folders on GitLab, and gives `outsideHost()`'s answer,
   for the Domain screen's explanation and the media library's note on videos on Cloudflare (`isCloudflare()`: Pages or

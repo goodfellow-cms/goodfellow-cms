@@ -33,6 +33,27 @@ import {
 } from "./setup.js";
 import type { WorkerEnv } from "./worker.js";
 
+/**
+ * The most accounts a token may reach, which keeps one request to the setup page under the subrequests Cloudflare
+ * allows a worker on its free plan: a look at each, then the secrets written.
+ */
+const MAX_ACCOUNTS = 20;
+
+/**
+ * Whether a worker's settings, as Cloudflare's API gives them, are this worker's: they hold the `WORKER_ID` this
+ * deploy was given. A worker deployed before deploys had one is known only by its name.
+ */
+function isThisWorker(env: WorkerEnv, settings: unknown): boolean {
+  if (!env.WORKER_ID) return true;
+  const bindings = (settings as { bindings?: unknown } | undefined)?.bindings;
+  return (
+    Array.isArray(bindings) &&
+    bindings.some((binding: { type?: unknown; name?: unknown; text?: unknown }) => {
+      return binding?.type === "plain_text" && binding.name === "WORKER_ID" && binding.text === env.WORKER_ID;
+    })
+  );
+}
+
 /** Cloudflare's API, which tests point elsewhere. */
 export const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 
@@ -149,25 +170,53 @@ export function createSelfSetup(options: SelfSetupOptions) {
     return { ok: response.ok && body?.success !== false, status: response.status, result: body?.result };
   };
 
-  /** The account the worker is in, as far as this token can see, or a problem to show. */
+  /**
+   * The account the worker is in, as far as this token can see, or a problem to show. A worker of this name counts only
+   * where its settings hold this deploy's `WORKER_ID`, where it has one. A token that still reaches more than one
+   * account with such a worker can't say which is this one, so it's refused, as is one that reaches more accounts than
+   * a request can look through.
+   */
   async function findWorker(env: WorkerEnv, token: string): Promise<string> {
     const name = env.WORKER_NAME ?? "";
-    const accounts = await cloudflare(env, token, "/accounts?per_page=50");
+    const accounts = await cloudflare(env, token, `/accounts?per_page=${MAX_ACCOUNTS + 1}`);
     if (accounts.status === 401 || accounts.status === 403 || !accounts.ok) {
       throw new SetupProblem("Cloudflare didn't accept that token. Make a new one from the link, and paste all of it.");
     }
     const list = Array.isArray(accounts.result) ? (accounts.result as { id?: unknown }[]) : [];
-    for (const account of list) {
-      if (typeof account.id !== "string" || !/^[0-9a-f]{32}$/.test(account.id)) continue;
+    const ids = list
+      .map((account) => account.id)
+      .filter((id): id is string => typeof id === "string" && /^[0-9a-f]{32}$/.test(id));
+    const onlyOne = `Make the token for only the account this sign-in service was deployed to: on the token's page, under Account Resources, choose that account.`;
+    if (ids.length > MAX_ACCOUNTS) {
+      throw new SetupProblem(`That token reaches more than ${MAX_ACCOUNTS} Cloudflare accounts. ${onlyOne}`);
+    }
+    const matches: string[] = [];
+    let others = 0;
+    for (const account of ids) {
       const found = await cloudflare(
         env,
         token,
-        `/accounts/${account.id}/workers/scripts/${encodeURIComponent(name)}/settings`,
+        `/accounts/${account}/workers/scripts/${encodeURIComponent(name)}/settings`,
       );
-      if (found.ok) return account.id;
+      if (!found.ok) continue;
+      if (!isThisWorker(env, found.result)) {
+        others += 1;
+        continue;
+      }
+      matches.push(account);
+      // A second is enough to refuse the token, and looking further only spends the request's subrequests.
+      if (matches.length > 1) {
+        throw new SetupProblem(
+          `That token reaches more than one Cloudflare account with a worker named ${name}. ${onlyOne}`,
+        );
+      }
     }
+    const [account] = matches;
+    if (account) return account;
+    // Each deploy has an id of its own, so while a new deploy takes over, the one answering isn't the one Cloudflare lists.
+    const deploying = others > 0 ? " If the service was deployed in the last few minutes, try again in a minute." : "";
     throw new SetupProblem(
-      `That token can't reach this sign-in service (${name}). Make the token in the Cloudflare account the service was deployed to.`,
+      `That token can't reach this sign-in service (${name}). Make the token in the Cloudflare account the service was deployed to.${deploying}`,
     );
   }
 

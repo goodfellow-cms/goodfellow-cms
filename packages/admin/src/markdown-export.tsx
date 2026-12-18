@@ -1,6 +1,7 @@
 import type { MarkdownExport, MarkdownExportNote } from "@goodfellow-cms/core/wordpress";
 import { useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { type DownloadProgress, siteArchive } from "./site-download.js";
 import { type Translate, useStrings } from "./strings.js";
 import { Button, ErrorMessage } from "./ui.js";
@@ -133,15 +134,13 @@ export function MarkdownExportSection() {
         </Button>
       </p>
       {progress && progress.total > 0 && (
-        <p role="status">
+        <StatusMessage>
           {t("markdownExport.working", { done: String(progress.done), total: String(progress.total) })}
-        </p>
+        </StatusMessage>
       )}
       {result && (
         <>
-          <p role="status" className="gfa-notice gfa-notice-success">
-            {t("markdownExport.done")}
-          </p>
+          <StatusMessage className="gfa-notice gfa-notice-success">{t("markdownExport.done")}</StatusMessage>
           <ul className="gfa-import-summary">
             <li>{t("export.summary.pages", { count: String(result.summary.pages) })}</li>
             <li>{t("markdownExport.summary.items", { count: String(result.summary.items) })}</li>
