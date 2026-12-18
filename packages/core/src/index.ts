@@ -835,6 +835,7 @@ export {
   isEditablePath,
   isPlainPath,
   isRepositoryName,
+  PartlyPublishedError,
   type WriteOptions,
   writeChanges,
 } from "./content/store.js";

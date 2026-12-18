@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { APP_API_HEADER, type AppEditor, isSettingsPath } from "./app-api.js";
 import type { CollectionSource, SourcedItem } from "./content/collection-sources.js";
 import type { OwnersOnlyFields } from "./content/owners-only.js";
-import { ConflictError, type FileChange } from "./content/store.js";
+import { ConflictError, type FileChange, PartlyPublishedError } from "./content/store.js";
 import type { EarlyInstallCheck } from "./early-installs.js";
 import { type CommitAuthor, encodeBase64Bytes, GitApiError, type GitBackend, type ServerGit } from "./git.js";
 import { appApi as nodeAppApi } from "./node-app-api.js";
@@ -524,6 +524,94 @@ describe("appApi", () => {
     });
     expect(saved.status).toBe(200);
     expect(errors).toEqual([failure]);
+  });
+
+  it("tells the site about a save the branch kept though it couldn't be taken back", async () => {
+    const repo = new FakeRepo(FILES);
+    const server = fakeServerGit(repo);
+    const published: PublishedChanges[] = [];
+    const kept = "c".repeat(40);
+    const api = appApi({
+      git: {
+        revision: server.git.revision,
+        at: async (revision, author) => {
+          const backend = await server.git.at(revision, author);
+          return {
+            ...backend,
+            write: async (_changes, { message }) => {
+              // Only GitLab knows the commit it couldn't revert; without one there's nothing to name.
+              throw new PartlyPublishedError("Kept on the branch.", message === "Known" ? kept : undefined);
+            },
+          };
+        },
+      },
+      authorize: () => ALICE,
+      signIn: "/sign-in",
+      signOut: "/sign-out",
+      onError: () => {},
+      onPublish: (changes) => {
+        published.push(changes);
+      },
+    });
+    const save = async (message: string) =>
+      api(
+        new Request("https://parish.example/api/goodfellow/write", {
+          method: "POST",
+          headers: { [APP_API_HEADER]: "1", "sec-fetch-site": "same-origin", "content-type": "application/json" },
+          body: JSON.stringify({
+            changes: [{ path: "content/pages/about.json", content: "{}" }],
+            message,
+            expectedRevision: repo.head(),
+          }),
+        }),
+        "write",
+      );
+    const known = await save("Known");
+    // The editor still checks the site's history before saving again.
+    expect(known.status).toBe(502);
+    expect(await known.json()).toEqual({ error: "partly-published" });
+    expect(published).toEqual([{ paths: ["content/pages/about.json"], editor: ALICE, revision: kept }]);
+    const unknown = await save("Unknown");
+    expect(unknown.status).toBe(502);
+    expect(published).toHaveLength(1);
+  });
+
+  it("still says to check the site's history when the site's hook and its reporting fail", async () => {
+    const repo = new FakeRepo(FILES);
+    const server = fakeServerGit(repo);
+    const api = appApi({
+      git: {
+        revision: server.git.revision,
+        at: async (revision, author) => ({
+          ...(await server.git.at(revision, author)),
+          write: async () => {
+            throw new PartlyPublishedError("Kept on the branch.", "c".repeat(40));
+          },
+        }),
+      },
+      authorize: () => ALICE,
+      signIn: "/sign-in",
+      signOut: "/sign-out",
+      onError: () => {
+        throw new Error("The log couldn't be written.");
+      },
+      onPublish: async () => {
+        throw new Error("The cache couldn't be reached.");
+      },
+    });
+    const response = await api(
+      new Request("https://parish.example/api/goodfellow/write", {
+        method: "POST",
+        headers: { [APP_API_HEADER]: "1", "sec-fetch-site": "same-origin", "content-type": "application/json" },
+        body: JSON.stringify({
+          changes: [{ path: "content/pages/about.json", content: "{}" }],
+          message: "Known",
+          expectedRevision: repo.head(),
+        }),
+      }),
+      "write",
+    );
+    expect(await response.json()).toEqual({ error: "partly-published" });
   });
 
   it("publishes only on top of the live branch, whatever revision the browser names", async () => {
@@ -1110,6 +1198,32 @@ describe("appApi", () => {
     expect(answer.status).toBe(502);
     expect(await answer.json()).toEqual({ error: "git", status: 401 });
     expect(items).not.toHaveBeenCalled();
+  });
+
+  it("says when a save stayed on the site, so the editor checks its history", async () => {
+    const api = appApi({
+      git: {
+        revision: async () => {
+          throw new PartlyPublishedError(
+            '"Mine" was saved on top of a newer change (GitLab answered 400 for token glpat_secret).',
+          );
+        },
+        at: async () => {
+          throw new Error("unused");
+        },
+      },
+      authorize: () => ALICE,
+      signIn: "/",
+      onError: () => {},
+    });
+    const response = await api(
+      new Request("https://parish.example/api/goodfellow/revision", {
+        headers: { [APP_API_HEADER]: "1", "sec-fetch-site": "same-origin" },
+      }),
+      "revision",
+    );
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "partly-published" });
   });
 
   it("sends AI requests on only for the services the server has keys for", async () => {

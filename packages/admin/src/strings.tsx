@@ -162,6 +162,8 @@ export const defaultStrings = {
   "publish.offline": "Your changes couldn't be published. Check your connection and try again.",
   "publish.forbidden":
     "Your account can't publish to this site any more. Ask one of the site's owners to give you access again.",
+  "publish.partlyPublished":
+    "Your changes were saved on top of someone else's newer change and couldn't be taken back. Reload the page, then check the site's history before you publish again.",
   "publish.rateLimited": "{host} is getting too many requests from this account. Wait a minute, then publish again.",
   "publish.rateLimitedNoHost":
     "The site's host is getting too many requests from this account. Wait a minute, then publish again.",
@@ -1786,7 +1788,7 @@ export const defaultStrings = {
   "plugins.secrets.gitlab.open":
     "Open the site's CI/CD settings on GitLab with the link below, and expand Variables. Add each key there, one at a time.",
   "plugins.secrets.gitlab.add":
-    "For {name}: choose Add variable, choose Masked under Visibility, keep Protect variable ticked, type goodfellow-tasks under Environments where GitLab offers it, so only the task gets it, type {name} in Key, paste its value in Value, and choose Add variable.",
+    "For {name}: choose Add variable, choose Masked under Visibility, keep Protect variable ticked, type goodfellow-tasks under Environments where GitLab offers it, so the site's other jobs don't get it, type {name} in Key, paste its value in Value, and choose Add variable.",
   "plugins.secrets.gitlab.who": "Only the site's owners (Maintainers) on GitLab can change its CI/CD settings.",
   "plugins.secrets.bitbucket.title": "Add them on Bitbucket",
   "plugins.secrets.bitbucket.link": "Open the site's Pipelines variables on Bitbucket",

@@ -11,7 +11,14 @@ import { adminOrigin, startsAsMarkup } from "./admin-domain.js";
 import { CommentsError } from "./comments.js";
 import { extensionOf, mediaKind } from "./content/media-files.js";
 import { CONTENT_DIR, MEDIA_DIR } from "./content/paths.js";
-import { CodeChangeError, ConflictError, type FileChange, isContentPath, isPlainPath } from "./content/store.js";
+import {
+  CodeChangeError,
+  ConflictError,
+  type FileChange,
+  isContentPath,
+  isPlainPath,
+  PartlyPublishedError,
+} from "./content/store.js";
 import { DomainError } from "./domains.js";
 import { DraftError } from "./drafts.js";
 import { EditorsError } from "./editors.js";
@@ -529,6 +536,8 @@ function receiveError({ name, message, fields }: SentError): Error {
   switch (name) {
     case "ConflictError":
       return new ConflictError(message);
+    case "PartlyPublishedError":
+      return new PartlyPublishedError(message);
     case "SignInError":
       return new SignInError(problem, message, fields.link as string | undefined);
     case "GitApiError":

@@ -78,7 +78,8 @@ export function taskRunnerInstallLines(dir: string): string[] {
     `release=$(node -e '${TASK_CORE_RELEASE}') || exit 1`,
     `core="\${release% *}"; before="\${release#* }"`,
     `mkdir -p "${dir}"`,
-    `(cd "${dir}" && npm install --prefix . --no-save --no-package-lock --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ --before="$before" "@goodfellow-cms/core@$core")`,
+    // No user's npm settings or cache, which a job that ran the site's code could have written on a runner it shares.
+    `(cd "${dir}" && npm install --prefix . --userconfig=/dev/null --cache="${dir}/.npm" --no-save --no-package-lock --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/ --before="$before" "@goodfellow-cms/core@$core")`,
   ];
 }
 
@@ -262,12 +263,18 @@ ${TASK_JOB}:
   environment:
     name: ${TASK_ENVIRONMENT}
     action: prepare
+  # A runner of the project's own can keep a job's folder for the next: a fresh clone keeps anything a job that ran
+  # the site's code left there, such as git hooks or settings, out of this one.
+  variables:
+    GIT_STRATEGY: clone
   script:
 ${yamlItems(
   [
-    ...taskRunnerInstallLines("/tmp/goodfellow-runner"),
+    // A folder of this job's own, since a runner of the project's own keeps /tmp between jobs, removed as the job ends.
+    'runner="$(mktemp -d)"; trap \'rm -rf "$runner"\' EXIT',
+    ...taskRunnerInstallLines("$runner"),
     "npm ci --ignore-scripts",
-    `${taskRunner("/tmp/goodfellow-runner")} --description ${TASK_DESCRIPTION} --out ${TASK_RESULT_FILE}`,
+    `${taskRunner("$runner")} --description ${TASK_DESCRIPTION} --out ${TASK_RESULT_FILE}`,
   ],
   "    ",
 )}

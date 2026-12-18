@@ -9,6 +9,7 @@ import {
   type FileChange,
   type FileVersion,
   type GitBackend,
+  PartlyPublishedError,
   PluginTaskError,
   type RevisionFiles,
   SignInError,
@@ -73,6 +74,8 @@ export function appServer(api: string) {
       const problem = ["missing", "not-allowed", "timeout"].includes(answer.problem ?? "") ? answer.problem : "failed";
       throw new PluginTaskError(problem as PluginTaskError["problem"], "The site's server couldn't run the task.");
     }
+    // A save that stayed on the branch, so the editor checks the site's history before saving again.
+    if (answer.error === "partly-published") throw new PartlyPublishedError();
     // The site's own sign-in has ended, or no longer lets them edit.
     if (response.status === 401) throw new SignInError("invalid", "Signing in to the site has ended.");
     const reasons = Array.isArray(answer.reasons) ? answer.reasons.filter((reason) => typeof reason === "string") : [];
