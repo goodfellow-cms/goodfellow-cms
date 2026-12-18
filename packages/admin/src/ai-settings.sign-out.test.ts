@@ -32,13 +32,15 @@ describe("forgettingAiKeys", () => {
     expect(signOut).toHaveBeenCalledWith(error);
   });
 
-  it("keeps them for other problems, and signs out even where they can't be removed", () => {
+  it("forgets them on every error that signs out, and signs out even where they can't be removed", () => {
     kept();
     const signOut = vi.fn();
-    forgettingAiKeys(signOut)(new SignInError("no-access", "No access."));
-    expect(localStorage.getItem("goodfellow.ai.key.openai")).toBe("kept");
+    forgettingAiKeys(signOut)(new SignInError("unavailable", "Unavailable."));
+    expect(localStorage.getItem("goodfellow.ai.key.openai")).toBeNull();
+    expect(sessionStorage.getItem("goodfellow.ai.key.custom")).toBeNull();
     expect(signOut).toHaveBeenCalledTimes(1);
 
+    kept();
     vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
       throw new Error("Storage is blocked");
     });

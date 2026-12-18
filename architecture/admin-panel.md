@@ -90,9 +90,8 @@ Detailed reference for `@goodfellow-cms/admin` internals and demo mode. Read
   published since; what it puts back passes `checkPuckData()` first, since the site's pages can write the admin panel's
   storage where it shares their address. It's removed once published, added to a draft, or undone, after
   `KEPT_EDIT_DAYS`, and on signing out (`forgetKeptEdits()`, in the account menu), never when a sign-in runs out, which
-  is when it's needed; it's offered back only to the same login. AI keys go on signing out, and when the host turns a
-  sign-in down as no longer valid (`forgettingAiKeys()`), but not when it only can't be checked just then. Forms
-  elsewhere don't keep theirs.
+  is when it's needed; it's offered back only to the same login. AI keys go on signing out, and whenever a sign-in error
+  ends the sign-in (`forgettingAiKeys()`). Forms elsewhere don't keep theirs.
 - **Local backend:** `@goodfellow-cms/admin/dev` (`localStore()`) is imported only by the dev server's admin entry, and
   by `GoodfellowAdmin` behind a `process.env.NODE_ENV === "development"` check that `next build` removes. Never import
   it from anything a build includes; a test checks the Next.js export doesn't contain it.

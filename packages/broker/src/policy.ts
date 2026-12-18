@@ -214,8 +214,9 @@ function changeText(change: FileChange | undefined): string | undefined {
 async function pluginFilesFit(
   changes: readonly FileChange[],
   read: ((path: string) => Promise<string | undefined>) | undefined,
-  before: InstalledPlugins["plugins"],
   next: InstalledPlugins["plugins"],
+  installed: readonly { name: string; release: string }[],
+  removed: readonly string[],
 ): Promise<boolean> {
   const changed = (path: string) => changes.find((candidate) => candidate.path === path);
   const index = changed(INSTALLED_PLUGINS_INDEX);
@@ -230,19 +231,18 @@ async function pluginFilesFit(
     if (JSON.stringify({ ...was, dependencies: undefined }) !== JSON.stringify({ ...now, dependencies: undefined })) {
       return false;
     }
+    const installedReleases = new Map(installed.map((plugin) => [plugin.name, plugin.release]));
+    const removedNames = new Set(removed);
     const names = new Set([...Object.keys(dependencies(was)), ...Object.keys(dependencies(now))]);
     for (const name of names) {
       const release = dependencies(now)[name];
       if (release === dependencies(was)[name]) continue;
-      const fits = release === undefined ? Boolean(before[name]) && !next[name] : next[name]?.release === release;
+      const fits = release === undefined ? removedNames.has(name) : installedReleases.get(name) === release;
       if (!fits) return false;
     }
     return (
-      Object.keys(before).every((name) => next[name] || dependencies(now)[name] === undefined) &&
-      Object.entries(next).every(
-        ([name, plugin]) =>
-          JSON.stringify(before[name]) === JSON.stringify(plugin) || dependencies(now)[name] === plugin.release,
-      )
+      removed.every((name) => dependencies(now)[name] === undefined) &&
+      installed.every((plugin) => dependencies(now)[plugin.name] === plugin.release)
     );
   } catch {
     return false;
@@ -275,7 +275,7 @@ async function pluginQuestion(
     .map(([name, plugin]) => ({ name, ...plugin }));
   const removed = Object.keys(before).filter((name) => !next[name]);
   if (installed.length + removed.length === 0) return undefined;
-  if (!(await pluginFilesFit(changes, read, before, next))) return "mismatch";
+  if (!(await pluginFilesFit(changes, read, next, installed, removed))) return "mismatch";
   return { kind: "plugins", installed, removed };
 }
 

@@ -52,15 +52,13 @@ export function forgetAiKeys(): void {
 }
 
 /**
- * `onSignInError` that ends the sign-in with `signOut`, first forgetting every saved AI key where the git host or the
- * site's server no longer accepts the sign-in (`invalid`), so the next person on this computer finds no key. Other
- * problems, such as a repository the account can't see, leave them. A browser that won't let the keys be removed
- * still signs out.
+ * `onSignInError` that ends the sign-in with `signOut`, first forgetting every saved AI key so the next person on this
+ * computer finds no key. A browser that won't let the keys be removed still signs out.
  */
 export function forgettingAiKeys(signOut: (error: SignInError) => void): (error: SignInError) => void {
   return (error) => {
     try {
-      if (error.problem === "invalid") forgetAiKeys();
+      forgetAiKeys();
     } catch {
       // Storage this browser won't reach keeps nothing that can be removed here.
     }

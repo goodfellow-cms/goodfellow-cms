@@ -98,6 +98,28 @@ describe("what the broker asks before making a call", () => {
     expect(await decide({ path: "write", args: [withPackage(older)], target }, SITE)).toEqual(refused);
     const scripts = JSON.stringify({ ...JSON.parse(installed), scripts: { build: "node x.js" } });
     expect(await decide({ path: "write", args: [withPackage(scripts)], target }, SITE)).toEqual(refused);
+    // Changing package.json for a plugin whose record didn't change, so the question wouldn't name it.
+    const driftedTarget = {
+      ...target,
+      read: async (path: string) =>
+        path === "package.json"
+          ? withDependency(packageJson, "goodfellow-plugin-guestbook", "0.9.0")
+          : target.read(path),
+    };
+    const removeOnly = { "goodfellow-plugin-guestbook": entry("1.0.0") };
+    const sneakyChanges = [
+      {
+        path: "package.json",
+        content: withDependency(
+          withDependency(packageJson, "goodfellow-plugin-guestbook", "1.0.0"),
+          "goodfellow-plugin-old",
+          undefined,
+        ),
+      },
+      { path: "plugins/installed/installed.json", content: record(removeOnly) },
+      { path: "plugins/installed/index.ts", content: index(removeOnly) },
+    ];
+    expect(await decide({ path: "write", args: [sneakyChanges], target: driftedTarget }, SITE)).toEqual(refused);
 
     // A draft that changes only the record's details, published on top of the site as it is.
     const redated = { ...was, "goodfellow-plugin-guestbook": { ...entry("1.0.0"), installed: "2026-10-26" } };
