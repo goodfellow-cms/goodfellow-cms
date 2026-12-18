@@ -526,6 +526,56 @@ describe("appApi", () => {
     expect(errors).toEqual([failure]);
   });
 
+  it("tells the site about a save the branch kept though it couldn't be taken back", async () => {
+    const repo = new FakeRepo(FILES);
+    const server = fakeServerGit(repo);
+    const published: PublishedChanges[] = [];
+    const kept = "c".repeat(40);
+    const api = appApi({
+      git: {
+        revision: server.git.revision,
+        at: async (revision, author) => {
+          const backend = await server.git.at(revision, author);
+          return {
+            ...backend,
+            write: async (_changes, { message }) => {
+              // Only GitLab knows the commit it couldn't revert; without one there's nothing to name.
+              throw new PartlyPublishedError("Kept on the branch.", message === "Known" ? kept : undefined);
+            },
+          };
+        },
+      },
+      authorize: () => ALICE,
+      signIn: "/sign-in",
+      signOut: "/sign-out",
+      onError: () => {},
+      onPublish: (changes) => {
+        published.push(changes);
+      },
+    });
+    const save = async (message: string) =>
+      api(
+        new Request("https://parish.example/api/goodfellow/write", {
+          method: "POST",
+          headers: { [APP_API_HEADER]: "1", "sec-fetch-site": "same-origin", "content-type": "application/json" },
+          body: JSON.stringify({
+            changes: [{ path: "content/pages/about.json", content: "{}" }],
+            message,
+            expectedRevision: repo.head(),
+          }),
+        }),
+        "write",
+      );
+    const known = await save("Known");
+    // The editor still checks the site's history before saving again.
+    expect(known.status).toBe(502);
+    expect(await known.json()).toEqual({ error: "partly-published" });
+    expect(published).toEqual([{ paths: ["content/pages/about.json"], editor: ALICE, revision: kept }]);
+    const unknown = await save("Unknown");
+    expect(unknown.status).toBe(502);
+    expect(published).toHaveLength(1);
+  });
+
   it("publishes only on top of the live branch, whatever revision the browser names", async () => {
     // As GitHub does: a commit that follows on from the branch moves it, so a parent ahead of it, such as a commit
     // waiting for review, would be published with the save.

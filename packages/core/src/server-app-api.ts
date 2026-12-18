@@ -480,14 +480,24 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
       // An owner's limits for this person, held here too, since the browser can't be trusted to keep to them.
       const outside = await outsideLimitsAt(backend, editor.login, changes);
       if (outside.length > 0) return json(403, { error: "outside-limits", paths: outside });
-      const written = await backend.write(changes, { message, expectedRevision });
-      if (options.onPublish) {
+      const published = async (revision: string) => {
+        if (!options.onPublish) return;
         try {
-          await options.onPublish({ paths: changes.map((change) => change.path), editor, revision: written.revision });
+          await options.onPublish({ paths: changes.map((change) => change.path), editor, revision });
         } catch (error) {
           onError(error);
         }
+      };
+      let written: { revision: string };
+      try {
+        written = await backend.write(changes, { message, expectedRevision });
+      } catch (error) {
+        // A save the branch kept, though it couldn't be taken back, is published all the same: the site hears it
+        // before the editor hears to check the site's history.
+        if (error instanceof PartlyPublishedError && error.revision) await published(error.revision);
+        throw error;
       }
+      await published(written.revision);
       return json(200, written);
     }
     if (post && endpoint === "review") {

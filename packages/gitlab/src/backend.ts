@@ -595,6 +595,7 @@ export class GitLabBackend implements GitBackend {
         `"${summary}" was saved on top of someone else's newer change, and GitLab wouldn't revert it (${
           error instanceof Error ? error.message : String(error)
         }). Check the site's history before saving again.`,
+        revision,
       );
     }
   }

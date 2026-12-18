@@ -708,6 +708,10 @@ describe("publishing", () => {
     });
     await expect(saving).rejects.toThrow(/"Mine" was saved on top of someone else's newer change/);
     await expect(saving).rejects.toBeInstanceOf(PartlyPublishedError);
+    // The commit the branch kept, so a full-stack site's server can tell the site it's published.
+    const kept = fake.repo.head();
+    expect(fake.repo.commits.get(kept)?.message).toBe("Mine\n\nMore");
+    await expect(saving).rejects.toMatchObject({ revision: kept });
     await expect(saving).rejects.not.toBeInstanceOf(ConflictError);
   });
 
