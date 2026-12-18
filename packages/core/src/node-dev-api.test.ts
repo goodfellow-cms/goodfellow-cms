@@ -394,6 +394,13 @@ describe("handleDevApi's plugins' tasks", { timeout: NODE_TIMEOUT }, () => {
       body: JSON.stringify({ ...request, key: "{}" }),
     });
     expect(bad.status).toBe(400);
+    // An input that reads as a full-stack site's server's, which Goodfellow keeps for itself.
+    const reserved = await fetch(`${base}/task/`, {
+      method: "POST",
+      headers: json,
+      body: JSON.stringify({ ...request, input: JSON.stringify({ goodfellowServer: { input: 1 } }) }),
+    });
+    expect(reserved.status).toBe(400);
   });
 });
 

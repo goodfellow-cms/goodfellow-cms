@@ -20,6 +20,22 @@ describe("keptEditKey", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it("keeps each person's changes apart, as their login is given", () => {
+    const page = { kind: "page", path: "/about" };
+    expect(keptEditKey("s", page, undefined, "Ana")).not.toBe(keptEditKey("s", page, undefined, "ben"));
+    expect(keptEditKey("s", page, undefined, "Ana")).not.toBe(keptEditKey("s", page));
+    // A site's own sign-in may tell these apart; GitHub and GitLab always give a login in the same case.
+    expect(keptEditKey("s", page, "draft", "Ana")).not.toBe(keptEditKey("s", page, "draft", "ana"));
+    expect(keptEditKey("s", page, "draft", "Ana")).toBe(keptEditKey("s", page, "draft", "Ana"));
+  });
+
+  it("finds changes kept before an update on a site with no sign-in", () => {
+    const before = JSON.stringify(["s", "draft", "entry", "/news/a", "news", "a", "es"]);
+    expect(
+      keptEditKey("s", { kind: "entry", path: "/news/a", collection: "news", entry: "a", language: "es" }, "draft"),
+    ).toBe(before);
+  });
+
   it("keeps a template's changes whichever item it shows them on", () => {
     expect(keptEditKey("s", { kind: "template", path: "/news/a", collection: "news" })).toBe(
       keptEditKey("s", { kind: "template", path: "/news/b", collection: "news" }),

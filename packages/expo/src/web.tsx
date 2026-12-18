@@ -1,7 +1,7 @@
-import type { ComponentProps } from "react";
-import { type StyleProp, View, type ViewStyle } from "react-native";
+import { type ComponentProps, useRef } from "react";
+import { type GestureResponderEvent, Platform, type StyleProp, View, type ViewStyle } from "react-native";
 import { WebView } from "react-native-webview";
-import { FRAME_ORIGINS, frameRequest, isFramedAddress } from "./frames.js";
+import { FRAME_ORIGINS, frameRequest, isFramedAddress, isTap, type TouchPoint, wasTapped } from "./frames.js";
 import { useNativeSite } from "./site.js";
 
 /** An HTML attribute's value, escaped. */
@@ -11,10 +11,16 @@ function attribute(value: string): string {
 
 type LoadRequest = Parameters<NonNullable<ComponentProps<typeof WebView>["onShouldStartLoadWithRequest"]>>[0];
 
+/** Where a touch is on the screen. */
+const pointOf = (event: GestureResponderEvent): TouchPoint => ({
+  x: event.nativeEvent.pageX,
+  y: event.nativeEvent.pageY,
+});
+
 /**
  * Another site's page in a frame of the app's own, such as a video player or a
  * Google form, as tall as `height` or as wide as `aspect` says. It stays on
- * that site: links elsewhere open in the phone's browser.
+ * that site: links elsewhere open in the phone's browser when they're tapped.
  */
 export function WebFrame({
   uri,
@@ -31,14 +37,31 @@ export function WebFrame({
   style?: StyleProp<ViewStyle>;
 }) {
   const site = useNativeSite();
+  // Where the frame's touch started, and when the person's last tap in it ended, so only a page they tapped through
+  // to opens in the browser, once for each tap.
+  const touchStart = useRef<TouchPoint | undefined>(undefined);
+  const tappedAt = useRef<number | undefined>(undefined);
   const stay = (request: LoadRequest) => {
-    const go = frameRequest(uri, request);
-    if (go === "open") site.open(request.url);
+    const go = frameRequest(uri, request, wasTapped(request, tappedAt.current, Platform.OS === "android"));
+    if (go === "open") {
+      tappedAt.current = undefined;
+      site.open(request.url);
+    }
     return go === "stay";
   };
   return (
     <View
       accessibilityLabel={title}
+      onTouchStart={(event) => {
+        touchStart.current = pointOf(event);
+      }}
+      onTouchEnd={(event) => {
+        if (isTap(touchStart.current, pointOf(event))) tappedAt.current = Date.now();
+        touchStart.current = undefined;
+      }}
+      onTouchCancel={() => {
+        touchStart.current = undefined;
+      }}
       style={[
         {
           width: "100%",

@@ -117,8 +117,17 @@ const VIEWPORTS = [
   { width: 360, label: "editor.viewport.phone" },
 ] as const;
 
-/** Puck in the site's frame, set up for one page, header, footer, template, or item, with publishing. */
-export function PuckEditor({
+/**
+ * Puck in the site's frame, set up for one page, header, footer, template, or item, with publishing. It starts afresh
+ * when another login signs in while it's open, such as after a sign-in that ran out, so one person's unpublished
+ * changes are never kept as another's.
+ */
+export function PuckEditor(props: PuckEditorProps) {
+  const login = useAdmin().account?.user.login;
+  return <EditorFor key={login ?? ""} {...props} />;
+}
+
+function EditorFor({
   kind,
   path,
   title,
@@ -182,6 +191,7 @@ export function PuckEditor({
       ...(language && { language }),
     },
     drafts.current?.name,
+    account?.user.login,
   );
   // Whether changes kept before have been looked for, which keeping new ones waits for, and whether any have been kept since.
   const [keptChecked, setKeptChecked] = useState(false);

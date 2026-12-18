@@ -97,11 +97,11 @@ for repo-wide rules.
   `BuildResult.pluginSteps`.
 - **Server modules** answer `plugins/<id>/…` in `appApi()` (`AppApiOptions.plugins`, `goodfellowApi({ plugins })`, which
   the site's API route imports, since Next.js bundles only what it imports), before its same-origin check, so webhooks
-  reach them, and are told who's signed in (`PluginServerEditor`) only for requests from the site's own pages. The admin
-  panel's page sends plugins' frames' `server()` requests there with `APP_API_HEADER` (`Account.plugins`), only to
-  addresses under the plugin's own (`pluginServerAddress()`, which refuses `..` in any spelling, since browsers read
-  `%2e%2e` as `..`), never following a redirect (`askPluginServer()`), which would carry the person's cookies and that
-  header elsewhere.
+  reach them, and are told who's signed in (`PluginServerEditor`, with their `limits`) only for requests from the site's
+  own pages. The admin panel's page sends plugins' frames' `server()` requests there with `APP_API_HEADER`
+  (`Account.plugins`), only to addresses under the plugin's own (`pluginServerAddress()`, which refuses `..` in any
+  spelling, since browsers read `%2e%2e` as `..`), never following a redirect (`askPluginServer()`), which would carry
+  the person's cookies and that header elsewhere.
 - **Early updates:** an owner may install an update of a plugin or theme the site has before it's `RELEASE_AGE_DAYS` old
   only where the release installed and the new one were built by the same repository and workflow file, by their
   provenance (`mayInstallEarly()` in core's `provenance.ts`, DOM-free, which reads attestations without checking them,
@@ -166,8 +166,14 @@ for repo-wide rules.
   whoever can publish the site's code, and the docs say so. `goodfellow task` without `--describe` (`runTask()`,
   `writeTaskResult()`) is the one-job run of sites' setups from before 0.9, which updates can't change. The dev API runs
   tasks on the computer (`DevApiOptions.tasks`, `localStore().tasks`); full-stack sites pass them through the app API's
-  `task` route; the broker asks before a task's first run, then runs it again unasked while the page is open. Problems
-  are `PluginTaskError`s, which the admin panel words with `plugins.task.*`. Backends say where tasks' secrets are kept
+  `task` route, which wraps the input with who asked, their role and their limits (`withTaskEditor()`,
+  `pluginEditor()`), which `runPluginTask()` unwraps (`taskInputParts()`, which reads no one from details not as the
+  server writes them) into `PluginTaskContext.editor`; the wrapper counts toward `TASK_INPUT_LIMIT`, an editor's limits
+  allow nothing where the permissions can't be read, and a plugin's own input can't take the wrapper's form
+  (`reservedTaskInputProblem()`, which the admin panel, the dev API, and the server check), since only that server can
+  start the site's tasks there (elsewhere editors start them with their own access to the repository, so it's left out);
+  the broker asks before a task's first run, then runs it again unasked while the page is open. Problems are
+  `PluginTaskError`s, which the admin panel words with `plugins.task.*`. Backends say where tasks' secrets are kept
   (`PluginTasks.secretsPlace()`, a `TaskSecretsPlace`: GitHub's form for a new Actions secret, GitLab's CI/CD variables,
   Bitbucket's repository variables, the dev servers' `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each
   task runs, and the sites' `.gitignore` leaves out), or a full-stack site's server with its CI), and
@@ -237,12 +243,13 @@ for repo-wide rules.
   `unapproved()`) for a plugin asking for more than its record, so the site never loads with it. `plugins/installed/` is
   in `EDITABLE_FOLDERS`.
 - **Where:** `useAdmin().pluginInstalls` is `publish` at a checked admin address or with a token broker (whose dialog
-  names the plugins a publish installs and what they ask, `pluginQuestion()` in the broker's `policy.ts`), `review` on
-  full-stack sites for owners (`Account.review`, `appServer().review()`, the app API's `review` route, which takes only
-  `isPluginInstallPath()` files, opens a draft and submits it, and refuses `plugins/installed/` in `write`), and nothing
-  elsewhere. Installs also wait for the site's setup to write the lockfile (`writesLockfile()` on its workflows): the
-  starters' `deploy.yml` (`githubLockfileJobs()` in core's `lockfile-setup.ts`: `lockfile` writes it with
-  `LOCKFILE_COMMAND`, `npm install --package-lock-only --ignore-scripts --before=…`, when `LOCKFILE_CHECK` finds
+  names the plugins a publish installs and what they ask, `pluginQuestion()` in the broker's `policy.ts`, and refuses a
+  record that `plugins/installed/index.ts` or `package.json`'s dependencies don't match, `pluginFilesFit()`), `review`
+  on full-stack sites for owners (`Account.review`, `appServer().review()`, the app API's `review` route, which takes
+  only `isPluginInstallPath()` files, opens a draft and submits it, and refuses `plugins/installed/` in `write`), and
+  nothing elsewhere. Installs also wait for the site's setup to write the lockfile (`writesLockfile()` on its
+  workflows): the starters' `deploy.yml` (`githubLockfileJobs()` in core's `lockfile-setup.ts`: `lockfile` writes it
+  with `LOCKFILE_COMMAND`, `npm install --package-lock-only --ignore-scripts --before=…`, when `LOCKFILE_CHECK` finds
   `package.json` names what `package-lock.json` doesn't, in its root's entry or as an entry of its own, and
   `publish-lockfile` publishes it, running none of the site's code, once `LOCKFILE_REGISTRY_CHECK` finds it takes new
   packages only from `UPDATE_REGISTRY` (GitLab's step runs it too); the starters' GitHub Pages setups check it first in

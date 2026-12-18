@@ -27,7 +27,7 @@ import {
   useSiteAdminTextFiles,
 } from "./admin-language.js";
 import { AdminLanguagesScreen } from "./admin-languages-screen.js";
-import { forgetAiKeys } from "./ai-settings.js";
+import { forgetAiKeys, forgettingAiKeys } from "./ai-settings.js";
 import { LiveRegion, StatusMessage } from "./announce.js";
 import { appServer } from "./app-server.js";
 import { AppSignInGate } from "./app-sign-in.js";
@@ -851,7 +851,7 @@ export function Admin({ site, frames, store, host, server, preview, siteUrl = "/
           preview={preview}
           siteUrl={siteUrl}
           registry={registry}
-          onSignInError={(error) => signOut(error)}
+          onSignInError={forgettingAiKeys((error) => signOut(error))}
         >
           <Shell />
         </AdminProvider>
@@ -882,7 +882,7 @@ export function Admin({ site, frames, store, host, server, preview, siteUrl = "/
           preview={preview}
           siteUrl={siteUrl}
           registry={registry}
-          onSignInError={() => backend.signOut()}
+          onSignInError={forgettingAiKeys(() => backend.signOut())}
         >
           <Shell />
         </AdminProvider>
@@ -913,7 +913,7 @@ export function Admin({ site, frames, store, host, server, preview, siteUrl = "/
           preview={preview}
           siteUrl={siteUrl}
           registry={registry}
-          onSignInError={(error) => signOut(error)}
+          onSignInError={forgettingAiKeys((error) => signOut(error))}
         >
           <Shell />
         </AdminProvider>
