@@ -388,6 +388,15 @@ describe("owners' tokens", () => {
   });
 });
 
+describe("requests' bodies", () => {
+  it("reads no more of one than a session and a code need", async () => {
+    const { signIn, post } = setup({ env: { ALLOWED_ORIGINS: SITE } });
+    const { body } = await signIn("olivia", "owner");
+    expect((await post("/github/token", { session: body.session, padding: "x".repeat(70_000) })).status).toBe(413);
+    expect((await post("/github/token", { session: body.session, padding: "x".repeat(1_000) })).status).toBe(200);
+  });
+});
+
 describe("staying signed in", () => {
   it("renews the token from the session, checking each time that the person still edits the site", async () => {
     const { fake, signIn, post } = setup();

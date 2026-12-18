@@ -86,6 +86,30 @@ describe("the starters' task setup", () => {
     }
   });
 
+  it("runs a GitLab task from a fresh clone, never a folder another job used", async () => {
+    const pipeline = parse(gitlabTaskJob("goodfellow")) as Record<
+      string,
+      { variables?: Record<string, string>; script?: string[] }
+    >;
+    expect(pipeline["plugin-task"]?.variables?.GIT_STRATEGY).toBe("clone");
+    // The task runner goes in a folder of the job's own, installed with no user's npm settings or cache.
+    const script = pipeline["plugin-task"]?.script ?? [];
+    expect(script[0]).toBe('runner="$(mktemp -d)"; trap \'rm -rf "$runner"\' EXIT');
+    // The folder goes when the job ends, since a runner that keeps /tmp would otherwise keep one for every task.
+    const made = execFileSync("sh", ["-c", `${script[0]}\nmkdir "$runner/.npm"\necho "$runner"`], {
+      encoding: "utf8",
+    }).trim();
+    expect(made).not.toBe("");
+    await expect(readFile(join(made, ".npm"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(script.join("\n")).not.toContain("/tmp/");
+    const install = script.find((line) => line.includes("npm install"));
+    expect(install).toContain("--userconfig=/dev/null");
+    expect(install).toContain('--cache="$runner/.npm"');
+    const bitbucket = bitbucketPipelines("goodfellow");
+    expect(bitbucket).toContain(`'runner="$(mktemp -d)"; trap ''rm -rf "$runner"'' EXIT'`);
+    expect(bitbucket).not.toContain("/tmp/goodfellow-runner");
+  });
+
   it("loads the site's config with no secrets, and runs the task from Goodfellow's runner with none of the site's code", () => {
     const workflow = parse(githubTaskWorkflow("goodfellow"));
     expect(workflow.permissions).toEqual({});
@@ -102,7 +126,7 @@ describe("the starters' task setup", () => {
     // Nothing of the site's runs where the secrets are: no npx, no install scripts, no cache it could have filled.
     expect(task).not.toContain("npx");
     expect(task).toContain("npm ci --ignore-scripts");
-    expect(task).not.toContain("cache");
+    expect(task).not.toMatch(/actions\/cache|"cache":/);
     expect(task).toContain("--registry=https://registry.npmjs.org/");
     expect(workflow.jobs.task.needs).toBe("describe");
     expect(workflow.jobs.answer.permissions).toEqual({ contents: "write" });

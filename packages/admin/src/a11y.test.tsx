@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
-import { GitApiError, RateLimitError } from "@goodfellow-cms/core";
+import { GitApiError, PartlyPublishedError, RateLimitError } from "@goodfellow-cms/core";
 import { act, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { announce, LiveRegion } from "./announce.js";
+import { strings as spanish } from "./languages/es-strings.js";
 import { LeaveDialog } from "./leave-dialog.js";
 import { publishErrorKind } from "./publish-failure.js";
 import { hasUnsavedChanges, leave, navigate, useUnsavedChanges } from "./router.js";
 import { headingText, useScreenTitle } from "./screen-title.js";
+import { defaultStrings } from "./strings.js";
 import { InfoBubble } from "./ui.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -156,10 +158,17 @@ describe("publishErrorKind", () => {
     expect(publishErrorKind(new TypeError("Cannot read properties of undefined (reading 'path')"))).toBe("other");
     expect(publishErrorKind(new Error("boom"), false)).toBe("offline");
     expect(publishErrorKind(new GitApiError(403, "Forbidden"))).toBe("forbidden");
+    expect(publishErrorKind(new PartlyPublishedError())).toBe("partlyPublished");
     // A draft or file someone else removed answers 404 too, so it isn't taken as lost access.
     expect(publishErrorKind(new GitApiError(404, "Not Found"))).toBe("other");
     expect(publishErrorKind(new RateLimitError(429, undefined, "GitHub"))).toBe("rateLimited");
     expect(publishErrorKind(new GitApiError(500, "Server error"))).toBe("other");
     expect(publishErrorKind(new Error("boom"))).toBe("other");
+  });
+
+  it("has a save kept on the branch reloaded before its history is checked", () => {
+    // The history open beside the editor is of the site as it was loaded, so it wouldn't show the kept save.
+    expect(defaultStrings["publish.partlyPublished"]).toMatch(/Reload the page, then check the site's history/);
+    expect(spanish["publish.partlyPublished"]).toMatch(/Vuelve a cargar la página y revisa el historial/);
   });
 });

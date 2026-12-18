@@ -19,6 +19,7 @@ import {
 } from "@goodfellow-cms/core";
 import { describe, expect, it } from "vitest";
 import { allPages, bitbucketRequest } from "./api.js";
+import { rawAuthor } from "./backend.js";
 import { type BrowserLocation, bitbucket, bitbucketSetup } from "./index.js";
 import { fakeBitbucket } from "./testing.js";
 
@@ -975,6 +976,26 @@ describe("on a full-stack site's server", () => {
       expectedRevision: current ?? "",
     });
     expect(fake.commitAuthors.get(revision)).toBe("Ana Editor <ana@example.org>");
+    // Nothing in the name ends it early.
+    const odd = await server.at(revision, { name: "Ana <other@example.org>\nX", email: "ana@example.org" });
+    const next = await odd.write([{ path: "content/pages/news.json", content: "{}\n" }], {
+      message: "News",
+      expectedRevision: revision,
+    });
+    expect(fake.commitAuthors.get(next.revision)).toBe("Ana other@example.org X <ana@example.org>");
+  });
+
+  it("writes a commit's author with only a name Bitbucket reads as one, and an email address", () => {
+    expect(rawAuthor({ name: "Ana Editor", email: "ana@example.org" })).toBe("Ana Editor <ana@example.org>");
+    expect(rawAuthor({ name: "Ana>\r\n<b", email: " ana@example.org " })).toBe("Ana b <ana@example.org>");
+    expect(rawAuthor({ name: "", email: "ana@example.org" })).toBe("ana@example.org <ana@example.org>");
+    expect(rawAuthor({ name: "Ana", email: "ana@example.org> <b@example.org" })).toBeUndefined();
+    expect(rawAuthor({ name: "Ana", email: "not an address" })).toBeUndefined();
+    // Control characters, C1's too, never reach the author: taken out of the name, refused in the email address.
+    expect(rawAuthor({ name: "Ana\u0085Editor\u009b", email: "ana@example.org" })).toBe("Ana Editor <ana@example.org>");
+    expect(rawAuthor({ name: "Ana", email: "ana\u0000@example.org" })).toBeUndefined();
+    expect(rawAuthor({ name: "Ana", email: "ana@example\u001b.org" })).toBeUndefined();
+    expect(rawAuthor({ name: "Ana", email: "ana@example\u0085.org" })).toBeUndefined();
   });
 });
 

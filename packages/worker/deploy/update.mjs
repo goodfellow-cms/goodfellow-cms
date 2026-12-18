@@ -15,6 +15,8 @@ const DAY = 24 * 60 * 60 * 1000;
 /** Where every release of Goodfellow is built. */
 export const RELEASE_REPOSITORY = "https://github.com/goodfellow-cms/goodfellow-cms";
 export const RELEASE_WORKFLOW = ".github/workflows/release.yml";
+/** The only branch Goodfellow releases from: anyone who can push a branch can run the release workflow on it. */
+export const RELEASE_REF = "refs/heads/master";
 const SLSA_PROVENANCE = "https://slsa.dev/provenance/v1";
 const IN_TOTO_PAYLOAD = "application/vnd.in-toto+json";
 const IN_TOTO_STATEMENT = "https://in-toto.io/Statement/v1";
@@ -121,9 +123,9 @@ export function recordRelease(packageJson, release) {
 export function bundleProblem(bundle, chain = FULCIO_CHAIN) {
   try {
     const leaf = new X509Certificate(Buffer.from(bundle?.verificationMaterial?.certificate?.rawBytes ?? "", "base64"));
-    const workflow = `URI:${RELEASE_REPOSITORY}/${RELEASE_WORKFLOW}@`;
-    if (!(leaf.subjectAltName ?? "").split(", ").some((name) => name.startsWith(workflow))) {
-      return "its provenance wasn't signed by Goodfellow's release workflow";
+    const workflow = `URI:${RELEASE_REPOSITORY}/${RELEASE_WORKFLOW}@${RELEASE_REF}`;
+    if (!(leaf.subjectAltName ?? "").split(", ").some((name) => name === workflow)) {
+      return "its provenance wasn't signed by Goodfellow's release workflow on master";
     }
     // Up the chain, each certificate issued and signed by the next, ending at the root, which signs itself.
     const authorities = (chain.match(/-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g) ?? []).map(
@@ -183,6 +185,7 @@ export function provenanceProblem(answer, integrity, chain = FULCIO_CHAIN) {
       .toLowerCase();
     if (repository !== RELEASE_REPOSITORY) return `it was built by ${workflow?.repository ?? "an unknown repository"}`;
     if (workflow?.path !== RELEASE_WORKFLOW) return `it was built by ${workflow?.path ?? "an unknown workflow"}`;
+    if (workflow?.ref !== RELEASE_REF) return `it was built from ${workflow?.ref ?? "an unknown ref"}`;
     const sha512 = Buffer.from(String(integrity).replace(/^sha512-/, ""), "base64").toString("hex");
     if (!(statement.subject ?? []).some((subject) => subject?.digest?.sha512 === sha512)) {
       return "its provenance is for another file";

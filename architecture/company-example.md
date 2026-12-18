@@ -101,43 +101,44 @@ and [architecture/nextjs.md](nextjs.md).
   `sitePath()`, so no spelling of another site's address gets through, and one on a page a block adds names that page's,
   coming back to the page pressed on, `ButtonPlace.back`), so `checkoutAddress()` sells only what owners chose, to
   someone signed in, from the site's own pages; `returnFromCheckout()` and the webhook (`webhookResponse()`, signed
-  events only, each acted on once by a `STRIPE_EVENT_IDENTIFIER` row, `claimRow()`, `handling:` and the request's own id
-  while it's acted on, which another request may take over only after `STRIPE_EVENT_LEASE_SECONDS`, answering 409 until
-  then, a request that fails letting go only of its own, and `handled` once done) both re-read what they write from
-  Stripe, one request at a time for each subscription and Checkout Session (`withStripeLock()`, a
-  `STRIPE_LOCK_IDENTIFIER` row taken before reading (an expired one cleared only where it's in the way), which a webhook
-  finding it taken answers 409 for, and one past `STRIPE_LOCK_SECONDS` is taken over, its holder renewing it right
-  before writing, its `fence`, and writing nothing where it was taken over; D1 has no transactions, so a holder whose
-  lock was taken over while it wrote finds out when it lets go, takes back what it wrote where its fence was given an
-  `undo`, as a subscription's is, only its own row (by when it wrote it, `grant()`'s `createdAt`), while a
-  subscription's write first removes every row for it, by the subscription alone, whoever it was for, whatever clock
-  wrote them, and throws `StripeBusy`, for Stripe to send the event again and `returnFromCheckout()` to write it once
-  more), so a stale read never writes over a newer one (`applySession()`, `applySubscription()`, which gives access only
-  while a subscription is `SUBSCRIBED`, active or trialing, never `past_due` or `unpaid`, whose period Stripe has
-  already moved on, by its status alone, never by refunds or disputes of its payments (the maintainer's decision: a
-  subscription cancelled at once ends access, refunded or not, and one refunded in full that stays active keeps it), and
-  nothing for a subscription, Session, or payment Stripe no longer has (`isMissing()`), keyed by
-  `subscriptionReference()`, which is also its row's id, and something bought once by its payment, `purchaseId()`, which
-  `applySession()` takes away and doesn't give again while `takenBack()` finds the payment's charge refunded, even in
-  part, or disputed, unless the site won the dispute (`KEPT_DISPUTE`), and which refunds' and disputes' events,
-  `refund.failed`, `refund.updated` and `charge.refund.updated` for a refund that failed included, all write again
-  through `applySession()`, in whatever order they arrive), never from the event, and nothing for an account deleted
-  since; someone who already has a subscription to a product, at any of its prices, that hasn't ended (`ENDED`) is sent
-  to the customer portal rather than to Checkout, and one with a Checkout open for it at that price back to that one
-  (found by the product and price the site puts in its Sessions' metadata, expiring one open for another of its prices,
-  and going on where that one finished meanwhile, to the portal where it was paid for), one request at a time for each
-  person and product (`checkout:` lock, held for `CHECKOUT_LOCK_SECONDS`, 409 while it's held, renewed by its fence just
-  before a Checkout starts, so a press that took longer to look starts none, and a Checkout started past it kept, since
-  starting one writes nothing here; `subscribed()` lists only subscriptions that aren't cancelled, Stripe's default);
-  coming back from Checkout while another request writes the same Session waits for it (`RETURN_WAITS_MS`) and writes
-  once more, at once where it took this one's lock over (`StripeBusy`'s `takenOver`), going on after the waits; a
-  customer Stripe no longer has is replaced (`accountCustomer()`'s `stale`) before Checkout; payments' routes answer
-  through `paymentsProblem()`, with a page linking back for a browser's form (`problemPage()`: a policy that runs and
-  loads nothing, `nosniff`, and back only to one of the site's paths, `refererPath()` through `sitePath()`); each
-  account pays as one Stripe customer, made before its first Checkout (`accountCustomer()`, with an idempotency key for
-  the account, so Checkouts started at once share it, and kept in `user.stripeCustomerId` by the first to write it,
-  which each reads back, `customerOf()`), which `billingAddress()` opens Stripe's customer portal for, whether or not
-  anything it paid for still holds.
+  events only, whose body it stops reading at the piece that takes it past `MAX_WEBHOOK_BODY`, keeping none of that
+  piece (core's `boundedText()`), each acted on once by a
+  `STRIPE_EVENT_IDENTIFIER` row, `claimRow()`, `handling:` and the request's own id while it's acted on, which another
+  request may take over only after `STRIPE_EVENT_LEASE_SECONDS`, answering 409 until then, a request that fails letting
+  go only of its own, and `handled` once done) both re-read what they write from Stripe, one request at a time for each
+  subscription and Checkout Session (`withStripeLock()`, a `STRIPE_LOCK_IDENTIFIER` row taken before reading (an expired
+  one cleared only where it's in the way), which a webhook finding it taken answers 409 for, and one past
+  `STRIPE_LOCK_SECONDS` is taken over, its holder renewing it right before writing, its `fence`, and writing nothing
+  where it was taken over; D1 has no transactions, so a holder whose lock was taken over while it wrote finds out when
+  it lets go, takes back what it wrote where its fence was given an `undo`, as a subscription's is, only its own row (by
+  when it wrote it, `grant()`'s `createdAt`), while a subscription's write first removes every row for it, by the
+  subscription alone, whoever it was for, whatever clock wrote them, and throws `StripeBusy`, for Stripe to send the
+  event again and `returnFromCheckout()` to write it once more), so a stale read never writes over a newer one
+  (`applySession()`, `applySubscription()`, which gives access only while a subscription is `SUBSCRIBED`, active or
+  trialing, never `past_due` or `unpaid`, whose period Stripe has already moved on, by its status alone, never by
+  refunds or disputes of its payments (the maintainer's decision: a subscription cancelled at once ends access, refunded
+  or not, and one refunded in full that stays active keeps it), and nothing for a subscription, Session, or payment
+  Stripe no longer has (`isMissing()`), keyed by `subscriptionReference()`, which is also its row's id, and something
+  bought once by its payment, `purchaseId()`, which `applySession()` takes away and doesn't give again while
+  `takenBack()` finds the payment's charge refunded, even in part, or disputed, unless the site won the dispute
+  (`KEPT_DISPUTE`), and which refunds' and disputes' events, `refund.failed`, `refund.updated` and
+  `charge.refund.updated` for a refund that failed included, all write again through `applySession()`, in whatever order
+  they arrive), never from the event, and nothing for an account deleted since; someone who already has a subscription
+  to a product, at any of its prices, that hasn't ended (`ENDED`) is sent to the customer portal rather than to
+  Checkout, and one with a Checkout open for it at that price back to that one (found by the product and price the site
+  puts in its Sessions' metadata, expiring one open for another of its prices, and going on where that one finished
+  meanwhile, to the portal where it was paid for), one request at a time for each person and product (`checkout:` lock,
+  held for `CHECKOUT_LOCK_SECONDS`, 409 while it's held, renewed by its fence just before a Checkout starts, so a press
+  that took longer to look starts none, and a Checkout started past it kept, since starting one writes nothing here;
+  `subscribed()` lists only subscriptions that aren't cancelled, Stripe's default); coming back from Checkout while
+  another request writes the same Session waits for it (`RETURN_WAITS_MS`) and writes once more, at once where it took
+  this one's lock over (`StripeBusy`'s `takenOver`), going on after the waits; a customer Stripe no longer has is
+  replaced (`accountCustomer()`'s `stale`) before Checkout; payments' routes answer through `paymentsProblem()`, with a
+  page linking back for a browser's form (`problemPage()`: a policy that runs and loads nothing, `nosniff`, and back
+  only to one of the site's paths, `refererPath()` through `sitePath()`); each account pays as one Stripe customer, made
+  before its first Checkout (`accountCustomer()`, with an idempotency key for the account, so Checkouts started at once
+  share it, and kept in `user.stripeCustomerId` by the first to write it, which each reads back, `customerOf()`), which
+  `billingAddress()` opens Stripe's customer portal for, whether or not anything it paid for still holds.
 - **Prices:** owners see every Buy button on the site as visitors see it (`buttonsOn()`, a language's header and footer
   once with the main language's, unless a synced block in them has a version of its own in that language) with what
   Stripe says of its price (`checkPrices()`, a `PriceCheck`, `PRICE_CHECKS_AT_ONCE` prices at a time, worded by
