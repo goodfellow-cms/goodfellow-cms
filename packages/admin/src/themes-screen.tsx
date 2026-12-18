@@ -38,6 +38,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin, useCanChangeSettings, useSiteContent } from "./admin-context.js";
 import { StatusMessage } from "./announce.js";
 import { fetchOutside } from "./outside-fetch.js";
+import { installedSource } from "./plugins-screen.js";
 import { PreviewFrame } from "./preview.js";
 import { usePublishErrorMessage } from "./publish-failure.js";
 import { type StringKey, useStrings } from "./strings.js";
@@ -356,8 +357,7 @@ function ThemeDetails({
     let current = true;
     const options = { fetch: themeFetch };
     Promise.all([
-      // Sites that installed it before provenance was recorded read it from npm once, and record it.
-      record.provenance ?? readProvenanceSource(name, record.release, options),
+      installedSource(record.provenance, () => readProvenanceSource(name, record.release, options)),
       readProvenanceSource(name, waiting.version, options),
     ]).then(([was, next]) => {
       if (!current) return;

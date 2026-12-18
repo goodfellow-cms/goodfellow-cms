@@ -556,8 +556,7 @@ function PluginDetails({
     let current = true;
     const options = { fetch: packageFetch };
     Promise.all([
-      // Sites that installed it before provenance was recorded read it from npm once, and record it.
-      installed.provenance ?? readProvenanceSource(name, installed.release, options),
+      installedSource(installed.provenance, () => readProvenanceSource(name, installed.release, options)),
       readProvenanceSource(name, waiting.version, options),
     ]).then(([was, next]) => {
       if (!current) return;
@@ -836,6 +835,17 @@ const KNOWN_PACKAGES = [
   "@goodfellow-cms/blocks",
   "@goodfellow-cms/admin",
 ];
+
+/**
+ * Where the release installed was built, for offering an early install: what its record says, or npm's word where
+ * the record has none, or has none of the ref it was built from, as records made before refs were kept.
+ */
+export function installedSource(
+  recorded: ProvenanceSource | undefined,
+  read: () => Promise<ProvenanceSource | undefined>,
+): ProvenanceSource | undefined | Promise<ProvenanceSource | undefined> {
+  return recorded?.ref !== undefined ? recorded : read();
+}
 
 /**
  * Whether reading a plugin's packages' code finished, or failed part way, which leaves nothing to install on: it

@@ -105,20 +105,24 @@ for repo-wide rules.
 - **Early updates:** an owner may install an update of a plugin or theme the site has before it's `RELEASE_AGE_DAYS` old
   only where the release installed and the new one were built by the same repository and workflow file, by their
   provenance (`mayInstallEarly()` in core's `provenance.ts`, DOM-free, which reads attestations without checking them,
-  `readProvenanceSource()`, `provenanceAttestation()`, `sameSource()`); never a first install, never by version number,
-  never by itself. Install records keep `provenance` (where the release was built) and `early` (`earlyInstallSchema`:
-  the release it updates, the repository, and workflow), on `installedPluginSchema` and `themeRecordSchema`; sites that
-  installed a release before keep reading its provenance from npm. Enforcement is where the site is built, never the
-  browser: `node-provenance.ts` in `@goodfellow-cms/core/node` verifies Sigstore bundles with `sigstore` (loaded only
-  there, `sigstoreVerifier()`, with the workflow's certificate identity, `signerIdentity()`, GitHub's and GitLab.com's,
-  and the statement's subject digest against npm's `integrity`, `verifiedSource()`), `checkEarlyInstall()` checks both
-  releases; `writeEarlyLockfile()` (the `goodfellow-early` bin of `@goodfellow-cms/core`, which lockfile jobs run with
-  `EARLY_COMMAND`, `npm exec` at the release of core the site names, never from its own packages, when `EARLY_CHECK`
-  finds an early record) writes the lockfile with the rest at three days old and each early plugin with `--before` its
-  own publish time, failing loudly and changing nothing otherwise; the starters' build jobs don't run after the lockfile
-  job failed. Themes have no lockfile, so `goodfellow build` and `goodfellow-next finish` run `checkEarlyTheme()`, which
-  reads the release before from git's history, and stops a build whose checkout is too shallow to have it while the
-  release is still young. `appApi()` checks early installs in `write` and `review` (`earlyInstallsIn()` in core's
+  `readProvenanceSource()`, `provenanceAttestation()`, `sameSource()`), and from the same branch, or tags of the same
+  form (`sameRef()`), which the admin panel checks too, with the ref the install record keeps
+  (`provenanceSourceSchema`); never a first install, never by version number, never by itself. Install records keep
+  `provenance` (where the release was built) and `early` (`earlyInstallSchema`: the release it updates, the repository,
+  and workflow), on `installedPluginSchema` and `themeRecordSchema`; sites that installed a release before keep reading
+  its provenance from npm. Enforcement is where the site is built, never the browser: `node-provenance.ts` in
+  `@goodfellow-cms/core/node` verifies Sigstore bundles with `sigstore` (loaded only there, `sigstoreVerifier()`, with
+  the workflow's certificate identity, `signerIdentity()`, GitHub's and GitLab.com's, and the statement's subject digest
+  against npm's `integrity`, `verifiedSource()`), `checkEarlyInstall()` checks both releases; `writeEarlyLockfile()`
+  (the `goodfellow-early` bin of `@goodfellow-cms/core`, which lockfile jobs run with `EARLY_COMMAND`, `npm exec` at the
+  release of core the site names, never from its own packages, when `EARLY_CHECK` finds an early record) writes the
+  lockfile with the rest at three days old and each early plugin with `--before` its own publish time, then checks that
+  every other release those installs added is three days old too (`youngReleases()`, from npm's `time`, for releases
+  from npm's registry that aren't in a package's own tarball, `lockedReleases()`), failing loudly, with the lockfile put
+  back, where one isn't or the registry can't say; the starters' build jobs don't run after the lockfile job failed.
+  Themes have no lockfile, so `goodfellow build` and `goodfellow-next finish` run `checkEarlyTheme()`, which reads the
+  release before from git's history, and stops a build whose checkout is too shallow to have it while the release is
+  still young. `appApi()` checks early installs in `write` and `review` (`earlyInstallsIn()` in core's
   `early-installs.ts`, then `AppApiOptions.provenance`, an `EarlyInstallCheck` such as `nodeProvenance()`, which
   `goodfellowApi({ provenance })` passes on), owners only, answering `early-refused` with reasons, or
   `early-unavailable` without a check, since Sigstore needs Node; the session's `earlyInstalls`
@@ -144,25 +148,26 @@ for repo-wide rules.
   a `ConfigLoader`: the CLI's own entry `task-config.ts`, `loadTaskConfig()` in `@goodfellow-cms/next/export`) write the
   task down (`TaskDescription`, `TASK_DESCRIPTION_FILE`) in a job with no secrets (GitHub's `describe` job, GitLab's
   `TASK_DESCRIBE_JOB`, Bitbucket's first step), and the job with them installs `@goodfellow-cms/core` from npm's
-  registry into a folder of its own at the exact release `package-lock.json` installs, with `--before` a day after npm
-  published it, as `installedBefore()` gives updates (`TASK_CORE_RELEASE`, refusing anything but a release;
-  `taskRunnerInstall()`), runs `npm ci --ignore-scripts`, and runs its `goodfellow-task` bin (`runDescribedTask()`),
-  which never loads the config: it reads the secrets with `taskSecretsFrom()` (which also reads GitHub's
-  `GOODFELLOW_SECRETS`), checks the description as the site's code wrote it (`describedTask()`: the request's plugin and
-  task, the plugin's own module, `isPluginsOwnModule()`, from its package for a plugin `installed.json` names, never a
-  site file, `pluginProblems()`, no more than `installed.json` approved, and no more than the plugin's
-  `goodfellow-plugin.json` says, which the runner reads itself, from the package or, for a plugin of the site's own, the
-  nearest one beside or above its task's module, `siteManifestPaths()`, refusing a plugin with none), runs it with
-  `runPluginTask()`, held as build steps are, and seals the answer to the request's key (`sealTaskAnswer()`, ECDH and
-  AES-GCM), which only the page opens (`openTaskAnswer()`), so a task's output never needs to be secret from the
-  repository. GitLab gives every job every variable that isn't scoped to an environment, so its task job alone is in
-  `TASK_ENVIRONMENT`, which owners scope plugins' variables to; Bitbucket gives every step every repository variable, so
-  there only the plugin's own code is held to its secrets. None of it holds against whoever can publish the site's code,
-  and the docs say so. `goodfellow task` without `--describe` (`runTask()`, `writeTaskResult()`) is the one-job run of
-  sites' setups from before 0.9, which updates can't change. The dev API runs tasks on the computer
-  (`DevApiOptions.tasks`, `localStore().tasks`); full-stack sites pass them through the app API's `task` route; the
-  broker asks before a task's first run, then runs it again unasked while the page is open. Problems are
-  `PluginTaskError`s, which the admin panel words with `plugins.task.*`. Backends say where tasks' secrets are kept
+  registry into a folder of its own (`mktemp -d` on GitLab and Bitbucket, whose runners can keep `/tmp` between jobs),
+  with no user's npm settings or cache (`--userconfig=/dev/null`, a cache in that folder), at the exact release
+  `package-lock.json` installs, with `--before` a day after npm published it, as `installedBefore()` gives updates
+  (`TASK_CORE_RELEASE`, refusing anything but a release; `taskRunnerInstall()`), runs `npm ci --ignore-scripts`, and
+  runs its `goodfellow-task` bin (`runDescribedTask()`), which never loads the config: it reads the secrets with
+  `taskSecretsFrom()` (which also reads GitHub's `GOODFELLOW_SECRETS`), checks the description as the site's code wrote
+  it (`describedTask()`: the request's plugin and task, the plugin's own module, `isPluginsOwnModule()`, from its
+  package for a plugin `installed.json` names, never a site file, `pluginProblems()`, no more than `installed.json`
+  approved, and no more than the plugin's `goodfellow-plugin.json` says, which the runner reads itself, from the package
+  or, for a plugin of the site's own, the nearest one beside or above its task's module, `siteManifestPaths()`, refusing
+  a plugin with none), runs it with `runPluginTask()`, held as build steps are, and seals the answer to the request's
+  key (`sealTaskAnswer()`, ECDH and AES-GCM), which only the page opens (`openTaskAnswer()`), so a task's output never
+  needs to be secret from the repository. GitLab gives every job every variable that isn't scoped to an environment, so
+  its task job alone is in `TASK_ENVIRONMENT`, which owners scope plugins' variables to; Bitbucket gives every step
+  every repository variable, so there only the plugin's own code is held to its secrets. None of it holds against
+  whoever can publish the site's code, and the docs say so. `goodfellow task` without `--describe` (`runTask()`,
+  `writeTaskResult()`) is the one-job run of sites' setups from before 0.9, which updates can't change. The dev API runs
+  tasks on the computer (`DevApiOptions.tasks`, `localStore().tasks`); full-stack sites pass them through the app API's
+  `task` route; the broker asks before a task's first run, then runs it again unasked while the page is open. Problems
+  are `PluginTaskError`s, which the admin panel words with `plugins.task.*`. Backends say where tasks' secrets are kept
   (`PluginTasks.secretsPlace()`, a `TaskSecretsPlace`: GitHub's form for a new Actions secret, GitLab's CI/CD variables,
   Bitbucket's repository variables, the dev servers' `.env.local` (`DEV_SECRETS_FILE`, which the dev API reads as each
   task runs, and the sites' `.gitignore` leaves out), or a full-stack site's server with its CI), and

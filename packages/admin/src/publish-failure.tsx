@@ -1,4 +1,4 @@
-import { GitApiError, RateLimitError } from "@goodfellow-cms/core";
+import { GitApiError, PartlyPublishedError, RateLimitError } from "@goodfellow-cms/core";
 import { useContext } from "react";
 import { AdminContext } from "./admin-context.js";
 import { useStrings } from "./strings.js";
@@ -8,13 +8,14 @@ import { ErrorMessage } from "./ui.js";
 export type Failure = { reason: "conflict" | "error" | "checks"; error: unknown } | null;
 
 /** What went wrong with a publish, so the message names a next step that fits. */
-export type PublishErrorKind = "offline" | "forbidden" | "rateLimited" | "other";
+export type PublishErrorKind = "offline" | "forbidden" | "rateLimited" | "partlyPublished" | "other";
 
 /**
  * Sorts a publish's error by its cause: the network, the host refusing this
- * account, the host's limit on requests, or anything else.
+ * account, the host's limit on requests, a save that stayed on the site, or anything else.
  */
 export function publishErrorKind(error: unknown, online = globalThis.navigator?.onLine ?? true): PublishErrorKind {
+  if (error instanceof PartlyPublishedError) return "partlyPublished";
   if (error instanceof RateLimitError) return "rateLimited";
   if (error instanceof GitApiError) {
     if (error.status === 429) return "rateLimited";
@@ -53,6 +54,7 @@ export function usePublishErrorMessage(): (reason: "conflict" | "error", error: 
     const kind = publishErrorKind(error);
     if (kind === "offline") return t("publish.offline");
     if (kind === "forbidden") return t("publish.forbidden");
+    if (kind === "partlyPublished") return t("publish.partlyPublished");
     if (kind === "rateLimited") return host ? t("publish.rateLimited", { host }) : t("publish.rateLimitedNoHost");
     return t("publish.error");
   };

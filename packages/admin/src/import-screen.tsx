@@ -12,8 +12,8 @@ import { useAdmin, useSiteContent } from "./admin-context.js";
 import { StatusMessage } from "./announce.js";
 import { MarkdownExportSection } from "./markdown-export.js";
 import { MarkdownImportSection } from "./markdown-import.js";
-import { fileName, mediaUrl } from "./media.js";
-import { fetchOutside } from "./outside-fetch.js";
+import { fileName, MAX_UPLOAD_BYTES, mediaUrl } from "./media.js";
+import { fetchOutside, limitedBlob } from "./outside-fetch.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { SiteExportSection, SiteImportSection } from "./site-transfer.js";
 import { type StringKey, type Translate, useStrings } from "./strings.js";
@@ -220,13 +220,31 @@ function Notes({ plan }: { plan: WordPressImport }) {
   );
 }
 
-/** Downloads a media file and gets it ready as uploads are, or `undefined` where the WordPress site doesn't allow it. */
-async function copyMedia(url: string, path: string): Promise<Uint8Array | undefined> {
+/**
+ * The most of one media file an import downloads: pictures larger than uploads may be are made smaller, as uploads are,
+ * but a file twice that size is left where it is.
+ */
+export const MAX_COPIED_MEDIA_BYTES = 2 * MAX_UPLOAD_BYTES;
+/** How long one media file may take to download, so a site that never finishes one can't hold the import up. */
+export const COPY_MEDIA_TIMEOUT = 60_000;
+
+/**
+ * Downloads a media file and gets it ready as uploads are, or `undefined` where the WordPress site doesn't allow it,
+ * it's larger than `MAX_COPIED_MEDIA_BYTES`, or it takes longer than `COPY_MEDIA_TIMEOUT`.
+ */
+export async function copyMedia(
+  url: string,
+  path: string,
+  fetcher?: typeof fetch,
+  timeout = COPY_MEDIA_TIMEOUT,
+): Promise<Uint8Array | undefined> {
   try {
-    const response = await fetchOutside(url, {}, { elsewhere: true });
+    const signal = AbortSignal.timeout(timeout);
+    const response = await fetchOutside(url, { signal }, { elsewhere: true, ...(fetcher && { fetcher }) });
     if (!response.ok) return undefined;
-    const file = new File([await response.blob()], fileName(path));
-    return (await prepareUpload(file)).bytes;
+    const blob = await limitedBlob(response, MAX_COPIED_MEDIA_BYTES);
+    if (!blob) return undefined;
+    return (await prepareUpload(new File([blob], fileName(path)))).bytes;
   } catch {
     return undefined;
   }
@@ -308,7 +326,7 @@ export function ImportScreen() {
   const readAddress = () =>
     read(address, (wordpress) =>
       wordpress.fetchWordPressSite(address, {
-        fetch: (url, init) => fetchOutside(String(url), init, { elsewhere: true }),
+        fetch: (url, init) => fetchOutside(String(url), init as RequestInit, { elsewhere: true }),
       }),
     );
 

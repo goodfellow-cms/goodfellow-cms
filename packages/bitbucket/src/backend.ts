@@ -513,7 +513,8 @@ export class BitbucketBackend implements GitBackend {
     form.append("branch", this.branch);
     // With the branch and its parent given, Bitbucket refuses (409) when the branch has moved on.
     form.append("parents", expectedRevision);
-    if (this.options.author) form.append("author", `${this.options.author.name} <${this.options.author.email}>`);
+    const author = this.options.author && rawAuthor(this.options.author);
+    if (author) form.append("author", author);
 
     const response = await bitbucketRequest(this.api, this.path("/src"), { form, allow: [403, 409] });
     if (response.status === 409) throw new ConflictError();
@@ -630,4 +631,21 @@ export class BitbucketBackend implements GitBackend {
     this.ownerAccess.forget();
     this.onSignOut();
   }
+}
+
+/**
+ * A commit's author as Bitbucket takes it, `Name <email>`: the name without `<`, `>` or control characters (C1 too),
+ * which would end it early, and only an email address of one piece, or nothing where it isn't one, so Bitbucket names
+ * the account that commits.
+ */
+export function rawAuthor(author: { name: string; email: string }): string | undefined {
+  const email = author.email.trim();
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it refuses
+  if (!/^[^\s<>@\u0000-\u001f\u007f-\u009f]+@[^\s<>@\u0000-\u001f\u007f-\u009f]+$/.test(email)) return undefined;
+  const name = author.name
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it takes out
+    .replace(/[<>\u0000-\u001f\u007f-\u009f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `${name || email} <${email}>`;
 }

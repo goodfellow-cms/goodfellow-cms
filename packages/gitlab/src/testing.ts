@@ -119,6 +119,12 @@ export interface FakeCreatedProject {
   pagesDomains: string[];
 }
 
+/** Whether two versions of a file are the same, either missing. */
+function sameFile(a: string | Uint8Array | undefined, b: string | Uint8Array | undefined): boolean {
+  if (typeof a === "string" || typeof b === "string" || a === undefined || b === undefined) return a === b;
+  return a.length === b.length && a.every((byte, index) => byte === b[index]);
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
@@ -342,6 +348,8 @@ export function fakeGitLab(options: FakeGitLabOptions) {
    */
   const grantOf = new Map<string, number>();
   const pipelines = new Map<string, { checks: number }>();
+  /** The commits reverted, as `POST /repository/commits/:sha/revert` does. */
+  const reverted: string[] = [];
   /** The project's settings for updates: whether job tokens may push, and its pipeline schedules. */
   const updateSettings = {
     jobTokenPush: false,
@@ -1041,6 +1049,35 @@ export function fakeGitLab(options: FakeGitLabOptions) {
       );
     }
 
+    // As GitLab reverts a commit: a new commit on the branch putting back what it changed, refused where a
+    // later commit changed the same files.
+    const revertSha = rest.match(/^\/repository\/commits\/([0-9a-f]{40})\/revert$/)?.[1];
+    if (revertSha && request.method === "POST") {
+      if (accessLevel < 30) return json({ message: "403 Forbidden" }, 403);
+      const { branch } = (await request.json()) as { branch: string };
+      const found = repo.commitAt(revertSha);
+      if (!found?.parent) return json({ message: "404 Commit Not Found" }, 404);
+      const before = repo.files(found.parent);
+      const after = repo.files(revertSha);
+      const now = repo.files(branch);
+      const paths = repo.changedPaths(found.parent, revertSha);
+      if (paths.some((changed) => !sameFile(now.get(changed), after.get(changed)))) {
+        return json({ message: "Sorry, we cannot revert this commit automatically." }, 400);
+      }
+      reverted.push(revertSha);
+      const sha = commit(
+        paths.map((changed) => {
+          const old = before.get(changed);
+          if (old === undefined) return { path: changed, delete: true as const };
+          return typeof old === "string" ? { path: changed, content: old } : { path: changed, bytes: old };
+        }),
+        `Revert "${found.message.split("\n")[0]}"`,
+        user.name ?? user.username,
+        branch,
+      );
+      return json({ id: sha, parent_ids: [repo.commitAt(sha)?.parent] }, 201);
+    }
+
     const commitSha = rest.match(/^\/repository\/commits\/([0-9a-f]{40})$/)?.[1];
     if (commitSha) {
       const found = repo.commitAt(commitSha);
@@ -1301,6 +1338,7 @@ export function fakeGitLab(options: FakeGitLabOptions) {
   }
 
   return {
+    reverted,
     /** How many GraphQL requests read files, as `readFiles()` makes. */
     get graphqlReads() {
       return graphqlReads;

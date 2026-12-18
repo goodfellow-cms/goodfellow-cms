@@ -231,7 +231,7 @@ describe("planSite", () => {
     expect(pipeline.prepare.script[0]).toContain('if ! node -e "$LOCKFILE_CHECK"');
     expect(JSON.stringify(pipeline.prepare)).not.toContain("git push");
     expect(pipeline.publish.environment.name).toBe("goodfellow-publish");
-    expect(pipeline.publish.script[0]).toContain('git push "git@');
+    expect(pipeline.publish.script[0]).toContain('git -c core.hooksPath=/dev/null push "git@');
     // A push only writes the lockfile, which Cloudflare builds itself; scheduled changes and Rebuild now only
     // rebuild; the nightly schedule checks first.
     expect(pipeline.prepare.script[1]).toContain('elif [ "$CI_PIPELINE_SOURCE" = "push" ]');

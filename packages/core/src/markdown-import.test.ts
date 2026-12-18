@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { checkSite } from "./content/checks.js";
 import { type ContentSource, loadSiteContent } from "./content/load.js";
 import type { FileChange } from "./content/store.js";
-import { MarkdownImportError, markdownFolders, planMarkdownImport, rewriteMarkdown } from "./markdown-import.js";
+import {
+  hasHtmlTag,
+  hasTemplateCode,
+  MarkdownImportError,
+  markdownFolders,
+  planMarkdownImport,
+  rewriteMarkdown,
+  withoutTitleHeading,
+} from "./markdown-import.js";
 
 /** A small site to import into, like the starter: a home page, an about page, and a main menu. */
 const STARTER: Record<string, string> = {
@@ -205,6 +213,19 @@ describe("planMarkdownImport", () => {
     ]);
   });
 
+  it("keeps a page whose front matter has more anchors and aliases than a page needs, without reading them", async () => {
+    const front = Array.from({ length: 101 }, (_, at) => `f${at}: &a${at} x`).join("\n");
+    const files = { "anchors.md": `---\ntitle: Many\n${front}\n---\n\nHello.\n` };
+    const content = await loadSiteContent(source(STARTER));
+    const plan = planMarkdownImport(Object.keys(files), (file) => files[file as keyof typeof files], content);
+    expect(plan.notes).toContainEqual({ kind: "front-matter", files: ["anchors.md"] });
+    expect(plan.summary.pages).toEqual(["/anchors"]);
+    const page = plan.changes.find((change) => change.path === "content/pages/anchors.json");
+    const text = page && "content" in page ? page.content : undefined;
+    expect(text).toContain("Hello.");
+    expect(json(text).data.root.props.title).toBe("Anchors");
+  });
+
   it("leaves the site with no broken links", async () => {
     const { site, plan } = await importFolder({ folders: { visit: "pages" } });
     const media = ["/media/logo.svg", ...plan.media.map((copy) => `/${copy.path.slice("public/".length)}`)];
@@ -234,6 +255,77 @@ describe("rewriteMarkdown", () => {
     );
     expect(out).toBe(
       ['[Kept](/a "Title") and gone and ![pic](/media/p.jpg) and ', "`[code](a.md)`", "", "[ref]: /a"].join("\n"),
+    );
+  });
+});
+
+describe("reading imported Markdown", () => {
+  /** How long `run` takes, in milliseconds. */
+  const timed = (run: () => void) => {
+    const started = performance.now();
+    run();
+    return performance.now() - started;
+  };
+  /**
+   * How many times longer `run` takes for 64 times the text: 64 in step with the text's length, and 4,096 for time that
+   * grows with its square. A machine's speed doesn't change that, and the line between them is far enough from both
+   * that a pause, a busy machine or the larger text no longer fitting in a processor's cache, which can make it several
+   * times slower, can't move one past it. The text is first made up to 16 times longer, until a run takes 5 ms, so the
+   * timer's grain can't count for much and the largest text still fits in a string. Each size is then run three times,
+   * small and large taking turns, and the quickest of each counts.
+   */
+  const growth = (run: (count: number) => void, start: number) => {
+    let count = start;
+    while (count < start * 16 && timed(() => run(count)) < 5) count *= 2;
+    let small = Number.POSITIVE_INFINITY;
+    let large = Number.POSITIVE_INFINITY;
+    for (let turn = 0; turn < 3; turn++) {
+      small = Math.min(
+        small,
+        timed(() => run(count)),
+      );
+      large = Math.min(
+        large,
+        timed(() => run(count * 64)),
+      );
+    }
+    return large / small;
+  };
+
+  it("takes time in step with a file's length, whatever's in it", () => {
+    const same = (address: string) => address;
+    const checks: Array<[(count: number) => void, number]> = [
+      [(count) => rewriteMarkdown("[".repeat(count), same, same), 2_000],
+      [(count) => rewriteMarkdown("[a\n".repeat(count), same, same), 1_000],
+      [(count) => rewriteMarkdown(`[a](${" ".repeat(count)}x`, same, same), 20_000],
+      [(count) => rewriteMarkdown(`[a](x${" ".repeat(count)}"t`, same, same), 20_000],
+      [(count) => hasTemplateCode("{{<".repeat(count)), 10_000],
+      [(count) => hasTemplateCode("{%".repeat(count)), 10_000],
+      [(count) => hasHtmlTag("<a".repeat(count)), 15_000],
+      [(count) => withoutTitleHeading(`# a${" ".repeat(count)}b`, "a"), 30_000],
+    ];
+    for (const [run, count] of checks) expect(growth(run, count)).toBeLessThan(1024);
+    // And at the length of a long real file, with time to spare on a slow machine, so one that overflows or runs out of
+    // memory there shows.
+    expect(timed(() => rewriteMarkdown("[".repeat(200_000), same, same))).toBeLessThan(10_000);
+    expect(timed(() => rewriteMarkdown("[a\n".repeat(100_000), same, same))).toBeLessThan(10_000);
+  });
+
+  it("finds template code, HTML and a title heading as before", () => {
+    expect(hasTemplateCode("Hi {{< figure src=x >}}")).toBe(true);
+    expect(hasTemplateCode("Hi {{% note %}}")).toBe(true);
+    expect(hasTemplateCode("{% if a %}")).toBe(true);
+    expect(hasTemplateCode("{{< unfinished")).toBe(false);
+    expect(hasTemplateCode("{%}")).toBe(false);
+    expect(hasHtmlTag("a <b>bold</b>")).toBe(true);
+    expect(hasHtmlTag("1 < 2 and a<b")).toBe(false);
+    expect(withoutTitleHeading("# Welcome ##\nText", "Welcome")).toBe("Text");
+    expect(withoutTitleHeading("#   Welcome  \r\nText", "Welcome")).toBe("Text");
+    expect(withoutTitleHeading("# Other\nText", "Welcome")).toBe("# Other\nText");
+    expect(withoutTitleHeading("## Welcome\nText", "Welcome")).toBe("## Welcome\nText");
+    const same = (address: string) => (address === "old.md" ? "/new" : address);
+    expect(rewriteMarkdown("See [the page](old.md).\n\n[ref]: old.md", same, same)).toBe(
+      "See [the page](/new).\n\n[ref]: /new",
     );
   });
 });

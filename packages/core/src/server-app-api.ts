@@ -28,6 +28,7 @@ import {
   type OwnersOnlyFields,
   outsideLimits,
   ownersOnlyChanges,
+  PartlyPublishedError,
   type PluginServerEditor,
   PluginTaskError,
   type PluginTaskRequest,
@@ -41,6 +42,7 @@ import {
   taskRequestProblem,
   visibilityChanges,
 } from "./index.js";
+import { boundedText } from "./server-bounded-text.js";
 import { unsafeMediaChanges } from "./svg-check.js";
 
 /**
@@ -83,7 +85,10 @@ export interface AppApiOptions {
     /** Sends an editor's request on to `service`, at `path` of its API. */
     forward(request: Request, service: string, path: string): Promise<Response>;
   };
-  /** Told about failures the admin panel only hears about as "something went wrong". Defaults to `console.error`. */
+  /**
+   * Told about failures the admin panel only hears about as "something went wrong". Defaults to `console.error`.
+   * Anything it throws is ignored, so the editor still gets their answer.
+   */
   onError?: (error: unknown) => void;
   /**
    * Called after each publish through this API, before the admin panel hears
@@ -297,16 +302,17 @@ async function refusedChanges(
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) throw new BadRequest("Send JSON.");
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) throw new BadRequest("That's too large.");
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw new BadRequest("That's too large.");
+  // Read a piece at a time and stopped once it's more than the limit, whatever its Content-Length says.
+  const text = await boundedText(request, MAX_BODY_BYTES);
+  if (text === undefined) throw new BadRequest("That's too large.");
+  let body: unknown;
   try {
-    const body = JSON.parse(text) as unknown;
-    if (typeof body !== "object" || body === null) throw new BadRequest("Send an object.");
-    return body as Record<string, unknown>;
+    body = JSON.parse(text);
   } catch {
     throw new BadRequest("That isn't JSON.");
   }
+  if (typeof body !== "object" || body === null || Array.isArray(body)) throw new BadRequest("Send an object.");
+  return body as Record<string, unknown>;
 }
 
 /**
@@ -317,7 +323,13 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
  */
 export function appApi(options: AppApiOptions): (request: Request, endpoint: string) => Promise<Response> {
   const kept = new Map<string, Promise<GitBackend>>();
-  const onError = options.onError ?? ((error: unknown) => console.error(error));
+  const report = options.onError ?? ((error: unknown) => console.error(error));
+  // Reporting a failure never takes the place of the editor's answer, such as to check the site's history.
+  const onError = (error: unknown) => {
+    try {
+      report(error);
+    } catch {}
+  };
   const codeReview = options.codeChanges !== "publish" && !options.git.contentOnly;
 
   /** A backend reading `revision`, kept for the next request, since a browser loading the site asks for many files. */
@@ -477,14 +489,28 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
       // An owner's limits for this person, held here too, since the browser can't be trusted to keep to them.
       const outside = await outsideLimitsAt(backend, editor.login, changes);
       if (outside.length > 0) return json(403, { error: "outside-limits", paths: outside });
-      const written = await backend.write(changes, { message, expectedRevision });
-      if (options.onPublish) {
+      const published = async (revision: string) => {
+        if (!options.onPublish) return;
         try {
-          await options.onPublish({ paths: changes.map((change) => change.path), editor, revision: written.revision });
+          await options.onPublish({ paths: changes.map((change) => change.path), editor, revision });
         } catch (error) {
           onError(error);
         }
+      };
+      let written: { revision: string };
+      try {
+        written = await backend.write(changes, { message, expectedRevision });
+      } catch (error) {
+        // A save the branch kept, though it couldn't be taken back, is published all the same: the site hears it
+        // before the editor hears to check the site's history. One the backend took back, as GitLab does with a
+        // save that lands on a newer commit, is a conflict, and `onPublish` isn't told: a page that rendered in the
+        // moment the branch had it shows it until it's rendered again. That's accepted, since it takes another
+        // commit in the moment before this one and a page rendering in the moment after, and a hook for a save that
+        // wasn't published would tell integrations it was.
+        if (error instanceof PartlyPublishedError && error.revision) await published(error.revision);
+        throw error;
       }
+      await published(written.revision);
       return json(200, written);
     }
     if (post && endpoint === "review") {
@@ -625,6 +651,8 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
       // The repository's answers stay on the server: they're about its token, not the editor's sign-in.
       if (error instanceof SignInError) return json(502, { error: "git-sign-in", problem: error.problem });
       if (error instanceof GitApiError) return json(502, { error: "git", status: error.status });
+      // A save that stayed on the branch: the editor checks the site's history, not tries again.
+      if (error instanceof PartlyPublishedError) return json(502, { error: "partly-published" });
       return json(500, { error: "server-error" });
     }
   };

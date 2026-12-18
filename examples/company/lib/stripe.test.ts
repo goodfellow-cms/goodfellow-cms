@@ -828,6 +828,16 @@ describe("Stripe's events", () => {
         { siteEnv: PAYMENTS_ENV, stripe: stripeFor(PAYMENTS_ENV, stripe.fetch), adapter: context.adapter },
       );
       expect(unsigned.status).toBe(400);
+      // A body longer than any of Stripe's events isn't read whole, signed or not.
+      const long = await webhookResponse(
+        new Request(`${SITE}/api/stripe/webhook/`, {
+          method: "POST",
+          headers: { "stripe-signature": "t=1,v1=0" },
+          body: JSON.stringify({ ...claimed, padding: "x".repeat(5 * 1024 * 1024) }),
+        }),
+        { siteEnv: PAYMENTS_ENV, stripe: stripeFor(PAYMENTS_ENV, stripe.fetch), adapter: context.adapter },
+      );
+      expect(long.status).toBe(413);
       expect((await deliver(claimed)).status).toBe(200);
       expect(await subscribedUntil(context.adapter, readerId)).toBeUndefined();
       expect(await subscribedUntil(context.adapter, "someone-else")).toBeUndefined();

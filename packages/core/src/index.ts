@@ -835,6 +835,7 @@ export {
   isEditablePath,
   isPlainPath,
   isRepositoryName,
+  PartlyPublishedError,
   type WriteOptions,
   writeChanges,
 } from "./content/store.js";
@@ -1337,6 +1338,7 @@ export {
   provenanceSourceSchema,
   readProvenanceSource,
   SLSA_PROVENANCE,
+  sameRef,
   sameSource,
 } from "./provenance.js";
 export {

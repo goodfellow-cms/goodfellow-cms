@@ -32,7 +32,11 @@ Detailed reference for `docs/`, `templates/*`, `examples/*`, `create-goodfellow`
   `docs/scripts/script-helpers.mjs`, which imports nothing but Node's own) takes the docs' screenshots with the runner's
   Chrome (`playwright-core`) into `dist/screenshots/`, never the repository: the setup page, the demo's admin panel, and
   the sign-in screen of the same site stored on GitHub (`GOODFELLOW_SIGN_IN_PREVIEW`, which `demo.mjs` builds for it
-  alone), which pages show as `/screenshots/<name>.png`; its home page and the README link to it.
+  alone), which pages show as `/screenshots/<name>.png`; its home page and the README link to it. The demo and the
+  screenshots are built in a `demo` job of their own, since the demo's site installs from npm with no lockfile, and the
+  deploy job adds only its `demo/` folder and `screenshots/*.png` (checked to be pictures) to the docs and the Claude
+  Desktop extension the `build` job made. The demo job uploads no links, and a release that has a demo stops rather than
+  going live without it.
 - **Sites:** `templates/starter` is the default site, `templates/next` the same site as a Next.js app, and
   `examples/parish` a complete example. `create-goodfellow` copies any of them, leaving out build output and
   `turbo.json`. Both are workspace packages, so they run against the workspace's packages, and their `package.json`

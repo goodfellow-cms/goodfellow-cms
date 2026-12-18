@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import { cloudflareSetupFiles } from "./cloudflare-setup.js";
 import { separateSetupFiles } from "./content-repository-setup.js";
 import { githubUpdateJobs, UPDATE_CHECK, UPDATE_LOCKFILE, updateLockfileScript } from "./github-workflows.js";
 import { gitlabPagesPipelineJobs, PUBLISH_PATCH } from "./gitlab-publish.js";
+import { TASK_BRANCH_PREFIX, TASK_RESULT_FILE } from "./plugin-tasks.js";
 
 const ROOT = join(import.meta.dirname, "../../..");
 
@@ -48,7 +49,7 @@ describe("the GitLab publish job", () => {
     expect(check).toBeGreaterThan(script.indexOf(" am "));
     expect(lockfile).toBeGreaterThan(check);
     expect(script.indexOf(UPDATE_CHECK, lockfile)).toBeGreaterThan(lockfile);
-    expect(script.indexOf("git push")).toBeGreaterThan(script.lastIndexOf(UPDATE_CHECK));
+    expect(script.indexOf("core.hooksPath=/dev/null push")).toBeGreaterThan(script.lastIndexOf(UPDATE_CHECK));
     // The prepare job writes the lockfile before any of the site's code runs, and leaves it for the publish job
     // without running any after, so the publish job can keep it as it was written.
     const prepare = jobs.prepare?.script ?? [];
@@ -57,6 +58,52 @@ describe("the GitLab publish job", () => {
       /commit -m "Write package-lock\.json[^\n]*\n(?:\s*#.*\n)*\s*git format-patch [^\n]*\n\s*exit 0\n/,
     );
     expect(prepare.slice(1).join("\n")).toContain("npm ci");
+  });
+
+  it("starts from a fresh clone and a home of its own, and runs no git hooks", () => {
+    const job = jobs.publish as Job & { variables?: Record<string, string> };
+    expect(job.variables?.GIT_STRATEGY).toBe("clone");
+    const script = job.script.join("\n");
+    expect(script).toContain('home="$(mktemp -d)"');
+    expect(script).toContain('env -i HOME="$home" GIT_CONFIG_NOSYSTEM=1');
+    expect(script).not.toContain("/tmp/");
+    expect(
+      script.match(/\bgit (?:-c [^ ]+ )*(?:am|push)\b/g)?.every((git) => git.includes("core.hooksPath=/dev/null")),
+    ).toBe(true);
+  });
+
+  it("runs no git hook in any of its git commands, the lockfile's commit among them", async () => {
+    const script = (jobs.publish as Job).script.join("\n");
+    const run = script
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => line.startsWith("run() {"));
+    const dir = await mkdtemp(join(tmpdir(), "goodfellow-hooks-"));
+    try {
+      spawnSync("git", ["init", "-q", dir]);
+      await writeFile(join(dir, ".git/hooks/pre-commit"), `#!/bin/sh\necho ran > "${dir}/hooked"\n`, { mode: 0o755 });
+      const commit = spawnSync(
+        "bash",
+        [
+          "-e",
+          "-c",
+          `home="$(mktemp -d)"\n${run}\ncd "$1"\nrun git -c user.name=a -c user.email=a@b.invalid commit -q --allow-empty -m x`,
+          "bash",
+          dir,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(commit.status, commit.stderr).toBe(0);
+      await expect(readFile(join(dir, "hooked"), "utf8")).rejects.toThrow();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("quotes the key's and known hosts' paths in the SSH command, whatever folder mktemp gives", () => {
+    const script = (jobs.publish as Job).script.join("\n");
+    expect(script).toContain(`ssh -i '$key'`);
+    expect(script).toContain(`UserKnownHostsFile='$home/known_hosts'`);
   });
 
   it("never keeps a lockfile from a job that ran the site's code first", () => {
@@ -226,8 +273,11 @@ describe("Bitbucket's publish step", { timeout: PROCESS_TIMEOUT }, () => {
     await rm(origin, { recursive: true, force: true });
   });
 
-  /** Commits `files` as the step before would, and runs the update pipeline's publish step at the start. */
-  async function publish(files: Record<string, string>, decision = "false") {
+  /**
+   * Commits `files` as the step before would, and runs a publish step at the start: the update pipeline's, or the
+   * main branch's, which publishes the lockfile.
+   */
+  async function publish(files: Record<string, string>, decision = "false", step: "update" | "lockfile" = "update") {
     for (const [path, text] of Object.entries(files)) await writeFile(join(dir, path), text);
     git(dir, "add", ".");
     git(dir, "commit", "-q", "-m", "Update");
@@ -236,10 +286,15 @@ describe("Bitbucket's publish step", { timeout: PROCESS_TIMEOUT }, () => {
     await writeFile(join(dir, PUBLISH_PATCH), `${patch}\n`);
     await writeFile(join(dir, "goodfellow-build.txt"), decision);
     const pipeline = parse(bitbucketPipelines("goodfellow")) as {
-      pipelines: { custom: { update: Array<{ step?: { script: string[] } }> } };
+      pipelines: {
+        branches: { main: Array<{ step?: { script: string[] } }> };
+        custom: { update: Array<{ step?: { script: string[] } }> };
+      };
     };
-    const script = pipeline.pipelines.custom.update[2]?.step?.script.join("\n") ?? "";
-    return spawnSync("bash", ["-e", "-c", script], {
+    const steps = step === "update" ? pipeline.pipelines.custom.update[2] : pipeline.pipelines.branches.main[1];
+    const script = steps?.step?.script.join("\n") ?? "";
+    // Without -e, as Bitbucket runs a script's command: a failed line inside it doesn't stop it by itself.
+    return spawnSync("bash", ["-c", script], {
       cwd: dir,
       encoding: "utf8",
       env: { ...process.env, BITBUCKET_COMMIT: base, BITBUCKET_BRANCH: "main", VERCEL_DEPLOY_HOOK: "" },
@@ -274,5 +329,40 @@ describe("Bitbucket's publish step", { timeout: PROCESS_TIMEOUT }, () => {
     expect(result.status).not.toBe(0);
     expect(result.stdout).toContain("not published: goodfellow.config.tsx");
     expect(git(origin, "rev-parse", "main")).toBe(base);
+  });
+
+  it("publishes nothing else the lockfile step committed either", async () => {
+    const result = await publish({ "package.json": "{}\n", "goodfellow.config.tsx": "x" }, "false", "lockfile");
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toContain("not published: goodfellow.config.tsx");
+    expect(git(origin, "rev-parse", "main")).toBe(base);
+  });
+
+  it("leaves a plugin task's answer only if every line before the push worked", async () => {
+    const pipeline = parse(bitbucketPipelines("goodfellow")) as {
+      pipelines: { custom: Record<string, Array<{ step?: { name: string; script: string[] } }>> };
+    };
+    const step = Object.values(pipeline.pipelines.custom)
+      .flat()
+      .find((s) => s.step?.name === "Plugin task's answer");
+    const script = step?.step?.script.join("\n") ?? "";
+    expect(script).not.toBe("");
+    await writeFile(join(dir, TASK_RESULT_FILE), '{"version":1}');
+    // git as it is, except that clearing the index fails, as it would where the index is locked.
+    const bin = await mkdtemp(join(tmpdir(), "goodfellow-bin-"));
+    try {
+      const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+      await writeFile(join(bin, "git"), `#!/bin/sh\nfor a; do [ "$a" = rm ] && exit 1; done\nexec ${real} "$@"\n`);
+      await chmod(join(bin, "git"), 0o755);
+      const result = spawnSync("bash", ["-c", script], {
+        cwd: dir,
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, GOODFELLOW_TASK_REQUEST: "abc123" },
+      });
+      expect(result.status).not.toBe(0);
+      expect(git(origin, "branch", "--list", `${TASK_BRANCH_PREFIX}*`)).toBe("");
+    } finally {
+      await rm(bin, { recursive: true, force: true });
+    }
   });
 });

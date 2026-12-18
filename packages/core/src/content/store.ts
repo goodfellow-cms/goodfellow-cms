@@ -63,6 +63,22 @@ export class ConflictError extends Error {
 }
 
 /**
+ * Thrown when a save landed on top of someone else's newer change and couldn't be taken back,
+ * so the site's history holds it and needs a look before anyone saves again. `revision` is the
+ * save's commit, which the branch has, where the backend knows it.
+ */
+export class PartlyPublishedError extends Error {
+  override name = "PartlyPublishedError";
+
+  constructor(
+    message = "A save landed on top of a newer change and couldn't be taken back.",
+    readonly revision?: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
  * The folders the admin panel reads and writes: content, media, the code of
  * blocks installed from block registries, and the list of installed plugins.
  */

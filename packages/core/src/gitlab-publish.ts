@@ -128,12 +128,20 @@ export function gitlabPublishJob({ rules, unpublished, lockfile = false }: Publi
   environment:
     name: ${PUBLISH_ENVIRONMENT}
     action: prepare
+  # A runner of the project's own can keep a job's folder for the next: a fresh clone, and a home of this job's own,
+  # keep anything a job that ran the site's code left there, such as git hooks or settings, from running here.
+  variables:
+    GIT_STRATEGY: clone
   allow_failure: true
   script:
     - |
-      run() { env -i HOME=/tmp PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
+      home="$(mktemp -d)"
+      key="$home/key"
+      trap 'rm -f "$key" "$home/known_hosts"; rmdir "$home" 2>/dev/null' EXIT
+      # Every git command here, the lockfile's commit among them, runs with no hooks, whatever config says.
+      run() { env -i HOME="$home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
       if [ -f ${PUBLISH_PATCH} ] && [ ! -L ${PUBLISH_PATCH} ] && [ -s ${PUBLISH_PATCH} ]; then
-        run git -c user.name="Goodfellow" -c user.email=publish@goodfellow.invalid am ${PUBLISH_PATCH}
+        run git -c core.hooksPath=/dev/null -c user.name="Goodfellow" -c user.email=publish@goodfellow.invalid am ${PUBLISH_PATCH}
         # The commits were made where the site's code ran, so only what an update or a lockfile changes is published.
         run BASE="$CI_COMMIT_SHA" node -e '${UPDATE_CHECK}'
         # An update's lockfile could name any package, so it's written again here, installing nothing and running
@@ -144,19 +152,17 @@ export function gitlabPublishJob({ rules, unpublished, lockfile = false }: Publi
           echo "Nothing was published, since this job has no key to publish with: turn on updates on the admin panel's Updates screen, which adds one."
           exit 1
         fi
-        key="$(mktemp)"
-        trap 'rm -f "$key"' EXIT
         printf '%s' "$${DEPLOY_KEY_VARIABLE}" | base64 -d > "$key"
         chmod 600 "$key"
         # GitLab's SSH host keys, where the project has them in ${KNOWN_HOSTS_VARIABLE}, as ssh-keyscan writes them;
         # otherwise the job trusts the key the server first shows it.
         if [ -n "$${KNOWN_HOSTS_VARIABLE}" ]; then
-          printf '%s\\n' "$${KNOWN_HOSTS_VARIABLE}" > /tmp/known_hosts
+          printf '%s\\n' "$${KNOWN_HOSTS_VARIABLE}" > "$home/known_hosts"
           check=yes
         else
           check=accept-new
         fi
-        run GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=$check -o UserKnownHostsFile=/tmp/known_hosts -p \${CI_SERVER_SHELL_SSH_PORT:-22}" git push "git@\${CI_SERVER_SHELL_SSH_HOST:-$CI_SERVER_HOST}:\${CI_PROJECT_PATH}.git" "HEAD:refs/heads/$CI_COMMIT_BRANCH"
+        run GIT_SSH_COMMAND="ssh -i '$key' -o IdentitiesOnly=yes -o StrictHostKeyChecking=$check -o UserKnownHostsFile='$home/known_hosts' -p \${CI_SERVER_SHELL_SSH_PORT:-22}" git -c core.hooksPath=/dev/null push "git@\${CI_SERVER_SHELL_SSH_HOST:-$CI_SERVER_HOST}:\${CI_PROJECT_PATH}.git" "HEAD:refs/heads/$CI_COMMIT_BRANCH"
 ${unpublished ? `      else\n${unpublished}` : ""}      fi
   rules:
 ${rules}`;
