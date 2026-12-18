@@ -170,9 +170,9 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
   per Review rounds): alternate encodings/spellings, other routes or renderers, concurrent races (prefer DB guarantees
   over check-then-write), timing leaks, and new surface opened by the fix. Give each code fix a test that fails at the
   fixed step with the fix undone; read full check output.
-- **[Review rounds](architecture/tooling-and-ci.md#review-rounds):** CodeRabbit reviews one push an hour per author, so
-  add nothing unrelated, rethink fixes needing a second mechanism, and accept only unlikely findings outside security,
-  privacy, and data loss.
+- **[Review rounds](architecture/tooling-and-ci.md#review-rounds):** CodeRabbit reviews 1-10 pushes an hour per author,
+  so add nothing unrelated, rethink fixes needing a second mechanism, and accept only unlikely findings outside
+  security, privacy, and data loss.
 - **The name:** use **Goodfellow CMS** where search engines and registries look (docs site name/home page, README first
   line, npm descriptions, Desktop extension, structured data); use **Goodfellow** everywhere else.
 - **Docs and forms:** keep `README.md` and `CONTRIBUTING.md` short, add new subsystems to `.github/ISSUE_TEMPLATE/`'s

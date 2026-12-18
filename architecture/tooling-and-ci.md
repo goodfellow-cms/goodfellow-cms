@@ -173,11 +173,11 @@ CodeRabbit, and Claude's review workflow. See [AGENTS.md](../AGENTS.md) for the 
 
 ## Review rounds
 
-CodeRabbit's open-source plan reviews about one push an hour for each pull request author in a repository. It's a
-rolling allowance that counts pushes, not commits, and each `@coderabbitai review` uses it too, so every extra round
-costs about an hour. A first review's findings are usually spread across many files and fixed in one round; long reviews
-come from one fix that is patched again and again, each patch adding a new mechanism with failures of its own for the
-next review to find. These rules keep that from happening.
+CodeRabbit's open-source plan gives each pull request author 1 to 10 reviews an hour in a repository, depending on the
+repository (this one gets one). It's a rolling allowance that counts pushes, not commits, and each
+`@coderabbitai review` uses it too, so an extra round can cost up to an hour. A first review's findings are usually
+spread across many files and fixed in one round; long reviews come from one fix that is patched again and again, each
+patch adding a new mechanism with failures of its own for the next review to find. These rules keep that from happening.
 
 - **Scope is fixed once review starts.** Add no unrelated change to a pull request in review: no dependency update,
   other fix, or merge of another branch (merging `master` to keep up is fine). Each one is new code for the next review
