@@ -7,8 +7,12 @@ const ACCOUNT = "a".repeat(32);
 const OTHER = "b".repeat(32);
 const TOKEN = "cf-token-for-maria";
 
-/** A fake Cloudflare account holding the worker, and GitHub's manifest conversions, behind one `fetch`. */
-function fakes() {
+/**
+ * A fake Cloudflare account holding the worker, and GitHub's manifest conversions, behind one `fetch`. With
+ * `twoAccounts`, the token's other account has a worker of the same name too; with `ids`, each worker's settings hold
+ * its own `WORKER_ID` (this one's is `id-a`); `more` lists that many accounts more, after those two.
+ */
+function fakes({ twoAccounts = false, ids = false, more = 0 } = {}) {
   const secrets: Record<string, string> = {};
   const requests: string[] = [];
   let made = 0;
@@ -20,10 +24,19 @@ function fakes() {
       if (auth !== `Bearer ${TOKEN}`)
         return Response.json({ success: false, errors: [{ code: 1000 }] }, { status: 403 });
       if (url.pathname === "/client/v4/accounts") {
-        return Response.json({ success: true, result: [{ id: OTHER }, { id: ACCOUNT }] });
+        const extra = Array.from({ length: more }, (_, at) => ({ id: at.toString(16).padStart(32, "c") }));
+        return Response.json({ success: true, result: [{ id: OTHER }, { id: ACCOUNT }, ...extra] });
+      }
+      const settings = (id: string) =>
+        Response.json({
+          success: true,
+          result: ids ? { bindings: [{ type: "plain_text", name: "WORKER_ID", text: id }] } : {},
+        });
+      if (twoAccounts && url.pathname === `/client/v4/accounts/${OTHER}/workers/scripts/sign-in/settings`) {
+        return settings("id-b");
       }
       if (url.pathname === `/client/v4/accounts/${ACCOUNT}/workers/scripts/sign-in/settings`) {
-        return Response.json({ success: true, result: {} });
+        return settings("id-a");
       }
       if (url.pathname === `/client/v4/accounts/${ACCOUNT}/workers/scripts/sign-in/secrets` && init?.method === "PUT") {
         const body = JSON.parse(String(init.body)) as { name: string; text: string; type: string };
@@ -161,7 +174,9 @@ describe("the setup page", () => {
     const elsewhere = await worker.fetch(post("/setup/token", { token: TOKEN, addresses: "parish.example" }), {
       WORKER_NAME: "renamed",
     });
-    expect(await elsewhere.text()).toContain("reach this sign-in service (renamed)");
+    const missing = await elsewhere.text();
+    expect(missing).toContain("reach this sign-in service (renamed)");
+    expect(missing).not.toContain("try again");
     expect(secrets).toEqual({});
 
     // A callback without the setup's own cookie makes nothing.
@@ -171,6 +186,50 @@ describe("the setup page", () => {
     });
     expect(await forged.text()).toContain("Start again");
     expect(secrets).toEqual({});
+  });
+
+  it("refuses a token that reaches a worker of this name in more than one account", async () => {
+    const { fetch, secrets } = fakes({ twoAccounts: true });
+    const worker = createWorker({ fetch });
+    const both = await worker.fetch(post("/setup/token", { token: TOKEN, addresses: "parish.example" }), {
+      WORKER_NAME: "sign-in",
+    });
+    expect(await both.text()).toContain("more than one Cloudflare account");
+    expect(secrets).toEqual({});
+  });
+
+  it("takes the worker with this deploy's id for this one, where a worker of its name is in two accounts", async () => {
+    const { fetch, secrets } = fakes({ twoAccounts: true, ids: true });
+    const worker = createWorker({ fetch });
+    const fields = { token: TOKEN, addresses: "parish.example" };
+    const elsewhere = await worker.fetch(post("/setup/token", fields), { WORKER_NAME: "sign-in", WORKER_ID: "id-c" });
+    const refused = await elsewhere.text();
+    expect(refused).toContain("reach this sign-in service (sign-in)");
+    // A worker of its name with another id may be this one, while a new deploy takes over.
+    expect(refused).toContain("try again in a minute");
+    expect(secrets).toEqual({});
+    await worker.fetch(post("/setup/token", fields), { WORKER_NAME: "sign-in", WORKER_ID: "id-a" });
+    expect(Object.keys(secrets).sort()).toEqual(["ALLOWED_ORIGINS", "SESSION_KEY"]);
+  });
+
+  it("looks through no more accounts than it needs, or than a request can", async () => {
+    const two = fakes({ twoAccounts: true, more: 5 });
+    await createWorker({ fetch: two.fetch }).fetch(
+      post("/setup/token", { token: TOKEN, addresses: "parish.example" }),
+      {
+        WORKER_NAME: "sign-in",
+      },
+    );
+    expect(two.requests.filter((request) => request.endsWith("/settings"))).toHaveLength(2);
+
+    const many = fakes({ more: 19 });
+    const refused = await createWorker({ fetch: many.fetch }).fetch(
+      post("/setup/token", { token: TOKEN, addresses: "parish.example" }),
+      { WORKER_NAME: "sign-in" },
+    );
+    expect(await refused.text()).toContain("more than 20 Cloudflare accounts");
+    expect(many.requests.filter((request) => request.endsWith("/settings"))).toEqual([]);
+    expect(many.secrets).toEqual({});
   });
 
   it("takes forms only from its own page, and always makes a new key", async () => {

@@ -8,7 +8,9 @@ import {
   deployedAddress,
   hasAppSecrets,
   manifestAction,
+  needsNewSessionKey,
   newSessionKey,
+  problemsToTell,
   readVar,
   setupCookie,
   setupCookieName,
@@ -168,6 +170,37 @@ describe("setupRequest", () => {
     expect(setupRequest({ path: "/" }, options)).toBe("wrong-host");
   });
 
+  it("shows the page, once it has given its cookie out, only to the browser that has it", () => {
+    const [pair = ""] = setupCookie(cookie, 4321).split(";");
+    const given = { ...options, given: true };
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/" }, given)).toBe("taken");
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/", cookie: `${setupCookieName(4321)}=wrong` }, given)).toBe(
+      "taken",
+    );
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/", cookie: pair }, given)).toBe("serve");
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/created/edit" }, given)).toBe("no-cookie");
+    expect(setupRefusal({ host: "127.0.0.1:4321", path: "/" }, given)?.status).toBe(403);
+    // A browser that keeps no cookie, as a private window can, is told so, not only that another window has the page.
+    expect(setupRefusal({ host: "127.0.0.1:4321", path: "/" }, given)?.problem).toContain("private window");
+  });
+
+  it("gives its cookie out only at the address the setup opened, with its key", () => {
+    const keyed = { ...options, key: "k3y" };
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/" }, keyed)).toBe("no-key");
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/", key: "other" }, keyed)).toBe("no-key");
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/", key: "k3y" }, keyed)).toBe("serve");
+    expect(setupRefusal({ host: "127.0.0.1:4321", path: "/" }, keyed)?.status).toBe(403);
+    // Once given, the browser that has the cookie needs no key, and others are refused, key or not.
+    const [pair = ""] = setupCookie(cookie, 4321).split(";");
+    const given = { ...keyed, given: true };
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/", cookie: pair }, given)).toBe("serve");
+    expect(setupRequest({ host: "127.0.0.1:4321", path: "/", key: "k3y" }, given)).toBe("taken");
+    // localhost is sent to 127.0.0.1 with the key it came with.
+    expect(setupRefusal({ host: "localhost:4321", path: "/", key: "k3y" }, keyed)?.headers.location).toBe(
+      "http://127.0.0.1:4321/?key=k3y",
+    );
+  });
+
   it("takes GitHub's way back only from the browser the page gave its cookie to", () => {
     const [pair = ""] = setupCookie(cookie, 4321).split(";");
     expect(setupCookie(cookie, 4321)).toContain("HttpOnly");
@@ -193,6 +226,31 @@ describe("setupRequest", () => {
         setupRequest({ host: "127.0.0.1:4321", path, cookie: `x${setupCookieName(4321)}=${cookie}` }, options),
       ).toBe("no-cookie");
     }
+  });
+});
+
+describe("problemsToTell", () => {
+  it("gives each problem once, however often it's refused", () => {
+    const toTell = problemsToTell();
+    const taken = setupRefusal({ host: "127.0.0.1:4321", path: "/" }, { port: 4321, cookie: "a", given: true });
+    if (!taken) throw new Error("Not refused");
+    expect(toTell(taken)).toContain("opened already");
+    expect(toTell(taken)).toBeUndefined();
+    expect(toTell({ status: 403, headers: {}, body: "" })).toBeUndefined();
+  });
+
+  it("tells a browser without the cookie once for each app GitHub created", () => {
+    const toTell = problemsToTell();
+    const back = (path: string) => {
+      const refused = setupRefusal({ host: "127.0.0.1:4321", path }, { port: 4321, cookie: "a" });
+      if (!refused) throw new Error("Not refused");
+      return refused;
+    };
+    expect(toTell(back("/created/edit"))).toContain("Delete the app GitHub just created");
+    expect(toTell(back("/created/edit"))).toBeUndefined();
+    expect(toTell(back("/created/owner"))).toContain("Delete the app GitHub just created");
+    expect(toTell(back("/created/other"))).toContain("Delete the app GitHub just created");
+    expect(toTell(back("/created/another"))).toBeUndefined();
   });
 });
 
@@ -229,6 +287,17 @@ describe("hasAppSecrets", () => {
     const secrets = ["EDIT_APP_ID", "EDIT_CLIENT_ID", "EDIT_CLIENT_SECRET", "EDIT_PRIVATE_KEY", "OWNER_APP_ID"];
     expect(hasAppSecrets("edit", secrets)).toBe(true);
     expect(hasAppSecrets("owner", secrets)).toBe(false);
+  });
+});
+
+describe("needsNewSessionKey", () => {
+  it("makes a key where there's none, and a new one with new apps, so the old apps' sessions end", () => {
+    expect(needsNewSessionKey([], false)).toBe(true);
+    expect(needsNewSessionKey(["SESSION_KEY"], true)).toBe(true);
+  });
+
+  it("keeps the key the service has when its apps stay", () => {
+    expect(needsNewSessionKey(["SESSION_KEY", "EDIT_APP_ID"], false)).toBe(false);
   });
 });
 

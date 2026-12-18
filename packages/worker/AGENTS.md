@@ -18,9 +18,11 @@ Package invariants for the GitHub sign-in Cloudflare Worker. See [AGENTS.md](../
   the list is enforced when the worker gives tokens, never on `/setup` itself. Require PKCE when exchanging grants at
   `/github/session`, and return grants after `#` (`fragment=1`) so host logs never see them.
 - **Local CLI setup (`scripts/setup.mjs`):** against DNS rebinding, `setupRequest()` answers only at `127.0.0.1:<port>`
-  on every request (sending `localhost:<port>` there and refusing any other `Host`), and GitHub's way back
-  (`/created…`) only with the per-port setup cookie (`setupCookieName()`) the page set. Require an explicit `y`/`n`
-  before saving keys. Keep testable logic in `src/setup.ts` and test against fakes (`GITHUB_WEB`, `GITHUB_API`).
+  on every request (sending `localhost:<port>` there and refusing any other `Host`), and GitHub's way back (`/created…`)
+  only with the per-port setup cookie (`setupCookieName()`) the page set. The page hands that cookie out once, only to a
+  request with the `?key=` in the address it opens, then answers only requests that carry it (`given`), and tells the
+  terminal each refusal's problem once (`problemsToTell()`). Require an explicit `y`/`n` before saving keys. Keep
+  testable logic in `src/setup.ts` and test against fakes (`GITHUB_WEB`, `GITHUB_API`).
 - **Self-update provenance (`deploy/update.mjs`):** pack with `--ignore-scripts`, and check the packed file's integrity
   and npm's signed in-toto provenance (`release.yml` and that integrity) against its bytes before unpacking anything.
   Only then unpack it into a folder of its own for `npm audit signatures`, and after that copy the deploy files over.
