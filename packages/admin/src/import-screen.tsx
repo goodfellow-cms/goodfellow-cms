@@ -88,6 +88,8 @@ function exportNoteText(t: Translate, note: WordPressExportNote, blockName: (nam
       return t("export.note.noPages", { collections: listed(note.collections) });
     case "hidden":
       return t("export.note.hidden", { items: listed(note.items) });
+    case "members":
+      return t("export.note.members", { items: listed(note.items) });
     case "redirects":
       return t("export.note.redirects", { count: String(note.count) });
     case "no-address":
