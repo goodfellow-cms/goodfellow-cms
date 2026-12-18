@@ -1,6 +1,7 @@
 import { ContentError, describedConfig, type FileVersion, type SiteContent } from "@goodfellow-cms/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import type { RenderShow } from "./frame/protocol.js";
 import { PreviewFrame } from "./preview.js";
 import { entryEditorHref, pageEditorHref, syncedBlockEditorHref } from "./router.js";
@@ -77,9 +78,9 @@ export function VersionsScreen({ file }: { file: string }) {
         <AppLink href={editorHref(subject)}>{t("versions.back")}</AppLink>
       </div>
       {restored && (
-        <p className="gfa-notice gfa-notice-success" role="status">
+        <StatusMessage className="gfa-notice gfa-notice-success">
           {t("versions.restored", { date: restored })}
-        </p>
+        </StatusMessage>
       )}
       {versions ? (
         // A publish moves to a new revision, which lists the restored version too.
@@ -126,7 +127,7 @@ function VersionList({
   }, [versions, subject.file, page]);
 
   if (error) return <ErrorMessage message={t("versions.error")} error={error} />;
-  if (!list) return <p role="status">{t("versions.loading")}</p>;
+  if (!list) return <StatusMessage>{t("versions.loading")}</StatusMessage>;
   if (list.length === 0) return <p>{t("versions.empty")}</p>;
   const chosen = list.find((version) => version.revision === selected);
 
@@ -261,7 +262,7 @@ function VersionDetail({
   return (
     <section className="gfa-version-detail" aria-label={t("versions.preview", { date })}>
       <h2 className="gfa-section-title">{t("versions.preview", { date })}</h2>
-      {loaded.status === "loading" && <p role="status">{t("versions.loadingVersion")}</p>}
+      {loaded.status === "loading" && <StatusMessage>{t("versions.loadingVersion")}</StatusMessage>}
       {loaded.status === "failed" && <ErrorMessage message={t(loaded.message)} error={loaded.error} />}
       {loaded.status === "ready" && (
         <>

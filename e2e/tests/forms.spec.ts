@@ -1,4 +1,4 @@
-import { editor, expect, readJson, readSiteFile, test, writeSiteFile } from "./helpers.js";
+import { editor, expect, readJson, readSiteFile, shown, test, writeSiteFile } from "./helpers.js";
 
 const KEY = "0b5c4f7e-1a2b-4c3d-8e9f-0123456789ab";
 
@@ -81,13 +81,13 @@ test("chooses where forms' answers go in Site settings", async ({ page }) => {
   await page.getByLabel("Web3Forms access key").fill(KEY);
   await page.getByLabel("Ask visitors to show they aren't robots (hCaptcha)").check();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json").forms).toEqual({ service: "web3forms", accessKey: KEY, captcha: true });
 
   await page.getByLabel("Form service").selectOption("formspree");
   await page.getByLabel("Formspree form address").fill("https://formspree.io/f/xyzabcde");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json").forms).toMatchObject({
     service: "formspree",
     address: "https://formspree.io/f/xyzabcde",

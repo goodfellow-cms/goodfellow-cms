@@ -1,5 +1,6 @@
 import { Info, MoreHorizontal } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { LiveRegion, useStatus } from "./announce.js";
 import { useStrings } from "./strings.js";
 
 export interface ActionMenuItem {
@@ -211,7 +212,9 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   const ref = useRef<HTMLDialogElement>(null);
   // Its own id, since a dialog can open over another, such as the site checks' over a delete dialog.
   const titleId = useId();
-  useEffect(() => {
+  // Opened at layout time, before the effects of what's in it, so a status message drawn with the dialog is shown, and
+  // said, at once.
+  useLayoutEffect(() => {
     ref.current?.showModal();
   }, []);
   return (
@@ -220,6 +223,8 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
         {title}
       </h2>
       {children}
+      {/* Its own live region, since the open dialog makes the rest of the page inert, the admin panel's too. */}
+      <LiveRegion />
     </dialog>
   );
 }
@@ -238,6 +243,7 @@ export function PublishedNotice({ onHide }: { onHide: () => void }) {
   const t = useStrings();
   const ref = useRef<HTMLParagraphElement>(null);
   const [place, setPlace] = useState<{ top: number; right: number }>();
+  const status = useStatus(ref);
   useLayoutEffect(() => {
     const anchor = ref.current?.parentElement?.getBoundingClientRect();
     if (anchor) setPlace({ top: anchor.bottom + 8, right: document.documentElement.clientWidth - anchor.right });
@@ -247,8 +253,8 @@ export function PublishedNotice({ onHide }: { onHide: () => void }) {
     return () => window.clearTimeout(timer);
   }, [onHide]);
   return (
-    // Transparent, not hidden, until it's placed: screen readers skip a status message that's hidden when it appears.
-    <p ref={ref} className="gfa-published" role="status" style={place ?? { opacity: 0 }}>
+    // Transparent, not hidden, until it's placed, for screen readers that read it by its role (see `useStatus()`).
+    <p ref={ref} className="gfa-published" style={place ?? { opacity: 0 }} {...status}>
       {t("publish.done")}
     </p>
   );

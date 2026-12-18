@@ -1,16 +1,18 @@
 // @vitest-environment happy-dom
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { GitApiError, PartlyPublishedError, RateLimitError } from "@goodfellow-cms/core";
 import { act, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { announce, LiveRegion } from "./announce.js";
+import { announce, LiveRegion, StatusMessage } from "./announce.js";
 import { strings as spanish } from "./languages/es-strings.js";
 import { LeaveDialog } from "./leave-dialog.js";
 import { publishErrorKind } from "./publish-failure.js";
 import { hasUnsavedChanges, leave, navigate, useUnsavedChanges } from "./router.js";
 import { headingText, useScreenTitle } from "./screen-title.js";
 import { defaultStrings } from "./strings.js";
-import { InfoBubble } from "./ui.js";
+import { Dialog, InfoBubble, PublishedNotice } from "./ui.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -44,6 +46,229 @@ describe("announce", () => {
     expect(region?.textContent).toBe("Copied.");
   });
 });
+
+describe("StatusMessage", () => {
+  const region = () => document.querySelector("[data-gfa-live-region]");
+
+  it("is said through the live region that was there first, and stays on screen with no role", async () => {
+    const { container, rerender } = await draw(
+      <>
+        <LiveRegion />
+        <div />
+      </>,
+    );
+    await rerender(
+      <>
+        <LiveRegion />
+        <div>
+          <StatusMessage as="div" className="gfa-notice">
+            <p>Someone else published this page.</p>
+            <button type="button">Load theirs</button>
+          </StatusMessage>
+        </div>
+      </>,
+    );
+    await wait(60);
+    const message = container.querySelector("[data-gfa-status]");
+    expect(message?.tagName).toBe("DIV");
+    expect(message?.className).toBe("gfa-notice");
+    expect(message?.getAttribute("role")).toBeNull();
+    expect(message?.textContent).toBe("Someone else published this page.Load theirs");
+    expect(region()?.textContent).toBe("Someone else published this page.");
+  });
+
+  it("is said again when its words change, but not when it only draws again", async () => {
+    const { rerender } = await draw(<Copying />);
+    const said: string[] = [];
+    const live = region();
+    const observer = new MutationObserver(() => {
+      if (live?.textContent) said.push(live.textContent);
+    });
+    if (live) observer.observe(live, { subtree: true, childList: true, characterData: true });
+    for (const done of [1, 1, 2]) {
+      await rerender(<Copying done={done} />);
+      await wait(60);
+    }
+    observer.disconnect();
+    expect(said).toEqual(["Copying 1 of 3", "Copying 2 of 3"]);
+  });
+
+  it("keeps role=status where no live region is listening, as on a screen drawn on its own", async () => {
+    const { container } = await draw(<StatusMessage>Loading…</StatusMessage>);
+    expect(container.querySelector("p")?.getAttribute("role")).toBe("status");
+  });
+
+  it("says Published. while it's still transparent, before it's been placed", async () => {
+    const { rerender } = await draw(<Publishing published={false} />);
+    await rerender(<Publishing published />);
+    await wait(60);
+    expect(document.querySelector(".gfa-published")?.getAttribute("role")).toBeNull();
+    expect(region()?.textContent).toBe("Published.");
+  });
+
+  it("says two messages that come at once both, and keeps paragraphs apart", async () => {
+    const { rerender } = await draw(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>Published.</StatusMessage>
+        <StatusMessage as="div">
+          <p>someone/auth</p>
+          <p>Putting it online.</p>
+        </StatusMessage>
+      </>,
+    );
+    await wait(60);
+    expect(region()?.textContent).toBe("Published. someone/auth Putting it online.");
+  });
+
+  it("says nothing for a hidden copy, or for a message that went before it was said", async () => {
+    const { rerender } = await draw(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <div style={{ display: "none" }}>
+          <StatusMessage>Hidden.</StatusMessage>
+        </div>
+        <StatusMessage>Copying 1 of 3</StatusMessage>
+      </>,
+    );
+    await rerender(
+      <>
+        <LiveRegion />
+        <div style={{ display: "none" }}>
+          <StatusMessage>Hidden.</StatusMessage>
+        </div>
+      </>,
+    );
+    await wait(60);
+    expect(region()?.textContent).toBe("");
+  });
+
+  it("takes its words out of the live region when it goes, but leaves another message's", async () => {
+    const { rerender } = await draw(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>Someone else has published changes.</StatusMessage>
+      </>,
+    );
+    await wait(60);
+    expect(region()?.textContent).toBe("Someone else has published changes.");
+    await rerender(<LiveRegion />);
+    expect(region()?.textContent).toBe("");
+
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>Published.</StatusMessage>
+      </>,
+    );
+    await wait(60);
+    announce("Copied.");
+    await wait(60);
+    await rerender(<LiveRegion />);
+    expect(region()?.textContent).toBe("Copied.");
+  });
+
+  it("keeps words said together until the last of their messages goes, and clears them when it empties", async () => {
+    const { rerender } = await draw(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>Published.</StatusMessage>
+        <StatusMessage>Putting it online.</StatusMessage>
+      </>,
+    );
+    await wait(60);
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>{null}</StatusMessage>
+        <StatusMessage>Putting it online.</StatusMessage>
+      </>,
+    );
+    expect(region()?.textContent).toBe("Published. Putting it online.");
+
+    await rerender(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>{null}</StatusMessage>
+        <StatusMessage>Saving…</StatusMessage>
+      </>,
+    );
+    await wait(60);
+    expect(region()?.textContent).toBe("Saving…");
+    await rerender(
+      <>
+        <LiveRegion />
+        <StatusMessage>{null}</StatusMessage>
+        <StatusMessage>{null}</StatusMessage>
+      </>,
+    );
+    expect(region()?.textContent).toBe("");
+  });
+
+  it("is said when it's drawn in the same render as the region, as the admin panel's Loading… is", async () => {
+    await draw(
+      <>
+        <StatusMessage>Loading…</StatusMessage>
+        <LiveRegion />
+      </>,
+    );
+    await wait(60);
+    expect(document.querySelector("[data-gfa-status]")?.getAttribute("role")).toBeNull();
+    expect(region()?.textContent).toBe("Loading…");
+  });
+
+  it("is said in an open dialog's own region, since the rest of the page is inert", async () => {
+    const { rerender } = await draw(<LiveRegion />);
+    await rerender(
+      <>
+        <LiveRegion />
+        <Dialog title="Limits" onClose={hide}>
+          <StatusMessage>Saved.</StatusMessage>
+        </Dialog>
+      </>,
+    );
+    await wait(60);
+    const [page, dialog] = [...document.querySelectorAll("[data-gfa-live-region]")];
+    expect(dialog?.closest("dialog")).not.toBeNull();
+    expect(dialog?.textContent).toBe("Saved.");
+    expect(page?.textContent).toBe("");
+  });
+
+  it("is what every admin status message uses, so none mounts with role=status of its own", () => {
+    const files = readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" }).filter(
+      (file) => file.endsWith(".tsx") && !file.endsWith(".test.tsx") && !file.endsWith("announce.tsx"),
+    );
+    const read = (file: string) => readFileSync(join(import.meta.dirname, file), "utf8");
+    // Any spelling of the role, such as role={running ? "status" : undefined}.
+    const role = /role(=|:\s*)(\{[^}]*)?["'`]status["'`]/;
+    expect(files.filter((file) => role.test(read(file)))).toEqual([]);
+  });
+});
+
+function Copying({ done }: { done?: number }) {
+  return (
+    <>
+      <LiveRegion />
+      {done !== undefined && <StatusMessage>Copying {done} of 3</StatusMessage>}
+    </>
+  );
+}
+
+const hide = () => undefined;
+
+function Publishing({ published }: { published: boolean }) {
+  return (
+    <>
+      <LiveRegion />
+      <div className="gfa-header-actions">{published && <PublishedNotice onHide={hide} />}</div>
+    </>
+  );
+}
 
 function Screen({ screen, heading }: { screen: string; heading: React.ReactNode }) {
   const main = useRef<HTMLElement>(null);

@@ -2,6 +2,7 @@ import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { expect, type Page, test } from "@playwright/test";
 import { BROKER_ADDRESSES } from "../scripts/site.mjs";
 import { files, routeToFake } from "./backends.js";
+import { shown } from "./helpers.js";
 
 // A production build of the starter whose config names a token broker (`builtSites.broker`), and the built broker,
 // at another address, whose broker.json names the site's repository on the fake GitHub.
@@ -42,7 +43,7 @@ test("signs in at the broker, which shows the admin panel and publishes for it",
 
   await admin.getByLabel("Site name").fill("St. Joseph's");
   await admin.getByRole("button", { name: "Publish" }).click();
-  await expect(admin.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(admin, "Published.", { exact: true })).toBeVisible();
   expect(fake.repo.files().get("content/site.json")).toContain("St. Joseph's");
 
   // The admin panel's own address keeps nothing of the sign-in: the broker has it.
@@ -112,14 +113,14 @@ test("edits a page in the editor's frame, inside the admin panel's", async ({ pa
   await editor.locator(".gf-canvas").first().getByRole("heading", { name: "About us" }).click();
   await editor.locator('input[name="text"]:visible').fill("About our parish");
   await admin.locator(".gfa-editor-header").getByText("Publish", { exact: true }).click();
-  await expect(admin.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(admin, "Published.", { exact: true })).toBeVisible();
   expect(fake.repo.files().get("content/pages/about.json")).toContain('"text": "About our parish"');
 });
 
 test("asks in its own part of the page before publishing the site's code", async ({ page }) => {
   const fake = await setup(page);
   const admin = await signIn(page, "#/settings/security");
-  await expect(admin.getByText(`Editors sign in at ${broker}`)).toBeVisible();
+  await expect(shown(admin, `Editors sign in at ${broker}`)).toBeVisible();
 
   // Stopping the broker changes goodfellow.config.tsx, which is the site's code.
   await admin.getByRole("button", { name: "Stop using the sign-in page" }).click();

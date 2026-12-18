@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AddBroker, type AddedBroker, AddedBrokerSteps } from "./add-broker.js";
 import { CONFIG_FILE } from "./admin-address.js";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { SignInSection } from "./sign-in-settings.js";
 import { useStrings } from "./strings.js";
 import { Button, Dialog, ErrorMessage, TextField } from "./ui.js";
@@ -109,7 +110,7 @@ export function SecurityScreen() {
   if (demo) body = <p>{t("security.demo")}</p>;
   else if (!versions) body = <p>{t("security.local")}</p>;
   else if (contentOnly) body = <p>{t("security.contentOnly")}</p>;
-  else if (config === undefined) body = <p role="status">{t("loading")}</p>;
+  else if (config === undefined) body = <StatusMessage>{t("loading")}</StatusMessage>;
   else if (config === null || withBrokerConfig(config, { url: "https://broker.example.org" }) === undefined) {
     body = <p>{t("domain.admin.noConfig", { file: CONFIG_FILE })}</p>;
   } else {
@@ -271,9 +272,9 @@ function BrokerState({
 
   return (
     <div className="gfa-form">
-      <p className="gfa-notice gfa-notice-success" role="status">
+      <StatusMessage className="gfa-notice gfa-notice-success">
         {t(running ? "security.broker.using" : "security.broker.pending", { address })}
-      </p>
+      </StatusMessage>
       {error !== undefined && <ErrorMessage message={t("security.broker.error")} error={error} />}
       <div>
         <Button variant="ghost" onClick={() => setConfirming(true)}>

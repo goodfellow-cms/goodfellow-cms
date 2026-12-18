@@ -14,6 +14,7 @@ import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { expect, type Page, test } from "@playwright/test";
 import { ADMIN_ADDRESSES } from "../scripts/site.mjs";
 import { files, routeToFake } from "./backends.js";
+import { shown } from "./helpers.js";
 
 // Installing plugins from Site Settings' Plugins screen, which needs the admin panel out of the site's pages'
 // reach: the admin address test site (`builtSites.admin`), against fakes of GitHub, npm, and jsDelivr.
@@ -104,7 +105,7 @@ test("installs a plugin after showing what it asks to do and what its code does,
   await expect(confirm).toContainText("goodfellow-plugin-guestbook version 1.0.0 asks to:");
   await expect(confirm).toContainText("Your site's settings file is changed too");
   await confirm.getByRole("button", { name: "Install and publish" }).click();
-  await expect(page.getByText("Guestbook is installed.")).toBeVisible();
+  await expect(shown(page, "Guestbook is installed.")).toBeVisible();
 
   const text = (path: string) => new TextDecoder().decode(fakeFileBytes(fake.repo.files().get(path) ?? ""));
   expect(JSON.parse(text("package.json")).dependencies["goodfellow-plugin-guestbook"]).toBe("1.0.0");
@@ -116,7 +117,7 @@ test("installs a plugin after showing what it asks to do and what its code does,
   await expect(installed).toContainText("version 1.0.0");
   await installed.getByRole("button", { name: "Remove" }).click();
   await page.getByRole("dialog", { name: "Remove Guestbook?" }).getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByText("Guestbook is removed.")).toBeVisible();
+  await expect(shown(page, "Guestbook is removed.")).toBeVisible();
   expect(JSON.parse(text("package.json")).dependencies).not.toHaveProperty("goodfellow-plugin-guestbook");
 });
 
@@ -177,7 +178,7 @@ test("installs an update before it's three days old when it was built where the 
   const confirm = page.getByRole("dialog", { name: "Install Guestbook?" });
   await expect(confirm).toContainText("Installing 1.1.0 before it's 3 days old");
   await confirm.getByRole("button", { name: "Install and publish" }).click();
-  await expect(page.getByText("Guestbook is updated to version 1.1.0.")).toBeVisible();
+  await expect(shown(page, "Guestbook is updated to version 1.1.0.")).toBeVisible();
 
   const text = (path: string) => new TextDecoder().decode(fakeFileBytes(fake.repo.files().get(path) ?? ""));
   const record = JSON.parse(text("plugins/installed/installed.json"));

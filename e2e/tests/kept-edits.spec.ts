@@ -6,6 +6,8 @@ import {
   openPageEditor,
   publishInEditor,
   readSiteFile,
+  shown,
+  statusMessages,
   test,
   writeSiteFile,
 } from "./helpers.js";
@@ -46,14 +48,14 @@ test("puts back changes that weren't published after the tab closed, and forgets
 }) => {
   const next = await changeAndClose(page);
   await openPageEditor(next, "/about", "About us");
-  const offer = next.getByRole("status").filter({ hasText: "that weren't published" });
+  const offer = statusMessages(next).filter({ hasText: "that weren't published" });
   await expect(offer).toBeVisible();
   await expect(offer).not.toContainText("Someone has published");
 
   await offer.getByRole("button", { name: "Put them back" }).click();
   await expect(canvas(next).getByRole("heading", { name: "My heading" })).toBeVisible();
   await publishInEditor(next);
-  await expect(next.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(next, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/pages/about.json")).toContain('"text": "My heading"');
   await expect.poll(() => keptCount(next)).toBe(0);
 });
@@ -62,12 +64,12 @@ test("throws kept changes away when asked", async ({ page }) => {
   const next = await changeAndClose(page);
   await openPageEditor(next, "/about", "About us");
   await next.getByRole("button", { name: "Discard them" }).click();
-  await expect(next.getByText("that weren't published")).toHaveCount(0);
+  await expect(shown(next, "that weren't published")).toHaveCount(0);
   await expect.poll(() => keptCount(next)).toBe(0);
 
   await next.reload();
   await expect(canvas(next).getByRole("heading", { name: "About us" })).toBeVisible({ timeout: 20_000 });
-  await expect(next.getByText("that weren't published")).toHaveCount(0);
+  await expect(shown(next, "that weren't published")).toHaveCount(0);
 });
 
 test("says when someone else has published since the changes were kept", async ({ page }) => {
@@ -76,12 +78,12 @@ test("says when someone else has published since the changes were kept", async (
   writeSiteFile("content/pages/about.json", original.replace('"text": "About us"', '"text": "Their heading"'));
 
   await openPageEditor(next, "/about", "Their heading");
-  const offer = next.getByRole("status").filter({ hasText: "that weren't published" });
+  const offer = statusMessages(next).filter({ hasText: "that weren't published" });
   await expect(offer).toContainText("Someone has published changes here since then");
   await offer.getByRole("button", { name: "Put them back" }).click();
   await expect(canvas(next).getByRole("heading", { name: "My heading" })).toBeVisible();
   await publishInEditor(next);
-  await expect(next.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(next, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/pages/about.json")).toContain('"text": "My heading"');
 });
 

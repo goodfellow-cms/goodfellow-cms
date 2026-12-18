@@ -28,7 +28,7 @@ import {
 } from "./admin-language.js";
 import { AdminLanguagesScreen } from "./admin-languages-screen.js";
 import { forgetAiKeys } from "./ai-settings.js";
-import { LiveRegion } from "./announce.js";
+import { LiveRegion, StatusMessage } from "./announce.js";
 import { appServer } from "./app-server.js";
 import { AppSignInGate } from "./app-sign-in.js";
 import { BlocksScreen } from "./blocks-screen.js";
@@ -274,7 +274,7 @@ function DeployIndicator() {
   const { deploy } = useAdmin();
   if (!deploy || deploy.state === "unknown") return null;
   return (
-    <span className={`gfa-deploy gfa-deploy-${deploy.state}`} role="status">
+    <StatusMessage as="span" className={`gfa-deploy gfa-deploy-${deploy.state}`}>
       {t(deploy.state === "building" ? "deploy.building" : deploy.state === "live" ? "deploy.live" : "deploy.failed")}
       {deploy.state === "failed" && (
         <>
@@ -282,7 +282,7 @@ function DeployIndicator() {
           <BuildProblemButton />
         </>
       )}
-    </span>
+    </StatusMessage>
   );
 }
 
@@ -339,12 +339,12 @@ function NewerBanner() {
     }
   };
   return (
-    <section className="gfa-draft-banner gfa-newer-banner" role="status">
+    <StatusMessage as="section" className="gfa-draft-banner gfa-newer-banner">
       <span>{t(drafts.current ? "live.newerDraft" : "live.newer")}</span>
       <Button variant="primary" disabled={busy} onClick={() => void load()}>
         {t("live.load")}
       </Button>
-    </section>
+    </StatusMessage>
   );
 }
 
@@ -499,16 +499,16 @@ function DraftBanner() {
           </>
         )
       )}
-      {busy && notice === undefined && current && <span role="status">{t("draft.publishing")}</span>}
-      {notice?.type === "published" && <span role="status">{t("draft.published")}</span>}
-      {notice?.type === "gone" && <span role="status">{t("draft.gone")}</span>}
+      {busy && notice === undefined && current && <StatusMessage as="span">{t("draft.publishing")}</StatusMessage>}
+      {notice?.type === "published" && <StatusMessage as="span">{t("draft.published")}</StatusMessage>}
+      {notice?.type === "gone" && <StatusMessage as="span">{t("draft.gone")}</StatusMessage>}
       {notice?.type === "submitted" && (
-        <span role="status">
+        <StatusMessage as="span">
           {t("draft.submitted")}{" "}
           <a href={notice.url} target="_blank" rel="noreferrer">
             {t("draft.seeReview")}
           </a>
-        </span>
+        </StatusMessage>
       )}
       {notice?.type === "error" && <ErrorMessage message={t(notice.message)} error={notice.error} />}
       {confirming && (
@@ -756,10 +756,10 @@ function Shell() {
       <NewerBanner />
       <main className="gfa-content" ref={main}>
         {state.status === "loading" && (
-          <div className="gfa-screen gfa-loading-screen" role="status">
+          <StatusMessage as="div" className="gfa-screen gfa-loading-screen">
             <div className="gfa-spinner" aria-hidden="true" />
             <span>{t("loading")}</span>
-          </div>
+          </StatusMessage>
         )}
         {state.status === "error" && <LoadError error={state.error} />}
         {/* Opening a draft, or leaving one, starts the screen again with what it has, including forms that copied it. */}

@@ -18,6 +18,7 @@ import {
 } from "@goodfellow-cms/core";
 import { useEffect, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { mediaUrl } from "./media.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { registryFetchJson } from "./registry-fetch.js";
@@ -79,9 +80,9 @@ export function SiteExportSection() {
         </Button>
       </p>
       {progress && progress.total > 0 && (
-        <p role="status">
+        <StatusMessage>
           {t("siteTransfer.export.working", { done: String(progress.done), total: String(progress.total) })}
-        </p>
+        </StatusMessage>
       )}
       {error !== undefined && <ErrorMessage message={t("siteTransfer.export.error")} error={error} />}
     </section>
@@ -376,9 +377,9 @@ export function SiteImportSection() {
       </h2>
       {done && (
         <>
-          <p role="status" className="gfa-notice gfa-notice-success">
+          <StatusMessage className="gfa-notice gfa-notice-success">
             {t("siteTransfer.import.done", { title: done })}
-          </p>
+          </StatusMessage>
           <p className="gfa-import-actions">
             <AppLink href="#/pages" className="gfa-button gfa-button-primary">
               {t("import.viewPages")}
@@ -405,7 +406,7 @@ export function SiteImportSection() {
             />
             <span className="gfa-hint">{t("siteTransfer.import.fileHint")}</span>
           </label>
-          {reading && <p role="status">{t("siteTransfer.import.reading")}</p>}
+          {reading && <StatusMessage>{t("siteTransfer.import.reading")}</StatusMessage>}
         </>
       ) : (
         <>
@@ -536,7 +537,7 @@ export function SiteImportSection() {
           {problem && <ErrorMessage message={problem.message} error={problem.error} />}
           <PublishFailure failure={failure} />
           {publishing ? (
-            <p role="status">{t("import.publishing")}</p>
+            <StatusMessage>{t("import.publishing")}</StatusMessage>
           ) : (
             <p className="gfa-import-actions">
               <Button variant="primary" onClick={() => void importNow()} disabled={!plan || nothing}>

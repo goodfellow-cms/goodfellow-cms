@@ -16,6 +16,7 @@ import {
 } from "@goodfellow-cms/core";
 import { useMemo, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { BROKER_DIGESTS } from "./broker-digests.js";
 import { REGISTRY_VERSION } from "./registry-version.js";
 import { type StringKey, useStrings } from "./strings.js";
@@ -219,7 +220,7 @@ export function AddedBrokerSteps({ added }: { added: AddedBroker }) {
   const t = useStrings();
   const { created, host, address } = added;
   return (
-    <div className="gfa-notice gfa-notice-success" role="status">
+    <StatusMessage as="div" className="gfa-notice gfa-notice-success">
       <p>
         {t("security.added.project")}{" "}
         <a href={created.webUrl} target="_blank" rel="noreferrer">
@@ -230,6 +231,6 @@ export function AddedBrokerSteps({ added }: { added: AddedBroker }) {
       {created.warnings.includes("domain-unavailable") && <p>{t("security.added.domainUnavailable")}</p>}
       {created.warnings.includes("pages-unavailable") && <p>{t("security.added.pagesUnavailable")}</p>}
       <p>{address ? t("security.added.address", { address }) : t("security.added.then")}</p>
-    </div>
+    </StatusMessage>
   );
 }

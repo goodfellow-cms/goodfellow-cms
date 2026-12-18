@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { site } from "../scripts/site.mjs";
-import { expect, readJson, test } from "./helpers.js";
+import { expect, readJson, shown, test } from "./helpers.js";
 
 /** A WOFF2 font Google Fonts serves under the SIL Open Font License (core's `test/fonts/`). */
 const FONT = join(dirname(fileURLToPath(import.meta.url)), "../../packages/core/test/fonts/inter-sample.woff2");
@@ -57,7 +57,7 @@ test("adds a font of the owner's own, uses it for headings, and removes it", asy
     .toBe(true);
 
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({
     theme: {
       fonts: {
@@ -89,7 +89,7 @@ test("adds a font of the owner's own, uses it for headings, and removes it", asy
   await page.getByRole("button", { name: "Remove Brandon" }).click();
   await expect(headings).toHaveValue("Site default");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(JSON.stringify(readJson("content/site.json"))).not.toContain("Brandon");
   expect(existsSync(join(site as string, "public/media/fonts/brandon-400.woff2"))).toBe(false);
 });

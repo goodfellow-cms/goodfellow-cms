@@ -3,6 +3,7 @@ import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { fakeGitLab } from "@goodfellow-cms/gitlab/testing";
 import { expect, type Page, test } from "@playwright/test";
 import { files, GITHUB_SITE, GITLAB_SITE, routeToFake } from "./backends.js";
+import { shown } from "./helpers.js";
 
 const ABOUT = "content/pages/about.json";
 
@@ -34,7 +35,7 @@ async function restoreFirstVersion(page: Page) {
   await expect(preview.getByRole("heading", { name: "About us" })).toBeVisible();
   await page.getByRole("button", { name: "Restore this version" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Restore this version" }).click();
-  await expect(page.getByText(/^Restored the version from /)).toBeVisible();
+  await expect(shown(page, /^Restored the version from /)).toBeVisible();
   // The restore is a version of its own, so it can be undone the same way.
   await expect(versions).toHaveCount(3);
   await expect(versions.nth(0)).toContainText(/^Restore "About.*" to the version from /);
@@ -107,7 +108,7 @@ async function restoreWholeSite(page: Page) {
   await page.getByRole("button", { name: "Restore the site as it was" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Restore the site as it was" }).click();
   const checks = page.getByRole("dialog", { name: "Publish anyway?" });
-  const done = page.getByText(/^Restored the site as it was on /);
+  const done = shown(page, /^Restored the site as it was on /);
   await expect(checks.or(done)).toBeVisible();
   if (await checks.isVisible()) await checks.getByRole("button", { name: "Publish anyway" }).click();
   await expect(done).toBeVisible();

@@ -6,6 +6,7 @@ import {
   publishInEditor,
   readJson,
   readSiteFile,
+  shown,
   test,
   writeSiteFile,
 } from "./helpers.js";
@@ -24,7 +25,7 @@ test("hides a page from search engines, and shows how links to it look when shar
   await editor(page).getByRole("radio", { name: "Hide from search results" }).check({ force: true });
   await expect(preview).toContainText("This page is hidden from search engines");
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/pages/about.json")).toMatchObject({
     data: { root: { props: { noIndex: true, description: "Who we are, and how to find us." } } },
   });
@@ -89,7 +90,7 @@ test("asks search engines not to follow a page's links or show its text, and sha
     .selectOption({ label: "Small" });
   await expect(preview.locator(".gfa-share-card-small")).toBeVisible();
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   const props = (readJson("content/pages/about.json") as { data: { root: { props: Record<string, unknown> } } }).data
     .root.props;
   expect(props).toMatchObject({ noFollow: true, noSnippet: true, card: "small" });
@@ -106,6 +107,6 @@ test("asks AI companies' training crawlers to leave the site alone, from Site Se
   await expect(training).toBeChecked();
   await training.uncheck();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({ noAiTraining: true });
 });

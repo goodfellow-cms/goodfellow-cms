@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin } from "./admin-context.js";
 import { ADMIN_LANGUAGES } from "./admin-language.js";
 import { languageStatus } from "./admin-text-sources.js";
+import { StatusMessage } from "./announce.js";
 import { fetchOutside } from "./outside-fetch.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { useStrings } from "./strings.js";
@@ -90,11 +91,7 @@ export function LanguagePacks({
     <section>
       <h2 className="gfa-section-title">{t("adminText.pack.title")}</h2>
       <p className="gfa-hint">{t("adminText.pack.intro")}</p>
-      {published && (
-        <p className="gfa-notice gfa-notice-success" role="status">
-          {published}
-        </p>
-      )}
+      {published && <StatusMessage className="gfa-notice gfa-notice-success">{published}</StatusMessage>}
       {installed.size > 0 && (
         <ul className="gfa-check-list">
           {[...installed].map(([packName, { code, release }]) => (

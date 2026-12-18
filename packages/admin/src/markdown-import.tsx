@@ -9,6 +9,7 @@ import type {
 } from "@goodfellow-cms/core/wordpress";
 import { useRef, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { mediaUrl } from "./media.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { type StringKey, type Translate, useStrings } from "./strings.js";
@@ -223,15 +224,15 @@ export function MarkdownImportSection() {
             />
             <span className="gfa-hint">{t("markdownImport.folderHint")}</span>
           </label>
-          {stage.kind === "reading" && <p role="status">{t("markdownImport.reading")}</p>}
+          {stage.kind === "reading" && <StatusMessage>{t("markdownImport.reading")}</StatusMessage>}
         </>
       ) : stage.kind === "done" ? (
         <>
-          <p role="status" className="gfa-notice gfa-notice-success">
+          <StatusMessage className="gfa-notice gfa-notice-success">
             {t(stage.plan.summary.drafts > 0 ? "markdownImport.doneDraft" : "markdownImport.done", {
               name: stage.folder.name,
             })}
-          </p>
+          </StatusMessage>
           <Notes plan={stage.plan} />
           <p className="gfa-import-actions">
             <AppLink href="#/pages" className="gfa-button gfa-button-primary">
@@ -374,7 +375,7 @@ function ReadyFolder({
       {problem && <ErrorMessage message={problem.message} error={problem.error} />}
       <PublishFailure failure={failure} />
       {progress ? (
-        <p role="status">{progress}</p>
+        <StatusMessage>{progress}</StatusMessage>
       ) : (
         <p className="gfa-import-actions">
           <Button variant="primary" onClick={onImport} disabled={busy}>

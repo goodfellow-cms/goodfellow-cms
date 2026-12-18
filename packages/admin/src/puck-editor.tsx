@@ -19,6 +19,7 @@ import type { Config, Data, UiState } from "@puckeditor/core";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAdmin, useCanChangeSettings } from "./admin-context.js";
 import { AiPanel } from "./ai-panel.js";
+import { StatusMessage } from "./announce.js";
 import { storedData } from "./changes.js";
 import { applyEditorChange, findBlock } from "./editor-change.js";
 import { type FrameClient, useFrame, useFrameUpdates } from "./frame/host.js";
@@ -678,7 +679,7 @@ export function PuckEditor({
       </div>
       {theirsNewer && (status.type === "idle" || status.type === "done") && (
         <div className="gfa-editor-status">
-          <div className="gfa-notice" role="status">
+          <StatusMessage as="div" className="gfa-notice">
             <p>{t(drafts.current ? "live.editorDraft" : "live.editor")}</p>
             <div className="gfa-dialog-actions">
               <Button onClick={() => void loadTheirs()}>{t("live.loadTheirs")}</Button>
@@ -686,7 +687,7 @@ export function PuckEditor({
                 {t("live.keepEditing")}
               </Button>
             </div>
-          </div>
+          </StatusMessage>
         </div>
       )}
       {status.type !== "idle" && status.type !== "done" && (
@@ -700,7 +701,7 @@ export function PuckEditor({
             />
           )}
           {status.type === "kept" && (
-            <div className="gfa-notice" role="status">
+            <StatusMessage as="div" className="gfa-notice">
               <p>{t("kept.found", { time: keptTime(status.edit.savedAt) })}</p>
               {status.theirs && <p>{t("kept.theirs")}</p>}
               <div className="gfa-dialog-actions">
@@ -709,10 +710,10 @@ export function PuckEditor({
                   {t("kept.throwAway")}
                 </Button>
               </div>
-            </div>
+            </StatusMessage>
           )}
           {status.type === "reloaded" && (
-            <div className="gfa-notice" role="status">
+            <StatusMessage as="div" className="gfa-notice">
               <p>{t("publish.reloaded")}</p>
               <div className="gfa-dialog-actions">
                 {kept.current && (
@@ -731,7 +732,7 @@ export function PuckEditor({
                   {t("action.close")}
                 </Button>
               </div>
-            </div>
+            </StatusMessage>
           )}
           {status.type === "failed" && (
             <ErrorMessage

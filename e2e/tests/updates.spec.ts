@@ -3,6 +3,7 @@ import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { fakeGitLab } from "@goodfellow-cms/gitlab/testing";
 import { expect, type Page, test } from "@playwright/test";
 import { files, GITHUB_SITE, GITLAB_SITE, routeToFake } from "./backends.js";
+import { shown } from "./helpers.js";
 
 const starter = new URL("../../templates/starter/", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, starter), "utf8");
@@ -89,7 +90,7 @@ test("an owner chooses when a GitHub site rebuilds overnight, and rebuilds it no
 
   // Rebuilding runs the workflow without an update.
   await page.getByRole("button", { name: "Rebuild now" }).click();
-  await expect(page.getByText("The site is rebuilding.", { exact: false })).toBeVisible();
+  await expect(shown(page, "The site is rebuilding.", { exact: false })).toBeVisible();
   expect(fake.runs.at(-1)).toMatchObject({ event: "workflow_dispatch", inputs: {} });
 });
 

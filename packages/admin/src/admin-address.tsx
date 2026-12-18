@@ -21,6 +21,7 @@ import {
 } from "@goodfellow-cms/core";
 import { useCallback, useEffect, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { ConnectedDomain, DomainProblem } from "./domain-screen.js";
 import { useStrings } from "./strings.js";
 import { Button, Dialog, TextField } from "./ui.js";
@@ -270,17 +271,17 @@ function AdminAddressState({
   return (
     <div className="gfa-form">
       {admin.checked ? (
-        <p className="gfa-notice gfa-notice-success" role="status">
+        <StatusMessage className="gfa-notice gfa-notice-success">
           {t("domain.admin.using", { address: origin })}
-        </p>
+        </StatusMessage>
       ) : here ? (
         <>
           {check === undefined ? (
-            <p role="status">{t("domain.admin.checking", { address: origin })}</p>
+            <StatusMessage>{t("domain.admin.checking", { address: origin })}</StatusMessage>
           ) : (
-            <p role="status" className={check === "ok" ? "gfa-notice gfa-notice-success" : "gfa-notice"}>
+            <StatusMessage className={check === "ok" ? "gfa-notice gfa-notice-success" : "gfa-notice"}>
               {t(`domain.admin.check.${check}`, { host })}
-            </p>
+            </StatusMessage>
           )}
           <div className="gfa-header-actions">
             {check === "ok" ? (
@@ -385,9 +386,9 @@ function CodeAdminAddress({
       {config === null && <p className="gfa-hint">{t("domain.admin.code.unknown")}</p>}
       {admin?.checked && origin ? (
         <>
-          <p className="gfa-notice gfa-notice-success" role="status">
+          <StatusMessage className="gfa-notice gfa-notice-success">
             {t("domain.admin.using", { address: origin })}
-          </p>
+          </StatusMessage>
           <p>{t("domain.admin.code.remove")}</p>
           <pre>{`npx ${cli} admin remove`}</pre>
         </>
