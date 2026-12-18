@@ -134,6 +134,8 @@ function publishStep(name: string, condition: string, unpublished?: string, writ
           ${BITBUCKET_PUBLISHES}
 ${condition}          script:
             - |
+              # Bitbucket runs a command as one script, which goes on after a line fails: a failed check must stop it.
+              set -e
               run() { env -i HOME=/tmp PATH=/usr/local/bin:/usr/bin:/bin "$@"; }
               if [ -f ${PUBLISH_PATCH} ] && [ ! -L ${PUBLISH_PATCH} ] && [ -s ${PUBLISH_PATCH} ]; then
                 run git -c user.name="Goodfellow" -c user.email=publish@goodfellow.invalid am ${PUBLISH_PATCH}
@@ -295,9 +297,11 @@ ${yamlItems(["npm ci --prefer-offline || true", `npx ${cli} task --describe --ou
           script:
 ${yamlItems(
   [
-    ...taskRunnerInstallLines("/tmp/goodfellow-runner"),
+    // A folder of this step's own, since a runner of the workspace's own can keep /tmp between steps, removed as it ends.
+    'runner="$(mktemp -d)"; trap \'rm -rf "$runner"\' EXIT',
+    ...taskRunnerInstallLines("$runner"),
     "npm ci --ignore-scripts",
-    `${taskRunner("/tmp/goodfellow-runner")} --description ${TASK_DESCRIPTION} --out "$BITBUCKET_CLONE_DIR/../${TASK_RESULT_FILE}" || true`,
+    `${taskRunner("$runner")} --description ${TASK_DESCRIPTION} --out "$BITBUCKET_CLONE_DIR/../${TASK_RESULT_FILE}" || true`,
     `cp "$BITBUCKET_CLONE_DIR/../${TASK_RESULT_FILE}" ${TASK_RESULT_FILE} || echo '{"version":1,"failed":true}' > ${TASK_RESULT_FILE}`,
   ],
   "            ",
@@ -310,6 +314,8 @@ ${yamlItems(
           ${BITBUCKET_PUBLISHES}
           script:
             - |
+              # As in the publish steps: a failed line must stop it before it pushes.
+              set -e
               case "$GOODFELLOW_TASK_REQUEST" in "" | *[!a-z0-9]*) echo "That isn't a request from the admin panel."; exit 1 ;; esac
               answer="$(mktemp)"
               if [ -f ${TASK_RESULT_FILE} ] && [ ! -L ${TASK_RESULT_FILE} ] && [ -s ${TASK_RESULT_FILE} ]; then

@@ -3,6 +3,7 @@ import {
   ConflictError,
   EDITABLE_FOLDERS,
   loadSiteContent,
+  PartlyPublishedError,
   SignInError,
   type StorageLike,
   writeChanges,
@@ -614,6 +615,104 @@ describe("publishing", () => {
       backend.write([{ path: "content/site.json", content: "mine" }], { message: "Mine", expectedRevision: start }),
     ).rejects.toBeInstanceOf(ConflictError);
     expect(await backend.read("content/pages/index.json")).toBe(FILES["content/pages/index.json"]);
+  });
+
+  it("takes back a save that landed on someone else's newer commit, so it's checked again", async () => {
+    const fake = fakeGitLab({ project: "parish/web/site", files: FILES });
+    // Someone else publishes after the check, just before this commit reaches GitLab.
+    let theirs = false;
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (!theirs && init?.method === "POST" && url.pathname.endsWith("/repository/commits")) {
+        theirs = true;
+        fake.commit([{ path: "content/permissions.json", content: "{}" }], "Theirs");
+      }
+      return fake.fetch(input, init);
+    };
+    const host = gitlab({
+      project: "parish/web/site",
+      fetch,
+      storage: { local: memoryStorage(), session: memoryStorage() },
+      location: fakeLocation("https://parish.example/admin/"),
+    });
+    const backend = await host.signInWithToken("test-token", false);
+    const start = await backend.revision();
+    await expect(
+      backend.write([{ path: "content/site.json", content: "mine" }], { message: "Mine", expectedRevision: start }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(fake.reverted).toHaveLength(1);
+    expect(fake.repo.files().get("content/site.json")).toBe(FILES["content/site.json"]);
+    expect(fake.repo.files().get("content/permissions.json")).toBe("{}");
+    // Reads still see the site as the editor loaded it, until it's loaded again.
+    expect(await backend.read("content/site.json")).toBe(FILES["content/site.json"]);
+  });
+
+  it("takes back a save whose parent it can't read, so it's checked again", async () => {
+    const fake = fakeGitLab({ project: "parish/web/site", files: FILES });
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (init?.method === "POST" && url.pathname.endsWith("/repository/commits")) {
+        // GitLab answers without the parents, and then can't be asked for them.
+        const answer = await fake.fetch(input, init);
+        const { parent_ids: _, ...commit } = (await answer.json()) as Record<string, unknown>;
+        return new Response(JSON.stringify(commit), { status: answer.status, headers: answer.headers });
+      }
+      if ((init?.method ?? "GET") === "GET" && /\/repository\/commits\/[0-9a-f]{40}$/.test(url.pathname)) {
+        return new Response("", { status: 503 });
+      }
+      return fake.fetch(input, init);
+    };
+    const host = gitlab({
+      project: "parish/web/site",
+      fetch,
+      storage: { local: memoryStorage(), session: memoryStorage() },
+      location: fakeLocation("https://parish.example/admin/"),
+    });
+    const backend = await host.signInWithToken("test-token", false);
+    const start = await backend.revision();
+    await expect(
+      backend.write([{ path: "content/site.json", content: "mine" }], { message: "Mine", expectedRevision: start }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(fake.reverted).toHaveLength(1);
+    expect(fake.repo.files().get("content/site.json")).toBe(FILES["content/site.json"]);
+  });
+
+  it("says so when it can't take back a save that landed on a newer commit", async () => {
+    const fake = fakeGitLab({ project: "parish/web/site", files: FILES });
+    let theirs = false;
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (!theirs && init?.method === "POST" && url.pathname.endsWith("/repository/commits")) {
+        theirs = true;
+        fake.commit([{ path: "content/permissions.json", content: "{}" }], "Theirs");
+      }
+      if (url.pathname.endsWith("/revert")) {
+        return new Response(JSON.stringify({ message: "Sorry, we cannot revert this commit automatically." }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return fake.fetch(input, init);
+    };
+    const host = gitlab({
+      project: "parish/web/site",
+      fetch,
+      storage: { local: memoryStorage(), session: memoryStorage() },
+      location: fakeLocation("https://parish.example/admin/"),
+    });
+    const backend = await host.signInWithToken("test-token", false);
+    const start = await backend.revision();
+    const saving = backend.write([{ path: "content/site.json", content: "mine" }], {
+      message: "Mine\n\nMore",
+      expectedRevision: start,
+    });
+    await expect(saving).rejects.toThrow(/"Mine" was saved on top of someone else's newer change/);
+    await expect(saving).rejects.toBeInstanceOf(PartlyPublishedError);
+    // The commit the branch kept, so a full-stack site's server can tell the site it's published.
+    const kept = fake.repo.head();
+    expect(fake.repo.commits.get(kept)?.message).toBe("Mine\n\nMore");
+    await expect(saving).rejects.toMatchObject({ revision: kept });
+    await expect(saving).rejects.not.toBeInstanceOf(ConflictError);
   });
 
   it("saves on top of changes to other files", async () => {

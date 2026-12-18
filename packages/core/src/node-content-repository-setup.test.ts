@@ -315,6 +315,16 @@ describe("planSite with the content in a repository of its own", () => {
     );
 
     const gitlab = await plan("cloudflare-pages", "content", "gitlab");
+    for (const [git, files] of [
+      ["github", github],
+      ["gitlab", gitlab],
+    ] as const) {
+      const readme = text(files, "content-repository/README.md");
+      // Drafts are on the content repository's branches, which Cloudflare would otherwise build previews of.
+      expect(readme, git).toContain("set preview branches to None");
+      // And the code's token reaches every build of the content, which the README says before it's added.
+      expect(readme, git).toContain("GOODFELLOW_CODE_TOKEN variable, which every build of the content has");
+    }
     const content = parse(text(gitlab, "content-repository/.gitlab-ci.yml"));
     expect(Object.keys(content)).toEqual(["rebuild"]);
     expect(content.rebuild.rules).toEqual([

@@ -15,7 +15,12 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   only touched other files, and throws `ConflictError` when they touched the same ones, or when the host can't list
   everything that changed (`changedPaths()` throws past GitHub's 300 files and GitLab's 1,000, rather than give a list
   missing some). Backends must throw `ConflictError` when the branch has moved (GitHub: `expectedHeadOid`; GitLab: a
-  branch check plus each file's `last_commit_id`).
+  branch check plus each file's `last_commit_id`, and a revert of the commit where its parent isn't `expectedRevision`
+  or can't be read, as when someone else's commit lands between the check and the commit, which leaves the commit and
+  its revert, made by the token's account, in the history, and the commit on the branch for that moment, which can start
+  a deploy; Bitbucket: `parents`). Where GitLab won't revert it, the save throws `PartlyPublishedError` with the
+  commit's `revision`, and the full-stack API calls `onPublish` for it; where GitLab reverts it but its answer is lost,
+  the same happens, which is accepted since it takes both at once and the site's history shows the revert.
 - **Creating sites:** `SetupHost` and `SetupAccount` in `@goodfellow-cms/core` (`setup-host.ts`), implemented by
   `githubSetup()` and `gitlabSetup()`, create a site's repository on `main` with every file in one first commit, and
   turn on Pages. Their sign-in keeps tokens in memory only, since they're needed once. Problems they can name throw
@@ -124,11 +129,15 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   the prepare job wrote that one and ran nothing after) and pushes over SSH with a deploy key (`DEPLOY_KEY_TITLE`),
   checking GitLab's host key against `KNOWN_HOSTS_VARIABLE` where the project has it, whose private half is
   `DEPLOY_KEY_VARIABLE`, masked, protected and scoped to `PUBLISH_ENVIRONMENT`, so only that job has it, running git and
-  Node.js under `env -i` so a pipeline's variables can't change them; the prepare job hands over files only
-  (`PUBLISH_PATCH`, `BUILD_DECISION`), never a dotenv report, whose variables would reach the publish job. The pages job
-  (`gitlabPagesJob()`) builds, writing the lockfile itself where the publish job couldn't publish it
-  (`gitlabLockfileScript({ build: true })`), as builds did before, or publishes the live files again where nothing
-  changed or the branch moved (`GITLAB_BRANCH_MOVED`), since the publish starts a pipeline of its own;
+  Node.js under `env -i`, with a home folder of its own and no git hooks (`core.hooksPath` through `GIT_CONFIG_COUNT`,
+  so the lockfile's commit has none either, and the SSH command's paths quoted), from a fresh clone (`GIT_STRATEGY:
+  clone`), so neither a pipeline's variables nor a folder another job used can change them, apart from
+  `npm_config_legacy_peer_deps`, which it passes on so the lockfile is written and checked as the site's npm settings
+  ask, and which can only leave peer dependencies out of the lockfile, and let its check accept that; the prepare job
+  hands over files only (`PUBLISH_PATCH`, `BUILD_DECISION`), never a dotenv report, whose variables would reach the
+  publish job. The pages job (`gitlabPagesJob()`) builds, writing the lockfile itself where the publish job couldn't
+  publish it (`gitlabLockfileScript({ build: true })`), as builds did before, or publishes the live files again where
+  nothing changed or the branch moved (`GITLAB_BRANCH_MOVED`), since the publish starts a pipeline of its own;
   `gitlabPagesPipelineJobs()` is all three as the starters have them, which a test checks. Cloudflare and Netlify sites
   run the same jobs (`gitlabHookDecision()`, `gitlabHookUnpublished()`, which calls the deploy hook from the publish job
   where nothing was published), as does a content repository's code project. A backend's optional `updates`
