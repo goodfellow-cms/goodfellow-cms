@@ -171,6 +171,37 @@ CodeRabbit, and Claude's review workflow. See [AGENTS.md](../AGENTS.md) for the 
   pull request once, from the list, and stops after ten minutes rather than holding its group. It isn't a required
   check. Its findings are claims to check, like CodeRabbit's.
 
+## Review rounds
+
+CodeRabbit reviews one push an hour for each pull request author in this repository. It's a rolling allowance that
+counts pushes, not commits, and each `@coderabbitai review` uses it too, so every extra round costs about an hour. A
+first review's findings are usually spread across many files and fixed in one round; long reviews come from one fix that
+is patched again and again, each patch adding a new mechanism with failures of its own for the next review to find.
+These rules keep that from happening.
+
+- **Scope is fixed once review starts.** Add no unrelated change to a pull request in review: no dependency update,
+  other fix, or merge of another branch (merging `master` to keep up is fine). Each one is new code for the next review
+  and can cost a round of its own. Open another pull request instead.
+- **Stop patching after the second mechanism.** If fixing a finding needs a second new mechanism on top of the first (a
+  lock and then its renewal, a marker and then recovery when writing it fails), stop. Look for a design that removes
+  the whole class of failure, such as state that becomes useless instead of state that has to be cleaned up, or move
+  that fix to a pull request of its own so it doesn't hold up the rest. A problem that the pull request itself
+  introduces can wait for a later one only if the next rule would let you accept it: otherwise fix it here, or take out
+  the change that brought it.
+- **Fix by severity, not by likelihood.** Security and privacy findings, and ones that lose or corrupt data, get a real
+  fix however unlikely they are. For other functionality, a finding that needs two independent failures at once or an
+  unusual delay (a full browser storage and an aborted transaction, a response slower than a lock's lifetime) can be
+  accepted instead: say what happens and why it's accepted in a comment by the code (and the docs, if users could see
+  it), reply in the thread, and resolve it. A finding outside the diff has no thread, so that comment by the code is
+  its whole answer. CodeRabbit's "Major" or "Critical" label alone doesn't make a finding a security one, nor does
+  "Minor" make it safe to accept.
+- **Check that each test catches its bug.** A test that "fails before the fix" can fail for the wrong reason, or not
+  reach the fixed code at all. Undo the fix and confirm the test fails at the step the fix changed, not earlier in a
+  mock or setup; avoid wall-clock timing (use fake timers).
+- **One push per round.** Answer every finding, nitpicks and outside-the-diff ones included, then push the round's fixes
+  together. CodeRabbit pauses its automatic reviews after a number of reviewed pushes
+  (`reviews.auto_review.auto_pause_after_reviewed_commits`); `@coderabbitai review` asks again.
+
 ## Local setup and conventions
 
 - **Installing pnpm and workspace packages:** get pnpm with `npm install -g pnpm@12`. Any pnpm from 11 on switches to
