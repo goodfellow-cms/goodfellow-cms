@@ -85,7 +85,10 @@ export interface AppApiOptions {
     /** Sends an editor's request on to `service`, at `path` of its API. */
     forward(request: Request, service: string, path: string): Promise<Response>;
   };
-  /** Told about failures the admin panel only hears about as "something went wrong". Defaults to `console.error`. */
+  /**
+   * Told about failures the admin panel only hears about as "something went wrong". Defaults to `console.error`.
+   * Anything it throws is ignored, so the editor still gets their answer.
+   */
   onError?: (error: unknown) => void;
   /**
    * Called after each publish through this API, before the admin panel hears
@@ -320,7 +323,13 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
  */
 export function appApi(options: AppApiOptions): (request: Request, endpoint: string) => Promise<Response> {
   const kept = new Map<string, Promise<GitBackend>>();
-  const onError = options.onError ?? ((error: unknown) => console.error(error));
+  const report = options.onError ?? ((error: unknown) => console.error(error));
+  // Reporting a failure never takes the place of the editor's answer, such as to check the site's history.
+  const onError = (error: unknown) => {
+    try {
+      report(error);
+    } catch {}
+  };
   const codeReview = options.codeChanges !== "publish" && !options.git.contentOnly;
 
   /** A backend reading `revision`, kept for the next request, since a browser loading the site asks for many files. */

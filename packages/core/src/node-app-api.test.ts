@@ -576,6 +576,44 @@ describe("appApi", () => {
     expect(published).toHaveLength(1);
   });
 
+  it("still says to check the site's history when the site's hook and its reporting fail", async () => {
+    const repo = new FakeRepo(FILES);
+    const server = fakeServerGit(repo);
+    const api = appApi({
+      git: {
+        revision: server.git.revision,
+        at: async (revision, author) => ({
+          ...(await server.git.at(revision, author)),
+          write: async () => {
+            throw new PartlyPublishedError("Kept on the branch.", "c".repeat(40));
+          },
+        }),
+      },
+      authorize: () => ALICE,
+      signIn: "/sign-in",
+      signOut: "/sign-out",
+      onError: () => {
+        throw new Error("The log couldn't be written.");
+      },
+      onPublish: async () => {
+        throw new Error("The cache couldn't be reached.");
+      },
+    });
+    const response = await api(
+      new Request("https://parish.example/api/goodfellow/write", {
+        method: "POST",
+        headers: { [APP_API_HEADER]: "1", "sec-fetch-site": "same-origin", "content-type": "application/json" },
+        body: JSON.stringify({
+          changes: [{ path: "content/pages/about.json", content: "{}" }],
+          message: "Known",
+          expectedRevision: repo.head(),
+        }),
+      }),
+      "write",
+    );
+    expect(await response.json()).toEqual({ error: "partly-published" });
+  });
+
   it("publishes only on top of the live branch, whatever revision the browser names", async () => {
     // As GitHub does: a commit that follows on from the branch moves it, so a parent ahead of it, such as a commit
     // waiting for review, would be published with the save.
