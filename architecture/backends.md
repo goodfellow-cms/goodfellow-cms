@@ -131,11 +131,13 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   `DEPLOY_KEY_VARIABLE`, masked, protected and scoped to `PUBLISH_ENVIRONMENT`, so only that job has it, running git and
   Node.js under `env -i`, with a home folder of its own and no git hooks (`core.hooksPath` through `GIT_CONFIG_COUNT`,
   so the lockfile's commit has none either, and the SSH command's paths quoted), from a fresh clone (`GIT_STRATEGY:
-  clone`), so neither a pipeline's variables nor a folder another job used can change them; the prepare job hands over
-  files only (`PUBLISH_PATCH`, `BUILD_DECISION`), never a dotenv report, whose variables would reach the publish job.
-  The pages job (`gitlabPagesJob()`) builds, writing the lockfile itself where the publish job couldn't publish it
-  (`gitlabLockfileScript({ build: true })`), as builds did before, or publishes the live files again where nothing
-  changed or the branch moved (`GITLAB_BRANCH_MOVED`), since the publish starts a pipeline of its own;
+  clone`), so neither a pipeline's variables nor a folder another job used can change them, apart from
+  `npm_config_legacy_peer_deps`, which it passes on so the lockfile is written and checked as the site's npm settings
+  ask, and which can only leave peer dependencies out of the lockfile, and let its check accept that; the prepare job
+  hands over files only (`PUBLISH_PATCH`, `BUILD_DECISION`), never a dotenv report, whose variables would reach the
+  publish job. The pages job (`gitlabPagesJob()`) builds, writing the lockfile itself where the publish job couldn't
+  publish it (`gitlabLockfileScript({ build: true })`), as builds did before, or publishes the live files again where
+  nothing changed or the branch moved (`GITLAB_BRANCH_MOVED`), since the publish starts a pipeline of its own;
   `gitlabPagesPipelineJobs()` is all three as the starters have them, which a test checks. Cloudflare and Netlify sites
   run the same jobs (`gitlabHookDecision()`, `gitlabHookUnpublished()`, which calls the deploy hook from the publish job
   where nothing was published), as does a content repository's code project. A backend's optional `updates`
