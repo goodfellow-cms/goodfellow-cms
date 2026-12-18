@@ -590,6 +590,10 @@ export class GitLabBackend implements GitBackend {
         body: { branch: this.branch },
       });
     } catch (error) {
+      // Where GitLab made the revert but its answer was lost, this still says the save was kept, and a full-stack
+      // site's `onPublish` hears of it. That's accepted: it takes the revert landing and its answer being lost at
+      // once, and the editor, told to check the site's history, finds the revert there; telling which commit a lost
+      // revert made would mean searching the history for it.
       const summary = message.split("\n")[0];
       throw new PartlyPublishedError(
         `"${summary}" was saved on top of someone else's newer change, and GitLab wouldn't revert it (${

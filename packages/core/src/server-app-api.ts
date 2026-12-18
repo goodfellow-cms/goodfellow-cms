@@ -502,7 +502,11 @@ export function appApi(options: AppApiOptions): (request: Request, endpoint: str
         written = await backend.write(changes, { message, expectedRevision });
       } catch (error) {
         // A save the branch kept, though it couldn't be taken back, is published all the same: the site hears it
-        // before the editor hears to check the site's history.
+        // before the editor hears to check the site's history. One the backend took back, as GitLab does with a
+        // save that lands on a newer commit, is a conflict, and `onPublish` isn't told: a page that rendered in the
+        // moment the branch had it shows it until it's rendered again. That's accepted, since it takes another
+        // commit in the moment before this one and a page rendering in the moment after, and a hook for a save that
+        // wasn't published would tell integrations it was.
         if (error instanceof PartlyPublishedError && error.revision) await published(error.revision);
         throw error;
       }

@@ -162,6 +162,8 @@ export const { GET, POST } = goodfellowApi({
 
 Use it to tell another system, or to refresh pages your app caches itself. The site still rebuilds as usual, which is when visitors see the change, unless its pages render from the repository (below). The publish has already happened when it's called, so if it fails, the failure goes to `onError` and the editor still sees "Published."
 
+On GitLab, a save that lands on top of someone else's change made in the moment after the site was checked is taken back, so it isn't published and `onPublish` isn't called, though a page that rendered in that moment shows it until it renders again. One GitLab won't take back stays published, so `onPublish` is called for it while the editor is asked to check the site's history; rarely, where GitLab takes it back but its answer doesn't arrive, that happens for one it did take back, and the site's history shows it was.
+
 ## Publishing without a rebuild
 
 A full-stack site can render its pages from the repository as it is now, rather than from the files it was built with, so a publish shows without building the site again. Give `goodfellowPages()` a `source`, such as `repositorySource()` from `@goodfellow-cms/core`, which asks the host for the live branch's newest revision each time and reads each revision's content once, and keep rendered pages in your host's cache until a publish says they changed:

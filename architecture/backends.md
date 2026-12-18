@@ -18,7 +18,9 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   branch check plus each file's `last_commit_id`, and a revert of the commit where its parent isn't `expectedRevision`
   or can't be read, as when someone else's commit lands between the check and the commit, which leaves the commit and
   its revert, made by the token's account, in the history, and the commit on the branch for that moment, which can start
-  a deploy; Bitbucket: `parents`).
+  a deploy; Bitbucket: `parents`). Where GitLab won't revert it, the save throws `PartlyPublishedError` with the
+  commit's `revision`, and the full-stack API calls `onPublish` for it; where GitLab reverts it but its answer is lost,
+  the same happens, which is accepted since it takes both at once and the site's history shows the revert.
 - **Creating sites:** `SetupHost` and `SetupAccount` in `@goodfellow-cms/core` (`setup-host.ts`), implemented by
   `githubSetup()` and `gitlabSetup()`, create a site's repository on `main` with every file in one first commit, and
   turn on Pages. Their sign-in keeps tokens in memory only, since they're needed once. Problems they can name throw
