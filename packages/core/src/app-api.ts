@@ -13,6 +13,7 @@ import {
   UPDATES_FILE,
 } from "./content/paths.js";
 import type { GitUser } from "./git.js";
+import { trimChars } from "./trim.js";
 
 /**
  * The header every request from the admin panel carries. Browsers send custom
@@ -71,11 +72,39 @@ export type AppSession =
     };
 
 /**
+ * A path as Windows and macOS may read it where the repository is checked out there, to compare with the paths
+ * Goodfellow writes, which are all lowercase ASCII: letter case aside, including letters that only fold to one such as
+ * `ſ` and `ı`, compatibility forms as one, characters macOS passes over (such as U+200C) left out, and each folder's
+ * and file's stream after a `:` and trailing dots and spaces left out, which Windows drops. So `content/CODE/head.html`,
+ * `content/ſtyles/custom.css`, `content/code./head.html` and `content/site.json::$DATA` all name the owners' files they
+ * read as.
+ */
+export function pathKey(path: string): string {
+  return path
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .normalize("NFKC")
+    .toUpperCase()
+    .toLowerCase()
+    .split("/")
+    .map((part) => {
+      const colon = part.indexOf(":");
+      return trimChars(colon < 0 ? part : part.slice(0, colon), ". ", { start: false });
+    })
+    .join("/");
+}
+
+/** A short name Windows gives a long one, such as `CONTEN~1` for `content`, which may be any folder's or file's. */
+const SHORT_NAME = /^[^.~]{1,6}~\d+(\.[^.]{0,3})?$/;
+
+/**
  * Files only owners may change: Site Settings, redirects and updates, editors'
  * permissions, custom CSS and code, collections' settings and templates, the
- * admin panel's text, and installed blocks' code.
+ * admin panel's text, and installed blocks' code, and any path with a part that
+ * may be a short name for another, since it may name one of those.
  */
-export function isSettingsPath(path: string): boolean {
+export function isSettingsPath(written: string): boolean {
+  const path = pathKey(written);
+  if (path.split("/").some((part) => SHORT_NAME.test(part))) return true;
   if (path === SITE_FILE || path === REDIRECTS_FILE || path === UPDATES_FILE || path === PERMISSIONS_FILE) return true;
   if (path.startsWith(`${CONTENT_DIR}/styles/`) || path.startsWith(`${CONTENT_DIR}/code/`)) return true;
   // The admin panel's words, which every editor reads.

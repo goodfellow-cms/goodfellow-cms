@@ -8,6 +8,7 @@
  * lost that the receiving site can show.
  */
 
+import { isSettingsPath, pathKey } from "./app-api.js";
 import { mediaFileChange } from "./content/changes.js";
 import type { Collection } from "./content/collections.js";
 import { mediaDetailsOf } from "./content/credits.js";
@@ -310,6 +311,8 @@ export type SiteImportNote =
   | { kind: "collection-differs"; collections: string[] }
   /** Media files left out, too large to copy. */
   | { kind: "uncopied"; files: string[] }
+  /** Files named as Goodfellow's in other letters or spellings, as another system wrote them, left out. */
+  | { kind: "other-spelling"; files: string[] }
   /** Media the export's storage keeps, which isn't in it: content links to where it's kept. */
   | { kind: "stored-media"; count: number; merged: boolean }
   /** The export's other languages, added to the site so its pages in them load. */
@@ -534,7 +537,10 @@ export async function planSiteImport(
     own !== undefined &&
     own.plugin === storage.plugin &&
     trimChars(own.url, "/", { start: false }) === trimChars(storage.url, "/", { start: false });
-  const never = new Set<string>(NEVER_IMPORTED);
+  // Letter case aside, since a repository checked out on Windows or macOS reads `content/Permissions.json` as
+  // `content/permissions.json`.
+  const neverImported = new Set<string>(NEVER_IMPORTED);
+  const never = { has: (path: string) => neverImported.has(pathKey(path)) };
   const read = (path: string): string | undefined => {
     if (!exported.has(path) || never.has(path)) return undefined;
     const text = files.read(path);
@@ -654,6 +660,14 @@ export async function planSiteImport(
     if (await write(page.file, text)) summary.pages += 1;
   }
 
+  // A site's item that the export has only in another spelling (`pathKey()`), such as
+  // `content/Collections/news/a.json`, stays rather than neither copy, where the resulting site still loads.
+  const exportedKeys = new Map<string, string[]>();
+  for (const path of exported) exportedKeys.set(pathKey(path), [...(exportedKeys.get(pathKey(path)) ?? []), path]);
+  const spelledOtherwise = (file: string) => (exportedKeys.get(pathKey(file)) ?? []).some((path) => path !== file);
+  /** Files kept only because the export has them in another spelling; true when dropping one counts in `removed`. */
+  const retained = new Map<string, boolean>();
+
   // Collections and their items.
   const differing: string[] = [];
   for (const collection of from.collections) {
@@ -693,7 +707,14 @@ export async function planSiteImport(
       // Taken whole: the site's items the export doesn't have go, as do ones it keeps in another format.
       if (existing && !replace) {
         const kept = new Set(collection.entries.map((entry) => entry.file));
-        for (const entry of existing.entries) if (!kept.has(entry.file)) remove(entry.file);
+        for (const entry of existing.entries) {
+          if (kept.has(entry.file)) continue;
+          if (spelledOtherwise(entry.file)) {
+            retained.set(entry.file, false);
+            continue;
+          }
+          remove(entry.file);
+        }
       }
       continue;
     }
@@ -908,7 +929,7 @@ export async function planSiteImport(
   }
 
   // Anything else the export has in its content folder.
-  const known = (path: string) =>
+  const handled = (path: string) =>
     path === SITE_FILE ||
     path === MENUS_FILE ||
     path === REDIRECTS_FILE ||
@@ -919,19 +940,98 @@ export async function planSiteImport(
     path.startsWith(`${SYNCED_BLOCKS_DIR}/`) ||
     path.startsWith(`${CONTENT_DIR}/layout/`) ||
     settingsFiles.includes(path);
+  // Owners' settings come only with them, above. A file named as one handled above in another spelling, such as
+  // `content/Collections/news/a.json`, is that file where the repository is checked out on Windows or macOS
+  // (`pathKey()`), so it isn't brought in as a file of its own, and the notes list it.
+  const otherSpelling: string[] = [];
+  const known = (path: string) => {
+    // An owners' file or one never imported, in another spelling, is left out like the rest.
+    const settings = isSettingsPath(path) && !handled(path);
+    if (settings || (never.has(path) && pathKey(path) !== path)) {
+      otherSpelling.push(path);
+      return true;
+    }
+    if (pathKey(path) !== path && handled(pathKey(path))) {
+      otherSpelling.push(path);
+      return true;
+    }
+    if (handled(path) || isSettingsPath(path)) return true;
+    if (!handled(pathKey(path))) return false;
+    otherSpelling.push(path);
+    return true;
+  };
   for (const path of [...exported].filter((file) => file.startsWith(`${CONTENT_DIR}/`) && !known(file))) {
     if (!replace && siteFiles.has(path)) continue;
     const text = read(path);
     if (text !== undefined) await write(path, text);
   }
 
-  // Replacing: what the export doesn't have goes.
+  // Replacing: what the export doesn't have goes, apart from a file it has in another spelling, left out above, so the
+  // site keeps its own copy rather than neither.
   if (replace) {
+    const otherKeys = new Set(otherSpelling.map(pathKey));
     for (const path of site.files) {
       if (!TRANSFER_FOLDERS.some((folder) => path.startsWith(`${folder}/`))) continue;
       if (never.has(path) || protect.has(path) || out.has(path) || exported.has(path)) continue;
+      if (otherKeys.has(pathKey(path))) {
+        retained.set(path, true);
+        continue;
+      }
       remove(path);
       summary.removed += 1;
+    }
+  }
+
+  // Any file kept only because the export had it in another spelling must still leave a loadable site.
+  if (retained.size > 0) {
+    const siteCache = new Map<string, Promise<string | undefined>>();
+    const readSite = (path: string) => {
+      let text = siteCache.get(path);
+      if (!text) {
+        text = site.read(path);
+        siteCache.set(path, text);
+      }
+      return text;
+    };
+    const loads = async (dropped: Set<string>) => {
+      const filesAfter: string[] = [];
+      for (const path of siteFiles) {
+        if (dropped.has(path)) continue;
+        const change = out.get(path);
+        if (change && "delete" in change) continue;
+        filesAfter.push(path);
+      }
+      for (const [path, change] of out) {
+        if (!("delete" in change) && !siteFiles.has(path)) filesAfter.push(path);
+      }
+      const afterSource: ContentSource = {
+        read: async (path) => {
+          if (dropped.has(path)) return undefined;
+          const change = out.get(path);
+          if (change) return "content" in change ? change.content : undefined;
+          return siteFiles.has(path) ? readSite(path) : undefined;
+        },
+        list: async (dir) => filesAfter.filter((path) => path.startsWith(`${dir}/`)),
+      };
+      try {
+        await loadSiteContent(afterSource);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (!(await loads(new Set()))) {
+      const rank = (path: string) => (path === SITE_FILE ? 0 : path.endsWith("/_collection.json") ? 1 : 2);
+      const ordered = [...retained.entries()].sort(([a], [b]) => rank(a) - rank(b));
+      const dropped = new Set(ordered.map(([path]) => path));
+      for (const [path] of ordered) {
+        dropped.delete(path);
+        if (!(await loads(dropped))) dropped.add(path);
+      }
+      for (const path of dropped) {
+        remove(path);
+        if (retained.get(path)) summary.removed += 1;
+      }
     }
   }
 
@@ -954,6 +1054,7 @@ export async function planSiteImport(
   if (taken.length > 0) notes.push({ kind: "taken", items: taken });
   if (differing.length > 0) notes.push({ kind: "collection-differs", collections: differing });
   if (notCopied.length > 0) notes.push({ kind: "uncopied", files: notCopied });
+  if (otherSpelling.length > 0) notes.push({ kind: "other-spelling", files: otherSpelling.sort() });
   try {
     const text = files.read(INSTALLED_PLUGINS_FILE);
     const plugins = text === undefined ? [] : Object.keys((JSON.parse(text) as { plugins?: object }).plugins ?? {});

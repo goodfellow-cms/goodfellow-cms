@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
+import { movePageChanges } from "./changes.js";
 import { ContentError } from "./errors.js";
 import { loadSiteContent } from "./load.js";
+import { REDIRECTS_FILE } from "./paths.js";
 import {
   findRedirect,
   redirectFiles,
   redirectFrom,
   redirectOutputFile,
   redirectProblems,
+  redirectsFollowMoves,
   redirectTarget,
   storedRedirects,
 } from "./redirects.js";
 import { siteSettingsSchema } from "./schemas.js";
+import { serializeContent } from "./serialize.js";
+import type { FileChange } from "./store.js";
 
 const settings = siteSettingsSchema.parse({
   version: 1,
@@ -225,5 +230,128 @@ describe("loading redirects", () => {
         message: 'has a redirect from "/" to "/new" that is from the home page, which can\'t be redirected.',
       },
     ]);
+  });
+});
+
+describe("redirectsFollowMoves", () => {
+  const file = (redirects: Array<{ from: string; to: string }>, message?: string) =>
+    serializeContent({ version: 1, redirects, ...(message !== undefined && { message }) });
+  const page = serializeContent({ version: 1, data: { root: { props: { title: "A page" } }, content: [] } });
+  const site = {
+    "content/pages/about.json": page,
+    "content/pages/contact.json": page,
+    "content/pages/news.json": page,
+    [REDIRECTS_FILE]: file([{ from: "/old", to: "/about#team" }], "Moved to {page}. "),
+  };
+  // The draft's changes once its pages move, as move_page writes them.
+  async function moving(files: Record<string, string>, moves: Array<[from: string, to: string, redirect?: boolean]>) {
+    const draft: Record<string, string> = { ...files };
+    for (const [from, to, redirect = true] of moves) {
+      const content = await loadSiteContent(source(draft));
+      const moved = content.pages.find((candidate) => candidate.path === from);
+      if (!moved) throw new Error(`No page at ${from}`);
+      for (const change of movePageChanges(content, moved, to, { redirect })) {
+        if ("delete" in change) delete draft[change.path];
+        else if ("content" in change) draft[change.path] = change.content;
+      }
+    }
+    return Object.keys({ ...files, ...draft })
+      .filter((path) => files[path] !== draft[path])
+      .map((path): FileChange => (path in draft ? { path, content: draft[path] ?? "" } : { path, delete: true }));
+  }
+  const redirectsIn = (changes: FileChange[]) => {
+    const change = changes.find(({ path }) => path === REDIRECTS_FILE);
+    return change && "content" in change ? change.content : undefined;
+  };
+  const follows = (files: Record<string, string>, after: string | undefined, changes: FileChange[]) =>
+    redirectsFollowMoves(files[REDIRECTS_FILE], after, changes, async (path) => path in files);
+  // The changes with the redirects file as given.
+  const withRedirects = (changes: FileChange[], redirects: string) => [
+    ...changes.filter(({ path }) => path !== REDIRECTS_FILE),
+    { path: REDIRECTS_FILE, content: redirects },
+  ];
+
+  it("takes the redirects page moves write, however many there are", async () => {
+    for (const moves of [
+      [["/about", "/about-us"]],
+      // Moved twice: a redirect from each address it had, and the one to it goes to where it is now.
+      [
+        ["/about", "/about-us"],
+        ["/about-us", "/team"],
+      ],
+      [
+        ["/about", "/about-us"],
+        ["/news", "/stories"],
+      ],
+      // Without a redirect from the old address, the one that went there still follows the page.
+      [["/about", "/about-us", false]],
+    ] as Array<Array<[string, string, boolean?]>>) {
+      const changes = await moving(site, moves);
+      expect(await follows(site, redirectsIn(changes), changes)).toBe(true);
+    }
+    // With no file before.
+    const { [REDIRECTS_FILE]: _none, ...bare } = site;
+    const changes = await moving(bare, [["/about", "/about-us"]]);
+    expect(await follows(bare, redirectsIn(changes), changes)).toBe(true);
+  });
+
+  it("refuses redirects no move writes", async () => {
+    const changes = await moving(site, [
+      ["/about", "/about-us"],
+      ["/news", "/stories"],
+    ]);
+    const moved = (redirects: Array<{ from: string; to: string }>) =>
+      follows(site, file(redirects, "Moved to {page}."), withRedirects(changes, file(redirects, "Moved to {page}.")));
+    const old = { from: "/old", to: "/about-us#team" };
+    const about = { from: "/about", to: "/about-us" };
+    const news = { from: "/news", to: "/stories" };
+    const fine = [old, about, news];
+    expect(await moved(fine)).toBe(true);
+    // Swapped between the moved pages, or keeping less of where it went.
+    expect(await moved([old, { from: "/about", to: "/stories" }, { from: "/news", to: "/about-us" }])).toBe(false);
+    expect(await moved([{ from: "/old", to: "/stories" }, about, news])).toBe(false);
+    expect(await moved([{ from: "/old", to: "/about-us#staff" }, about, news])).toBe(false);
+    // To another website, from a page the site keeps, or to a page that was there already.
+    expect(await moved([old, { from: "/about", to: "https://example.com/" }, news])).toBe(false);
+    expect(await moved([...fine, { from: "/contact", to: "/about-us" }])).toBe(false);
+    expect(await moved([old, { from: "/about", to: "/contact" }, news])).toBe(false);
+    // Taking one away, or the whole file.
+    expect(await moved([about, news])).toBe(false);
+    expect(await follows(site, undefined, withRedirects(changes, ""))).toBe(false);
+    // Another message, or one that isn't the file.
+    expect(await follows(site, file(fine, "Gone to {page}"), changes)).toBe(false);
+    expect(await follows(site, "not JSON", changes)).toBe(false);
+  });
+
+  it("refuses a redirect from an address a folder's page has on the site", async () => {
+    const folders = { ...site, "content/pages/events/index.json": page };
+    const changes = await moving(folders, [["/about", "/about-us"]]);
+    const redirects = [...JSON.parse(redirectsIn(changes) ?? "{}").redirects, { from: "/events", to: "/about-us" }];
+    const after = file(redirects, "Moved to {page}. ");
+    expect(await follows(folders, after, withRedirects(changes, after))).toBe(false);
+    expect(await follows(site, after, withRedirects(changes, after))).toBe(true);
+  });
+
+  it("takes the redirect a move writes for a page the draft made", async () => {
+    const made = { ...site, "content/pages/fresh.json": page };
+    // The site never had it, so the draft neither adds nor deletes its first file.
+    const changes = (await moving(made, [["/fresh", "/final"]])).filter(
+      ({ path }) => path !== "content/pages/fresh.json",
+    );
+    expect(redirectsIn(changes)).toContain("/fresh");
+    expect(await follows(site, redirectsIn(changes), changes)).toBe(true);
+  });
+
+  it("refuses redirects for pages the draft only deletes or changes", async () => {
+    const changes: FileChange[] = [
+      { path: "content/pages/news.json", delete: true },
+      { path: "content/pages/contact.json", content: page },
+    ];
+    const after = file([...JSON.parse(site[REDIRECTS_FILE]).redirects, { from: "/news", to: "/contact" }]);
+    expect(await follows(site, after, changes)).toBe(false);
+    // A page file whose name is no page's address, beside a move.
+    const moved = await moving(site, [["/about", "/about-us"]]);
+    const named = [...moved, { path: "content/pages/Draft Notes.json", content: page }];
+    expect(await follows(site, redirectsIn(moved), named)).toBe(false);
   });
 });

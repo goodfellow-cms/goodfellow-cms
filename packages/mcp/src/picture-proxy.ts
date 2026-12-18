@@ -3,9 +3,11 @@
  * stays out of reach however the page asks: the browser's routes see only the first request, never a redirect, and
  * a host name checked by its spelling can resolve to a private address. The proxy resolves each host itself, refuses
  * one that resolves to this computer or a private network, and connects to the address it checked, so a name can't
- * resolve to another between the check and the connection. The site's own address is the one exception, since a
- * development server's is on this computer: it's resolved once, as the proxy starts, and always reached there, so its
- * name can't be pointed somewhere else afterwards. What it asks the site for over plain http is checked as the
+ * resolve to another between the check and the connection. The site's own address is resolved once, as the proxy
+ * starts, and always reached there, so its name can't be pointed somewhere else afterwards. It may be on this
+ * computer only where it's written as this computer's own address, such as a development server's `localhost`, and
+ * then every address it resolves to must be this computer's, and never on a private network, since the site's address
+ * can come from its content, which editors change. What it asks the site for over plain http is checked as the
  * browser's routes check the first request (`mayLoad`), since a redirect there keeps its method.
  */
 import type { LookupAddress, LookupOneOptions } from "node:dns";
@@ -13,7 +15,8 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { createServer, request as httpRequest, type IncomingHttpHeaders } from "node:http";
 import { type AddressInfo, connect, isIP, type LookupFunction, type Socket } from "node:net";
 import { pipeline } from "node:stream";
-import { isPrivateHost } from "@goodfellow-cms/core";
+import { isLoopbackHost, isPrivateHost } from "@goodfellow-cms/core";
+import { ToolError } from "./content.js";
 
 /** Every address a host name resolves to. */
 export type Lookup = (host: string) => Promise<string[]>;
@@ -114,6 +117,20 @@ export async function pictureProxy(site: URL, options: PictureProxyOptions = {})
   const siteAddresses = isIP(siteHost)
     ? [siteHost]
     : await (options.until === undefined ? asked : within(asked, options.until - Date.now()));
+  // A site on this computer is written as its address, and leads nowhere else; any other leads nowhere private.
+  const allowed = isLoopbackHost(site.hostname)
+    ? (address: string) => isLoopbackHost(asHost(address))
+    : (address: string) => !isPrivateHost(asHost(address));
+  if (!siteAddresses.every(allowed)) {
+    if (isLoopbackHost(site.hostname)) {
+      throw new ToolError(
+        `There's no picture: ${site.hostname} is a name for this computer, but it leads to an address that isn't this computer's. Picture the site at localhost or 127.0.0.1 instead.`,
+      );
+    }
+    throw new ToolError(
+      `There's no picture: ${site.hostname} leads to this computer or a private network, which pictures never show. A site on this computer can be pictured at a localhost address, such as its development server's.`,
+    );
+  }
   // Every connection, the browser's and the proxy's own, so closing ends them all.
   const sockets = new Set<Socket>();
   const keep = (socket: Socket) => {

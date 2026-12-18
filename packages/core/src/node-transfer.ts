@@ -242,6 +242,8 @@ function noteLine(note: SiteImportNote): string {
       return `This site's ${list(note.collections)} has other fields, so the export's items in it are left out. Import with --take export to replace it with the export's.`;
     case "uncopied":
       return `Left out, since they aren't safe to show on the site: ${list(note.files)}.`;
+    case "other-spelling":
+      return `Left out, since their names spell one of Goodfellow's content folders or files another way, such as in other capital letters, which some computers read as the same name: ${list(note.files)}.`;
     case "stored-media":
       return note.merged
         ? `${plural(note.count, "media file")} the export's storage keeps are listed in this site's storage, which is the same.`
