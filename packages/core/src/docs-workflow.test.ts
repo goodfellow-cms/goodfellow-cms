@@ -1,11 +1,13 @@
-import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 const ROOT = join(import.meta.dirname, "../../..");
 
-type Step = { uses?: string; run?: string; with?: Record<string, unknown> };
+type Step = { name?: string; uses?: string; run?: string; with?: Record<string, unknown> };
 type Workflow = {
   permissions?: Record<string, string>;
   jobs: Record<string, { secrets?: unknown; uses?: string; steps?: Step[]; permissions?: Record<string, string> }>;
@@ -22,11 +24,113 @@ async function workflow(name: string): Promise<Workflow> {
  * installs, is that it names none.
  */
 describe("the docs workflow", () => {
-  it("names no secret in the job that runs the docs' code", async () => {
-    const build = (await workflow("docs.yml")).jobs.build;
-    expect(build).toBeDefined();
-    expect(JSON.stringify(build)).not.toMatch(/secrets\s*\./);
-    expect(build?.secrets).toBeUndefined();
+  it("names no secret in the jobs that run the docs' code and the demo's", async () => {
+    const { jobs } = await workflow("docs.yml");
+    for (const name of ["build", "demo"]) {
+      expect(jobs[name], name).toBeDefined();
+      expect(JSON.stringify(jobs[name]), name).not.toMatch(/secrets\s*\./);
+      expect(jobs[name]?.secrets, name).toBeUndefined();
+    }
+  });
+
+  it("builds the demo, which installs packages with no lockfile, apart from what else it deploys", async () => {
+    const { jobs } = await workflow("docs.yml");
+    const runs = (name: string) => (jobs[name]?.steps ?? []).map((step) => step.run ?? "").join("\n");
+    expect(runs("build")).not.toMatch(/demo\.mjs|screenshots\.mjs/);
+    expect(runs("demo")).toMatch(/scripts\/demo\.mjs/);
+    // The deploy job adds only the demo's folder and the screenshots, as pictures, from what the demo job left.
+    const add = (jobs.deploy?.steps ?? []).find((step) => step.name === "Add the demo and the screenshots")?.run ?? "";
+    expect(add).toContain("--name docs-demo");
+    const folder = await mkdtemp(join(tmpdir(), "docs-demo-"));
+    try {
+      // gh as the step uses it, handing over a folder made here as the demo job's artifact.
+      await mkdir(join(folder, "bin"));
+      await writeFile(
+        join(folder, "bin/gh"),
+        '#!/usr/bin/env bash\nwhile [ "$1" != --dir ]; do shift; done\ncp -R "$MADE" "$2"\n',
+        { mode: 0o755 },
+      );
+      const deploy = async (files: Record<string, string | Buffer>, demo = "true", downloads = true) => {
+        await rm(join(folder, "made"), { recursive: true, force: true });
+        await rm(join(folder, "runner"), { recursive: true, force: true });
+        for (const [path, text] of Object.entries(files)) {
+          await mkdir(join(folder, "made", path, ".."), { recursive: true });
+          await writeFile(join(folder, "made", path), text);
+        }
+        await mkdir(join(folder, "runner/docs"), { recursive: true });
+        await writeFile(join(folder, "runner/docs/goodfellow.mcpb"), "the extension");
+        const run = spawnSync("bash", ["-eo", "pipefail", "-c", add], {
+          env: {
+            ...process.env,
+            PATH: `${join(folder, "bin")}:${process.env.PATH}`,
+            MADE: downloads ? join(folder, "made") : join(folder, "missing"),
+            RUNNER_TEMP: join(folder, "runner"),
+            DEMO: demo,
+          },
+          encoding: "utf8",
+        });
+        const read = (path: string) => readFile(join(folder, "runner/docs", path), "utf8").catch(() => null);
+        return { ok: run.status === 0, demo: await read("demo/index.html"), mcpb: await read("goodfellow.mcpb") };
+      };
+      const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      expect(await deploy({ "demo/index.html": "demo", "screenshots/admin.png": png })).toEqual({
+        ok: true,
+        demo: "demo",
+        mcpb: "the extension",
+      });
+      for (const extra of ["goodfellow.mcpb", "index.html", "screenshots/page.html", "screenshots/x/a.png"]) {
+        const checked = await deploy({ "demo/index.html": "demo", [extra]: "changed" });
+        expect(checked, extra).toMatchObject({ ok: false, mcpb: "the extension" });
+      }
+      // A file named as a picture that isn't one.
+      expect(await deploy({ "demo/index.html": "demo", "screenshots/admin.png": "<html>" })).toMatchObject({
+        ok: false,
+      });
+      // A release with no demo adds none; one with a demo that can't be downloaded stops rather than deploying without.
+      expect(await deploy({}, "")).toEqual({ ok: true, demo: null, mcpb: "the extension" });
+      expect(await deploy({}, "true", false)).toMatchObject({ ok: false });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("uploads the demo's folders as folders, with no links, and only a release with no demo may leave none", async () => {
+    const { jobs } = await workflow("docs.yml");
+    const steps = jobs.demo?.steps ?? [];
+    const check = steps.find((step) => step.name === "Check what it made")?.run ?? "";
+    const upload = steps.find((step) => step.uses?.startsWith("actions/upload-artifact"));
+    // An error where this release has a demo.
+    expect(upload?.with?.["if-no-files-found"]).toMatch(/steps\.made\.outputs\.demo == 'true' && 'error'/);
+    const folder = await mkdtemp(join(tmpdir(), "docs-demo-job-"));
+    try {
+      const made = async (files: string[], link = false) => {
+        const docs = join(folder, String(Math.random()).slice(2));
+        await mkdir(join(docs, "scripts"), { recursive: true });
+        await writeFile(join(docs, "scripts/demo.mjs"), "");
+        for (const path of files) {
+          await mkdir(join(docs, path, ".."), { recursive: true });
+          await writeFile(join(docs, path), "x");
+        }
+        if (link) await symlink("/etc/hostname", join(docs, "dist/demo/x"));
+        const output = join(docs, "output");
+        const run = spawnSync("bash", ["-eo", "pipefail", "-c", check], {
+          cwd: docs,
+          env: { ...process.env, GITHUB_OUTPUT: output },
+          encoding: "utf8",
+        });
+        const exists = async (path: string) => (await stat(join(docs, path)).catch(() => null))?.isDirectory() ?? false;
+        return {
+          ok: run.status === 0,
+          output: await readFile(output, "utf8").catch(() => ""),
+          folders: [await exists("dist/demo"), await exists("dist/screenshots")],
+        };
+      };
+      // Only one of the two folders: the other is made, so the artifact's root stays dist/.
+      expect(await made(["dist/demo/index.html"])).toEqual({ ok: true, output: "demo=true\n", folders: [true, true] });
+      expect(await made(["dist/demo/index.html"], true)).toMatchObject({ ok: false });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
   });
 
   it("is the only workflow the release passes every secret to", async () => {
@@ -77,6 +181,57 @@ describe("CI's and the docs' checkouts", () => {
           expect(step.with?.["persist-credentials"], `${name} ${job}`).toBe(false);
         }
       }
+    }
+  });
+});
+
+describe("what's released and deployed", () => {
+  it("deploys the docs only from commits on master, releases' tags included", async () => {
+    const steps = (await workflow("docs.yml")).jobs.check?.steps ?? [];
+    const script = steps.find((step) => step.name === "Find the version to build")?.run;
+    expect(script).toBeDefined();
+    const folder = await mkdtemp(join(tmpdir(), "docs-version-"));
+    try {
+      const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+      const git = (...args: string[]) => {
+        const run = spawnSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", ...args], {
+          cwd: folder,
+          env,
+          encoding: "utf8",
+        });
+        if (run.status !== 0) throw new Error(run.stderr);
+        return run.stdout.trim();
+      };
+      git("init", "--quiet", "--initial-branch=master");
+      // The Sponsors list the step reads from master, as the repository has it.
+      await mkdir(join(folder, ".github"));
+      await writeFile(join(folder, ".github/sponsors.json"), "[]\n");
+      git("add", "--all");
+      git("commit", "--quiet", "--message", "Release");
+      git("tag", "v1.0.0");
+      git("commit", "--quiet", "--allow-empty", "--message", "Docs fix");
+      git("update-ref", "refs/remotes/origin/master", "HEAD");
+      git("checkout", "--quiet", "-b", "other");
+      git("commit", "--quiet", "--allow-empty", "--message", "Unreviewed");
+      git("tag", "v9.9.9");
+      git("update-ref", "refs/remotes/origin/other", "HEAD");
+      git("checkout", "--quiet", "master");
+      const version = async (ref: string) => {
+        const output = join(folder, ".output");
+        await writeFile(output, "");
+        const run = spawnSync("bash", ["-eo", "pipefail", "-c", script ?? ""], {
+          cwd: folder,
+          env: { ...env, REF: ref, LIVE: "", GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: join(folder, ".summary") },
+          encoding: "utf8",
+        });
+        return run.status === 0 ? /^commit=(.+)$/m.exec(await readFile(output, "utf8"))?.[1] : `refused: ${run.stdout}`;
+      };
+      expect(await version("master")).toBe(git("rev-parse", "master"));
+      expect(await version("v1.0.0")).toBe(git("rev-parse", "v1.0.0^{commit}"));
+      expect(await version("other")).toMatch(/^refused: .*isn't on master/);
+      expect(await version("v9.9.9")).toMatch(/^refused: .*isn't on master/);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
     }
   });
 });

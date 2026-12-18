@@ -42,6 +42,7 @@ import {
   taskRequestProblem,
   visibilityChanges,
 } from "./index.js";
+import { boundedText } from "./server-bounded-text.js";
 import { unsafeMediaChanges } from "./svg-check.js";
 
 /**
@@ -298,16 +299,17 @@ async function refusedChanges(
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) throw new BadRequest("Send JSON.");
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) throw new BadRequest("That's too large.");
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw new BadRequest("That's too large.");
+  // Read a piece at a time and stopped once it's more than the limit, whatever its Content-Length says.
+  const text = await boundedText(request, MAX_BODY_BYTES);
+  if (text === undefined) throw new BadRequest("That's too large.");
+  let body: unknown;
   try {
-    const body = JSON.parse(text) as unknown;
-    if (typeof body !== "object" || body === null) throw new BadRequest("Send an object.");
-    return body as Record<string, unknown>;
+    body = JSON.parse(text);
   } catch {
     throw new BadRequest("That isn't JSON.");
   }
+  if (typeof body !== "object" || body === null || Array.isArray(body)) throw new BadRequest("Send an object.");
+  return body as Record<string, unknown>;
 }
 
 /**

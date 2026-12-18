@@ -121,7 +121,16 @@ describe("the Deploy to Cloudflare copy's update", async () => {
     expect(update.provenanceProblem(changed, integrity)).toBe("its provenance's signature doesn't verify");
     // Signed by Sigstore, but for another repository's workflow.
     expect(update.provenanceProblem(fixture("sigstore-tuf-5.0.0-attestations.json"), integrity)).toBe(
-      "its provenance wasn't signed by Goodfellow's release workflow",
+      "its provenance wasn't signed by Goodfellow's release workflow on master",
+    );
+    // Goodfellow's own release workflow, run on another branch, as anyone who can push one can: a certificate naming
+    // it (made for this test, and signed by no one Sigstore knows) is refused for its branch before anything else.
+    const pem = readFileSync(new URL("../test/fixtures/branch-release-certificate.pem", import.meta.url), "utf8");
+    const rawBytes = Buffer.from(pem.replace(/-----[A-Z ]+-----|\s/g, ""), "base64").toString("base64");
+    const branch = structuredClone(ours);
+    branch.attestations[0].bundle.verificationMaterial = { certificate: { rawBytes } };
+    expect(update.provenanceProblem(branch, integrity)).toBe(
+      "its provenance wasn't signed by Goodfellow's release workflow on master",
     );
     // A certificate that doesn't lead up to Sigstore's own authority.
     const root = update.FULCIO_CHAIN.slice(update.FULCIO_CHAIN.lastIndexOf("-----BEGIN"));

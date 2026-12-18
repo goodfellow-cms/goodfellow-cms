@@ -1338,6 +1338,7 @@ export {
   provenanceSourceSchema,
   readProvenanceSource,
   SLSA_PROVENANCE,
+  sameRef,
   sameSource,
 } from "./provenance.js";
 export {

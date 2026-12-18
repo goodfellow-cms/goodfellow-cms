@@ -20,6 +20,8 @@ export interface FakeThemeRelease {
   repository?: string;
   /** The workflow its provenance says built it: `.github/workflows/release.yml` if left out. */
   workflow?: string;
+  /** The git ref its provenance says it was built from: `refs/heads/main` if left out. */
+  ref?: string;
   /** The repository its provenance says built it, where that isn't `repository`. */
   builtBy?: string;
   /** Its attestation's signature doesn't match what it says, as `fakeVerifier()` finds. */
@@ -169,6 +171,7 @@ function fakeNpm(options: { packages: (FakeTheme & { keywords: string[] })[]; no
     if (!theme || !release?.provenance) return json({ error: "Not found" }, 404);
     const repository = release.builtBy ?? release.repository ?? `https://github.com/example/${name}`;
     const workflow = release.workflow ?? ".github/workflows/release.yml";
+    const ref = release.ref ?? "refs/heads/main";
     const statement = {
       _type: "https://in-toto.io/Statement/v1",
       subject: [
@@ -178,7 +181,7 @@ function fakeNpm(options: { packages: (FakeTheme & { keywords: string[] })[]; no
       predicate: {
         buildDefinition: {
           buildType: "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
-          externalParameters: { workflow: { ref: "refs/heads/main", repository, path: workflow } },
+          externalParameters: { workflow: { ref, repository, path: workflow } },
         },
       },
     };
@@ -190,7 +193,7 @@ function fakeNpm(options: { packages: (FakeTheme & { keywords: string[] })[]; no
           bundle: {
             mediaType: "application/vnd.dev.sigstore.bundle.v0.3+json",
             // Made up: fakeVerifier() reads who signed it here, and checks the signature is the payload.
-            verificationMaterial: { fakeIdentity: `${repository}/${workflow}@refs/heads/main` },
+            verificationMaterial: { fakeIdentity: `${repository}/${workflow}@${ref}` },
             dsseEnvelope: {
               payload,
               payloadType: "application/vnd.in-toto+json",
