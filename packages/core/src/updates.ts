@@ -299,10 +299,15 @@ type Parts = [number, number, number];
  */
 export const UPDATE_AGE_DAYS = 2;
 
-/** Where Goodfellow's packages are built, which automatic updates check each release's provenance against. */
+/**
+ * Where Goodfellow's packages are built, which automatic updates check each
+ * release's provenance against: the release workflow, run on master, the only
+ * branch it releases from.
+ */
 export const GOODFELLOW_RELEASE_SOURCE: ProvenanceSource = {
   repository: "https://github.com/goodfellow-cms/goodfellow-cms",
   workflow: ".github/workflows/release.yml",
+  ref: "refs/heads/master",
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;

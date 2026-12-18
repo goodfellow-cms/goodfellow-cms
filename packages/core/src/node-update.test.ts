@@ -846,6 +846,21 @@ describe("goodfellow update", () => {
     expect(lines.join("\n")).toContain(
       "goodfellow 0.4.2 was built by .github/workflows/release.yml in https://github.com/someone/fork",
     );
+    // Goodfellow's own release workflow, run on a branch other than master, as anyone who can push one can.
+    const branch: ReleaseVerifier = async (name) =>
+      name === "goodfellow"
+        ? {
+            ok: true,
+            source: { ...GOODFELLOW_RELEASE_SOURCE, ref: "refs/heads/other" },
+            published: "2026-10-01T12:00:00.000Z",
+          }
+        : verifyRelease(name, "0.4.2");
+    lines.length = 0;
+    expect(await update({ ...options, to: "automatic", verifyRelease: branch })).toMatchObject({
+      state: "failed",
+      step: "provenance",
+    });
+    expect(lines.join("\n")).toContain("from refs/heads/other, not by Goodfellow's release workflow on master");
     const unsigned: ReleaseVerifier = async (name, version) => ({
       ok: false,
       problem: "no-provenance",

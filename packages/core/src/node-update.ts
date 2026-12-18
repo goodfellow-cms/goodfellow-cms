@@ -9,7 +9,7 @@ import type { FileChange } from "./content/store.js";
 import { commandToRun } from "./node-command.js";
 import { type VerifiedRelease, verifiedSource } from "./node-provenance.js";
 import { RELEASE_AGE_DAYS } from "./npm-packages.js";
-import { sameSource } from "./provenance.js";
+import { type ProvenanceSource, sameSource } from "./provenance.js";
 import {
   type FetchJson,
   GOODFELLOW_REGISTRY,
@@ -178,6 +178,11 @@ async function goodfellowPackagesAt(names: string[], version: string, fetchJson:
   return [...found].sort();
 }
 
+/** Where a release says it was built, in words. */
+function builtBy(source: ProvenanceSource): string {
+  return `${source.workflow} in ${source.repository}${source.ref ? ` from ${source.ref}` : ""}`;
+}
+
 /**
  * What's wrong with each Goodfellow package's release `version`, in words:
  * provenance that's missing, doesn't verify, or names anything but
@@ -190,7 +195,7 @@ async function unverifiedReleases(names: string[], version: string, verify: Rele
       if (!release.ok) return release.message;
       return sameSource(release.source, GOODFELLOW_RELEASE_SOURCE)
         ? undefined
-        : `${name} ${version} was built by ${release.source.workflow} in ${release.source.repository}, not by Goodfellow's release workflow.`;
+        : `${name} ${version} was built by ${builtBy(release.source)}, not by Goodfellow's release workflow on master.`;
     }),
   );
   return problems.filter((problem): problem is string => problem !== undefined);
@@ -245,7 +250,7 @@ async function unverifiedInstalls(locked: LockedPackage[], verify: ReleaseVerifi
       if (!release.ok) return [release.message];
       if (!sameSource(release.source, GOODFELLOW_RELEASE_SOURCE)) {
         return [
-          `${name} ${version} was built by ${release.source.workflow} in ${release.source.repository}, not by Goodfellow's release workflow.`,
+          `${name} ${version} was built by ${builtBy(release.source)}, not by Goodfellow's release workflow on master.`,
         ];
       }
       return typeof integrity === "string" && integrity === release.integrity

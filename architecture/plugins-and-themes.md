@@ -105,20 +105,24 @@ for repo-wide rules.
 - **Early updates:** an owner may install an update of a plugin or theme the site has before it's `RELEASE_AGE_DAYS` old
   only where the release installed and the new one were built by the same repository and workflow file, by their
   provenance (`mayInstallEarly()` in core's `provenance.ts`, DOM-free, which reads attestations without checking them,
-  `readProvenanceSource()`, `provenanceAttestation()`, `sameSource()`); never a first install, never by version number,
-  never by itself. Install records keep `provenance` (where the release was built) and `early` (`earlyInstallSchema`:
-  the release it updates, the repository, and workflow), on `installedPluginSchema` and `themeRecordSchema`; sites that
-  installed a release before keep reading its provenance from npm. Enforcement is where the site is built, never the
-  browser: `node-provenance.ts` in `@goodfellow-cms/core/node` verifies Sigstore bundles with `sigstore` (loaded only
-  there, `sigstoreVerifier()`, with the workflow's certificate identity, `signerIdentity()`, GitHub's and GitLab.com's,
-  and the statement's subject digest against npm's `integrity`, `verifiedSource()`), `checkEarlyInstall()` checks both
-  releases; `writeEarlyLockfile()` (the `goodfellow-early` bin of `@goodfellow-cms/core`, which lockfile jobs run with
-  `EARLY_COMMAND`, `npm exec` at the release of core the site names, never from its own packages, when `EARLY_CHECK`
-  finds an early record) writes the lockfile with the rest at three days old and each early plugin with `--before` its
-  own publish time, failing loudly and changing nothing otherwise; the starters' build jobs don't run after the lockfile
-  job failed. Themes have no lockfile, so `goodfellow build` and `goodfellow-next finish` run `checkEarlyTheme()`, which
-  reads the release before from git's history, and stops a build whose checkout is too shallow to have it while the
-  release is still young. `appApi()` checks early installs in `write` and `review` (`earlyInstallsIn()` in core's
+  `readProvenanceSource()`, `provenanceAttestation()`, `sameSource()`), and from the same branch, or tags of the same
+  form (`sameRef()`), which the admin panel checks too, with the ref the install record keeps
+  (`provenanceSourceSchema`); never a first install, never by version number, never by itself. Install records keep
+  `provenance` (where the release was built) and `early` (`earlyInstallSchema`: the release it updates, the repository,
+  and workflow), on `installedPluginSchema` and `themeRecordSchema`; sites that installed a release before keep reading
+  its provenance from npm. Enforcement is where the site is built, never the browser: `node-provenance.ts` in
+  `@goodfellow-cms/core/node` verifies Sigstore bundles with `sigstore` (loaded only there, `sigstoreVerifier()`, with
+  the workflow's certificate identity, `signerIdentity()`, GitHub's and GitLab.com's, and the statement's subject digest
+  against npm's `integrity`, `verifiedSource()`), `checkEarlyInstall()` checks both releases; `writeEarlyLockfile()`
+  (the `goodfellow-early` bin of `@goodfellow-cms/core`, which lockfile jobs run with `EARLY_COMMAND`, `npm exec` at the
+  release of core the site names, never from its own packages, when `EARLY_CHECK` finds an early record) writes the
+  lockfile with the rest at three days old and each early plugin with `--before` its own publish time, then checks that
+  every other release those installs added is three days old too (`youngReleases()`, from npm's `time`, for releases
+  from npm's registry that aren't in a package's own tarball, `lockedReleases()`), failing loudly, with the lockfile put
+  back, where one isn't or the registry can't say; the starters' build jobs don't run after the lockfile job failed.
+  Themes have no lockfile, so `goodfellow build` and `goodfellow-next finish` run `checkEarlyTheme()`, which reads the
+  release before from git's history, and stops a build whose checkout is too shallow to have it while the release is
+  still young. `appApi()` checks early installs in `write` and `review` (`earlyInstallsIn()` in core's
   `early-installs.ts`, then `AppApiOptions.provenance`, an `EarlyInstallCheck` such as `nodeProvenance()`, which
   `goodfellowApi({ provenance })` passes on), owners only, answering `early-refused` with reasons, or
   `early-unavailable` without a check, since Sigstore needs Node; the session's `earlyInstalls`

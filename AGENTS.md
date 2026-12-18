@@ -152,8 +152,7 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
 
 - **Agent docs and line length:** wrap prose in `AGENTS.md` and `architecture/*.md` at 120 characters (excluding tables,
   code blocks, and the Turborepo block). Keep root `AGENTS.md` ≤ 16 KB, each nested `AGENTS.md` ≤ 8 KB, and any
-  root-to-nested chain ≤ 24 KB (`packages/core/src/agent-docs.test.ts` enforces limits, wrapping, and links). Put deep
-  notes in `architecture/*.md`.
+  root-to-nested chain ≤ 24 KB (`packages/core/src/agent-docs.test.ts` enforces limits, wrapping, and links).
 - **Programs and long text:** spawn commands via `commandToRun()` or `npmCommand()` (never `shell: true` with an arg
   list), normalize globs with `slashes()`, avoid polynomial regexes on long text (`slow-patterns.test.ts`), and escape
   inline script values (`jsString()`, `scriptString()`, `scriptValue()`) instead of raw `JSON.stringify()`.
@@ -164,21 +163,21 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
   external text alone.
 - **Actions:** pin this repo's workflow actions to commit SHAs with version comments. Sites' workflows use GitHub's own
   actions by major tag (`actions/checkout@v5`) and no third-party actions (`site-actions.test.ts`).
-- **Changesets:** any change to a published package needs one (`pnpm changeset`); see [RELEASING.md](RELEASING.md) and
-  [architecture/tooling-and-ci.md](architecture/tooling-and-ci.md).
-- **Pull request size:** keep PRs to at most 100 files (CodeRabbit's free-plan limit). Split larger changes into
-  self-contained PRs that pass CI with their own changeset.
-- **Review before pushing:** CodeRabbit reviews at most one push per hour per repository. Before every push (including
-  review fixes), review the whole diff and fix each problem's whole class: alternate encodings/spellings, other routes
-  or renderers, concurrent races (prefer DB guarantees over check-then-write), timing leaks, and new surface opened by
-  the fix. Give each code fix a test that fails before the fix, read full check output, and document accepted trade-offs
-  in comments and docs.
+- **Changesets:** any change to a published package needs one (`pnpm changeset`); see [RELEASING.md](RELEASING.md).
+- **Pull request size:** at most 100 files (CodeRabbit's limit); split larger ones into self-contained PRs that pass CI
+  with their own changeset.
+- **Review before pushing:** before every push, review the whole diff and fix each problem's whole class (or accept it
+  per Review rounds): alternate encodings/spellings, other routes or renderers, concurrent races (prefer DB guarantees
+  over check-then-write), timing leaks, and new surface opened by the fix. Give each code fix a test that fails at the
+  fixed step with the fix undone; read full check output.
+- **[Review rounds](architecture/tooling-and-ci.md#review-rounds):** CodeRabbit reviews one push an hour per author, so
+  add nothing unrelated, rethink fixes needing a second mechanism, and accept only unlikely findings outside security,
+  privacy, and data loss.
 - **The name:** use **Goodfellow CMS** where search engines and registries look (docs site name/home page, README first
   line, npm descriptions, Desktop extension, structured data); use **Goodfellow** everywhere else.
 - **Docs and forms:** keep `README.md` and `CONTRIBUTING.md` short, add new subsystems to `.github/ISSUE_TEMPLATE/`'s
-  bug form ("Where is the problem?"), update `docs/content/collections/docs/` for user-visible changes, and search docs,
-  `README.md`, `AGENTS.md` files, `architecture/`, and package READMEs for stale mentions or promises ("will", "yet",
-  "planned").
+  bug form ("Where is the problem?"), update `docs/content/collections/docs/` for user-visible changes, and search all
+  docs and READMEs (`AGENTS.md` and `architecture/` too) for stale mentions or promises ("will", "yet", "planned").
 
 ## Terminology
 
