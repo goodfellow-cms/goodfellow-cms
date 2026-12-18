@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, expect as baseExpect } from "@playwright/test";
 import { nextSite, resetNextContent } from "../scripts/site.mjs";
-import { editor, expectSandboxed, tailwindScans } from "./helpers.js";
+import { editor, expectSandboxed, shown, tailwindScans } from "./helpers.js";
 
 // The Next.js template under `next dev`: see playwright.config.ts.
 const BASE = "http://localhost:4403";
@@ -152,7 +152,7 @@ test("publishes from the admin panel to the files on disk", async ({ page }) => 
   await page.getByLabel("Site name").fill("Next site");
   await expect(page.frameLocator(".gfa-preview iframe").getByText("Next site").first()).toBeVisible();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
 
   const settings = JSON.parse(readFileSync(join(nextSite, "content/site.json"), "utf8")) as { title: string };
   expect(settings.title).toBe("Next site");

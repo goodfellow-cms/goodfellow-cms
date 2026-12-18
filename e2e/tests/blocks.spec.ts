@@ -5,7 +5,7 @@ import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { expect as baseExpect, test as baseTest, type Page } from "@playwright/test";
 import { nextSite, resetNextContent, site } from "../scripts/site.mjs";
 import { files, GITHUB_SITE, routeToFake } from "./backends.js";
-import { canvas, editor, test, waitForCode, writeSiteFile } from "./helpers.js";
+import { canvas, editor, shown, test, waitForCode, writeSiteFile } from "./helpers.js";
 
 // Adding a block rebuilds the dev server's modules, so allow for that.
 const expect = baseExpect.configure({ timeout: 30_000 });
@@ -202,7 +202,7 @@ baseTest("adds a block to a site on GitHub in one publish", async ({ page }) => 
   await page.getByRole("button", { name: "Add FAQ" }).click();
   await baseExpect(page.getByRole("region", { name: "Changes to publish" })).toContainText("Add Tabs");
   await publishBlocks(page);
-  await baseExpect(page.getByText("Published. Added blocks will be in the editor")).toBeVisible();
+  await baseExpect(shown(page, "Published. Added blocks will be in the editor")).toBeVisible();
 
   // Both in one save.
   const commit = fake.repo.commitAt(fake.repo.head());

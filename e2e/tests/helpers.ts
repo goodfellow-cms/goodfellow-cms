@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type FrameLocator, type Locator, type Page } from "@playwright/test";
 import { resetContent, site } from "../scripts/site.mjs";
 
 /**
@@ -50,6 +50,20 @@ export function writeSiteFile(path: string, content: string): void {
 
 export function readJson(path: string): Record<string, unknown> {
   return JSON.parse(readSiteFile(path));
+}
+
+/**
+ * Text as it's shown in `scope`. Each admin page and editor frame has one live region that says status messages to
+ * screen readers and holds the last one's words, so a status message's words are on the page twice; this leaves out
+ * the live region's copy.
+ */
+export function shown(scope: Page | FrameLocator | Locator, text: string | RegExp, options?: { exact?: boolean }) {
+  return scope.getByText(text, options).locator("xpath=self::*[not(@data-gfa-live-region)]");
+}
+
+/** The admin panel's status messages in `scope` that can be seen, such as "Published.". */
+export function statusMessages(scope: Page | FrameLocator | Locator) {
+  return scope.locator("[data-gfa-status]:visible");
 }
 
 /** The editor: Puck, the site's config, and its blocks, in the frame sandboxed away from the admin panel's page. */

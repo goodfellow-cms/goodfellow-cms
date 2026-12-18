@@ -18,6 +18,7 @@ import {
 import type { Config } from "@puckeditor/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { pageTitle } from "./changes.js";
 import { mediaUrl } from "./media.js";
 import { createMediaPreviews } from "./media-previews.js";
@@ -47,9 +48,9 @@ export function SiteHistoryScreen() {
         <h1>{t("settings.tab.history")}</h1>
       </div>
       {restored && (
-        <p className="gfa-notice gfa-notice-success" role="status">
+        <StatusMessage className="gfa-notice gfa-notice-success">
           {t("siteHistory.restored", { date: restored })}
-        </p>
+        </StatusMessage>
       )}
       <DownloadCopy />
       {versions ? (
@@ -105,9 +106,9 @@ function DownloadCopy() {
         </Button>
       </p>
       {progress && progress.total > 0 && (
-        <p role="status">
+        <StatusMessage>
           {t("siteHistory.download.working", { done: String(progress.done), total: String(progress.total) })}
-        </p>
+        </StatusMessage>
       )}
       {error !== undefined && <ErrorMessage message={t("siteHistory.download.error")} error={error} />}
     </section>
@@ -144,7 +145,7 @@ function PublishList({ onRestored }: { onRestored: (date: string) => void }) {
   useEffect(load, [load]);
 
   if (error) return <ErrorMessage message={t("siteHistory.error")} error={error} />;
-  if (!list) return <p role="status">{t("versions.loading")}</p>;
+  if (!list) return <StatusMessage>{t("versions.loading")}</StatusMessage>;
   if (list.length === 0) return <p>{t("versions.empty")}</p>;
   const chosen = list.find((version) => version.revision === selected);
 
@@ -349,7 +350,7 @@ function PublishDetail({ version, onRestored }: { version: FileVersion; onRestor
   return (
     <section className="gfa-version-detail" aria-label={t("siteHistory.preview", { date })}>
       <h2 className="gfa-section-title">{t("siteHistory.preview", { date })}</h2>
-      {loaded.status === "loading" && <p role="status">{t("siteHistory.loadingVersion")}</p>}
+      {loaded.status === "loading" && <StatusMessage>{t("siteHistory.loadingVersion")}</StatusMessage>}
       {loaded.status === "failed" && <ErrorMessage message={t(loaded.message)} error={loaded.error} />}
       {loaded.status === "ready" && (
         <>
@@ -396,7 +397,7 @@ function PublishDetail({ version, onRestored }: { version: FileVersion; onRestor
               <PreviewFrame title={t("siteHistory.preview", { date })} show={show} {...(media && { media })} />
             </div>
           ) : (
-            loaded.missing.length === 0 && page && <p role="status">{t("siteHistory.loadingVersion")}</p>
+            loaded.missing.length === 0 && page && <StatusMessage>{t("siteHistory.loadingVersion")}</StatusMessage>
           )}
         </>
       )}

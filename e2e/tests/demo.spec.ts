@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import { builtSites } from "../scripts/site.mjs";
+import { shown } from "./helpers.js";
 
 // A production build of the starter with `demo: true`. Each test has a browser of its own, so it starts afresh.
 const DEMO = `http://localhost:${builtSites.demo.port}`;
@@ -28,7 +29,7 @@ test("opens to anyone without signing in, and keeps their changes in their own b
   await name.fill("Visitor's site");
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(
-    page.getByText("Saved in this browser. The site itself doesn't change in a demo.", { exact: true }),
+    shown(page, "Saved in this browser. The site itself doesn't change in a demo.", { exact: true }),
   ).toBeVisible();
 
   // Still there after reloading, and the live site hasn't changed.
@@ -68,7 +69,7 @@ test("keeps uploads in the browser, and starts over", async ({ page }) => {
   await name.fill("Changed");
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(
-    page.getByText("Saved in this browser. The site itself doesn't change in a demo.", { exact: true }),
+    shown(page, "Saved in this browser. The site itself doesn't change in a demo.", { exact: true }),
   ).toBeVisible();
 
   await page.getByRole("button", { name: "Start over" }).click();

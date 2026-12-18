@@ -1,6 +1,7 @@
 import { type EditorList, type EditorRole, EditorsError, type SiteEditor } from "@goodfellow-cms/core";
 import { useCallback, useEffect, useState } from "react";
 import { useAdmin, useCanChangeSettings } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { OwnerTokenActive, OwnerTokenForm } from "./owner-token.js";
 import { PermissionsSection } from "./permissions-section.js";
 import { type StringKey, useStrings } from "./strings.js";
@@ -82,7 +83,7 @@ function EditorsPanel() {
 
   if (!editors) return null;
   if (error) return <ErrorMessage message={t("editors.error.load")} error={error} />;
-  if (!list) return <p role="status">{t("editors.loading")}</p>;
+  if (!list) return <StatusMessage>{t("editors.loading")}</StatusMessage>;
   const manage = list.manage === "yes";
 
   return (
@@ -92,7 +93,7 @@ function EditorsPanel() {
       {list.manage === "token" && ownerAccess && !ownerAccess.active && <OwnerTokenForm onReady={() => void load()} />}
       {list.manage === "no" && <p className="gfa-hint">{t("editors.onlyOwners")}</p>}
       {!list.editorsCanPublish && (
-        <div className="gfa-notice" role="status">
+        <StatusMessage as="div" className="gfa-notice">
           <p>{t("editors.cantPublish", { host })}</p>
           {manage && editors.letEditorsPublish && (
             <Button
@@ -102,7 +103,7 @@ function EditorsPanel() {
               {t("editors.letPublish")}
             </Button>
           )}
-        </div>
+        </StatusMessage>
       )}
       {problem !== undefined && <ErrorMessage message={t(problemText(problem), { host })} error={problem} />}
 

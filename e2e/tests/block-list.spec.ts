@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { canvas, editor, expect, openPageEditor, publishInEditor, readJson, test } from "./helpers.js";
+import { canvas, editor, expect, openPageEditor, publishInEditor, readJson, shown, test } from "./helpers.js";
 
 /** A group's title in Puck's block list, by the group's key in the config's `categories`. */
 function group(page: Page, key: string) {
@@ -41,7 +41,7 @@ test("finds blocks by other words for them, and adds one found from the search",
   await expect(found.getByTestId("drawer-item:Heading")).toHaveCount(0);
 
   await search(page).fill("nothing like this");
-  await expect(editor(page).getByText("No blocks match.", { exact: false })).toBeVisible();
+  await expect(shown(editor(page), "No blocks match.", { exact: false })).toBeVisible();
   await search(page).press("Escape");
   await expect(group(page, "layout")).toBeVisible();
 
@@ -64,7 +64,7 @@ test("finds blocks by other words for them, and adds one found from the search",
   await expect(canvas(page).locator("[data-puck-component]")).toHaveCount(blocksBefore + 1, { timeout: 10_000 });
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.")).toBeVisible();
+  await expect(shown(page, "Published.")).toBeVisible();
   const saved = readJson("content/pages/about.json") as { data: { content: { type: string }[] } };
   expect(JSON.stringify(saved.data.content).match(/"type":"Section"/g)?.length).toBe(2);
 });

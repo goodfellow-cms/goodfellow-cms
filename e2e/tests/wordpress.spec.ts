@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { fakeWordPress, SAMPLE_WORDPRESS_URL, sampleWordPressExport } from "@goodfellow-cms/core/testing";
 import type { Page } from "@playwright/test";
-import { expect, readJson, readSiteFile, test } from "./helpers.js";
+import { expect, readJson, readSiteFile, shown, statusMessages, test } from "./helpers.js";
 
 /** St. Brendan's WordPress site, at its address, for the admin panel's requests. */
 async function routeToWordPress(page: Page, options: Parameters<typeof fakeWordPress>[0] = {}) {
@@ -23,7 +23,7 @@ async function routeToWordPress(page: Page, options: Parameters<typeof fakeWordP
 async function importAndPublish(page: Page) {
   await page.getByRole("button", { name: "Import", exact: true }).click();
   const checks = page.getByRole("dialog", { name: "Publish anyway?" });
-  const done = page.getByText(/^Imported St\. Brendan/);
+  const done = shown(page, /^Imported St\. Brendan/);
   await expect(checks.or(done)).toBeVisible({ timeout: 30_000 });
   if (await checks.isVisible()) await checks.getByRole("button", { name: "Publish anyway" }).click();
   await expect(done).toBeVisible({ timeout: 30_000 });
@@ -111,7 +111,7 @@ test("downloads the site as a WordPress export file", async ({ page }) => {
   expect(types.filter((type) => type === "post")).toHaveLength(2);
   expect(xml).toContain("<!-- wp:paragraph -->");
 
-  await expect(page.getByRole("status")).toHaveText("Downloaded the export file.");
+  await expect(statusMessages(page)).toHaveText("Downloaded the export file.");
   await expect(page.getByText("Posts: 2")).toBeVisible();
   // The starter has no Site address, so WordPress couldn't copy its media.
   await expect(page.getByText(/The site has no address yet/)).toBeVisible();

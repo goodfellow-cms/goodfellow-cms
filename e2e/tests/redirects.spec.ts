@@ -1,4 +1,4 @@
-import { expect, readJson, readSiteFile, test } from "./helpers.js";
+import { expect, readJson, readSiteFile, shown, test } from "./helpers.js";
 
 test("sets up redirects in Site Settings, which send visitors on from old addresses", async ({ page }) => {
   await page.goto("/admin#/settings/redirects");
@@ -24,7 +24,7 @@ test("sets up redirects in Site Settings, which send visitors on from old addres
   ).toBeVisible();
   await page.getByRole("button", { name: "Remove" }).nth(1).click();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
 
   expect(readJson("content/redirects.json")).toEqual({
     version: 1,
@@ -49,6 +49,6 @@ test("sets up redirects in Site Settings, which send visitors on from old addres
   await page.goto("/admin#/settings/redirects");
   await page.getByRole("button", { name: "Remove" }).click();
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(() => readSiteFile("content/redirects.json")).toThrow();
 });

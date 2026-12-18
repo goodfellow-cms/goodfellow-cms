@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { site } from "../scripts/site.mjs";
-import { expect, readJson, readSiteFile, test, writeSiteFile } from "./helpers.js";
+import { expect, readJson, readSiteFile, shown, test, writeSiteFile } from "./helpers.js";
 
 // A site that asks visitors before loading other sites' content: the notice, a held-back YouTube player, and the
 // site's own code, under `goodfellow dev`.
@@ -147,7 +147,7 @@ test("sets how long answers last, and what the site's code is for, in Site Setti
   );
   await expect(page.getByLabel("Choice for advertising")).toHaveCount(0);
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(JSON.parse(readSiteFile("content/site.json")).consent).toMatchObject({
     days: 90,
     code: { head: "needed", body: "statistics" },

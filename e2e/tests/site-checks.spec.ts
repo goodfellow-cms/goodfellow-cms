@@ -1,4 +1,15 @@
-import { canvas, expect, field, openPageEditor, publishInEditor, readJson, readSiteFile, test } from "./helpers";
+import {
+  canvas,
+  expect,
+  field,
+  openPageEditor,
+  publishInEditor,
+  readJson,
+  readSiteFile,
+  shown,
+  statusMessages,
+  test,
+} from "./helpers";
 
 test("stops a publish that would leave links to a page that's gone", async ({ page }) => {
   await page.goto("/admin");
@@ -20,7 +31,7 @@ test("stops a publish that would leave links to a page that's gone", async ({ pa
 
 test("shows colors that are hard to read as they're chosen, and publishes them if asked to", async ({ page }) => {
   await page.goto("/admin#/settings/theme");
-  const note = page.getByRole("status").filter({ hasText: "hard to read" });
+  const note = statusMessages(page).filter({ hasText: "hard to read" });
   await expect(note).toHaveCount(0);
 
   await page.getByRole("textbox", { name: "Main color", exact: true }).fill("#ffcc00");
@@ -33,7 +44,7 @@ test("shows colors that are hard to read as they're chosen, and publishes them i
   const dialog = page.getByRole("dialog", { name: "Publish anyway?" });
   await expect(dialog).toContainText("hard to read");
   await dialog.getByRole("button", { name: "Publish anyway" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/site.json")).toMatchObject({
     theme: { colors: { primary: "#ffcc00", primaryForeground: "#ffffff" } },
   });
@@ -53,14 +64,14 @@ test("warns about what a publish brings to a page as it shows, such as an image 
     'The page "About us" has an image, placeholder.svg, with no description for people who can\'t see it.',
   );
   await dialog.getByRole("button", { name: "Publish anyway" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readSiteFile("content/pages/about.json")).toContain('"alt": ""');
 
   // Published anyway, it isn't asked about again when the page next changes.
   await canvas(page).getByRole("heading", { name: "About us" }).click();
   await field(page, "text").fill("About our parish");
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Publish anyway?" })).toHaveCount(0);
   expect(readSiteFile("content/pages/about.json")).toContain('"text": "About our parish"');
 });

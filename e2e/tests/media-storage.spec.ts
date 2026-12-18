@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { site } from "../scripts/site.mjs";
-import { expect, readJson, test } from "./helpers";
+import { expect, readJson, shown, test } from "./helpers";
 
 /**
  * Media kept by a plugin outside the site's own files, through the Keeper
@@ -71,8 +71,8 @@ test("keeps media in a plugin's storage, and moves the site's own media there an
 
   // Uploads are signed by the plugin's task, go to the storage, and the site lists them.
   await upload.setInputFiles({ name: "Sermon.mp4", mimeType: "video/mp4", buffer: Buffer.from("video") });
-  await expect(page.getByText("Uploading to Keeper… This takes about a minute.")).toBeVisible();
-  await expect(page.getByText("Uploaded.")).toBeVisible({ timeout: 15_000 });
+  await expect(shown(page, "Uploading to Keeper… This takes about a minute.")).toBeVisible();
+  await expect(shown(page, "Uploaded.")).toBeVisible({ timeout: 15_000 });
   expect(stored.get("media/sermon.mp4")?.body.toString()).toBe("video");
   expect((readJson("content/media-storage.json").files as Record<string, unknown>)["/media/sermon.mp4"]).toEqual({
     size: 5,
@@ -85,7 +85,7 @@ test("keeps media in a plugin's storage, and moves the site's own media there an
   // The starter's own files move to the storage, at the same addresses.
   await page.getByRole("button", { name: "Move 3 files to Keeper" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Move 3 files to Keeper" }).click();
-  await expect(page.getByText("Moved 3 files to Keeper.")).toBeVisible({ timeout: 15_000 });
+  await expect(shown(page, "Moved 3 files to Keeper.")).toBeVisible({ timeout: 15_000 });
   expect(inSite("public/media/logo.svg")).toBe(false);
   expect(stored.has("media/logo.svg")).toBe(true);
   expect(Object.keys(readJson("content/media-storage.json").files as object).sort()).toEqual([
@@ -104,7 +104,7 @@ test("keeps media in a plugin's storage, and moves the site's own media there an
   await page.goto("/admin#/media");
   await page.getByRole("button", { name: "Move back to the site" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Move back to the site" }).click();
-  await expect(page.getByText("Moved 4 files back from Keeper.")).toBeVisible({ timeout: 15_000 });
+  await expect(shown(page, "Moved 4 files back from Keeper.")).toBeVisible({ timeout: 15_000 });
   expect(inSite("public/media/logo.svg")).toBe(true);
   expect(inSite("public/media/sermon.mp4")).toBe(true);
   expect(inSite("content/media-storage.json")).toBe(false);

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
-import { expect, test } from "./helpers.js";
+import { expect, statusMessages, test } from "./helpers.js";
 
 test("downloads the site as a folder of Markdown files, with its media", async ({ page }) => {
   await page.goto("/admin/#/settings/import");
@@ -27,7 +27,7 @@ test("downloads the site as a folder of Markdown files, with its media", async (
   expect(text("about.md")).toMatch(/^---\ntitle: .+\n[\s\S]*permalink: \/about\/\n/);
   expect(text("menus.json")).toContain('"main"');
 
-  await expect(page.getByRole("status").filter({ hasText: "Downloaded the Markdown files." })).toBeVisible();
+  await expect(statusMessages(page).filter({ hasText: "Downloaded the Markdown files." })).toBeVisible();
   await expect(page.getByText(/Media files: 3/)).toBeVisible();
   await expect(
     page.getByText("The header and footer aren't in the files. The menus are, in menus.json."),

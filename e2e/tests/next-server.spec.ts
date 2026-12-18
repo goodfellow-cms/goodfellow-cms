@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import { NEXT_SERVER } from "../scripts/site.mjs";
-import { editor } from "./helpers.js";
+import { editor, shown } from "./helpers.js";
 
 const SITE = `http://localhost:${NEXT_SERVER.port}`;
 const GITHUB = `http://127.0.0.1:${NEXT_SERVER.github}`;
@@ -55,7 +55,7 @@ test("publishes through the site's server, naming the editor as the author", asy
   await heading.click();
   await editor(page).locator('input[name="text"]:visible').fill("About our parish");
   await page.locator(".gfa-editor-header").getByText("Publish", { exact: true }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
 
   const [commit] = await github<Array<{ commit: { message: string; author: { name: string; email?: string } } }>>(
     "/repos/parish/site/commits?path=content/pages/about.json",
@@ -99,7 +99,7 @@ test("leaves Site Settings, blocks, and collections' settings to owners", async 
   await page.goto(`${SITE}/admin/#/settings/general`);
   await page.getByLabel("Site name").fill("St. Joseph's");
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   const [commit] = await github<Array<{ commit: { author: { name: string } } }>>(
     "/repos/parish/site/commits?path=content/site.json",
   );
@@ -123,7 +123,7 @@ test("submits owners' blocks for review, since their code runs on the site's ser
   await expect(page.getByText("adding and removing blocks is submitted for review")).toBeVisible();
   await page.getByRole("button", { name: "Add FAQ" }).click();
   await page.getByRole("button", { name: "Submit for review" }).click();
-  await expect(page.getByText("Submitted for review.")).toBeVisible();
+  await expect(shown(page, "Submitted for review.")).toBeVisible();
   await expect(page.getByRole("link", { name: "See it" })).toHaveAttribute("href", /\/pull\/\d+$/);
 
   const pulls = await github<Array<{ title: string; head: { ref: string } }>>("/repos/parish/site/pulls");

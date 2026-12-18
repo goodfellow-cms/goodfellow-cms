@@ -36,6 +36,7 @@ import {
 } from "@goodfellow-cms/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdmin, useCanChangeSettings, useSiteContent } from "./admin-context.js";
+import { StatusMessage } from "./announce.js";
 import { fetchOutside } from "./outside-fetch.js";
 import { installedSource } from "./plugins-screen.js";
 import { PreviewFrame } from "./preview.js";
@@ -137,11 +138,7 @@ export function ThemesScreen() {
         <h1>{t("settings.tab.themes")}</h1>
       </div>
       <p className="gfa-hint">{t("themes.intro")}</p>
-      {published && (
-        <p className="gfa-notice gfa-notice-success" role="status">
-          {published}
-        </p>
-      )}
+      {published && <StatusMessage className="gfa-notice gfa-notice-success">{published}</StatusMessage>}
       {recordError !== undefined && <ErrorMessage message={t("themes.error.record")} error={recordError} />}
 
       <h2 className="gfa-section-title">{t("themes.installed")}</h2>

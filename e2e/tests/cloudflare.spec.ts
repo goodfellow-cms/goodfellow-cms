@@ -3,7 +3,7 @@ import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { fakeGitLab } from "@goodfellow-cms/gitlab/testing";
 import { expect, type Page, test } from "@playwright/test";
 import { files, GITHUB_SITE, GITLAB_SITE, routeToFake } from "./backends.js";
-import { editor } from "./helpers.js";
+import { editor, shown } from "./helpers.js";
 
 /** The starter as a site Cloudflare Pages, or Workers, builds: its setup files in place of the other hosts', and a video. */
 function cloudflareFiles(git: "github" | "gitlab", workers = false): Record<string, string> {
@@ -33,16 +33,16 @@ async function publishAbout(page: Page) {
   await editor(page).locator(".gf-canvas").first().getByRole("heading", { name: "About us" }).click();
   await editor(page).locator('input[name="text"]:visible').fill("About our parish");
   await page.locator(".gfa-editor-header").getByText("Publish", { exact: true }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
 }
 
 /** What every Cloudflare site's admin panel shows: its way of connecting a domain, and the note on videos. */
 async function expectCloudflareScreens(page: Page, site: string, workers = false) {
   await page.goto(`${site}/admin/#/settings/domain`);
-  const [shown, hidden] = workers
+  const [shownWorker, hidden] = workers
     ? ["On Cloudflare Workers: the domain has to use Cloudflare's nameservers", "On Cloudflare Pages"]
     : ["On Cloudflare Pages: open the site's project", "On Cloudflare Workers"];
-  await expect(page.getByText(shown)).toBeVisible();
+  await expect(page.getByText(shownWorker)).toBeVisible();
   await expect(page.getByText(hidden)).toHaveCount(0);
   await expect(page.getByText("On Vercel")).toHaveCount(0);
 

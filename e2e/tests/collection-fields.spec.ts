@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { canvas, editor, expect, publishInEditor, readJson, test, writeSiteFile } from "./helpers.js";
+import { canvas, editor, expect, publishInEditor, readJson, shown, test, writeSiteFile } from "./helpers.js";
 
 const SETTINGS = "content/collections/news/_collection.json";
 
@@ -53,7 +53,7 @@ test("ticks yes or no and links to other items, which the page shows by their ti
   await expect(canvas(page).getByText("9:00")).toBeVisible();
 
   await publishInEditor(page);
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   expect(readJson("content/collections/news/welcome.json")).toMatchObject({
     fields: { featured: true, related: ["open-house"], schedule: [{ time: "9:00", place: "Hall" }] },
   });
@@ -98,7 +98,7 @@ test("adds a link to items and a repeating group in a collection's settings", as
   await group.locator(".gfa-choices").getByLabel("Label").last().fill("Place");
 
   await page.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("Published.", { exact: true })).toBeVisible();
+  await expect(shown(page, "Published.", { exact: true })).toBeVisible();
   const fields = (readJson(SETTINGS) as { fields: unknown[] }).fields;
   expect(fields.slice(-2)).toEqual([
     { name: "related-stories", label: "Related stories", type: "item", collection: "news", multiple: true },
