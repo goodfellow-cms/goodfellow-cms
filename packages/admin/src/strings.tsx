@@ -2278,6 +2278,7 @@ export const defaultStrings = {
   "updates.last.wentBack": "On {date}, the site went back to Goodfellow {version}.",
   "updates.last.paused": "On {date}, automatic fixes were turned off, so nothing was installed.",
   "updates.last.upToDate": "On {date}, there was nothing new to install.",
+  "updates.last.nextjs": "On {date}, Next.js {version} was installed, the release Goodfellow's Next.js sites use.",
   "updates.last.failed": "On {date}, the update didn't work, so nothing changed and the site stayed as it was.",
   "updates.last.unknown": "An update ran on {date}.",
   "updates.last.details": "See the details on {host}",
@@ -2288,6 +2289,10 @@ export const defaultStrings = {
   "updates.failed.install": "Its packages couldn't be installed. The next night tries again.",
   "updates.failed.blocks": "One of the site's blocks couldn't be updated.",
   "updates.failed.publish": "Someone published at the same time. The next night tries again.",
+  "updates.nextjs.moved": "Next.js went from {from} to {to}, the release Goodfellow's Next.js sites use.",
+  "updates.nextjs.waits":
+    "This site stays on Next.js {from} for now: its setup files are from before updates moved Next.js, so they'd refuse {to}. Once a developer brings them up to date, updates move it by themselves.",
+  "updates.nextjs.later": "Next.js stays at {from} for now. A later night's update moves it to {to}.",
   "updates.kept":
     "Someone changed these files of the site's blocks, so the update left them as they were. A developer can compare them with the new versions:",
   "updates.error.load": "The updates couldn't be checked. Check your connection and try again.",

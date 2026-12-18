@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { findBuildCause } from "./build-problems.js";
@@ -8,6 +8,7 @@ import { CONTENT_REPOSITORY_DIR, INSTALLED_RECORD_FILE, SITE_FILE, UPDATES_FILE 
 import type { FileChange } from "./content/store.js";
 import { commandToRun } from "./node-command.js";
 import { type VerifiedRelease, verifiedSource } from "./node-provenance.js";
+import { RELEASE_AGE_DAYS } from "./npm-packages.js";
 import { type ProvenanceSource, sameSource } from "./provenance.js";
 import {
   type FetchJson,
@@ -28,16 +29,21 @@ import {
   compareReleases,
   GOODFELLOW_RELEASE_SOURCE,
   type LockfileEntry,
+  type NextjsPlan,
   NPM_REGISTRY,
   outdatedOverriddenCopies,
   parseUpdateSettings,
+  planNextjs,
   releaseVersion,
   releaseVersions,
+  SITE_NEXT,
+  setupRefusesNextjs,
   siteVersion,
   UPDATE_AGE_DAYS,
   type UpdateResult,
   updateSettingsFile,
   VERSION_PACKAGE,
+  withNextjs,
   withSiteOverrides,
 } from "./updates.js";
 
@@ -360,6 +366,9 @@ async function updateSite(
   const run = options.run ?? runCommand;
   const log = options.log ?? ((line: string) => console.log(line));
   const env = options.env ?? process.env;
+  // An automatic update installs only what Goodfellow's own release workflow built, as each package's provenance
+  // says, so a release published any other way, such as with a stolen npm token, never reaches sites by itself.
+  const verify: ReleaseVerifier = options.verifyRelease ?? ((name, version) => verifiedSource(name, version));
 
   // Only a file that isn't there is missing: one that can't be read stops the update, rather than being taken as
   // missing and written over, or deleted when the update is undone.
@@ -405,15 +414,43 @@ async function updateSite(
     : `Goodfellow ${from} is up to date.`;
   const siteFiles = options.siteFiles ?? [];
   const current = to ? undefined : await siteFileChanges(siteFiles, from, read);
-  if (!to && current?.changes.length === 0 && !options.blocks) {
+  const rollback = to !== undefined && compareReleases(to, from) < 0;
+  const nextjs = await siteNextjs(from);
+  // What the update says of Next.js where it doesn't move it, and what its result says of it.
+  const nextjsResult: Pick<UpdateResult, "nextjs"> =
+    nextjs.state === "move"
+      ? { nextjs: { from: nextjs.from, to: nextjs.to } }
+      : nextjs.state === "setup"
+        ? { nextjs: { from: nextjs.from, to: nextjs.to, waits: "setup" } }
+        : nextjs.state === "later"
+          ? { nextjs: { from: nextjs.from, to: nextjs.to, waits: "later" } }
+          : {};
+  const logNextjs = () => {
+    if (nextjs.state === "own") {
+      log(`Next.js stays at ${nextjs.from}, which the site chose itself: Goodfellow's Next.js sites use ${nextjs.to}.`);
+    } else if (nextjs.state === "setup") {
+      log(
+        `Next.js stays at ${nextjs.from} for now: this site's setup files check updates with a check from before updates moved Next.js, which would refuse ${nextjs.to}. Once a developer brings them up to date, as "Upgrading an older site" in Goodfellow's docs says, updates move it by themselves.`,
+      );
+    } else if (nextjs.state === "later" && nextjs.why) {
+      log(`Next.js stays at ${nextjs.from} for now, rather than moving to ${nextjs.to}: ${nextjs.why}`);
+    } else if (nextjs.state === "later") {
+      log(
+        `Next.js ${nextjs.to} is installed by a later update: updates that change only Next.js wait until the Goodfellow release the site has installed is ${RELEASE_AGE_DAYS} days old, as the job that publishes them does.`,
+      );
+    }
+  };
+  if (!to && current?.changes.length === 0 && !options.blocks && nextjs.state !== "move") {
     log(upToDate);
     if (current.kept.length > 0) log(keptMessage(current.kept));
-    return { state: "up-to-date", from, ...(current.kept.length > 0 && { kept: current.kept }) };
+    logNextjs();
+    return { state: "up-to-date", from, ...(current.kept.length > 0 && { kept: current.kept }), ...nextjsResult };
   }
-  const rollback = to !== undefined && compareReleases(to, from) < 0;
   log(
     !to
-      ? `${upToDate} Bringing the site's own files up to date for it…`
+      ? current?.changes.length === 0 && !options.blocks && nextjs.state === "move"
+        ? `${upToDate} Moving Next.js from ${nextjs.from} to ${nextjs.to}…`
+        : `${upToDate} Bringing the site's own files up to date for it…`
       : rollback
         ? `Going back from Goodfellow ${from} to ${to}…`
         : `Updating Goodfellow from ${from} to ${to}…`,
@@ -463,6 +500,95 @@ async function updateSite(
    * that needs an item, such as a component two blocks share, gets the same text, the one that's checked.
    */
   const fetchedBlocks = new Map<string, string>();
+
+  /**
+   * What the update does with the site's Next.js (`planNextjs()`): moves it to the release the Goodfellow release it
+   * installs uses, as `@goodfellow-cms/next`'s own `next` there says, or to `SITE_NEXT` where Goodfellow is up to
+   * date; or leaves it where the site's setup files would refuse the move (`setup`), or where only Next.js would
+   * change and npm might not have its release yet for the job that publishes the update (`later`). Going back
+   * leaves Next.js as it is, since an older release would bring back what a newer one fixed. `release` is the
+   * site's Goodfellow release.
+   */
+  async function siteNextjs(
+    release: string,
+  ): Promise<NextjsPlan | { state: "setup" | "later"; from: string; to: string; why?: string }> {
+    const site = JSON.parse(packageText) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    if (rollback || typeof (site.dependencies?.next ?? site.devDependencies?.next) !== "string")
+      return { state: "none" };
+    let version = SITE_NEXT;
+    if (to) {
+      const adapter = (await fetchJson(`${NPM_REGISTRY}/${NEXTJS_ADAPTER}/${to}`).catch(() => undefined)) as
+        | { devDependencies?: Record<string, unknown> }
+        | undefined;
+      const released = adapter?.devDependencies?.next;
+      if (typeof released === "string" && releaseVersion(released) === released) version = released;
+      // An older Next.js than the new release's is still one Goodfellow's sites use, and npm has it.
+      else log(`npm doesn't say which Next.js ${NEXTJS_ADAPTER} ${to} uses, so the update takes ${SITE_NEXT}.`);
+    }
+    const plan = planNextjs(site, version);
+    if (plan.state !== "move") return plan;
+    // A job that runs the site's setup files' check publishes what's only committed here, and one from before
+    // updates moved Next.js refuses the whole update where it changes it, so Goodfellow is updated without it.
+    if (options.commit && !options.publish) {
+      // A setup file that can't be read only keeps Next.js where it is: Goodfellow itself is still updated.
+      let texts: (string | undefined)[];
+      try {
+        texts = await setupTexts();
+      } catch (error) {
+        const why = `the site's setup files can't be read (${error instanceof Error ? error.message : String(error)}).`;
+        return { state: "later", from: plan.from, to: plan.to, why };
+      }
+      if (setupRefusesNextjs(texts)) return { state: "setup", from: plan.from, to: plan.to };
+    }
+    // With no Goodfellow release to install, the job that publishes the update writes the lockfile with what npm had
+    // `RELEASE_AGE_DAYS` ago, so this waits until Next.js's release is surely that old: it came out before the
+    // Goodfellow release that's installed, which carries it. That can be newer than the one package.json names, where
+    // it names a range, so the later of the two counts.
+    if (!to) {
+      const installed = await installedRelease();
+      const carrier = installed && compareReleases(installed, release) > 0 ? installed : release;
+      const time = (packument as { time?: Record<string, unknown> } | undefined)?.time?.[carrier];
+      const published = typeof time === "string" ? Date.parse(time) : Number.NaN;
+      if (Number.isNaN(published)) {
+        const why = `npm doesn't say when Goodfellow ${carrier} came out, which says when npm surely has its Next.js.`;
+        return { state: "later", from: plan.from, to: plan.to, why };
+      }
+      if (now.getTime() - published < RELEASE_AGE_DAYS * DAY) {
+        return { state: "later", from: plan.from, to: plan.to };
+      }
+    }
+    return plan;
+  }
+
+  /** The release of `VERSION_PACKAGE` that `package-lock.json` installs, where it says one. */
+  async function installedRelease(): Promise<string | undefined> {
+    try {
+      const lock = JSON.parse((await read("package-lock.json")) ?? "{}") as {
+        packages?: Record<string, { version?: unknown }>;
+      };
+      const version = lock.packages?.[`node_modules/${VERSION_PACKAGE}`]?.version;
+      return typeof version === "string" && releaseVersion(version) === version ? version : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The text of the site's setup files that can check an update before it's published. */
+  async function setupTexts(): Promise<(string | undefined)[]> {
+    const workflows = await readdir(join(root, ".github", "workflows")).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
+      throw error;
+    });
+    const paths = [
+      ...workflows.filter((name) => /\.ya?ml$/.test(name)).map((name) => `.github/workflows/${name}`),
+      ".gitlab-ci.yml",
+      "bitbucket-pipelines.yml",
+    ];
+    return Promise.all(paths.map((path) => read(path)));
+  }
 
   /**
    * Whether the blocks fetched from Goodfellow's registry are what `release` built, by the digests of the registry
@@ -584,6 +710,37 @@ async function updateSite(
   if (!to && current) {
     for (const change of current.changes) await apply(change);
     const kept = [...current.kept];
+    if (nextjs.state === "move") {
+      const site = JSON.parse(packageText) as Parameters<typeof withNextjs>[0];
+      await apply({ path: "package.json", content: `${JSON.stringify(withNextjs(site, nextjs), null, 2)}\n` });
+      await remember("package-lock.json");
+      log("Installing packages…");
+      // What npm had `RELEASE_AGE_DAYS` ago, as the job that publishes the update takes, which has Next.js's release
+      // (`siteNextjs()`).
+      const install = [
+        "install",
+        "--no-audit",
+        "--no-fund",
+        `--before=${new Date(now.getTime() - RELEASE_AGE_DAYS * DAY).toISOString()}`,
+        ...(target === "automatic" ? ["--ignore-scripts"] : []),
+      ];
+      installed = true;
+      if ((await run("npm", install, root)).code !== 0) {
+        return failed({ step: "install", files: current.changes.map((change) => change.path) });
+      }
+      if (target === "automatic") {
+        const problems = await lockedGoodfellowPackages(root).then(
+          (locked) => unverifiedInstalls(locked, verify),
+          (error: unknown) => [
+            `The packages npm installed couldn't be read: ${error instanceof Error ? error.message : String(error)}`,
+          ],
+        );
+        if (problems.length > 0) {
+          for (const problem of problems) log(problem);
+          return failed({ step: "provenance" });
+        }
+      }
+    }
     if (options.blocks) {
       const blocks = await updateBlocks(from);
       if ("failed" in blocks) return blocks.failed;
@@ -595,20 +752,38 @@ async function updateSite(
     if (originals.size === 0) {
       log(upToDate);
       if (kept.length > 0) log(keptMessage(kept));
-      return { state: "up-to-date", from, ...(kept.length > 0 && { kept }) };
+      logNextjs();
+      return { state: "up-to-date", from, ...(kept.length > 0 && { kept }), ...nextjsResult };
     }
-    log("Building the site with them…");
+    log(nextjs.state === "move" && files.length === 0 ? "Building the site with it…" : "Building the site with them…");
     const built = await run("npm", ["run", "build"], root);
     if (built.code !== 0) {
       const cause = findBuildCause(built.output);
       return failed({ step: "build", ...(cause && { cause }), files });
     }
-    if ((options.publish || options.commit) && !(await publish(`Update the site's files for Goodfellow ${from}`))) {
+    const message =
+      nextjs.state !== "move"
+        ? `Update the site's files for Goodfellow ${from}`
+        : files.length === 0 && !options.blocks
+          ? `Update Next.js to ${nextjs.to}`
+          : `Update the site's files for Goodfellow ${from}, and Next.js to ${nextjs.to}`;
+    if ((options.publish || options.commit) && !(await publish(message))) {
       return failed({ step: "publish", files });
     }
-    log(`Brought these files up to date for Goodfellow ${from}:\n  ${[...originals.keys()].join("\n  ")}`);
+    const brought = [...originals.keys()].filter(
+      (path) => nextjs.state !== "move" || (path !== "package.json" && path !== "package-lock.json"),
+    );
+    if (brought.length > 0) log(`Brought these files up to date for Goodfellow ${from}:\n  ${brought.join("\n  ")}`);
+    if (nextjs.state === "move") log(`Moved Next.js from ${nextjs.from} to ${nextjs.to}.`);
     if (kept.length > 0) log(keptMessage(kept));
-    return { state: "up-to-date", from, ...(files.length > 0 && { files }), ...(kept.length > 0 && { kept }) };
+    logNextjs();
+    return {
+      state: "up-to-date",
+      from,
+      ...(files.length > 0 && { files }),
+      ...(kept.length > 0 && { kept }),
+      ...nextjsResult,
+    };
   }
   if (!to) return { state: "up-to-date", from };
 
@@ -617,9 +792,6 @@ async function updateSite(
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
   };
-  // An automatic update installs only what Goodfellow's own release workflow built, as each package's provenance
-  // says, so a release published any other way, such as with a stolen npm token, never reaches sites by itself.
-  const verify: ReleaseVerifier = options.verifyRelease ?? ((name, version) => verifiedSource(name, version));
   if (target === "automatic") {
     // The site's own Goodfellow packages, and the ones they bring, such as @goodfellow-cms/ai with the Next.js adapter.
     const problems = await goodfellowPackagesAt(
@@ -657,10 +829,12 @@ async function updateSite(
       else if (name === "@puckeditor/core" && puck) dependencies[name] = puck;
     }
   }
+  // Next.js to the release Goodfellow's Next.js sites use, where the site has the one Goodfellow wrote.
+  const moved = nextjs.state === "move" ? withNextjs(site, nextjs) : site;
   // Overrides that fix security advisories, for sites made before Goodfellow added them.
   const { overrides, added } = withSiteOverrides(site.overrides);
-  site.overrides = overrides;
-  await apply({ path: "package.json", content: `${JSON.stringify(site, null, 2)}\n` });
+  moved.overrides = overrides;
+  await apply({ path: "package.json", content: `${JSON.stringify(moved, null, 2)}\n` });
   await remember("package-lock.json");
   // npm keeps a package's own copy its lockfile already has, though an override no longer allows it, so the copies
   // of what an added override replaces are left out for npm to install again.
@@ -749,7 +923,13 @@ async function updateSite(
 
   if (
     (options.publish || options.commit) &&
-    !(await publish(rollback ? `Go back to Goodfellow ${to}` : `Update Goodfellow to ${to}`))
+    !(await publish(
+      rollback
+        ? `Go back to Goodfellow ${to}`
+        : nextjs.state === "move"
+          ? `Update Goodfellow to ${to}, and Next.js to ${nextjs.to}`
+          : `Update Goodfellow to ${to}`,
+    ))
   ) {
     return failed({ step: "publish" });
   }
@@ -759,9 +939,19 @@ async function updateSite(
       ? `Went back from Goodfellow ${from} to ${to}. Updates won't install ${from} again.`
       : `Updated Goodfellow from ${from} to ${to}.`,
   );
+  if (nextjs.state === "move") log(`Moved Next.js from ${nextjs.from} to ${nextjs.to}.`);
   if (files.length > 0) log(`Brought these files up to date for it:\n  ${files.join("\n  ")}`);
   if (kept.length > 0) log(keptMessage(kept));
-  return { state: "updated", from, to, kept, ...(files.length > 0 && { files }), ...(rollback && { rollback }) };
+  logNextjs();
+  return {
+    state: "updated",
+    from,
+    to,
+    kept,
+    ...(files.length > 0 && { files }),
+    ...(rollback && { rollback }),
+    ...nextjsResult,
+  };
 
   /** Commits what the update wrote and pushes it, unless only committing, saying whether that worked. */
   async function publish(message: string): Promise<boolean> {
@@ -788,6 +978,12 @@ async function updateSite(
     return true;
   }
 }
+
+/** A day, in milliseconds. */
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The Next.js adapter, whose release says which Next.js it was built with (`siteNextjs()`). */
+const NEXTJS_ADAPTER = "@goodfellow-cms/next";
 
 function keptMessage(kept: readonly string[]): string {
   return `Kept these files as they were, since someone changed them:\n  ${kept.join("\n  ")}`;

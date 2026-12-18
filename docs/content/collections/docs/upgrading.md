@@ -13,6 +13,7 @@ Most sites never need this page: [updates](/docs/updates) install Goodfellow's f
 An update, from the Updates screen, overnight, or with `goodfellow update`, changes:
 
 - every Goodfellow package in `package.json`, and the release of Puck it uses, with `package-lock.json`;
+- on a Next.js site, `next`, and `eslint-config-next` and `@next/*` packages on the same release, to the release of Next.js Goodfellow's Next.js sites use, unless the site chose its own ([Next.js sites](#nextjs-sites));
 - the `overrides` in `package.json` that new sites have, which move packages with security advisories to their fixed releases;
 - blocks added from Goodfellow's block registry, apart from files someone has changed since, which it lists and leaves as they are;
 - the site's own files a release brings or changes, such as a Next.js site's admin page, but only where they're still exactly as an earlier release wrote them;
@@ -41,6 +42,10 @@ A site whose [content is kept in a repository of its own](/docs/content-reposito
 What each setup file does is described where it's used: [Keeping a site up to date](/docs/updates#turning-it-on) for the nightly check and update, [Scheduling](/docs/scheduling) for the hourly check, and [Plugins](/docs/plugins#tasks) for tasks.
 
 ## Next.js sites
+
+Updates keep a Next.js site on the release of Next.js Goodfellow's Next.js sites use, which a release moves on for security fixes, such as Next.js 16.5.2. They move `next`, and `eslint-config-next` and any `@next/*` package on the same release as `next`, where `next` is still a release Goodfellow's Next.js starter had. A release of Next.js the site chose itself, or a range such as `^16.4.0`, is left as it is, and the update's log says so; updates don't move Next.js back when going back to an older Goodfellow release either. Sites that install the first release that does this with the nightly update get the new Next.js the night after, since that night's update runs the release the site had before.
+
+On GitHub, GitLab, and Bitbucket, the job that publishes the nightly update checks what it changes, and the check in setup files written before updates moved Next.js refuses a change to it. On such a site, the update installs Goodfellow as usual and leaves Next.js as it is, and the Updates screen's **Last update** says that Next.js waits for the setup files. [Bring the setup files up to date](#bringing-setup-files-up-to-date) once, and updates move Next.js by themselves from then on. Until then, a developer can move it with `npx goodfellow-next update` and publish the change.
 
 A Next.js site's own routes are files in its `app/` folder, which the site's developers may change, so `goodfellow-next update` brings up to date only the ones a release changed and that are still exactly as an earlier release wrote them, such as `app/admin/page.tsx` and `app/admin/editor/page.tsx` for the editor's frames (which a full-stack site doesn't have, since `goodfellow-next finish --server` writes its frames as static files), and `vercel.json`. One someone changed is left alone, and the admin panel says how to update it where it needs to be: compare it with the same file in a new copy made with `--template next`, as in [Bringing setup files up to date](#bringing-setup-files-up-to-date). The [Next.js](/docs/nextjs) page says what each route is for. Keep `goodfellow-next finish` in the build script. Updates don't change `package.json`'s scripts either: on a site made by an earlier release, change the `dev` script to `next dev --port 4321 -H 127.0.0.1`, since the admin panel's local backend turns itself off while `next dev` answers other computers on the network, as it does without `-H`.
 
