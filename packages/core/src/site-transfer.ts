@@ -32,7 +32,7 @@ import {
   SYNCED_BLOCKS_DIR,
   UPDATES_FILE,
 } from "./content/paths.js";
-import { type CollectionField, TITLE_FIELD } from "./content/schemas.js";
+import { type CollectionField, isLanguageCode, TITLE_FIELD } from "./content/schemas.js";
 import { serializeContent } from "./content/serialize.js";
 import type { FileChange } from "./content/store.js";
 import { SYNCED_BLOCK } from "./content/synced-blocks.js";
@@ -765,9 +765,52 @@ export async function planSiteImport(
     if (wrote) summary.syncedBlocks += 1;
   }
 
+  const settingsFiles = [...exported].filter((path) =>
+    ["content/styles/", "content/code/", "content/admin-text/"].some((folder) => path.startsWith(folder)),
+  );
+  // What the import handles itself, apart from anything else the export has in its content folder.
+  const handled = (path: string) =>
+    path === SITE_FILE ||
+    path === MENUS_FILE ||
+    path === REDIRECTS_FILE ||
+    path === MEDIA_FILE ||
+    never.has(path) ||
+    path.startsWith(`${PAGES_DIR}/`) ||
+    path.startsWith(`${COLLECTIONS_DIR}/`) ||
+    path.startsWith(`${SYNCED_BLOCKS_DIR}/`) ||
+    path.startsWith(`${CONTENT_DIR}/layout/`) ||
+    settingsFiles.includes(path);
+  /** A header or footer the site reads: `content/layout/header.json`, or a language's, `content/layout/header.es.json`. */
+  const layoutName = (path: string) => {
+    const match = /^content\/layout\/(?:header|footer)(?:\.([^/]+))?\.json$/.exec(path);
+    return match !== null && (match[1] === undefined || isLanguageCode(match[1]));
+  };
+  const contentFiles = new Set([
+    ...from.pages.map((page) => page.file),
+    ...from.collections.flatMap((collection) => [collection.file, ...collection.entries.map((entry) => entry.file)]),
+    ...(from.syncedBlocks ?? []).flatMap((block) => [
+      block.file,
+      ...Object.values(block.languages ?? {}).map((language) => language.file),
+    ]),
+  ]);
+  /**
+   * A file in another spelling (`pathKey()`) of one the import handles, such as `content/layout/header.JSON`, which
+   * isn't brought in as a file of its own: the export has it as the site spells it too, or the site doesn't read it.
+   * Of files only in other spellings, the first in order comes.
+   */
+  const spelledAside = (path: string): boolean => {
+    const key = pathKey(path);
+    if (key === path || contentFiles.has(path)) return false;
+    const same = exportedKeys.get(key) ?? [];
+    if (same.includes(key) || [...same].sort()[0] !== path) return true;
+    if (path.startsWith(`${CONTENT_DIR}/layout/`)) return !layoutName(path) && layoutName(key);
+    return !settingsFiles.includes(path) && handled(key);
+  };
+
   // The header and footer.
   if (replace || options.layout) {
     for (const path of [...exported].filter((file) => file.startsWith(`${CONTENT_DIR}/layout/`)).sort()) {
+      if (spelledAside(path)) continue;
       const text = withSiteBlocks(path, "data", path.slice(`${CONTENT_DIR}/layout/`.length).replace(/\.json$/, ""));
       if (text === undefined) {
         protect.add(path);
@@ -778,9 +821,6 @@ export async function planSiteImport(
   }
 
   // Site Settings, the theme, custom CSS and code, and the admin panel's languages.
-  const settingsFiles = [...exported].filter((path) =>
-    ["content/styles/", "content/code/", "content/admin-text/"].some((folder) => path.startsWith(folder)),
-  );
   const siteSettings = parsed(SITE_FILE, siteFiles.has(SITE_FILE) ? await site.read(SITE_FILE) : undefined) ?? {
     version: CURRENT_VERSION.site,
   };
@@ -802,6 +842,7 @@ export async function planSiteImport(
     }
     if (await write(SITE_FILE, serializeContent(next))) summary.settings = true;
     for (const path of settingsFiles) {
+      if (spelledAside(path)) continue;
       const text = read(path);
       if (text !== undefined && (await write(path, text))) summary.settings = true;
     }
@@ -929,17 +970,6 @@ export async function planSiteImport(
   }
 
   // Anything else the export has in its content folder.
-  const handled = (path: string) =>
-    path === SITE_FILE ||
-    path === MENUS_FILE ||
-    path === REDIRECTS_FILE ||
-    path === MEDIA_FILE ||
-    never.has(path) ||
-    path.startsWith(`${PAGES_DIR}/`) ||
-    path.startsWith(`${COLLECTIONS_DIR}/`) ||
-    path.startsWith(`${SYNCED_BLOCKS_DIR}/`) ||
-    path.startsWith(`${CONTENT_DIR}/layout/`) ||
-    settingsFiles.includes(path);
   // Owners' settings come only with them, above. A file named as one handled above in another spelling, such as
   // `content/Collections/news/a.json`, is that file where the repository is checked out on Windows or macOS
   // (`pathKey()`), so it isn't brought in as a file of its own, and the notes list it.
@@ -951,7 +981,7 @@ export async function planSiteImport(
       otherSpelling.push(path);
       return true;
     }
-    if (pathKey(path) !== path && handled(pathKey(path))) {
+    if (handled(pathKey(path)) && spelledAside(path)) {
       otherSpelling.push(path);
       return true;
     }
@@ -1016,14 +1046,18 @@ export async function planSiteImport(
       try {
         await loadSiteContent(afterSource);
         return true;
-      } catch {
-        return false;
+      } catch (error) {
+        // Only the content not fitting counts: a file that can't be read stops the import rather than going.
+        if (error instanceof ContentError || error instanceof MigrationError) return false;
+        throw error;
       }
     };
-    if (!(await loads(new Set()))) {
+    const all = new Set(retained.keys());
+    // Where the site doesn't load even without them, its problem is another, so they stay rather than go for nothing.
+    if (!(await loads(new Set())) && (await loads(all))) {
       const rank = (path: string) => (path === SITE_FILE ? 0 : path.endsWith("/_collection.json") ? 1 : 2);
       const ordered = [...retained.entries()].sort(([a], [b]) => rank(a) - rank(b));
-      const dropped = new Set(ordered.map(([path]) => path));
+      const dropped = new Set(all);
       for (const [path] of ordered) {
         dropped.delete(path);
         if (!(await loads(dropped))) dropped.add(path);

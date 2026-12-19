@@ -325,6 +325,62 @@ describe("planSiteImport, adding", () => {
     }
   });
 
+  it("leaves out a header, footer, or settings file in another spelling, writing only the one the site reads", async () => {
+    const header = json({ version: 1, data: { root: { props: {} }, content: [] } });
+    const exported = {
+      ...EXPORT,
+      "content/layout/header.JSON": header,
+      "content/layout/footer.json": header,
+      "content/layout/Footer.json": header,
+      "content/layout/header.pt-BR.json": header,
+      "content/styles/site.css": "body { color: red; }",
+      "content/styles/Site.css": "body { color: blue; }",
+    };
+    const site = { ...SITE, "content/layout/header.json": header };
+    const { result, after } = await plan(site, exported, { replace: true, withoutMissingBlocks: true });
+    for (const path of ["content/layout/header.JSON", "content/layout/Footer.json", "content/styles/Site.css"]) {
+      expect(result.changes.some((change) => change.path === path)).toBe(false);
+    }
+    expect(after["content/layout/header.json"]).toBe(header);
+    expect(after["content/layout/footer.json"]).toBe(header);
+    expect(after["content/layout/header.pt-BR.json"]).toBe(header);
+    expect(after["content/styles/site.css"]).toBe("body { color: red; }");
+    expect(result.notes).toContainEqual({
+      kind: "other-spelling",
+      files: ["content/layout/Footer.json", "content/layout/header.JSON", "content/styles/Site.css"],
+    });
+  });
+
+  it("stops when a file the site keeps can't be read, rather than dropping it", async () => {
+    const exported: Record<string, string> = {
+      ...EXPORT,
+      "content/Collections/news/picnic.json": json({ version: 1, fields: { title: "Picnic", date: "2026-07-02" } }),
+    };
+    const content = await loadSiteContent(memorySource(SITE));
+    const read = async (path: string) => {
+      if (path === "content/collections/news/picnic.json") throw new Error("The disk is offline");
+      return SITE[path];
+    };
+    await expect(
+      planSiteImport(
+        { paths: Object.keys(exported), read: (path) => exported[path] },
+        { content, files: Object.keys(SITE), read },
+        { blocks: BLOCKS, replace: true, withoutMissingBlocks: true },
+      ),
+    ).rejects.toThrow("The disk is offline");
+  });
+
+  it("keeps an alternate-spelling item when the site wouldn't load without it either", async () => {
+    const site = { ...SITE, "content/pages/stories/fair.json": page("Fair") };
+    const exported = {
+      ...EXPORT,
+      "content/collections/news/_collection.json": json({ ...NEWS, path: "/stories/{slug}" }),
+      "content/Collections/news/picnic.json": json({ version: 1, fields: { title: "Picnic", date: "2026-07-02" } }),
+    };
+    const { after } = await plan(site, exported, { take: new Set(["collection:news"]) });
+    expect(after["content/collections/news/picnic.json"]).toBe(SITE["content/collections/news/picnic.json"]);
+  });
+
   it("says when script comes in: custom code, a visit counter, or blocks set as only owners would", async () => {
     const owners = { "custom-html": { fields: ["sanitize"], defaults: { sanitize: true } } };
     const blocks = [...BLOCKS, "custom-html"];
