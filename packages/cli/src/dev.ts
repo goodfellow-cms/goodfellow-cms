@@ -48,6 +48,7 @@ import { type ClientModules, ISLANDS_DEV_URL, slashes } from "./islands.js";
 import { devPluginFrames } from "./plugin-frames.js";
 import {
   baseViteConfig,
+  checkCustomCss,
   devUrl,
   findConfigFile,
   loadServerEntry,
@@ -423,6 +424,8 @@ function devPlugin(
 /** Starts the development server, with the admin panel at /admin. Resolves once it's listening. */
 export async function dev(options: DevOptions = {}): Promise<ViteDevServer> {
   const root = resolve(options.root ?? ".");
+  // Before anything starts, so nothing is left running when it stops.
+  await checkCustomCss(root);
   const configFile = findConfigFile(root);
   let styles: StylesEntries | undefined;
   const getStyles = () => {

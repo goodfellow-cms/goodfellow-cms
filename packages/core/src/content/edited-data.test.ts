@@ -151,6 +151,11 @@ describe("checkEditedData", () => {
     const changed = copy(opened);
     at(changed.content, 0).props.resolved = "<script></script>";
     expect(check(changed)).toMatchObject({ ok: false, problems: [{ path: "content[0].props.resolved" }] });
+    // The same id as another type of block keeps none of its values unchecked.
+    const retyped = copy(opened);
+    at(retyped.content, 0).type = "Heading";
+    at(retyped.content, 0).props = { id: "s1", resolved: "<p>filled in</p>" };
+    expect(check(retyped)).toMatchObject({ ok: false, problems: [{ path: "content[0].props.resolved" }] });
   });
 
   it("refuses blocks without ids, or with another block's", () => {

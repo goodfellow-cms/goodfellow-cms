@@ -4,6 +4,7 @@ import {
   type CodePurpose,
   type ConsentSettings,
   contrastProblems,
+  customCssBuildRules,
   customFontFileChanges,
   DEFAULT_CODE_THEMES,
   DEFAULT_DARK_THEME_COLORS,
@@ -44,6 +45,7 @@ import {
   siteSettingsFileChange,
   storedCss,
 } from "./changes.js";
+import { listOf } from "./checks-dialog.js";
 import { CodeEditor } from "./code-editor.js";
 import { ConsentSection, cleanConsent } from "./consent-settings.js";
 import { FontPicker } from "./font-picker.js";
@@ -790,12 +792,21 @@ function ThemeTab({
   );
 }
 
-function CssTab({ css, onChange }: { css: string; onChange: (css: string) => void }) {
+/**
+ * Why custom CSS can't be published, or `undefined`: rules that would make the
+ * site's build load files (`customCssBuildRules()`), which builds refuse.
+ */
+export function cssProblem(t: Translate, css: string): string | undefined {
+  const rules = customCssBuildRules(css);
+  return rules.length > 0 ? t("css.error.buildRules", { rules: listOf(rules) }) : undefined;
+}
+
+function CssTab({ css, error, onChange }: { css: string; error?: string; onChange: (css: string) => void }) {
   const t = useStrings();
   return (
     <div className="gfa-form">
       <p className="gfa-hint">{t("css.intro")}</p>
-      <Field label={t("css.label")} hint={t("code.editorHint")}>
+      <Field label={t("css.label")} hint={t("code.editorHint")} error={error}>
         {(props) => (
           <CodeEditor
             label={t("css.label")}
@@ -973,6 +984,7 @@ export function SettingsScreen({ tab, section }: { tab: SettingsTab; section?: S
   const validation = useMemo(() => validate(settings), [settings]);
   const asks = settings.consent !== undefined;
   const headError = useMemo(() => headCodeProblem(t, code.head, asks), [t, code.head, asks]);
+  const cssError = useMemo(() => cssProblem(t, css), [t, css]);
   const bodyError = asks && endsHeldTemplate(code.body) ? t("code.error.template") : undefined;
   const formsError = useMemo(() => formsProblem(t, settings.forms), [t, settings.forms]);
   // Rows left empty aren't saved.
@@ -1027,6 +1039,7 @@ export function SettingsScreen({ tab, section }: { tab: SettingsTab; section?: S
       languagesProblem(t, settings, content) ||
       headError ||
       bodyError ||
+      cssError ||
       formsError ||
       redirectsInvalid
     ) {
@@ -1134,7 +1147,7 @@ export function SettingsScreen({ tab, section }: { tab: SettingsTab; section?: S
             onMessageChange={setRedirectMessage}
           />
         )}
-        {tab === "css" && <CssTab css={css} onChange={setCss} />}
+        {tab === "css" && <CssTab css={css} error={showErrors ? cssError : undefined} onChange={setCss} />}
         {tab === "code" && (
           <CodeTab
             code={code}

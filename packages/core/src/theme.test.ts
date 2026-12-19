@@ -15,6 +15,33 @@ import {
 } from "./theme.js";
 
 const theme = (input: object) => siteSettingsSchema.parse({ version: 1, theme: input }).theme;
+const themeSchemaAccepts = (input: object) => siteSettingsSchema.safeParse({ version: 1, theme: input }).success;
+
+describe("theme colors", () => {
+  it("take color functions inside each other, but no function that loads anything", () => {
+    const accepts = (primary: string) => themeSchemaAccepts({ colors: { primary } });
+    for (const color of [
+      "#1e3a8a",
+      "rgb(30 58 138)",
+      "color-mix(in srgb, rgb(0 0 0) 40%, white)",
+      "navy",
+      "oklch(from navy l c round(h, 10))",
+      "rgb(from red r g b / abs(-0.5))",
+      "oklch(from navy l c sin(h))",
+      "light-dark(white, contrast-color(white))",
+    ]) {
+      expect(accepts(color), color).toBe(true);
+    }
+    for (const color of [
+      "color-mix(in srgb, url(https://tracker.example/p.png) 50%, red)",
+      "light-dark(red, URL(//tracker.example/p))",
+      "rgb(image-set(x) 0 0)",
+      "color-mix(in srgb, myurl(x) 50%, red)",
+    ]) {
+      expect(accepts(color), color).toBe(false);
+    }
+  });
+});
 
 describe("themeToCss", () => {
   it("fills in defaults and uses shadcn variable names", () => {

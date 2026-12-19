@@ -2665,6 +2665,8 @@ export const defaultStrings = {
 
   "css.intro": "CSS here applies to every page and overrides the blocks' own styles. Tailwind's @apply works too.",
   "css.label": "Custom CSS",
+  "css.error.buildRules":
+    "Custom CSS can't use {rules}, since they'd load other files into the site's build, which stops for them. Put them in the site's own stylesheet instead.",
   "code.editorHint":
     "Tab indents, and suggestions appear as you type. Press Escape, then Tab, to leave the editor. Ctrl+F finds and replaces.",
   "code.intro":

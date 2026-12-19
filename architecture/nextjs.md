@@ -129,10 +129,11 @@ Detailed reference for `@goodfellow-cms/next` static and full-stack Next.js site
   (`unsafeMediaChanges()` in `@goodfellow-cms/core/server`'s `svg-check.ts`: a kind `mediaKind()` allows, and SVGs
   already clean by `isCleanSvg()`, which reads them with htmlparser2 by the same rules as `cleanSvg()`, refusing first,
   from its tokens, any nested deeper than `MAX_SVG_DEPTH`, which its parser reads slowly, `svg-rules.ts` in core, and
-  refuses what the two parsers could read differently), and someone who isn't an owner may change only
-  `content/media-storage.json`'s files, never its plugin or address (`keepsStorageSettings()`). Paths must be
-  `isEditablePath()`, and revisions look like commits. Errors from the git host stay on the server (`onError`), and
-  answers say only what kind of failure it was. After each `write`, `AppApiOptions.onPublish`
+  refuses what the two parsers could read differently, and what a browser could read in another encoding than UTF-8:
+  bytes that aren't UTF-8, an XML declaration naming another encoding, or escape bytes), and someone who isn't an owner
+  may change only `content/media-storage.json`'s files, never its plugin or address (`keepsStorageSettings()`). Paths
+  must be `isEditablePath()`, and revisions look like commits. Errors from the git host stay on the server
+  (`onError`), and answers say only what kind of failure it was. After each `write`, `AppApiOptions.onPublish`
   (`goodfellowApi({ onPublish })`) is given a `PublishedChanges` (the paths, the `AppEditor` and the new revision)
   before the answer, and its failures go to `onError`, never the editor, since the publish has happened. The token is
   never sent to a browser, logged, or put in an answer.

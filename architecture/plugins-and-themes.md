@@ -216,12 +216,12 @@ for repo-wide rules.
   `PluginEditorFrame`'s spinner until the frame says it's open, and publishes only what passes `checkEditedData()`
   (core's `content/edited-data.ts`: the site's blocks, values fitting their fields or as the editor opened them, any
   plain value for a choice of a block whose fields change with it, `resolvesFields` in the description, ids of their
-  own, and undeclared props only as the editor opened them, each problem named by its block and setting), which also
-  guards switching back to Puck: switching takes what's edited along (Puck's current data, fetched with `editor.data`,
-  or the plugin's checked data), and asks before leaving behind changes that fail the check
-  (`editor.plugin.switchLoses`). Its frame never loads the site's config or blocks' code. Installing one shows that it
-  offers an editor, and `unapproved()` counts an editor, and each kind it edits, as something to approve.
-  `e2e/fixtures/plugins/outline` is the tests' own (`editor-plugins.spec.ts`).
+  own, and undeclared props only as the editor opened them, a block counting as opened only with the same id and type,
+  each problem named by its block and setting), which also guards switching back to Puck: switching takes what's edited
+  along (Puck's current data, fetched with `editor.data`, or the plugin's checked data), and asks before leaving behind
+  changes that fail the check (`editor.plugin.switchLoses`). Its frame never loads the site's config or blocks' code.
+  Installing one shows that it offers an editor, and `unapproved()` counts an editor, and each kind it edits, as
+  something to approve. `e2e/fixtures/plugins/outline` is the tests' own (`editor-plugins.spec.ts`).
 - **Installing from the admin panel:** Site Settings' Plugins screen (`plugins-screen.tsx`) finds plugins on npm
   (`searchPlugins()`, `pluginReleases()` in core's `plugin-packages.ts`, over `npm-packages.ts`, which themes share:
   `packageReleases()`, `chooseRelease()`, `RELEASE_AGE_DAYS`, `GOODFELLOW_PEER`), reads what each says it does from its

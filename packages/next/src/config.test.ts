@@ -87,6 +87,24 @@ describe("withGoodfellow", () => {
     ]);
   });
 
+  it("stops before Next.js compiles the CSS where the custom CSS would make Tailwind load a file", async () => {
+    const site = await mkdtemp(join(tmpdir(), "goodfellow-next-css-"));
+    try {
+      await mkdir(join(site, "content/styles"), { recursive: true });
+      await writeFile(join(site, "content/site.json"), '{"version":1}\n');
+      await writeFile(join(site, "content/styles/custom.css"), '.a { color: red; }\n@plugin "../x.mjs";\n');
+      for (const phase of ["phase-production-build", "phase-development-server"]) {
+        await expect(withGoodfellow({}, { root: site })(phase)).rejects.toThrow(/custom CSS .* uses @plugin/);
+      }
+      // A site already built starts whatever its custom CSS holds, since nothing compiles it there.
+      await expect(withGoodfellow({}, { root: site })("phase-production-server")).resolves.toBeDefined();
+      await writeFile(join(site, "content/styles/custom.css"), '@import "https://fonts.example/a.css";\n.a{}\n');
+      await expect(withGoodfellow({}, { root: site })("phase-production-build")).resolves.toBeDefined();
+    } finally {
+      await rm(site, { recursive: true, force: true });
+    }
+  });
+
   it("copies a full-stack site's fonts into public/ before its pages are rendered, and tells the renderer", async () => {
     const site = await mkdtemp(join(tmpdir(), "goodfellow-next-fonts-"));
     const css = "@font-face { src: url(https://fonts.gstatic.com/s/lora/v1/a.woff2) format('woff2'); }";
