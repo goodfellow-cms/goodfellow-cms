@@ -92,4 +92,33 @@ describe("AI settings open as a sign-in ends", () => {
     expect(localStorage.getItem("goodfellow.ai.key.openai")).toBe("next");
     await act(async () => root.unmount());
   });
+
+  it("drops a remembered key when another tab removes it from localStorage", async () => {
+    localStorage.setItem("goodfellow.ai.key.openai", "kept");
+    let settings: ReturnType<typeof useAiSettings> | undefined;
+    function Settings() {
+      settings = useAiSettings(["openai"]);
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(createElement(Settings)));
+    expect(settings?.[0].apiKey).toBe("kept");
+
+    localStorage.removeItem("goodfellow.ai.key.openai");
+    await act(async () => {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "goodfellow.ai.key.openai",
+          oldValue: "kept",
+          newValue: null,
+          storageArea: localStorage,
+        }),
+      );
+    });
+    expect(settings?.[0].apiKey).toBeUndefined();
+    await act(async () => settings?.[1]({ remember: false }));
+    expect(localStorage.getItem("goodfellow.ai.key.openai")).toBeNull();
+    expect(sessionStorage.getItem("goodfellow.ai.key.openai")).toBeNull();
+    await act(async () => root.unmount());
+  });
 });

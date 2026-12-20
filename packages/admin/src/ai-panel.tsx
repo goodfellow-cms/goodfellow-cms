@@ -34,7 +34,7 @@ import type { ComponentData, Config, Data, Fields } from "@puckeditor/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
 import { type ApplyReport, answeredBlocks, countBlocks, valuesReport } from "./ai-report.js";
-import { allowedProviders, useAiSettings, useStockPhotoChoice } from "./ai-settings.js";
+import { allowedProviders, onForgetAiKeys, useAiSettings, useStockPhotoChoice } from "./ai-settings.js";
 import { StatusMessage } from "./announce.js";
 import { mediaFileChange, pageTitle } from "./changes.js";
 import { inSentence } from "./collection-screen.js";
@@ -264,6 +264,7 @@ export function ServiceSettings({
   useEffect(() => {
     if (held && !(held.field === "baseUrl" ? showsAddress : showsKey)) setHeld(undefined);
   }, [held, showsAddress, showsKey]);
+  useEffect(() => onForgetAiKeys(() => setHeld((current) => (current?.field === "apiKey" ? undefined : current))), []);
   const server = sitePays ? siteAi?.server : undefined;
   const serverFetch = sitePays ? siteAi?.fetch : undefined;
   useEffect(() => {

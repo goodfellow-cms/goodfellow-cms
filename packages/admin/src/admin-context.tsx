@@ -534,8 +534,9 @@ export function AdminProvider({
       loadedFrom.current = from;
       const view = views.current;
       const next = await load(from, sources, sourced);
+      if (loadedFrom.current !== from) return;
       if (next.status === "error" && next.error instanceof SignInError) onSignInError?.(next.error);
-      if (loadedFrom.current === from) setState(next.status === "ready" ? { ...next, view } : next);
+      setState(next.status === "ready" ? { ...next, view } : next);
     },
     [onSignInError, sources, sourced],
   );

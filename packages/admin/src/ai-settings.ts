@@ -51,6 +51,14 @@ export function forgetAiKeys(): void {
   for (const provider of PROVIDER_IDS) keyStorage(provider).clear();
 }
 
+/** Runs `listener` whenever saved AI keys are forgotten in this tab. */
+export function onForgetAiKeys(listener: () => void): () => void {
+  forgetting.add(listener);
+  return () => {
+    forgetting.delete(listener);
+  };
+}
+
 /**
  * `onSignInError` that ends the sign-in with `signOut`, first forgetting every saved AI key so the next person on this
  * computer finds no key. A browser that won't let the keys be removed still signs out.
@@ -99,11 +107,24 @@ export function useAiSettings(providers: ProviderId[]) {
   const opened = useRef(forgotten);
   useEffect(() => {
     const drop = () => setState((current) => ({ ...current, apiKey: undefined }));
-    forgetting.add(drop);
+    const unlisten = onForgetAiKeys(drop);
     // Keys forgotten between the first render and now went before these settings could hear of it.
     if (opened.current !== forgotten) drop();
+    // Another tab forgetting remembered keys removes them from localStorage; drop any copy held here too.
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea !== localStorageOrNull() || event.newValue !== null) return;
+      if (event.key === null) {
+        drop();
+        return;
+      }
+      if (!event.key.startsWith("goodfellow.ai.key.")) return;
+      const cleared = event.key.slice("goodfellow.ai.key.".length);
+      setState((current) => (current.provider === cleared ? { ...current, apiKey: undefined } : current));
+    };
+    globalThis.addEventListener?.("storage", onStorage);
     return () => {
-      forgetting.delete(drop);
+      unlisten();
+      globalThis.removeEventListener?.("storage", onStorage);
     };
   }, []);
 

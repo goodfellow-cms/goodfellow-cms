@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminContext, type AdminContextValue } from "./admin-context.js";
 import { ServiceSettings } from "./ai-panel.js";
+import { forgetAiKeys } from "./ai-settings.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -175,6 +176,48 @@ describe("ServiceSettings' list of models", () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
     expect(keys).toEqual(["Bearer key", "Bearer sk-new"]);
+    await act(async () => root.unmount());
+  });
+
+  it("drops a held key when keys are forgotten so a pending model check doesn't send it", async () => {
+    vi.useFakeTimers();
+    const keys: Array<string | null> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        keys.push(new Headers(init?.headers).get("authorization"));
+        return new Response(JSON.stringify({ data: [{ id: "model-a" }] }), { status: 200 });
+      }),
+    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const base: Settings = {
+      provider: "custom",
+      model: "",
+      apiKey: "key",
+      baseUrl: "https://ai.example.org/v1",
+      remember: false,
+    };
+    const render = (settings: Settings) =>
+      act(async () => {
+        root.render(
+          <AdminContext.Provider value={{ account: { broker: false } } as unknown as AdminContextValue}>
+            <ServiceSettings providers={["custom"]} settings={settings} onChange={() => {}} />
+          </AdminContext.Provider>,
+        );
+      });
+    await render(base);
+    // Focus the key field while the 400 ms model-list timer is still pending, then forget the key.
+    await focus(field(container, 'input[type="password"]'));
+    await act(async () => {
+      forgetAiKeys();
+    });
+    await render({ ...base, apiKey: undefined });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(keys).not.toContain("Bearer key");
     await act(async () => root.unmount());
   });
 });

@@ -351,10 +351,15 @@ function EditorFor({
   // Keeps what's edited in this browser once typing stops, and forgets it once nothing is left to publish. Not while
   // changes from before are offered, or this editor's own are kept to put back after someone else's were loaded.
   const keepPaused = status.type === "kept" || status.type === "reloaded";
+  const pendingKeep = useRef<{ key: string; data: Data; published: string } | undefined>(undefined);
   useEffect(() => {
-    if (!keptChecked || keepPaused || readOnly || !state) return;
+    if (!keptChecked || keepPaused || readOnly || !state) {
+      pendingKeep.current = undefined;
+      return;
+    }
     const from = published.current;
     if (!dirty || from === undefined) {
+      pendingKeep.current = undefined;
       if (keptSaved.current) {
         keptSaved.current = false;
         void editKeeper()
@@ -364,7 +369,9 @@ function EditorFor({
       return;
     }
     const edited = state.data;
+    pendingKeep.current = { key: keptKey, data: edited, published: from };
     const timer = setTimeout(() => {
+      pendingKeep.current = undefined;
       keptSaved.current = true;
       void editKeeper()
         .save(keptKey, { data: edited, published: from, savedAt: Date.now() })
@@ -372,6 +379,19 @@ function EditorFor({
     }, KEEP_AFTER_MS);
     return () => clearTimeout(timer);
   }, [keptChecked, keepPaused, readOnly, state, dirty, keptKey]);
+
+  // Save any pending edit under the outgoing account's key before an account-switch remount disposes this editor.
+  useEffect(
+    () => () => {
+      const pending = pendingKeep.current;
+      if (!pending) return;
+      pendingKeep.current = undefined;
+      void editKeeper()
+        .save(pending.key, { data: pending.data, published: pending.published, savedAt: Date.now() })
+        .catch(() => undefined);
+    },
+    [],
+  );
 
   /** Opens the changes kept from before, if they're still something the site can publish. */
   const putKeptBack = (edit: KeptEdit) => {
