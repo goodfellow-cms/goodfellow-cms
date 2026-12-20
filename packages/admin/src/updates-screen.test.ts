@@ -62,4 +62,11 @@ describe("what the Updates screen says of the last update", () => {
       moved: 'updates.nextjs.moved {"from":"16.5.1","to":"16.5.2"}',
     });
   });
+
+  it("keeps the installed Goodfellow version when a Next.js-only run fails", () => {
+    const text = lastRunText({ state: "failed", result: { state: "failed", from: "0.4.2", step: "build" } }, t, date);
+    expect(text).toEqual({
+      message: 'updates.last.failed {"date":"October 10"} updates.failed.build {"version":"0.4.2"}',
+    });
+  });
 });

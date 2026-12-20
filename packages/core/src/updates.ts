@@ -200,8 +200,9 @@ export const UPDATE_CHECK_NEXTJS_MARK = "nextjs(name)";
 export function setupRefusesNextjs(texts: readonly (string | undefined)[]): boolean {
   return texts.some((text) => {
     if (text === undefined) return false;
-    const lines = setupLines(text).join("\n");
-    return lines.includes(UPDATE_CHECK_MARK) && !lines.includes(UPDATE_CHECK_NEXTJS_MARK);
+    return setupLines(text).some(
+      (line) => line.includes(UPDATE_CHECK_MARK) && !line.includes(UPDATE_CHECK_NEXTJS_MARK),
+    );
   });
 }
 

@@ -193,7 +193,7 @@ export function bitbucketUpdates(
         const result = findUpdateResult(log);
         // A pipeline started for something else, such as a rebuild, which didn't update.
         if (!result) continue;
-        if (result.state === "updated") {
+        if (result.state === "updated" || (result.nextjs && !result.nextjs.waits)) {
           // The first step only made the update; the step after it publishes it, so the pipeline's result says
           // whether it was.
           const outcome = pipeline.state?.result?.name;

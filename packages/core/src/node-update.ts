@@ -485,7 +485,16 @@ async function updateSite(
     }
     // Put the packages back as the lockfile says, for the build that follows.
     // Without scripts on an automatic run, as its install was.
-    await run("npm", ["ci", "--no-audit", "--no-fund", ...(target === "automatic" ? ["--ignore-scripts"] : [])], root);
+    const restored = await run(
+      "npm",
+      ["ci", "--no-audit", "--no-fund", ...(target === "automatic" ? ["--ignore-scripts"] : [])],
+      root,
+    );
+    if (restored.code !== 0) {
+      throw new Error(
+        `Putting the site's packages back didn't work (npm ci exited with ${restored.code}). Run \`npm ci\` to restore them.`,
+      );
+    }
   };
   undo.written = () => originals.size > 0 || installed;
   undo.restore = restore;
@@ -530,64 +539,15 @@ async function updateSite(
     }
     const plan = planNextjs(site, version);
     if (plan.state !== "move") return plan;
+    if (!to)
+      return nextjsOnlyPlan(root, plan, release, packument, now, read, Boolean(options.commit && !options.publish));
     // A job that runs the site's setup files' check publishes what's only committed here, and one from before
     // updates moved Next.js refuses the whole update where it changes it, so Goodfellow is updated without it.
     if (options.commit && !options.publish) {
-      // A setup file that can't be read only keeps Next.js where it is: Goodfellow itself is still updated.
-      let texts: (string | undefined)[];
-      try {
-        texts = await setupTexts();
-      } catch (error) {
-        const why = `the site's setup files can't be read (${error instanceof Error ? error.message : String(error)}).`;
-        return { state: "later", from: plan.from, to: plan.to, why };
-      }
-      if (setupRefusesNextjs(texts)) return { state: "setup", from: plan.from, to: plan.to };
-    }
-    // With no Goodfellow release to install, the job that publishes the update writes the lockfile with what npm had
-    // `RELEASE_AGE_DAYS` ago, so this waits until Next.js's release is surely that old: it came out before the
-    // Goodfellow release that's installed, which carries it. That can be newer than the one package.json names, where
-    // it names a range, so the later of the two counts.
-    if (!to) {
-      const installed = await installedRelease();
-      const carrier = installed && compareReleases(installed, release) > 0 ? installed : release;
-      const time = (packument as { time?: Record<string, unknown> } | undefined)?.time?.[carrier];
-      const published = typeof time === "string" ? Date.parse(time) : Number.NaN;
-      if (Number.isNaN(published)) {
-        const why = `npm doesn't say when Goodfellow ${carrier} came out, which says when npm surely has its Next.js.`;
-        return { state: "later", from: plan.from, to: plan.to, why };
-      }
-      if (now.getTime() - published < RELEASE_AGE_DAYS * DAY) {
-        return { state: "later", from: plan.from, to: plan.to };
-      }
+      const checked = await checkSetupForNextjs(root, plan, read);
+      if (checked) return checked;
     }
     return plan;
-  }
-
-  /** The release of `VERSION_PACKAGE` that `package-lock.json` installs, where it says one. */
-  async function installedRelease(): Promise<string | undefined> {
-    try {
-      const lock = JSON.parse((await read("package-lock.json")) ?? "{}") as {
-        packages?: Record<string, { version?: unknown }>;
-      };
-      const version = lock.packages?.[`node_modules/${VERSION_PACKAGE}`]?.version;
-      return typeof version === "string" && releaseVersion(version) === version ? version : undefined;
-    } catch {
-      return undefined;
-    }
-  }
-
-  /** The text of the site's setup files that can check an update before it's published. */
-  async function setupTexts(): Promise<(string | undefined)[]> {
-    const workflows = await readdir(join(root, ".github", "workflows")).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
-      throw error;
-    });
-    const paths = [
-      ...workflows.filter((name) => /\.ya?ml$/.test(name)).map((name) => `.github/workflows/${name}`),
-      ".gitlab-ci.yml",
-      "bitbucket-pipelines.yml",
-    ];
-    return Promise.all(paths.map((path) => read(path)));
   }
 
   /**
@@ -984,6 +944,95 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /** The Next.js adapter, whose release says which Next.js it was built with (`siteNextjs()`). */
 const NEXTJS_ADAPTER = "@goodfellow-cms/next";
+
+type NextjsDecision = NextjsPlan | { state: "setup" | "later"; from: string; to: string; why?: string };
+
+async function checkSetupForNextjs(
+  root: string,
+  plan: { from: string; to: string },
+  read: (path: string) => Promise<string | undefined>,
+): Promise<{ state: "setup" | "later"; from: string; to: string; why?: string } | undefined> {
+  // A setup file that can't be read only keeps Next.js where it is: Goodfellow itself is still updated.
+  let texts: (string | undefined)[];
+  try {
+    const workflows = await readdir(join(root, ".github", "workflows")).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
+      throw error;
+    });
+    const paths = [
+      ...workflows.filter((name) => /\.ya?ml$/.test(name)).map((name) => `.github/workflows/${name}`),
+      ".gitlab-ci.yml",
+      "bitbucket-pipelines.yml",
+    ];
+    texts = await Promise.all(paths.map((path) => read(path)));
+  } catch (error) {
+    const why = `the site's setup files can't be read (${error instanceof Error ? error.message : String(error)}).`;
+    return { state: "later", from: plan.from, to: plan.to, why };
+  }
+  if (setupRefusesNextjs(texts)) return { state: "setup", from: plan.from, to: plan.to };
+  return undefined;
+}
+
+async function nextjsOnlyPlan(
+  root: string,
+  plan: Extract<NextjsPlan, { state: "move" }>,
+  release: string,
+  packument: unknown,
+  now: Date,
+  read: (path: string) => Promise<string | undefined>,
+  checkSetup: boolean,
+): Promise<NextjsDecision> {
+  if (checkSetup) {
+    const checked = await checkSetupForNextjs(root, plan, read);
+    if (checked) return checked;
+  }
+  // With no Goodfellow release to install, the job that publishes the update writes the lockfile with what npm had
+  // `RELEASE_AGE_DAYS` ago, so this waits until Next.js's release is surely that old: it came out before the
+  // Goodfellow release that's installed, which carries it. That can be newer than the one package.json names, where
+  // it names a range, so the later of the two counts.
+  let installed: string | undefined;
+  try {
+    const lock = JSON.parse((await read("package-lock.json")) ?? "{}") as {
+      packages?: Record<string, { version?: unknown }>;
+    };
+    const version = lock.packages?.[`node_modules/${VERSION_PACKAGE}`]?.version;
+    installed = typeof version === "string" && releaseVersion(version) === version ? version : undefined;
+  } catch {
+    installed = undefined;
+  }
+  const carrier = installed && compareReleases(installed, release) > 0 ? installed : release;
+  const time = (packument as { time?: Record<string, unknown> } | undefined)?.time?.[carrier];
+  const published = typeof time === "string" ? Date.parse(time) : Number.NaN;
+  if (Number.isNaN(published)) {
+    const why = `npm doesn't say when Goodfellow ${carrier} came out, which says when npm surely has its Next.js.`;
+    return { state: "later", from: plan.from, to: plan.to, why };
+  }
+  if (now.getTime() - published < RELEASE_AGE_DAYS * DAY) {
+    return { state: "later", from: plan.from, to: plan.to };
+  }
+  return plan;
+}
+
+/** Whether a site whose Goodfellow release is current has a Next.js-only move ready to run. */
+export async function nextjsUpdateReady(
+  root: string,
+  packageText: string,
+  release: string,
+  packument: unknown,
+  now: Date,
+  read: (path: string) => Promise<string | undefined>,
+): Promise<boolean> {
+  let site: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+  try {
+    site = JSON.parse(packageText) as typeof site;
+  } catch {
+    return false;
+  }
+  if (typeof (site.dependencies?.next ?? site.devDependencies?.next) !== "string") return false;
+  const plan = planNextjs(site, SITE_NEXT);
+  if (plan.state !== "move") return false;
+  return (await nextjsOnlyPlan(root, plan, release, packument, now, read, true)).state === "move";
+}
 
 function keptMessage(kept: readonly string[]): string {
   return `Kept these files as they were, since someone changed them:\n  ${kept.join("\n  ")}`;

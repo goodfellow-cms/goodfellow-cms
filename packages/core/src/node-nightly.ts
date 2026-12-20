@@ -12,7 +12,7 @@ import { BUILD_RECORD_PATH, type BuildRecord, parseBuildRecord } from "./build-r
 import { CONTENT_REPOSITORY_DIR, SITE_FILE, UPDATES_FILE } from "./content/paths.js";
 import { absoluteUrl } from "./head.js";
 import { builtFrom } from "./node-build-record.js";
-import { type SiteFile, siteFileChanges } from "./node-update.js";
+import { nextjsUpdateReady, type SiteFile, siteFileChanges } from "./node-update.js";
 import type { FetchJson } from "./registry.js";
 import { siteCopyFrom } from "./site-copy.js";
 import {
@@ -121,17 +121,21 @@ async function availableUpdate(
   fetchJson: FetchJson,
   now: Date,
 ): Promise<string | true | undefined> {
-  const from = siteVersion((await readText(join(root, "package.json"))) ?? "");
+  const packageText = (await readText(join(root, "package.json"))) ?? "";
+  const from = siteVersion(packageText);
   if (!from) return undefined;
   try {
     const settings = parseUpdateSettings(await readText(join(root, UPDATES_FILE)));
     if (!settings.automatic) return undefined;
     // The releases `goodfellow update --to automatic` takes: those old enough, and not deprecated.
-    const versions = agedReleases(await fetchJson(`${NPM_REGISTRY}/${VERSION_PACKAGE}`), now);
+    const packument = await fetchJson(`${NPM_REGISTRY}/${VERSION_PACKAGE}`);
+    const versions = agedReleases(packument, now);
     const release = chooseUpdate(from, versions, "fixes", settings.skip);
     if (release) return release;
-    const { changes } = await siteFileChanges(siteFiles, from, (path) => readText(join(root, path)));
-    return changes.length > 0 ? true : undefined;
+    const read = (path: string) => readText(join(root, path));
+    const { changes } = await siteFileChanges(siteFiles, from, read);
+    if (changes.length > 0) return true;
+    return (await nextjsUpdateReady(root, packageText, from, packument, now, read)) ? true : undefined;
   } catch {
     return undefined;
   }

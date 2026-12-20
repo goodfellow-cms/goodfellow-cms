@@ -10,11 +10,16 @@ import {
   type NightlyBuilds,
   type NightlyMode,
   nightlyMode,
+  planNextjs,
+  releaseVersion,
+  SITE_NEXT,
   SignInError,
   type SiteUpdates,
   setupLines,
+  setupRefusesNextjs,
   setupSection,
   siteVersion,
+  type UpdateResult,
   type UpdateRun,
   UpdatesError,
 } from "@goodfellow-cms/core";
@@ -98,15 +103,36 @@ export function githubUpdates(
         if (publish && publish.conclusion !== "success" && publish.conclusion !== "skipped") {
           return { state: "failed", ...base };
         }
-        // Fine-grained tokens can't read the job's log, so compare the site's version before and after.
-        const before = siteVersion((await files.readAt("package.json", run.head_sha)) ?? "");
-        const now = siteVersion((await files.read("package.json")) ?? "");
-        if (!before || !now || before === now) return { state: "up-to-date", ...base };
+        // Fine-grained tokens can't read the job's log, so compare the site's versions before and after.
+        const beforeText = (await files.readAt("package.json", run.head_sha)) ?? "";
+        const nowText = (await files.read("package.json")) ?? "";
+        const before = siteVersion(beforeText);
+        const now = siteVersion(nowText);
+        const beforePkg = parsePackage(beforeText);
+        const nowPkg = parsePackage(nowText);
+        const beforeNext = nextVersion(beforePkg);
+        const nowNext = nextVersion(nowPkg);
+        let nextjs: UpdateResult["nextjs"];
+        if (beforeNext && nowNext && beforeNext !== nowNext) {
+          nextjs = { from: beforeNext, to: nowNext };
+        } else if (nowPkg) {
+          const plan = planNextjs(nowPkg, SITE_NEXT);
+          if (plan.state === "move" && setupRefusesNextjs([await files.read(workflowFile)])) {
+            nextjs = { from: plan.from, to: plan.to, waits: "setup" };
+          }
+        }
+        if (!before || !now || before === now) {
+          return {
+            state: "up-to-date",
+            ...base,
+            ...(nextjs && now && { result: { state: "up-to-date", from: now, nextjs } }),
+          };
+        }
         const rollback = compareReleases(now, before) < 0;
         return {
           state: "updated",
           ...base,
-          result: { state: "updated", from: before, to: now, ...(rollback && { rollback }) },
+          result: { state: "updated", from: before, to: now, ...(rollback && { rollback }), ...(nextjs && { nextjs }) },
         };
       }
       return undefined;
@@ -287,4 +313,19 @@ export function githubCodeUpdates(options: CodeUpdatesOptions): SiteUpdates {
       await (await updates()).rebuild?.();
     },
   };
+}
+
+function parsePackage(
+  text: string,
+): { dependencies?: Record<string, string>; devDependencies?: Record<string, string> } | undefined {
+  try {
+    return JSON.parse(text) as { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
+  } catch {
+    return undefined;
+  }
+}
+
+function nextVersion(pkg: ReturnType<typeof parsePackage>): string | undefined {
+  const raw = pkg?.dependencies?.next ?? pkg?.devDependencies?.next;
+  return typeof raw === "string" ? releaseVersion(raw) : undefined;
 }

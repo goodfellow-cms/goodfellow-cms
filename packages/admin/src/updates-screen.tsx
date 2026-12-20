@@ -518,7 +518,7 @@ export function lastRunText(run: UpdateRun, t: Translate, date: string): { messa
   if (run.state === "failed") {
     const why = result?.step && STEP_TEXT[result.step];
     return {
-      message: `${t("updates.last.failed", { date })}${why ? ` ${t(why, { version: result?.to ?? "" })}` : ""}`,
+      message: `${t("updates.last.failed", { date })}${why ? ` ${t(why, { version: result?.to ?? result?.from ?? "" })}` : ""}`,
     };
   }
   return { message: t("updates.last.unknown", { date }) };
@@ -540,17 +540,26 @@ function LastRun({ run }: { run?: UpdateRun }) {
   const kept = result?.kept ?? [];
   const cause = result?.cause;
   const nextjs = run.state === "running" ? undefined : result?.nextjs;
+  const announce = watched === id;
 
   return (
     <div className="gfa-form">
-      {watched === id ? <StatusMessage>{message}</StatusMessage> : <p>{message}</p>}
-      {moved && <p>{moved}</p>}
-      {nextjs?.waits === "setup" && (
-        <p className="gfa-notice" role="note">
-          {t("updates.nextjs.waits", nextjs)}
-        </p>
-      )}
-      {nextjs?.waits === "later" && <p>{t("updates.nextjs.later", nextjs)}</p>}
+      {announce ? <StatusMessage>{message}</StatusMessage> : <p>{message}</p>}
+      {moved && (announce ? <StatusMessage>{moved}</StatusMessage> : <p>{moved}</p>)}
+      {nextjs?.waits === "setup" &&
+        (announce ? (
+          <StatusMessage className="gfa-notice">{t("updates.nextjs.waits", nextjs)}</StatusMessage>
+        ) : (
+          <p className="gfa-notice" role="note">
+            {t("updates.nextjs.waits", nextjs)}
+          </p>
+        ))}
+      {nextjs?.waits === "later" &&
+        (announce ? (
+          <StatusMessage>{t("updates.nextjs.later", nextjs)}</StatusMessage>
+        ) : (
+          <p>{t("updates.nextjs.later", nextjs)}</p>
+        ))}
       {cause && (
         <details className="gfa-details">
           <summary>{t("details.show")}</summary>
