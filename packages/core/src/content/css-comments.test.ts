@@ -152,6 +152,11 @@ describe("customCssBuildRules", () => {
     expect(customCssBuildRules('@\\69mport "./x.css";')).toEqual(["@import"]);
   });
 
+  it("catches build rules after an escaped comment closer in Tailwind's reading", () => {
+    expect(customCssBuildRules('/* \\*/ " */ @plugin "./x.mjs"; /* " */')).toEqual(["@plugin"]);
+    expect(customCssBuildRules('/* \\\\*/ @plugin "./x.mjs";')).toEqual(["@plugin"]);
+  });
+
   it("takes time in proportion to the CSS's length", () => {
     const start = performance.now();
     customCssBuildRules(`${"@import ".repeat(20000)}${"url(".repeat(20000)}`);
@@ -159,6 +164,8 @@ describe("customCssBuildRules", () => {
     customCssBuildRules(`@import "${"@import '".repeat(20000)}`);
     // Each url( has no ), and the ; after it means it's read through, so each could read on to the end.
     customCssBuildRules("@import url(;".repeat(20000));
+    // A single trailing ; makes every unclosed url( read through, so the syntax search must not rescan.
+    customCssBuildRules(`${"@import url(https://x ".repeat(20000)};`);
     expect(performance.now() - start).toBeLessThan(1000);
   });
 

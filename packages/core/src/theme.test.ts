@@ -29,6 +29,8 @@ describe("theme colors", () => {
       "rgb(from red r g b / abs(-0.5))",
       "oklch(from navy l c sin(h))",
       "light-dark(white, contrast-color(white))",
+      "contrast-color(white)",
+      "oklch(from navy l c atan2(1, 2))",
     ]) {
       expect(accepts(color), color).toBe(true);
     }
@@ -37,6 +39,7 @@ describe("theme colors", () => {
       "light-dark(red, URL(//tracker.example/p))",
       "rgb(image-set(x) 0 0)",
       "color-mix(in srgb, myurl(x) 50%, red)",
+      "light-dark(white, contrast-color2(white))",
     ]) {
       expect(accepts(color), color).toBe(false);
     }

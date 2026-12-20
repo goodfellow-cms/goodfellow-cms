@@ -55,7 +55,7 @@ export function withoutCssComments(css: string, urls = true): string {
       continue;
     }
     if (char === "/" && css.charAt(at + 1) === "*") {
-      const end = css.indexOf("*/", at + 2);
+      const end = urls ? css.indexOf("*/", at + 2) : tailwindCommentEnd(css, at + 2);
       if (end === -1) break;
       result += `${css.slice(from, at)}${urls ? " " : ""}`;
       from = end + 2;
@@ -65,6 +65,20 @@ export function withoutCssComments(css: string, urls = true): string {
     at += 1;
   }
   return result + css.slice(from);
+}
+
+// Where a comment starting just before `from` ends as Tailwind's parser reads it: a backslash skips the next
+// character, so `\*/` stays inside the comment while `\\*/` closes it.
+function tailwindCommentEnd(css: string, from: number): number {
+  for (let at = from; at < css.length; at += 1) {
+    const char = css.charAt(at);
+    if (char === "\\") {
+      at += 1;
+      continue;
+    }
+    if (char === "*" && css.charAt(at + 1) === "/") return at;
+  }
+  return -1;
 }
 
 /**
@@ -339,6 +353,15 @@ function buildRulesIn(text: string): string[] {
   const found: string[] = [];
   const closes: UrlCloses = { from: 0, at: -1 };
   const slashes: UrlCloses = { from: Number.POSITIVE_INFINITY, at: -1 };
+  const syntax = /[;{}"'\\]/g;
+  let syntaxAt = -1;
+  const nextSyntax = (from: number): number => {
+    if (syntaxAt >= from) return syntaxAt;
+    syntax.lastIndex = from;
+    const match = syntax.exec(text);
+    syntaxAt = match ? match.index : text.length;
+    return syntaxAt;
+  };
   let at = 0;
   while (at < text.length) {
     const char = text.charAt(at);
@@ -378,7 +401,8 @@ function buildRulesIn(text: string): string[] {
       if (text.charAt(end) === "(" && name.length <= 27 && cssUnescaped(name).toLowerCase() === "url") {
         const close = unquotedUrlEnd(text, end + 1, closes);
         // Skipped only where Tailwind, which doesn't know url(), would read nothing in it but the address.
-        if (close !== undefined && !/[;{}"'\\]/.test(text.slice(end + 1, close - 1))) at = close;
+        const limit = close !== undefined && text.charAt(close - 1) === ")" ? close - 1 : close;
+        if (close !== undefined && limit !== undefined && nextSyntax(end + 1) >= limit) at = close;
       }
       continue;
     }

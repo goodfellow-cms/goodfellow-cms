@@ -73,7 +73,7 @@ function onlyColorFunctions(value: string): boolean {
     if (char === "(") {
       if (!COLOR_FUNCTIONS.has(name)) return false;
       name = "";
-    } else if (/[a-z-]/.test(char)) name += char;
+    } else if (/[a-z0-9-]/.test(char)) name += char;
     else name = "";
   }
   return true;
@@ -89,7 +89,7 @@ const cssColor = z
   .regex(/^[#a-zA-Z0-9(),.%\s/+-]{1,100}$/, "must be a CSS color, such as #1e3a8a or rgb(30 58 138)")
   // A hex color, a color function, or a named color, never `url(…)`, which a background would load.
   .regex(
-    /^\s*(#[0-9a-fA-F]{3,8}|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\([^()]*(\([^()]*\)[^()]*)*\)|[a-zA-Z]+)\s*$/,
+    /^\s*(#[0-9a-fA-F]{3,8}|(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|contrast-color)\([^()]*(\([^()]*\)[^()]*)*\)|[a-zA-Z]+)\s*$/,
     "must be a CSS color, such as #1e3a8a or rgb(30 58 138)",
   )
   // The pattern lets a color function hold others, so `color-mix()` takes `rgb()`; none of them may be `url()`.
