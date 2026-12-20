@@ -13,14 +13,18 @@ import { mediaFileChange } from "./content/changes.js";
 import type { Collection } from "./content/collections.js";
 import { mediaDetailsOf } from "./content/credits.js";
 import { ContentError } from "./content/errors.js";
+import { siteLanguages } from "./content/languages.js";
 import { allPages, type ContentSource, loadSiteContent, type SiteContent } from "./content/load.js";
 import { type MediaStorage, mediaStorageFileSchema, withStoredAddresses } from "./content/media-storage.js";
 import { type OwnersOnlyFields, ownersOnlyChanges } from "./content/owners-only.js";
 import {
   COLLECTIONS_DIR,
   CONTENT_DIR,
+  FOOTER_FILE,
+  HEADER_FILE,
   INSTALLED_PLUGINS_FILE,
   INSTALLED_RECORD_FILE,
+  languageLayoutFile,
   MEDIA_DIR,
   MEDIA_FILE,
   MEDIA_STORAGE_FILE,
@@ -765,9 +769,9 @@ export async function planSiteImport(
     if (wrote) summary.syncedBlocks += 1;
   }
 
-  const settingsFiles = [...exported].filter((path) =>
-    ["content/styles/", "content/code/", "content/admin-text/"].some((folder) => path.startsWith(folder)),
-  );
+  const isSettingsFolder = (path: string) =>
+    ["content/styles/", "content/code/", "content/admin-text/"].some((folder) => path.startsWith(folder));
+  const settingsFiles = [...exported].filter(isSettingsFolder);
   // What the import handles itself, apart from anything else the export has in its content folder.
   const handled = (path: string) =>
     path === SITE_FILE ||
@@ -779,12 +783,32 @@ export async function planSiteImport(
     path.startsWith(`${COLLECTIONS_DIR}/`) ||
     path.startsWith(`${SYNCED_BLOCKS_DIR}/`) ||
     path.startsWith(`${CONTENT_DIR}/layout/`) ||
-    settingsFiles.includes(path);
+    isSettingsFolder(path);
   /** A header or footer the site reads: `content/layout/header.json`, or a language's, `content/layout/header.es.json`. */
   const layoutName = (path: string) => {
     const match = /^content\/layout\/(?:header|footer)(?:\.([^/]+))?\.json$/.exec(path);
     return match !== null && (match[1] === undefined || isLanguageCode(match[1]));
   };
+  const expectedLayouts = new Set<string>([
+    HEADER_FILE,
+    FOOTER_FILE,
+    ...siteLanguages(from.settings)
+      .filter((language) => !language.main)
+      .flatMap((language) => [
+        languageLayoutFile("header", language.code),
+        languageLayoutFile("footer", language.code),
+      ]),
+    ...(!replace
+      ? siteLanguages(into.settings)
+          .filter((language) => !language.main)
+          .flatMap((language) => [
+            languageLayoutFile("header", language.code),
+            languageLayoutFile("footer", language.code),
+          ])
+      : []),
+  ]);
+  const siteKeys = new Map<string, string[]>();
+  for (const path of site.files) siteKeys.set(pathKey(path), [...(siteKeys.get(pathKey(path)) ?? []), path]);
   const contentFiles = new Set([
     ...from.pages.map((page) => page.file),
     ...from.collections.flatMap((collection) => [collection.file, ...collection.entries.map((entry) => entry.file)]),
@@ -795,16 +819,22 @@ export async function planSiteImport(
   ]);
   /**
    * A file in another spelling (`pathKey()`) of one the import handles, such as `content/layout/header.JSON`, which
-   * isn't brought in as a file of its own: the export has it as the site spells it too, or the site doesn't read it.
-   * Of files only in other spellings, the first in order comes.
+   * isn't brought in as a file of its own: the export has it as the site spells it too, the site already has it in
+   * another spelling, or the site doesn't read it. Of files only in other spellings, the first in order comes.
    */
   const spelledAside = (path: string): boolean => {
     const key = pathKey(path);
-    if (key === path || contentFiles.has(path)) return false;
+    if (contentFiles.has(path)) return false;
     const same = exportedKeys.get(key) ?? [];
+    const expected = same.find((candidate) => expectedLayouts.has(candidate));
+    if (expected !== undefined) return path !== expected;
+    if (key === path) return false;
+    if ((isSettingsFolder(path) || path.startsWith(`${CONTENT_DIR}/layout/`)) && !siteFiles.has(path)) {
+      if ((siteKeys.get(key) ?? []).some((existing) => existing !== path)) return true;
+    }
     if (same.includes(key) || [...same].sort()[0] !== path) return true;
     if (path.startsWith(`${CONTENT_DIR}/layout/`)) return !layoutName(path) && layoutName(key);
-    return !settingsFiles.includes(path) && handled(key);
+    return !isSettingsFolder(path) && handled(key);
   };
 
   // The header and footer.

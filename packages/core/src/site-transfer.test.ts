@@ -351,6 +351,38 @@ describe("planSiteImport, adding", () => {
     });
   });
 
+  it("prefers the configured language's layout spelling, keeps the site's custom.css, and reports duplicate uppercase styles", async () => {
+    const header = json({ version: 1, data: { root: { props: {} }, content: [] } });
+    const site = { ...SITE, "content/styles/custom.css": "body { color: green; }" };
+    const exported = {
+      ...EXPORT,
+      "content/site.json": json({
+        version: 1,
+        title: "St. Brendan",
+        languages: [
+          { code: "es", name: "Español" },
+          { code: "pt-BR", name: "Português" },
+        ],
+      }),
+      "content/layout/header.pt-BR.json": header,
+      "content/layout/header.pt-br.json": header,
+      "content/styles/Custom.css": "body { color: yellow; }",
+      "content/styles/SITE.css": "body { color: red; }",
+      "content/styles/Site.css": "body { color: blue; }",
+    };
+    const { result, after } = await plan(site, exported, { replace: true, withoutMissingBlocks: true });
+    expect(after["content/layout/header.pt-BR.json"]).toBe(header);
+    expect(after["content/layout/header.pt-br.json"]).toBeUndefined();
+    expect(after["content/styles/custom.css"]).toBe("body { color: green; }");
+    expect(after["content/styles/Custom.css"]).toBeUndefined();
+    expect(after["content/styles/SITE.css"]).toBe("body { color: red; }");
+    expect(after["content/styles/Site.css"]).toBeUndefined();
+    expect(result.notes).toContainEqual({
+      kind: "other-spelling",
+      files: ["content/layout/header.pt-br.json", "content/styles/Custom.css", "content/styles/Site.css"],
+    });
+  });
+
   it("stops when a file the site keeps can't be read, rather than dropping it", async () => {
     const exported: Record<string, string> = {
       ...EXPORT,
