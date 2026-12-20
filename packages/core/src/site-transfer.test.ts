@@ -383,6 +383,32 @@ describe("planSiteImport, adding", () => {
     });
   });
 
+  it("picks the site's own language layout spelling when bringing in layout without settings", async () => {
+    const header = json({ version: 1, data: { root: { props: {} }, content: [] } });
+    const site = {
+      ...SITE,
+      "content/site.json": json({
+        version: 1,
+        title: "St. Anne",
+        languages: [{ code: "pt-br", name: "Português" }],
+      }),
+    };
+    const exported = {
+      ...EXPORT,
+      "content/site.json": json({
+        version: 1,
+        title: "St. Brendan",
+        languages: [{ code: "pt-BR", name: "Português" }],
+      }),
+      "content/layout/header.pt-BR.json": header,
+      "content/layout/header.pt-br.json": header,
+    };
+    const { result, after } = await plan(site, exported, { layout: true, settings: false });
+    expect(after["content/layout/header.pt-br.json"]).toBe(header);
+    expect(after["content/layout/header.pt-BR.json"]).toBeUndefined();
+    expect(result.notes).toContainEqual({ kind: "other-spelling", files: ["content/layout/header.pt-BR.json"] });
+  });
+
   it("stops when a file the site keeps can't be read, rather than dropping it", async () => {
     const exported: Record<string, string> = {
       ...EXPORT,

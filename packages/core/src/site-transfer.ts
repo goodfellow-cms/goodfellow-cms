@@ -789,23 +789,18 @@ export async function planSiteImport(
     const match = /^content\/layout\/(?:header|footer)(?:\.([^/]+))?\.json$/.exec(path);
     return match !== null && (match[1] === undefined || isLanguageCode(match[1]));
   };
+  const fromOther = siteLanguages(from.settings).filter((language) => !language.main);
+  const intoOther = siteLanguages(into.settings).filter((language) => !language.main);
+  const finalLanguages = replace
+    ? fromOther
+    : (mergedLanguages(options.settings ? fromOther : intoOther, options.settings ? intoOther : fromOther) ?? []);
   const expectedLayouts = new Set<string>([
     HEADER_FILE,
     FOOTER_FILE,
-    ...siteLanguages(from.settings)
-      .filter((language) => !language.main)
-      .flatMap((language) => [
-        languageLayoutFile("header", language.code),
-        languageLayoutFile("footer", language.code),
-      ]),
-    ...(!replace
-      ? siteLanguages(into.settings)
-          .filter((language) => !language.main)
-          .flatMap((language) => [
-            languageLayoutFile("header", language.code),
-            languageLayoutFile("footer", language.code),
-          ])
-      : []),
+    ...finalLanguages.flatMap((language) => [
+      languageLayoutFile("header", language.code),
+      languageLayoutFile("footer", language.code),
+    ]),
   ]);
   const siteKeys = new Map<string, string[]>();
   for (const path of site.files) siteKeys.set(pathKey(path), [...(siteKeys.get(pathKey(path)) ?? []), path]);
