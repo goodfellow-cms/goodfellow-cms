@@ -183,10 +183,21 @@ describe("markdownWithHtmlAsText", () => {
     expect(markdownWithHtmlAsText("See https://example.com.")).toBe("See https://example.com.");
   });
 
+  it("keeps an autolink's own address when HTML touching it is written as text", () => {
+    const written = markdownWithHtmlAsText("a <code>https://example.com</code>");
+    expect(written).toBe("a &lt;code>[https://example.com](https://example.com)&lt;/code>");
+    expect(markdownToHtml(written)).toContain('<a href="https://example.com">https://example.com</a>');
+    // Ordinary links touching HTML stay as they are.
+    expect(markdownWithHtmlAsText("<code>[Example](https://example.com)</code>")).toBe(
+      "&lt;code>[Example](https://example.com)&lt;/code>",
+    );
+  });
+
   it("escapes the HTML in a table's cells, and leaves code with an escaped | as it is", () => {
-    const table = "| Code | HTML |\n| --- | --- |\n| `<b>\\|` | <b>x</b> |\n|     <i>y</i> | z |\n";
+    const table =
+      "| Code | HTML |\n| --- | --- |\n| `<b>\\|` | <b>x</b> |\n|     <i>y</i> | ~~~<img src=x onerror=alert(1)> |\n| <div>**bold**</div> | z |\n";
     expect(markdownWithHtmlAsText(table)).toBe(
-      "| Code | HTML |\n| --- | --- |\n| `<b>\\|` | &lt;b>x&lt;/b> |\n|     &lt;i>y&lt;/i> | z |\n",
+      "| Code | HTML |\n| --- | --- |\n| `<b>\\|` | &lt;b>x&lt;/b> |\n|     &lt;i>y&lt;/i> | ~~~&lt;img src=x onerror=alert(1)> |\n| &lt;div>**bold**&lt;/div> | z |\n",
     );
   });
 

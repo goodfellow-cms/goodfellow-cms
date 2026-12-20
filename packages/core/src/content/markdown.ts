@@ -352,64 +352,86 @@ function tableCells(row: string): string[] {
  */
 export function markdownWithHtmlAsText(markdown: string): string {
   const marked = new Marked({ gfm: true, async: false });
-  let written = "";
-  let cursor = 0;
-  /** Writes what's left up to `to` as it is. */
-  const keep = (to: number) => {
-    if (to <= cursor) return;
-    written += markdown.slice(cursor, to);
-    cursor = to;
+  const rewrite = (source: string, inline: boolean): string => {
+    let written = "";
+    let cursor = 0;
+    /** Writes what's left up to `to` as it is. */
+    const keep = (to: number) => {
+      if (to <= cursor) return;
+      written += source.slice(cursor, to);
+      cursor = to;
+    };
+    // Tokens don't say where they are, and inside a list or a quote their lines lose their indent and markers, so each
+    // line of each token with no tokens inside it is found in turn after the last. Every one is found, text and escapes
+    // included, so a piece of HTML is never taken for an earlier copy of its characters, such as an escaped one.
+    const find = (raw: string, asText: boolean, block = false) => {
+      for (const line of raw.split("\n")) {
+        const piece = line.trim();
+        if (!piece) continue;
+        const at = source.indexOf(piece, cursor);
+        if (at < 0) continue;
+        keep(at);
+        written += asText ? escapeHtmlLine(block ? markdownAsText(piece) : piece) : piece;
+        cursor = at + piece.length;
+      }
+    };
+    const walk = (tokens: Token[]) => {
+      for (let index = 0; index < tokens.length; index++) {
+        const token = tokens[index];
+        if (!token) continue;
+        if (token.type === "html") find(token.raw, true, (token as Tokens.HTML).block);
+        else if (token.type === "link" || token.type === "image") {
+          // A bare autolink touching HTML (`<code>https://example.com</code>`) would swallow the escaped `&lt;` as
+          // part of its address once the tag is written as text, so write it as an explicit link instead.
+          const next = tokens[index + 1];
+          if (
+            token.type === "link" &&
+            token.raw === token.text &&
+            next?.type === "html" &&
+            !(next as Tokens.HTML).block
+          ) {
+            const at = source.indexOf(token.raw, cursor);
+            if (at >= 0 && source.startsWith(next.raw, at + token.raw.length)) {
+              keep(at);
+              const href = /[()]/.test(token.href) ? `<${token.href}>` : token.href;
+              written += `[${token.text}](${href})`;
+              cursor = at + token.raw.length;
+              continue;
+            }
+          }
+          // Its text may hold HTML, and its address may hold the characters of HTML after it, so the address is
+          // passed over once the text has been read.
+          const lines = token.raw.trim().split("\n");
+          const start = source.indexOf(lines[0]?.trim() ?? "", cursor);
+          walk(("tokens" in token && token.tokens) || []);
+          const last = lines.at(-1)?.trim() ?? "";
+          const end = start < 0 ? -1 : source.indexOf(last, start);
+          if (end >= 0) keep(end + last.length);
+        } else if (token.type === "list") walk((token as Tokens.List).items);
+        else if (token.type === "table") {
+          // A cell's tokens lose the `\` before an escaped `|`, so they can't be found as they're written: each row
+          // is found as it is, and each of its cells read inline on its own.
+          for (const line of token.raw.split("\n")) {
+            const row = line.trim();
+            if (!row) continue;
+            const at = source.indexOf(row, cursor);
+            if (at < 0) continue;
+            keep(at);
+            written += tableCells(row)
+              .map((cell) => {
+                const before = /^\s*/.exec(cell)?.[0] ?? "";
+                return before + rewrite(cell.slice(before.length), true);
+              })
+              .join("|");
+            cursor = at + row.length;
+          }
+        } else if ("tokens" in token && token.tokens && token.type !== "code" && token.type !== "codespan")
+          walk(token.tokens);
+        else find(token.raw, false);
+      }
+    };
+    walk(inline ? marked.Lexer.lexInline(source, { gfm: true }) : marked.lexer(source));
+    return written + source.slice(cursor);
   };
-  // Tokens don't say where they are, and inside a list or a quote their lines lose their indent and markers, so each
-  // line of each token with no tokens inside it is found in turn after the last. Every one is found, text and escapes
-  // included, so a piece of HTML is never taken for an earlier copy of its characters, such as an escaped one.
-  const find = (raw: string, asText: boolean, block = false) => {
-    for (const line of raw.split("\n")) {
-      const piece = line.trim();
-      if (!piece) continue;
-      const at = markdown.indexOf(piece, cursor);
-      if (at < 0) continue;
-      keep(at);
-      written += asText ? escapeHtmlLine(block ? markdownAsText(piece) : piece) : piece;
-      cursor = at + piece.length;
-    }
-  };
-  const walk = (tokens: Token[]) => {
-    for (const token of tokens) {
-      if (token.type === "html") find(token.raw, true, (token as Tokens.HTML).block);
-      else if (token.type === "link" || token.type === "image") {
-        // Its text may hold HTML, and its address may hold the characters of HTML after it, so the address is
-        // passed over once the text has been read.
-        const lines = token.raw.trim().split("\n");
-        const start = markdown.indexOf(lines[0]?.trim() ?? "", cursor);
-        walk(("tokens" in token && token.tokens) || []);
-        const last = lines.at(-1)?.trim() ?? "";
-        const end = start < 0 ? -1 : markdown.indexOf(last, start);
-        if (end >= 0) keep(end + last.length);
-      } else if (token.type === "list") walk((token as Tokens.List).items);
-      else if (token.type === "table") {
-        // A cell's tokens lose the `\` before an escaped `|`, so they can't be found as they're written: each row
-        // is found as it is, and each of its cells read on its own.
-        for (const line of token.raw.split("\n")) {
-          const row = line.trim();
-          if (!row) continue;
-          const at = markdown.indexOf(row, cursor);
-          if (at < 0) continue;
-          keep(at);
-          // Spaces before a cell's text are kept as they are, so many of them aren't read as code.
-          written += tableCells(row)
-            .map((cell) => {
-              const before = /^\s*/.exec(cell)?.[0] ?? "";
-              return before + markdownWithHtmlAsText(cell.slice(before.length));
-            })
-            .join("|");
-          cursor = at + row.length;
-        }
-      } else if ("tokens" in token && token.tokens && token.type !== "code" && token.type !== "codespan")
-        walk(token.tokens);
-      else find(token.raw, false);
-    }
-  };
-  walk(marked.lexer(markdown));
-  return written + markdown.slice(cursor);
+  return rewrite(markdown, false);
 }

@@ -713,7 +713,7 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
     const add = (label: string, href: string, parent: number) => {
       const id = newId();
       order += 1;
-      const target = itemIds.get(href.replace(/\/+$/, "") || "/");
+      const target = itemIds.get(trimChars(href, "/", { start: false }) || "/");
       const meta = target
         ? { type: "post_type", object: target.type, objectId: String(target.id), url: "" }
         : { type: "custom", object: "custom", objectId: String(id), url: link(href) };
@@ -742,7 +742,7 @@ ${postmeta("_menu_item_url", meta.url)}
     // link under it goes to the menu's top level. Its page is found without what comes after `#` or `?`.
     const shown = (href: string) => {
       const page = linkTarget(href);
-      const target = itemIds.get(page?.kind === "page" ? page.path : href.replace(/\/+$/, "") || "/");
+      const target = itemIds.get(page?.kind === "page" ? page.path : trimChars(href, "/", { start: false }) || "/");
       return !target || target.status === "publish" || target.status === "future";
     };
     for (const entry of entries) {
