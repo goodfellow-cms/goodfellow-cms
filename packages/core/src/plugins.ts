@@ -20,6 +20,7 @@
  */
 import type { ComponentConfig, Config, Data } from "@puckeditor/core";
 import type { PageLink } from "./content/page-links.js";
+import type { EditorLimits } from "./content/permissions.js";
 import type { CustomFont, SiteSettings } from "./content/schemas.js";
 import type { BlockDescription } from "./site-description.js";
 
@@ -188,6 +189,17 @@ export interface PluginTaskContext {
   root: string;
   /** The environment variables it declared, those that are set. */
   secrets: Record<string, string>;
+  /**
+   * Who asked, where a full-stack site's server ran the task for an editor
+   * signed in to the site, as its sign-in says: such editors can't write the
+   * site's repository, so a task holds them to what the plugin's server
+   * module would, such as leaving deletes to owners. `undefined` on a static
+   * site, where whoever runs a task can write the repository, and so could
+   * also say anything here: it's for holding full-stack sites' editors to
+   * their role, never for keeping anything from people who run tasks
+   * themselves.
+   */
+  editor?: PluginServerEditor;
 }
 
 /**
@@ -198,12 +210,18 @@ export interface PluginTaskContext {
  */
 export type PluginTaskRun = (input: unknown, context: PluginTaskContext) => unknown;
 
-/** Who's asking a plugin's server module, as the full-stack site's sign-in says. */
+/** Who's asking a plugin's server module, or its task on a full-stack site, as the site's sign-in says. */
 export interface PluginServerEditor {
   login: string;
   name?: string;
   email?: string;
   role: "owner" | "editor";
+  /**
+   * What they may change, from the site's `content/permissions.json` as the
+   * server has it (`mayChangeMedia()` and the rest read it), or `undefined`
+   * where they have no limits and may change everything their role allows.
+   */
+  limits?: EditorLimits;
 }
 
 /** What a plugin's screens and services can ask the admin panel for. */

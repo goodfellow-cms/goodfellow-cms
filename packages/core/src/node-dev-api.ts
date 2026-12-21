@@ -17,6 +17,7 @@ import {
   loadSiteContent,
   type PluginTaskRequest,
   pluginId,
+  reservedTaskInputProblem,
   type SiteContent,
   sealTaskAnswer,
   shownContent,
@@ -360,7 +361,9 @@ export async function handleDevApi(
       }
       const request = (await readJson(req)) as PluginTaskRequest;
       const problem =
-        typeof request === "object" && request !== null ? taskRequestProblem(request) : "That isn't a task's request.";
+        typeof request === "object" && request !== null
+          ? (taskRequestProblem(request) ?? reservedTaskInputProblem(request.input))
+          : "That isn't a task's request.";
       if (problem) send(res, 400, { error: "bad-request", message: problem });
       else send(res, 200, { result: await runDevTask(options.tasks, request) });
     } else {

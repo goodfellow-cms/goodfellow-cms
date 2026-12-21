@@ -1244,6 +1244,7 @@ export {
   PluginTaskError,
   type PluginTaskRequest,
   type PluginTasks,
+  reservedTaskInputProblem,
   sealTaskAnswer,
   TASK_BRANCH_PREFIX,
   TASK_EVENT,
@@ -1261,8 +1262,10 @@ export {
   type TaskSecretsPlace,
   taskInputBase64,
   taskInputFrom,
+  taskInputParts,
   taskKeys,
   taskRequestProblem,
+  withTaskEditor,
 } from "./plugin-tasks.js";
 export {
   type BlobLike,

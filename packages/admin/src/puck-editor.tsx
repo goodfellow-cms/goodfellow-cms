@@ -24,7 +24,7 @@ import { storedData } from "./changes.js";
 import { applyEditorChange, findBlock } from "./editor-change.js";
 import { type FrameClient, useFrame, useFrameUpdates } from "./frame/host.js";
 import type { EditorChange, EditorOpen, EditorState } from "./frame/protocol.js";
-import { editKeeper, type KeptEdit, keptEditKey } from "./kept-edits.js";
+import { editKeeper, type KeptEdit, keptEditKey, keptEditsGeneration } from "./kept-edits.js";
 import { useMayChange } from "./limits.js";
 import { changesAny, useTellsOfNewer } from "./live-changes.js";
 import {
@@ -117,8 +117,17 @@ const VIEWPORTS = [
   { width: 360, label: "editor.viewport.phone" },
 ] as const;
 
-/** Puck in the site's frame, set up for one page, header, footer, template, or item, with publishing. */
-export function PuckEditor({
+/**
+ * Puck in the site's frame, set up for one page, header, footer, template, or item, with publishing. It starts afresh
+ * when another login signs in while it's open, such as after a sign-in that ran out, so one person's unpublished
+ * changes are never kept as another's.
+ */
+export function PuckEditor(props: PuckEditorProps) {
+  const login = useAdmin().account?.user.login;
+  return <EditorFor key={login ?? ""} {...props} />;
+}
+
+function EditorFor({
   kind,
   path,
   title,
@@ -182,6 +191,7 @@ export function PuckEditor({
       ...(language && { language }),
     },
     drafts.current?.name,
+    account?.user.login,
   );
   // Whether changes kept before have been looked for, which keeping new ones waits for, and whether any have been kept since.
   const [keptChecked, setKeptChecked] = useState(false);
@@ -341,10 +351,15 @@ export function PuckEditor({
   // Keeps what's edited in this browser once typing stops, and forgets it once nothing is left to publish. Not while
   // changes from before are offered, or this editor's own are kept to put back after someone else's were loaded.
   const keepPaused = status.type === "kept" || status.type === "reloaded";
+  const pendingKeep = useRef<{ key: string; data: Data; published: string; generation: number } | undefined>(undefined);
   useEffect(() => {
-    if (!keptChecked || keepPaused || readOnly || !state) return;
+    if (!keptChecked || keepPaused || readOnly || !state) {
+      pendingKeep.current = undefined;
+      return;
+    }
     const from = published.current;
     if (!dirty || from === undefined) {
+      pendingKeep.current = undefined;
       if (keptSaved.current) {
         keptSaved.current = false;
         void editKeeper()
@@ -354,7 +369,11 @@ export function PuckEditor({
       return;
     }
     const edited = state.data;
+    const generation = keptEditsGeneration();
+    pendingKeep.current = { key: keptKey, data: edited, published: from, generation };
     const timer = setTimeout(() => {
+      pendingKeep.current = undefined;
+      if (generation !== keptEditsGeneration()) return;
       keptSaved.current = true;
       void editKeeper()
         .save(keptKey, { data: edited, published: from, savedAt: Date.now() })
@@ -362,6 +381,20 @@ export function PuckEditor({
     }, KEEP_AFTER_MS);
     return () => clearTimeout(timer);
   }, [keptChecked, keepPaused, readOnly, state, dirty, keptKey]);
+
+  // Save any pending edit under the outgoing account's key before an account-switch remount disposes this editor,
+  // unless kept edits were explicitly cleared (e.g. on sign-out).
+  useEffect(
+    () => () => {
+      const pending = pendingKeep.current;
+      if (!pending || pending.generation !== keptEditsGeneration()) return;
+      pendingKeep.current = undefined;
+      void editKeeper()
+        .save(pending.key, { data: pending.data, published: pending.published, savedAt: Date.now() })
+        .catch(() => undefined);
+    },
+    [],
+  );
 
   /** Opens the changes kept from before, if they're still something the site can publish. */
   const putKeptBack = (edit: KeptEdit) => {
@@ -494,6 +527,7 @@ export function PuckEditor({
     if (result.ok) {
       published.current = serializeContent(storedData(next));
       keptSaved.current = false;
+      pendingKeep.current = undefined;
       void editKeeper()
         .remove(keptAt)
         .catch(() => undefined);

@@ -35,6 +35,7 @@ import {
   type PluginTasks,
   type RegistrySources,
   type RepositoryVisibility,
+  reservedTaskInputProblem,
   reviewersFor,
   type ScheduledBuilds,
   ScheduledBuildsError,
@@ -533,8 +534,9 @@ export function AdminProvider({
       loadedFrom.current = from;
       const view = views.current;
       const next = await load(from, sources, sourced);
+      if (loadedFrom.current !== from) return;
       if (next.status === "error" && next.error instanceof SignInError) onSignInError?.(next.error);
-      if (loadedFrom.current === from) setState(next.status === "ready" ? { ...next, view } : next);
+      setState(next.status === "ready" ? { ...next, view } : next);
     },
     [onSignInError, sources, sourced],
   );
@@ -1146,6 +1148,8 @@ function SiteFrames({
       secretsHelp: async (plugin) => pluginSecretsHelp(await tasks?.secretsPlace().catch(() => undefined), plugin, t),
       ...(tasks && {
         runTask: async (request: PluginTaskRequest) => {
+          const reserved = typeof request.input === "string" ? reservedTaskInputProblem(request.input) : undefined;
+          if (reserved) throw new Error(reserved);
           try {
             return await tasks.run(request);
           } catch (error) {

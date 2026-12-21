@@ -7,7 +7,8 @@ import type { EarlyInstallCheck } from "./early-installs.js";
 import { type CommitAuthor, encodeBase64Bytes, GitApiError, type GitBackend, type ServerGit } from "./git.js";
 import { appApi as nodeAppApi } from "./node-app-api.js";
 import { nodeProvenance } from "./node-provenance.js";
-import { newTaskRequestId, PluginTaskError, type PluginTaskRequest, taskKeys } from "./plugin-tasks.js";
+import { newTaskRequestId, PluginTaskError, type PluginTaskRequest, taskInputParts, taskKeys } from "./plugin-tasks.js";
+import type { PluginServerEditor } from "./plugins.js";
 import { type AppApiOptions, appApi, type PublishedChanges } from "./server-app-api.js";
 import { FakeRepo, fakeFileBytes, fakePlugins, fakeVerifier } from "./testing.js";
 
@@ -1139,13 +1140,57 @@ describe("appApi", () => {
       input: "{}",
       key: (await taskKeys()).publicKey,
     };
-    expect(await (await post("task", request)).json()).toEqual({ result: `sealed for ${request.id}` });
-    expect(taskRuns).toEqual([{ request, author: "Alice Editor" }]);
+    expect(await (await post("task", { ...request, input: '{"action":"remove"}' })).json()).toEqual({
+      result: `sealed for ${request.id}`,
+    });
+    // The task is told who asked, as a server module is, since only this server starts tasks for the site's editors.
+    expect(taskRuns).toEqual([{ request: { ...request, input: expect.any(String) }, author: "Alice Editor" }]);
+    expect(taskInputParts(taskRuns[0]?.request.input ?? "")).toEqual({
+      input: '{"action":"remove"}',
+      editor: { login: "alice", name: "Alice Editor", email: "alice@example.org", role: "editor" },
+    });
+    taskRuns.length = 0;
     // Why it couldn't run, without the host's own words.
     const slow = await post("task", { ...request, task: "slow" });
     expect(slow.status).toBe(502);
     expect(await slow.json()).toEqual({ error: "task", problem: "timeout" });
     expect((await post("task", { ...request, key: '{"kty":"EC","crv":"P-256","d":"private"}' })).status).toBe(400);
+  });
+
+  it("tells a task an editor's limits, and refuses an input claiming to be the server's", async () => {
+    const { repo, post, taskRuns } = setup();
+    repo.commit(
+      [
+        {
+          path: "content/permissions.json",
+          content: JSON.stringify({ version: 1, people: { Alice: { pages: ["/about"] } } }),
+        },
+      ],
+      "Limits",
+    );
+    const forged = JSON.stringify({ goodfellowServer: { editor: { login: "owen", role: "owner" }, input: {} } });
+    const request = { id: newTaskRequestId(), plugin: "goodfellow-plugin-s3", task: "sign", input: forged };
+    // An input claiming to be the server's is refused: that's Goodfellow's own.
+    expect((await post("task", { ...request, key: (await taskKeys()).publicKey })).status).toBe(400);
+    expect(taskRuns).toEqual([]);
+    expect((await post("task", { ...request, input: "{}", key: (await taskKeys()).publicKey })).status).toBe(200);
+    expect(taskInputParts(taskRuns[0]?.request.input ?? "")).toEqual({
+      input: "{}",
+      editor: {
+        login: "alice",
+        name: "Alice Editor",
+        email: "alice@example.org",
+        role: "editor",
+        limits: { pages: ["/about"] },
+      },
+    });
+    // An input that, wrapped, would be longer than CI takes is refused here, not by the CI.
+    const long = await post("task", {
+      ...request,
+      input: JSON.stringify("x".repeat(31_990)),
+      key: (await taskKeys()).publicKey,
+    });
+    expect(long.status).toBe(400);
   });
 
   it("keeps the repository's errors on the server", async () => {
@@ -1311,21 +1356,71 @@ describe("isSettingsPath", () => {
 });
 
 describe("plugins' server modules", () => {
-  function pluginApi(editor: AppEditor | null) {
+  function pluginApi(
+    editor: AppEditor | null,
+    files: Record<string, string | Uint8Array> = FILES,
+    change?: (git: ServerGit) => ServerGit,
+  ) {
     const seen: { path: string; editor: string | null }[] = [];
+    const editors: (PluginServerEditor | null)[] = [];
+    const git = fakeServerGit(new FakeRepo(files)).git;
     const api = appApi({
-      git: fakeServerGit(new FakeRepo(FILES)).git,
+      git: change ? change(git) : git,
+      onError: () => {},
       authorize: () => editor,
       signIn: "/sign-in",
       plugins: {
         "goodfellow-plugin-storage": (_request, context) => {
           seen.push({ path: context.path, editor: context.editor?.login ?? null });
+          editors.push(context.editor);
           return new Response("signed");
         },
       },
     });
-    return { api, seen };
+    return { api, seen, editors };
   }
+
+  it("are told the editor's role and limits, so they can hold editors to them", async () => {
+    const permissions = JSON.stringify({ version: 1, people: { alice: { pages: ["/about"], media: false } } });
+    const { api, editors } = pluginApi(ALICE, { ...FILES, "content/permissions.json": permissions });
+    const own = new Request("https://example.org/api/goodfellow/plugins/goodfellow-plugin-storage/sign", {
+      method: "POST",
+      headers: { [APP_API_HEADER]: "1", "sec-fetch-site": "same-origin" },
+    });
+    expect((await api(own, "plugins/goodfellow-plugin-storage/sign")).status).toBe(200);
+    expect(editors).toEqual([
+      {
+        login: "alice",
+        name: "Alice Editor",
+        email: "alice@example.org",
+        role: "editor",
+        limits: { pages: ["/about"], media: false },
+      },
+    ]);
+  });
+  it("are told an editor's limits allow nothing where the permissions can't be read, and still answer", async () => {
+    const own = () =>
+      new Request("https://example.org/api/goodfellow/plugins/goodfellow-plugin-storage/sign", {
+        method: "POST",
+        headers: { [APP_API_HEADER]: "1", "sec-fetch-site": "same-origin" },
+      });
+    const nothing = { pages: [], collections: [], media: false, layout: false, menus: false };
+    // A permissions file that doesn't read, where the owner meant to limit Alice.
+    const broken = pluginApi(ALICE, { ...FILES, "content/permissions.json": '{"version":1,"people":{"alice":' });
+    expect((await broken.api(own(), "plugins/goodfellow-plugin-storage/sign")).status).toBe(200);
+    expect(broken.editors[0]?.limits).toEqual(nothing);
+    // The repository can't be read at all.
+    const down = pluginApi(ALICE, FILES, (git) => ({
+      ...git,
+      revision: () => Promise.reject(new Error("The git host timed out.")),
+    }));
+    expect((await down.api(own(), "plugins/goodfellow-plugin-storage/sign")).status).toBe(200);
+    expect(down.editors[0]?.limits).toEqual(nothing);
+    // An owner can be limited too, so an owner is told the same.
+    const owner = pluginApi(OWEN, { ...FILES, "content/permissions.json": '{"version":1,"people":{"owen":' });
+    expect((await owner.api(own(), "plugins/goodfellow-plugin-storage/sign")).status).toBe(200);
+    expect(owner.editors[0]?.limits).toEqual(nothing);
+  });
 
   it("answer their own addresses, told who's signed in only for the site's own pages", async () => {
     const { api, seen } = pluginApi(ALICE);

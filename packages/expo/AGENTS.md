@@ -39,9 +39,12 @@ repo-wide rules. Biome enforces `noReactNativeRawText` in `packages/expo/src/**/
   each block in a box with its `view` styles and gives `SiteText` in it the `text` ones, which blocks in its slots
   inherit, unless the block is marked `stylesItself()` and applies `useBlockStyle()` itself, as Button does),
   `MediaPlayer` (the phone's player in a WebView with scripts off, from the site's address) and `WebFrame` (another
-  site's `https:` page only, links elsewhere opening in the browser, and frames within it only over `https:` or as what
-  a page makes for itself (`about:blank`, `about:srcdoc`, `blob:`, and `data:`), never another app's address,
-  `frameRequest()`). `nativeTheme()` (`theme.ts`) gives the site's colors, light or dark as the site's dark mode allows.
+  site's `https:` page only, links elsewhere opening in the browser only after a tap on the frame, counted from its end
+  and used up by the page it opens, and on iOS only where a link was tapped too (`wasTapped()`; `web.test.tsx` draws it
+  through react-native-web, the package's `vitest.config.ts` aliasing `react-native`, with `test/webview.tsx` standing
+  in for the WebView), and frames within it only over `https:` or as what a page makes for itself (`about:blank`,
+  `about:srcdoc`, `blob:`, and `data:`), never another app's address, `frameRequest()`). `nativeTheme()` (`theme.ts`)
+  gives the site's colors, light or dark as the site's dark mode allows.
 - **Native blocks:** every built-in block has a `.native.tsx` beside its web file in `@goodfellow-cms/blocks`, exported
   as `nativeBlocks` from `@goodfellow-cms/blocks/native` (`src/native.ts`, an entry of its own), with
   `@goodfellow-cms/expo` and React Native optional peers. They import the web files' prop types only, and share what

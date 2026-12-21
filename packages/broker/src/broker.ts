@@ -38,6 +38,7 @@ const REFUSALS: Record<
   read: ["not-here", "refusedRead"],
   domain: ["not-here", "refusedDomain"],
   workflow: ["workflow", "refusedWorkflow"],
+  plugins: ["not-here", "refusedPlugins"],
 };
 
 /**
