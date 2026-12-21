@@ -369,9 +369,11 @@ function EditorFor({
       return;
     }
     const edited = state.data;
-    pendingKeep.current = { key: keptKey, data: edited, published: from, generation: keptEditsGeneration() };
+    const generation = keptEditsGeneration();
+    pendingKeep.current = { key: keptKey, data: edited, published: from, generation };
     const timer = setTimeout(() => {
       pendingKeep.current = undefined;
+      if (generation !== keptEditsGeneration()) return;
       keptSaved.current = true;
       void editKeeper()
         .save(keptKey, { data: edited, published: from, savedAt: Date.now() })

@@ -268,7 +268,9 @@ export function ServiceSettings({
     () =>
       onForgetAiKeys((cleared) =>
         setHeld((current) =>
-          current?.field === "apiKey" && (cleared === undefined || cleared === provider) ? undefined : current,
+          current?.field === "apiKey" && (cleared === undefined || cleared === provider)
+            ? { field: "apiKey", value: undefined }
+            : current,
         ),
       ),
     [provider],
