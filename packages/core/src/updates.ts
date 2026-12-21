@@ -117,6 +117,95 @@ export function withSiteOverrides(
   return { overrides: result, added };
 }
 
+/**
+ * The release of Next.js Goodfellow's Next.js sites use, as `templates/next` has it (a test checks they're the
+ * same). `update()` moves a Next.js site's `next` to the one the Goodfellow release it installs uses, or to this one
+ * where Goodfellow is already up to date, unless the site chose its own (`EARLIER_SITE_NEXT`).
+ */
+export const SITE_NEXT = "16.5.2";
+
+/**
+ * Every release of Next.js Goodfellow's Next.js starter had before `SITE_NEXT`. A site whose `next` is one of
+ * these, or `SITE_NEXT`, still has the release Goodfellow wrote, which updates move on; any other value, such as
+ * another release or a range, is the site's own choice, which they leave alone, as `withSiteOverrides()` does with
+ * overrides. A release that changes `SITE_NEXT` adds the value before to this list; a test checks today's value
+ * isn't in it.
+ */
+export const EARLIER_SITE_NEXT: readonly string[] = ["16.3.8", "16.4.1", "16.4.3", "16.4.5", "16.5.1"];
+
+/** Next.js's packages that are released with it, on the same version: `next`, `eslint-config-next`, and `@next/*`. */
+export function isNextjsPackage(name: string): boolean {
+  return name === "next" || name === "eslint-config-next" || name.startsWith("@next/");
+}
+
+/**
+ * What an update does with a site's Next.js, to move it to `version`: nothing, for a site without `next`, or with
+ * that release or a newer one; leave it (`own`), where the site chose its own (`EARLIER_SITE_NEXT`); or move `next`,
+ * and its other packages (`isNextjsPackage()`) where they're on the same release as `next`, which `packages` lists.
+ */
+export type NextjsPlan =
+  | { state: "none" }
+  | { state: "own"; from: string; to: string }
+  | { state: "move"; from: string; to: string; packages: string[] };
+
+/** What an update does with a site's Next.js (`NextjsPlan`), from its `package.json`. */
+export function planNextjs(
+  site: { dependencies?: Record<string, string>; devDependencies?: Record<string, string> },
+  version: string,
+  written: readonly string[] = [...EARLIER_SITE_NEXT, SITE_NEXT],
+): NextjsPlan {
+  const current = site.dependencies?.next ?? site.devDependencies?.next;
+  // Only a plain release is ever moved to, and never an older one, as going back to an older Goodfellow would.
+  if (typeof current !== "string" || releaseVersion(version) !== version || current === version) {
+    return { state: "none" };
+  }
+  if (!written.includes(current)) return { state: "own", from: current, to: version };
+  if (compareReleases(version, current) <= 0) return { state: "none" };
+  const packages = [site.dependencies, site.devDependencies].flatMap((group) =>
+    Object.entries(group ?? {}).flatMap(([name, range]) => (isNextjsPackage(name) && range === current ? [name] : [])),
+  );
+  return { state: "move", from: current, to: version, packages };
+}
+
+/** `package.json`'s dependencies with a `NextjsPlan`'s move made. */
+export function withNextjs<
+  Site extends { dependencies?: Record<string, string>; devDependencies?: Record<string, string> },
+>(site: Site, plan: Extract<NextjsPlan, { state: "move" }>): Site {
+  const move = (group: Record<string, string> | undefined) =>
+    group &&
+    Object.fromEntries(
+      Object.entries(group).map(([name, range]) => [
+        name,
+        plan.packages.includes(name) && range === plan.from ? plan.to : range,
+      ]),
+    );
+  return {
+    ...site,
+    ...(site.dependencies && { dependencies: move(site.dependencies) }),
+    ...(site.devDependencies && { devDependencies: move(site.devDependencies) }),
+  };
+}
+
+/** Text every release's update check (`UPDATE_CHECK`) has, as written into a site's setup files. */
+export const UPDATE_CHECK_MARK = "The update changed what an update never does";
+
+/** Text only an update check that lets updates move Next.js (`isNextjsPackage()`) has. */
+export const UPDATE_CHECK_NEXTJS_MARK = "nextjs(name)";
+
+/**
+ * Whether a site's setup files, by their text, check updates with a check from before updates moved Next.js, which
+ * refuses an update that changes it. An update can't change those files, so such a site keeps its Next.js until a
+ * developer brings them up to date. Comments don't count, since they run nothing.
+ */
+export function setupRefusesNextjs(texts: readonly (string | undefined)[]): boolean {
+  return texts.some((text) => {
+    if (text === undefined) return false;
+    return setupLines(text).some(
+      (line) => line.includes(UPDATE_CHECK_MARK) && !line.includes(UPDATE_CHECK_NEXTJS_MARK),
+    );
+  });
+}
+
 /** What `package-lock.json` says of one installed package, at its path under `packages`. */
 export interface LockfileEntry {
   version?: unknown;
@@ -476,6 +565,12 @@ export interface UpdateResult {
   paused?: boolean;
   /** When `to` is older: the site went back to it, and `from` is now skipped. */
   rollback?: boolean;
+  /**
+   * Where the update moved the site's Next.js (`planNextjs()`), from which release to which; or, with `waits`, where
+   * it would have, but the site's setup files check updates with a check that refuses it (`setupRefusesNextjs()`),
+   * or a later update moves it (`later`), such as once the site's Goodfellow release is old enough.
+   */
+  nextjs?: { from: string; to: string; waits?: "setup" | "later" };
 }
 
 /**

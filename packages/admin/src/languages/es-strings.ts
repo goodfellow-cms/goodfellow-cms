@@ -2189,6 +2189,8 @@ export const strings: Strings = {
   "updates.last.wentBack": "El {date} el sitio volvió a Goodfellow {version}.",
   "updates.last.paused": "El {date} las correcciones automáticas estaban desactivadas, así que no se instaló nada.",
   "updates.last.upToDate": "El {date} no había nada nuevo que instalar.",
+  "updates.last.nextjs":
+    "El {date} se instaló Next.js {version}, la versión que usan los sitios Next.js de Goodfellow.",
   "updates.last.failed":
     "El {date} la actualización no funcionó, así que no cambió nada y el sitio se quedó como estaba.",
   "updates.last.unknown": "El {date} se hizo una actualización.",
@@ -2200,6 +2202,10 @@ export const strings: Strings = {
   "updates.failed.install": "No se pudieron instalar sus paquetes. La noche siguiente se intenta de nuevo.",
   "updates.failed.blocks": "No se pudo actualizar uno de los bloques del sitio.",
   "updates.failed.publish": "Alguien publicó al mismo tiempo. La noche siguiente se intenta de nuevo.",
+  "updates.nextjs.moved": "Next.js pasó de {from} a {to}, la versión que usan los sitios Next.js de Goodfellow.",
+  "updates.nextjs.waits":
+    "Por ahora, este sitio sigue con Next.js {from}: sus archivos de configuración son de antes de que las actualizaciones movieran Next.js, así que rechazarían {to}. Cuando quien se ocupe del código los ponga al día, las actualizaciones lo moverán solas.",
+  "updates.nextjs.later": "Por ahora, Next.js sigue en {from}. Una actualización de otra noche lo moverá a {to}.",
   "updates.kept":
     "Alguien cambió estos archivos de los bloques del sitio, así que la actualización los dejó como estaban. Quien se ocupe del código puede compararlos con las versiones nuevas:",
   "updates.error.load": "No se pudieron comprobar las actualizaciones. Comprueba tu conexión e inténtalo de nuevo.",

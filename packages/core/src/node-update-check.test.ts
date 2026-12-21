@@ -309,6 +309,44 @@ globalThis.fetch = async (url) => tarballs[url] ? new Response(readFileSync(tarb
     }, "pnpm");
   });
 
+  it("passes Next.js's packages at plain versions, which updates move, and refuses anything else for them", async () => {
+    const nextjs = (version: string) => (site: Record<string, Record<string, unknown>>) => {
+      site.dependencies = { ...site.dependencies, next: version, "@next/mdx": version };
+      site.devDependencies = { ...site.devDependencies, "eslint-config-next": version };
+    };
+    await write("package.json", updated(nextjs("16.5.1")));
+    git("add", "--all");
+    git("commit", "--quiet", "--message", "A Next.js site");
+    base = git("rev-parse", "HEAD");
+
+    await write("package.json", updated(nextjs("16.5.2")));
+    expect(await check()).toEqual({ passed: true, output: "" });
+
+    for (const name of ["next", "@next/mdx"]) {
+      git("reset", "--quiet", "--hard", base);
+      await write(
+        "package.json",
+        updated((site) => {
+          nextjs("16.5.2")(site);
+          site.dependencies = { ...site.dependencies, [name]: "npm:evil@1.0.0" };
+        }),
+      );
+      const found = await check();
+      expect(found.passed, name).toBe(false);
+      expect(found.output).toContain(`package.json: ${name}`);
+    }
+    // Only Next.js's own: a package merely named like it is still refused.
+    git("reset", "--quiet", "--hard", base);
+    await write(
+      "package.json",
+      updated((site) => {
+        nextjs("16.5.2")(site);
+        site.dependencies = { ...site.dependencies, react: "^19.4.0" };
+      }),
+    );
+    expect(await check()).toMatchObject({ passed: false, output: expect.stringContaining("package.json: react") });
+  });
+
   it("refuses a lockfile entry whose tarball isn't npm's own for its name and version", async () => {
     const refused = async (entry: Record<string, unknown>, named: string) => {
       git("reset", "--quiet", "--hard", base);

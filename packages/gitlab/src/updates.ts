@@ -405,7 +405,8 @@ export function gitlabUpdates(
         if (!result) continue;
         // The prepare job only commits the update; the publish job after it publishes it, or doesn't.
         const publish = jobs.find((candidate) => candidate.name === PUBLISH_JOB);
-        if (result.state === "updated" && publish && publish.status !== "success") return { state: "failed", ...run };
+        const changed = result.state === "updated" || Boolean(result.nextjs && !result.nextjs.waits);
+        if (changed && publish && publish.status !== "success") return { state: "failed", ...run };
         return { state: result.state, result, ...run };
       }
       return undefined;

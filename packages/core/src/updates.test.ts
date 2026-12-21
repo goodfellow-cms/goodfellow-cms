@@ -2,22 +2,28 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ContentError } from "./content/errors.js";
+import { UPDATE_CHECK } from "./github-workflows.js";
 import {
   availableUpdates,
   chooseUpdate,
   DEFAULT_UPDATE_SETTINGS,
+  EARLIER_SITE_NEXT,
   EARLIER_SITE_OVERRIDES,
   findUpdateResult,
   formatUpdateResult,
   isUpdateTarget,
   PUCK_CLI,
   parseUpdateSettings,
+  planNextjs,
   releaseVersions,
+  SITE_NEXT,
   SITE_OVERRIDES,
   setupLines,
+  setupRefusesNextjs,
   setupSection,
   siteVersion,
   updateSettingsFile,
+  withNextjs,
   withSiteOverrides,
 } from "./updates.js";
 
@@ -242,6 +248,61 @@ describe("sites' overrides", () => {
       expect(checked).toBeGreaterThan(0);
     });
   }
+});
+
+describe("sites' Next.js", () => {
+  it("is the release the Next.js starter installs, and was never an earlier one", async () => {
+    const starter = JSON.parse(
+      await readFile(join(import.meta.dirname, "../../../templates/next/package.json"), "utf8"),
+    );
+    expect(starter.dependencies.next).toBe(SITE_NEXT);
+    expect(EARLIER_SITE_NEXT).not.toContain(SITE_NEXT);
+  });
+
+  it("moves a release Goodfellow wrote, with Next.js's packages on the same release", () => {
+    const site = {
+      dependencies: { next: "16.4.5", "@next/mdx": "16.4.5", "@next/third-parties": "^16.4.0", react: "19.3.0" },
+      devDependencies: { "eslint-config-next": "16.4.5" },
+    };
+    const plan = planNextjs(site, "16.5.2");
+    expect(plan).toEqual({
+      state: "move",
+      from: "16.4.5",
+      to: "16.5.2",
+      packages: ["next", "@next/mdx", "eslint-config-next"],
+    });
+    expect(plan.state === "move" && withNextjs(site, plan)).toEqual({
+      dependencies: { next: "16.5.2", "@next/mdx": "16.5.2", "@next/third-parties": "^16.4.0", react: "19.3.0" },
+      devDependencies: { "eslint-config-next": "16.5.2" },
+    });
+  });
+
+  it("leaves a release or range the site chose itself", () => {
+    expect(planNextjs({ dependencies: { next: "16.5.0" } }, "16.5.2")).toEqual({
+      state: "own",
+      from: "16.5.0",
+      to: "16.5.2",
+    });
+    expect(planNextjs({ devDependencies: { next: "^16.4.5" } }, "16.5.2")).toMatchObject({ state: "own" });
+  });
+
+  it("moves nothing on a site without Next.js, already on the release, or to an older release or a range", () => {
+    expect(planNextjs({ dependencies: { react: "19.3.0" } }, "16.5.2")).toEqual({ state: "none" });
+    expect(planNextjs({ dependencies: { next: SITE_NEXT } }, SITE_NEXT)).toEqual({ state: "none" });
+    expect(planNextjs({ dependencies: { next: SITE_NEXT } }, "16.5.1")).toEqual({ state: "none" });
+    expect(planNextjs({ dependencies: { next: "16.5.1" } }, "^16.5.2")).toEqual({ state: "none" });
+  });
+
+  it("tells setup files whose update check refuses Next.js from those whose check allows it", () => {
+    const old = UPDATE_CHECK.replace(/ const nextjs = [^;]*;/, "").replace(" || nextjs(name)", "");
+    expect(old).not.toBe(UPDATE_CHECK);
+    expect(setupRefusesNextjs([undefined, `      - run: node -e '${old}'\n`])).toBe(true);
+    expect(setupRefusesNextjs([`      - run: node -e '${UPDATE_CHECK}'\n`, "build:\n"])).toBe(false);
+    // A file with no update check, such as a host's own, and a comment, which runs nothing, don't count.
+    expect(setupRefusesNextjs(["build:\n  script: npm run build\n"])).toBe(false);
+    expect(setupRefusesNextjs([`# node -e '${old}'\n      - run: node -e '${UPDATE_CHECK}'\n`])).toBe(false);
+    expect(setupRefusesNextjs([`      - run: node -e '${old}' # nextjs(name)\n`])).toBe(true);
+  });
 });
 
 describe("update settings", () => {

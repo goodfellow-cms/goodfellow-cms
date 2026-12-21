@@ -118,6 +118,24 @@ describe("nightlyCheck", { timeout: GIT_TIMEOUT }, () => {
     });
     expect(result).toMatchObject({ build: false, update: false });
   });
+
+  it("runs the update job when Goodfellow is current but an eligible Next.js move is waiting", async () => {
+    const { dir, commit } = await site();
+    const pkg = JSON.parse(await readFile(join(dir, "package.json"), "utf8")) as {
+      dependencies: Record<string, string>;
+    };
+    pkg.dependencies.next = "16.5.1";
+    await writeFile(join(dir, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
+    const built = { version: 1 as const, goodfellow: "1.2.3", commit, builtAt: "2026-11-01T04:17:00Z" };
+    const result = await nightlyCheck({
+      root: dir,
+      now,
+      env: {},
+      fetch: live(built),
+      fetchJson: releases("1.2.3"),
+    });
+    expect(result).toMatchObject({ build: true, update: true, reasons: ["update"] });
+  });
 });
 
 describe("reportNightly", () => {
