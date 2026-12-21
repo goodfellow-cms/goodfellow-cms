@@ -528,8 +528,8 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
     const state = scheduleState(schedule, now, timeZone);
     if (state === "hidden") hidden.push(title);
     // WordPress has no members, and can't schedule a private post: members' pages are private, which only its
-    // editors and administrators can read, once they're shown, and drafts while they wait to be.
-    else if (membersOnly) members.push(title);
+    // editors and administrators can read, once they're shown, and drafts while hidden or waiting to be shown.
+    if (membersOnly) members.push(title);
     const status: Item["status"] =
       state === "hidden" || (membersOnly && state === "waiting")
         ? "draft"
@@ -738,11 +738,39 @@ ${postmeta("_menu_item_url", meta.url)}
 </item>`);
       return id;
     };
+    let siteOrigin: string | undefined;
+    let siteBase = "";
+    if (siteUrl) {
+      try {
+        const parsed = new URL(siteUrl);
+        siteOrigin = parsed.origin;
+        siteBase = trimChars(parsed.pathname, "/", { start: false });
+      } catch {
+        // An invalid site URL matches no absolute menu links.
+      }
+    }
+    const localHref = (href: string): string => {
+      if (!siteOrigin) return href;
+      try {
+        const parsed = new URL(href);
+        if (parsed.origin !== siteOrigin) return href;
+        let path = parsed.pathname;
+        if (siteBase && (path === siteBase || path.startsWith(`${siteBase}/`))) {
+          path = path.slice(siteBase.length) || "/";
+        }
+        return `${path}${parsed.search}${parsed.hash}`;
+      } catch {
+        return href;
+      }
+    };
     // A link to a page or post that isn't public, such as one for members only, is left out with its label, and a
     // link under it goes to the menu's top level. Its page is found without what comes after `#` or `?`.
     const shown = (href: string) => {
-      const page = linkTarget(href);
-      const target = itemIds.get(page?.kind === "page" ? page.path : trimChars(href, "/", { start: false }) || "/");
+      const normalized = localHref(href);
+      const page = linkTarget(normalized);
+      const target = itemIds.get(
+        page?.kind === "page" ? page.path : trimChars(normalized, "/", { start: false }) || "/",
+      );
       return !target || target.status === "publish" || target.status === "future";
     };
     for (const entry of entries) {

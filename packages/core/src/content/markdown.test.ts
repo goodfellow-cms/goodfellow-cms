@@ -187,6 +187,9 @@ describe("markdownWithHtmlAsText", () => {
     const written = markdownWithHtmlAsText("a <code>https://example.com</code>");
     expect(written).toBe("a &lt;code>[https://example.com](https://example.com)&lt;/code>");
     expect(markdownToHtml(written)).toContain('<a href="https://example.com">https://example.com</a>');
+    // Markdown syntax inside the URL label is escaped so the visible URL stays intact.
+    const starry = markdownWithHtmlAsText("a https://example.com/a**b**c<i>x</i>");
+    expect(markdownToHtml(starry)).toContain('<a href="https://example.com/a**b**c">https://example.com/a**b**c</a>');
     // Ordinary links touching HTML stay as they are.
     expect(markdownWithHtmlAsText("<code>[Example](https://example.com)</code>")).toBe(
       "&lt;code>[Example](https://example.com)&lt;/code>",
@@ -199,6 +202,11 @@ describe("markdownWithHtmlAsText", () => {
     expect(markdownWithHtmlAsText(table)).toBe(
       "| Code | HTML |\n| --- | --- |\n| `<b>\\|` | &lt;b>x&lt;/b> |\n|     &lt;i>y&lt;/i> | ~~~&lt;img src=x onerror=alert(1)> |\n| &lt;div>**bold**&lt;/div> | z |\n",
     );
+    // Reference definitions from the document still resolve inside table cells.
+    const refTable = "| [https://example.com<i>x</i>][ref] |\n| --- |\n\n[ref]: /target\n";
+    const written = markdownWithHtmlAsText(refTable);
+    expect(written).toBe("| [https://example.com&lt;i>x&lt;/i>][ref] |\n| --- |\n\n[ref]: /target\n");
+    expect(markdownToHtml(written)).toContain('<a href="/target">https://example.com&lt;i&gt;x&lt;/i&gt;</a>');
   });
 
   it("reads a long table in time that grows with it, not with its square", () => {

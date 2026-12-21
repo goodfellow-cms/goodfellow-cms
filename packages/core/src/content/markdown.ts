@@ -352,7 +352,10 @@ function tableCells(row: string): string[] {
  */
 export function markdownWithHtmlAsText(markdown: string): string {
   const marked = new Marked({ gfm: true, async: false });
-  const rewrite = (source: string, inline: boolean): string => {
+  const top = marked.lexer(markdown);
+  const cellLexer = new marked.Lexer({ gfm: true });
+  cellLexer.tokens.links = top.links;
+  const rewrite = (source: string, tokens: Token[]): string => {
     let written = "";
     let cursor = 0;
     /** Writes what's left up to `to` as it is. */
@@ -375,15 +378,15 @@ export function markdownWithHtmlAsText(markdown: string): string {
         cursor = at + piece.length;
       }
     };
-    const walk = (tokens: Token[]) => {
-      for (let index = 0; index < tokens.length; index++) {
-        const token = tokens[index];
+    const walk = (list: Token[]) => {
+      for (let index = 0; index < list.length; index++) {
+        const token = list[index];
         if (!token) continue;
         if (token.type === "html") find(token.raw, true, (token as Tokens.HTML).block);
         else if (token.type === "link" || token.type === "image") {
           // A bare autolink touching HTML (`<code>https://example.com</code>`) would swallow the escaped `&lt;` as
           // part of its address once the tag is written as text, so write it as an explicit link instead.
-          const next = tokens[index + 1];
+          const next = list[index + 1];
           if (
             token.type === "link" &&
             token.raw === token.text &&
@@ -393,8 +396,9 @@ export function markdownWithHtmlAsText(markdown: string): string {
             const at = source.indexOf(token.raw, cursor);
             if (at >= 0 && source.startsWith(next.raw, at + token.raw.length)) {
               keep(at);
+              const label = token.text.replace(/[\\[\]*_~`<]/g, "\\$&");
               const href = /[()]/.test(token.href) ? `<${token.href}>` : token.href;
-              written += `[${token.text}](${href})`;
+              written += `[${label}](${href})`;
               cursor = at + token.raw.length;
               continue;
             }
@@ -410,7 +414,7 @@ export function markdownWithHtmlAsText(markdown: string): string {
         } else if (token.type === "list") walk((token as Tokens.List).items);
         else if (token.type === "table") {
           // A cell's tokens lose the `\` before an escaped `|`, so they can't be found as they're written: each row
-          // is found as it is, and each of its cells read inline on its own.
+          // is found as it is, and each of its cells read inline on its own with the document's reference links.
           for (const line of token.raw.split("\n")) {
             const row = line.trim();
             if (!row) continue;
@@ -420,7 +424,8 @@ export function markdownWithHtmlAsText(markdown: string): string {
             written += tableCells(row)
               .map((cell) => {
                 const before = /^\s*/.exec(cell)?.[0] ?? "";
-                return before + rewrite(cell.slice(before.length), true);
+                const body = cell.slice(before.length);
+                return before + rewrite(body, cellLexer.inlineTokens(body));
               })
               .join("|");
             cursor = at + row.length;
@@ -430,8 +435,8 @@ export function markdownWithHtmlAsText(markdown: string): string {
         else find(token.raw, false);
       }
     };
-    walk(inline ? marked.Lexer.lexInline(source, { gfm: true }) : marked.lexer(source));
+    walk(tokens);
     return written + source.slice(cursor);
   };
-  return rewrite(markdown, false);
+  return rewrite(markdown, top);
 }
