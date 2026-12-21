@@ -1,5 +1,60 @@
 # create-goodfellow
 
+## 0.18.0
+
+### Patch Changes
+
+- 6c2cacc: New sites from the starters and the examples get their updated design: new logos, a clearer second button on the home
+  page, and, in the company example, its own name, colors, dark mode, and fonts.
+- be12ecd: GitLab's publish job and plugin task jobs now start from a fresh clone of the project every time, rather than a folder an earlier job may have used on the same runner. The publish job also gives git a home folder of its own and runs no git hooks in any git command, the lockfile's commit included, and its SSH command quotes the paths of its key and known hosts. The plugin task jobs on GitLab and Bitbucket install Goodfellow's task runner into a folder of the job's own, removed when the job ends, and on every host without the runner user's npm settings or cache. New sites get these settings from the starters. Updates from the admin panel don't change an existing site's `.gitlab-ci.yml` or `bitbucket-pipelines.yml`, so a developer brings them up to date from a new copy ([Upgrading an older site](https://goodfellowcms.com/docs/upgrading#bringing-setup-files-up-to-date)). Adding `variables: { GIT_STRATEGY: clone }` to those jobs alone gives them the fresh clone, but not the rest.
+- f2f4981: Goodfellow's Next.js sites use Next.js 16.5.2, Next.js's security release for 16.5, and updates now keep existing Next.js sites on it. `goodfellow-next update`, the nightly update, and the Updates screen move `next` (with `eslint-config-next` and `@next/*` packages on the same release) to the release Goodfellow's Next.js sites use (`SITE_NEXT`), where the site still has one Goodfellow's starter wrote (`EARLIER_SITE_NEXT`: 16.3.8, 16.4.1, 16.4.3, 16.4.5, or 16.5.1). A release or range of Next.js the site chose itself is left alone, as site-chosen overrides are, and going back to an older Goodfellow release never moves Next.js back. Where Goodfellow is already up to date, the update moves only Next.js, once the Goodfellow release the site has installed is three days old, and publishes it as "Update Next.js to …", so sites get 16.5.2 the night after they install this release.
+  
+  The check that publishes the nightly update now lets it change Next.js's packages to plain versions. Sites' setup files keep the check they were made with, since updates can't change them, so on a site whose check is older, the update still installs Goodfellow, leaves Next.js as it is, and the Updates screen says that Next.js waits until a developer brings the setup files up to date, after which updates move it by themselves. Setup files that can't be read keep Next.js where it is too, rather than stopping the update, and the Updates screen says when Next.js waits for a later night. New sites, and the company example, start on Next.js 16.5.2.
+- 140515d: A few readers now stop early on input far bigger or deeper than real content, rather than taking a long time over it:
+  
+  - **Markdown front matter** with more than 100 YAML anchors (`&`) and aliases (`*`) isn't read: an entry says its front matter can't be read, and the Markdown import lists the file as one whose front matter it couldn't read.
+  - **SVGs** whose elements nest more than 256 deep, counting the `svg` element and a self-closing one at the bottom, aren't taken as clean, so a server refuses them in the media library, as it does other SVGs that skipped the admin panel's cleaning.
+  - **The sign-in worker** reads no more than 64 KiB of a request's body, answering 413 past that, and no more than 64 KiB of its setup page's forms.
+  - **The company example's Stripe webhook**, which full-stack sites start from, reads no more than 4 MiB of an event, answering 413 past that.
+  - **`boundedText()`**, from `@goodfellow-cms/core/server`, reads a request's or an answer's text no further than a limit, and lets go of a body that says it's larger without reading it, without waiting on a clone of the request that nobody reads. The sign-in worker and the company example both use it.
+- c80b0b3: Goodfellow uses Puck 0.24.3 (from 0.24.1), which includes Puck's fix for sanitizing richtext fallback HTML (`GHSA-39mc-c4jc-8q4q`), retains the selected item when switching viewports, fixes dragging in Firefox, keeps inline edits syncing after keyboard undo, avoids duplicate drawer items and nested interactive aria attributes in the outline, and fixes nested slot and `resolveFields` handling. Puck's `@puckeditor/cli` pin (`PUCK_CLI`) moves to `0.25.0-canary.8b6e0f33` (the release tagged `latest` when 0.24.3 was published), with the previous pin recorded in `EARLIER_SITE_OVERRIDES` so `goodfellow update` updates older sites' overrides while leaving any site-chosen pin alone.
+- 5f05130: Automatic updates install only Goodfellow releases built by its release workflow on master, and a plugin or theme installed early must have been built from the same branch as the release the site had, or from a tag of the same form where that was, and the admin panel offers only those, asking npm again where a site's record of the release it had doesn't say which branch or tag that was built from. The sign-in service's weekly update takes only releases built on master too.
+- f5dc46f: Sites install semver 7.8.6 or later with sharp, which fixes GHSA-rfgr-cjwv-66j6: new sites get the override, and `goodfellow update` adds it to existing sites' `package.json`. The sign-in service's Deploy to Cloudflare copy gets the same override, with semver 7.8.6 in its lockfile.
+- 06187a5: The sign-in service's setup page refuses a Cloudflare token that reaches a worker of the service's name in more than one account, or more than 20 accounts, and asks for a token for the one account it was deployed to. Each deploy gives the service a random `WORKER_ID`, and the setup page takes only the worker that has it for itself. The setup pages that `pnpm run setup` opens on this computer, for the sign-in service and the Claude connector, now open only at the address the setup prints, with its key, and show themselves only in the browser that first opened them; a browser that keeps no cookies is told to use one that does, and each problem is said once in the terminal, or once for each app where GitHub came back to a browser without the cookie. If the setup page finds the service under another `WORKER_ID`, as while a new deploy takes over, it asks to try again in a minute. The sign-in service also limits each address to 60 checks, sign-ins, token renewals and session exchanges a minute with Cloudflare's rate limiter, counted for each worker on its own.
+- 80a0e6a: The sign-in service's Deploy to Cloudflare copy installs ws 8.23.1 with its Wrangler, through the same override sites have for miniflare's ws, which fixes GHSA-37g9-w4hg-h9qr.
+- e65bfe8: Publishing an update now checks `content/updates.json` too: an update may only add the release it went back from to `skip`, or take out the release it chose, as `goodfellow update` does, leaves `automatic` as it was, and writes only values the file's settings can read, its `version` included. Sites made before this keep the earlier check in their workflows until they copy the new one from the starter.
+- Updated dependencies [b0d3156]
+- Updated dependencies [be647df]
+- Updated dependencies [80aca2d]
+- Updated dependencies [93c9882]
+- Updated dependencies [fb1de2d]
+- Updated dependencies [5c51c98]
+- Updated dependencies [6b5ecf4]
+- Updated dependencies [8947a60]
+- Updated dependencies [41e6e01]
+- Updated dependencies [be12ecd]
+- Updated dependencies [38350d1]
+- Updated dependencies [9b62121]
+- Updated dependencies [febec70]
+- Updated dependencies [ecce389]
+- Updated dependencies [d0a6b5e]
+- Updated dependencies [bf8f183]
+- Updated dependencies [f2f4981]
+- Updated dependencies [573c033]
+- Updated dependencies [140515d]
+- Updated dependencies [d0853f2]
+- Updated dependencies [c607944]
+- Updated dependencies [c80b0b3]
+- Updated dependencies [5f05130]
+- Updated dependencies [a757814]
+- Updated dependencies [bf97ed9]
+- Updated dependencies [f5dc46f]
+- Updated dependencies [76a3aea]
+- Updated dependencies [bab23e3]
+- Updated dependencies [e65bfe8]
+- Updated dependencies [997d7e0]
+  - @goodfellow-cms/core@0.18.0
+
 ## 0.17.0
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @goodfellow-cms/broker
 
+## 0.18.0
+
+### Patch Changes
+
+- 147692a: The token broker asks about a plugin install only where `plugins/installed/index.ts` and `package.json`'s dependencies match the plugin record it names, and refuses the publish otherwise.
+- e0aab5e: The `goodfellow` CLI uses Vite 8.3.8 (from 8.3.4), and the broker's page is built with it too.
+
 ## 0.17.0
 
 No changes in this release.

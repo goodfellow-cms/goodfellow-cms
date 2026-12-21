@@ -1,5 +1,48 @@
 # @goodfellow-cms/gitlab
 
+## 0.18.0
+
+### Patch Changes
+
+- 38350d1: When a save on GitLab lands on top of someone else's newer change and GitLab won't revert it, the admin panel now says so and asks the editor to reload the page and check the site's history, on full-stack sites too, rather than saying to try again.
+  
+  A full-stack site's `onPublish` hears about such a save too, since the site has it, so a site that clears its cached pages there doesn't keep showing them.
+  
+  The full-stack API also ignores anything a site's `onError` throws, so the editor still gets their answer, such as to check the site's history.
+- db79e10: A save to GitLab that lands on top of someone else's commit made in the moment after the branch was checked is now reverted and refused as a conflict, as it is on GitHub and Bitbucket, so it's checked again against the site as it is now. Where GitLab can't revert it, the save says so and asks to check the site's history.
+- c80b0b3: Goodfellow uses Puck 0.24.3 (from 0.24.1), which includes Puck's fix for sanitizing richtext fallback HTML (`GHSA-39mc-c4jc-8q4q`), retains the selected item when switching viewports, fixes dragging in Firefox, keeps inline edits syncing after keyboard undo, avoids duplicate drawer items and nested interactive aria attributes in the outline, and fixes nested slot and `resolveFields` handling. Puck's `@puckeditor/cli` pin (`PUCK_CLI`) moves to `0.25.0-canary.8b6e0f33` (the release tagged `latest` when 0.24.3 was published), with the previous pin recorded in `EARLIER_SITE_OVERRIDES` so `goodfellow update` updates older sites' overrides while leaving any site-chosen pin alone.
+- Updated dependencies [b0d3156]
+- Updated dependencies [be647df]
+- Updated dependencies [80aca2d]
+- Updated dependencies [93c9882]
+- Updated dependencies [fb1de2d]
+- Updated dependencies [5c51c98]
+- Updated dependencies [6b5ecf4]
+- Updated dependencies [8947a60]
+- Updated dependencies [41e6e01]
+- Updated dependencies [be12ecd]
+- Updated dependencies [38350d1]
+- Updated dependencies [9b62121]
+- Updated dependencies [febec70]
+- Updated dependencies [ecce389]
+- Updated dependencies [d0a6b5e]
+- Updated dependencies [bf8f183]
+- Updated dependencies [f2f4981]
+- Updated dependencies [573c033]
+- Updated dependencies [140515d]
+- Updated dependencies [d0853f2]
+- Updated dependencies [c607944]
+- Updated dependencies [c80b0b3]
+- Updated dependencies [5f05130]
+- Updated dependencies [a757814]
+- Updated dependencies [bf97ed9]
+- Updated dependencies [f5dc46f]
+- Updated dependencies [76a3aea]
+- Updated dependencies [bab23e3]
+- Updated dependencies [e65bfe8]
+- Updated dependencies [997d7e0]
+  - @goodfellow-cms/core@0.18.0
+
 ## 0.17.0
 
 ### Patch Changes

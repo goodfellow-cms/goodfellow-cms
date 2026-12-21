@@ -1,5 +1,51 @@
 # @goodfellow-cms/mcp
 
+## 0.18.0
+
+### Patch Changes
+
+- 80aca2d: Claude's `publish` takes a draft's redirects only where they follow the pages the draft moves; any other change to redirects goes for review. Adds `redirectsFollowMoves()` to core. A page the draft made and then moved counts as moved too.
+- d0853f2: Paths of owners' files, and of the files a site import keeps as the site has them, are now matched in any spelling Windows and macOS read as the same file: letter case, letters that fold to the same one, characters macOS passes over, a Windows file stream after `:`, and trailing dots and spaces; a part that may be a Windows short name, such as `CONTEN~1`, is taken as an owners' file. A site import lists the files it leaves out because they spell one of Goodfellow's content folders or files another way, and replacing or taking a collection keeps the site's own copy of each item where it still loads with the collection's settings the import writes.
+- 49c47a5: Screenshots reach a site on this computer only at a localhost address, such as its development server's, and never one on a private network; any other address that leads there gets a message saying so, and a localhost name that leads elsewhere gets one of its own.
+- c80b0b3: Goodfellow uses Puck 0.24.3 (from 0.24.1), which includes Puck's fix for sanitizing richtext fallback HTML (`GHSA-39mc-c4jc-8q4q`), retains the selected item when switching viewports, fixes dragging in Firefox, keeps inline edits syncing after keyboard undo, avoids duplicate drawer items and nested interactive aria attributes in the outline, and fixes nested slot and `resolveFields` handling. Puck's `@puckeditor/cli` pin (`PUCK_CLI`) moves to `0.25.0-canary.8b6e0f33` (the release tagged `latest` when 0.24.3 was published), with the previous pin recorded in `EARLIER_SITE_OVERRIDES` so `goodfellow update` updates older sites' overrides while leaving any site-chosen pin alone.
+- Updated dependencies [b0d3156]
+- Updated dependencies [df717f3]
+- Updated dependencies [be647df]
+- Updated dependencies [80aca2d]
+- Updated dependencies [93c9882]
+- Updated dependencies [fb1de2d]
+- Updated dependencies [5c51c98]
+- Updated dependencies [6b5ecf4]
+- Updated dependencies [8947a60]
+- Updated dependencies [41e6e01]
+- Updated dependencies [be12ecd]
+- Updated dependencies [38350d1]
+- Updated dependencies [db79e10]
+- Updated dependencies [9b62121]
+- Updated dependencies [febec70]
+- Updated dependencies [ecce389]
+- Updated dependencies [d0a6b5e]
+- Updated dependencies [bf8f183]
+- Updated dependencies [f2f4981]
+- Updated dependencies [573c033]
+- Updated dependencies [140515d]
+- Updated dependencies [d0853f2]
+- Updated dependencies [c607944]
+- Updated dependencies [c80b0b3]
+- Updated dependencies [5f05130]
+- Updated dependencies [a757814]
+- Updated dependencies [bf97ed9]
+- Updated dependencies [f5dc46f]
+- Updated dependencies [76a3aea]
+- Updated dependencies [bab23e3]
+- Updated dependencies [e65bfe8]
+- Updated dependencies [997d7e0]
+  - @goodfellow-cms/core@0.18.0
+  - @goodfellow-cms/bitbucket@0.18.0
+  - @goodfellow-cms/gitlab@0.18.0
+  - @goodfellow-cms/ai@0.18.0
+  - @goodfellow-cms/github@0.18.0
+
 ## 0.17.0
 
 ### Patch Changes
