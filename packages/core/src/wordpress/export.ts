@@ -760,7 +760,8 @@ ${postmeta("_menu_item_url", meta.url)}
         // An invalid site URL matches no absolute menu links.
       }
     }
-    const localHref = (href: string): string => {
+    const localHref = (raw: string): string => {
+      const href = raw.trim();
       if (!siteOrigin) return href;
       if (!href.startsWith("//") && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)) return href;
       try {

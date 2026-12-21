@@ -322,6 +322,7 @@ describe("WordPress export files", () => {
             },
             { label: "April", href: "/minutes/april" },
             { label: "Council minutes", href: "/parish-council#minutes" },
+            { label: "Council direct", href: " https://stbrendan.example.org/parish-council" },
           ],
         },
       }),
