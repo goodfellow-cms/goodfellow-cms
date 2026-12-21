@@ -14,7 +14,7 @@ import type { Collection } from "./content/collections.js";
 import { mediaDetailsOf } from "./content/credits.js";
 import { ContentError } from "./content/errors.js";
 import { siteLanguages } from "./content/languages.js";
-import { allPages, type ContentSource, loadSiteContent, type SiteContent } from "./content/load.js";
+import { allPages, type ContentSource, loadSiteContent, parseContentFile, type SiteContent } from "./content/load.js";
 import { type MediaStorage, mediaStorageFileSchema, withStoredAddresses } from "./content/media-storage.js";
 import { type OwnersOnlyFields, ownersOnlyChanges } from "./content/owners-only.js";
 import {
@@ -36,7 +36,7 @@ import {
   SYNCED_BLOCKS_DIR,
   UPDATES_FILE,
 } from "./content/paths.js";
-import { type CollectionField, isLanguageCode, TITLE_FIELD } from "./content/schemas.js";
+import { type CollectionField, isLanguageCode, layoutFileSchema, TITLE_FIELD } from "./content/schemas.js";
 import { serializeContent } from "./content/serialize.js";
 import type { FileChange } from "./content/store.js";
 import { SYNCED_BLOCK } from "./content/synced-blocks.js";
@@ -836,6 +836,14 @@ export async function planSiteImport(
   if (replace || options.layout) {
     for (const path of [...exported].filter((file) => file.startsWith(`${CONTENT_DIR}/layout/`)).sort()) {
       if (spelledAside(path)) continue;
+      const raw = read(path);
+      if (raw !== undefined) {
+        const checked = parseContentFile("layout", layoutFileSchema, path, raw);
+        if (!checked.ok) {
+          const newer = /newer version/.test(checked.problem.message);
+          throw new SiteImportError(newer ? "newer" : "invalid", `${path}: ${checked.problem.message}`);
+        }
+      }
       const text = withSiteBlocks(path, "data", path.slice(`${CONTENT_DIR}/layout/`.length).replace(/\.json$/, ""));
       if (text === undefined) {
         protect.add(path);
