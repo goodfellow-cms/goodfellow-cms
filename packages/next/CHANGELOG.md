@@ -1,5 +1,61 @@
 # @goodfellow-cms/next
 
+## 0.18.0
+
+### Minor Changes
+
+- ecce389: Generate `/llms.txt` automatically in `goodfellow build` and `goodfellow-next finish` when the site's address is set (respecting `noIndex`, members-only visibility, and custom `public/llms.txt`; the file `goodfellow-next finish --server` writes into `public/` ends with a hidden line marking it as generated, so it's still refreshed after a fresh clone), and advertise parallel `.md` files in `public/` via `<link rel="alternate" type="text/markdown">`.
+- bf97ed9: Add `sameAs` organization profile links in Site Settings (`Organization.sameAs`), `author` (`Person`) and `updated` (`dateModified`, `article:modified_time`) metadata on dated collection items, `<lastmod>` in `sitemap.xml`, and `data-language` / `language-*` tags on Code blocks.
+
+### Patch Changes
+
+- 5c51c98: Custom CSS can't use rules that make the site's build load other files: `@import` of anything but an `http://` or `https://` address, `@plugin`, `@config`, `@reference`, `@source`, and `@tailwind`. `goodfellow build`, `goodfellow dev`, and Next.js builds and development servers (as `withGoodfellow()` reads the config) stop with a message naming them, and the admin panel's Custom CSS tab says so before publishing. They belong in the site's own stylesheet. `customCssBuildRules()` and `customCssBuildProblem()` find them.
+- f2f4981: Goodfellow's Next.js sites use Next.js 16.5.2, Next.js's security release for 16.5, and updates now keep existing Next.js sites on it. `goodfellow-next update`, the nightly update, and the Updates screen move `next` (with `eslint-config-next` and `@next/*` packages on the same release) to the release Goodfellow's Next.js sites use (`SITE_NEXT`), where the site still has one Goodfellow's starter wrote (`EARLIER_SITE_NEXT`: 16.3.8, 16.4.1, 16.4.3, 16.4.5, or 16.5.1). A release or range of Next.js the site chose itself is left alone, as site-chosen overrides are, and going back to an older Goodfellow release never moves Next.js back. Where Goodfellow is already up to date, the update moves only Next.js, once the Goodfellow release the site has installed is three days old, and publishes it as "Update Next.js to …", so sites get 16.5.2 the night after they install this release.
+  
+  The check that publishes the nightly update now lets it change Next.js's packages to plain versions. Sites' setup files keep the check they were made with, since updates can't change them, so on a site whose check is older, the update still installs Goodfellow, leaves Next.js as it is, and the Updates screen says that Next.js waits until a developer brings the setup files up to date, after which updates move it by themselves. Setup files that can't be read keep Next.js where it is too, rather than stopping the update, and the Updates screen says when Next.js waits for a later night. New sites, and the company example, start on Next.js 16.5.2.
+- c80b0b3: Goodfellow uses Puck 0.24.3 (from 0.24.1), which includes Puck's fix for sanitizing richtext fallback HTML (`GHSA-39mc-c4jc-8q4q`), retains the selected item when switching viewports, fixes dragging in Firefox, keeps inline edits syncing after keyboard undo, avoids duplicate drawer items and nested interactive aria attributes in the outline, and fixes nested slot and `resolveFields` handling. Puck's `@puckeditor/cli` pin (`PUCK_CLI`) moves to `0.25.0-canary.8b6e0f33` (the release tagged `latest` when 0.24.3 was published), with the previous pin recorded in `EARLIER_SITE_OVERRIDES` so `goodfellow update` updates older sites' overrides while leaving any site-chosen pin alone.
+- a757814: The jobs that publish nightly updates no longer publish the `package-lock.json` the update job wrote. After checking the update's `package.json`, they write the lockfile again themselves, from the one before and that `package.json`, with `npm install --package-lock-only --ignore-scripts` and a cache of their own, taking only releases npm had a day after the new Goodfellow release came out, so a package the update job added, such as one with an install script, never reaches the main branch. Where npm doesn't say when that release came out, they publish nothing. They check the result again before publishing. Where the lockfile before didn't list every package `package.json` named, in its root's entry and as an entry of its own (a peer npm doesn't install, one marked optional or any where `.npmrc` sets `legacy-peer-deps`, needs no entry), the update waits for the lockfile to be written first, and the lockfile check that sites' lockfile jobs run now asks the same, so a lockfile missing an entry is written again rather than holding updates back; on GitLab, the `prepare` job now stops once it has written the lockfile, and the update runs the next night. `@goodfellow-cms/next`'s `dist/site-files.json` now lists only the text each release writes for the Next.js starter's admin pages and `vercel.json`, so an update can't put back an earlier release's text, such as the admin page from before its sandbox. An existing site gets these checks once a developer brings its setup files up to date from a copy made for its host and template, as the Upgrading page's "Bringing setup files up to date" says.
+- Updated dependencies [b0d3156]
+- Updated dependencies [dbe1343]
+- Updated dependencies [c86555d]
+- Updated dependencies [be647df]
+- Updated dependencies [80aca2d]
+- Updated dependencies [93c9882]
+- Updated dependencies [fb1de2d]
+- Updated dependencies [5c51c98]
+- Updated dependencies [6b5ecf4]
+- Updated dependencies [8947a60]
+- Updated dependencies [41e6e01]
+- Updated dependencies [be12ecd]
+- Updated dependencies [38350d1]
+- Updated dependencies [3820451]
+- Updated dependencies [9b62121]
+- Updated dependencies [febec70]
+- Updated dependencies [40d4388]
+- Updated dependencies [ecce389]
+- Updated dependencies [d0a6b5e]
+- Updated dependencies [bf8f183]
+- Updated dependencies [32f7374]
+- Updated dependencies [f2f4981]
+- Updated dependencies [573c033]
+- Updated dependencies [140515d]
+- Updated dependencies [d0853f2]
+- Updated dependencies [c607944]
+- Updated dependencies [c80b0b3]
+- Updated dependencies [5f05130]
+- Updated dependencies [49af9df]
+- Updated dependencies [a757814]
+- Updated dependencies [bf97ed9]
+- Updated dependencies [f5dc46f]
+- Updated dependencies [76a3aea]
+- Updated dependencies [bab23e3]
+- Updated dependencies [e65bfe8]
+- Updated dependencies [997d7e0]
+  - @goodfellow-cms/admin@0.18.0
+  - @goodfellow-cms/core@0.18.0
+  - @goodfellow-cms/react@0.18.0
+  - @goodfellow-cms/ai@0.18.0
+
 ## 0.17.0
 
 ### Patch Changes

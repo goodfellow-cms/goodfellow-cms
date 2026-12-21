@@ -1,5 +1,43 @@
 # @goodfellow-cms/bitbucket
 
+## 0.18.0
+
+### Patch Changes
+
+- df717f3: Commits a full-stack Bitbucket site makes in an editor's name leave `<`, `>` and line breaks out of the name, and name no author where the email address isn't one, so Bitbucket names the account that commits.
+- c80b0b3: Goodfellow uses Puck 0.24.3 (from 0.24.1), which includes Puck's fix for sanitizing richtext fallback HTML (`GHSA-39mc-c4jc-8q4q`), retains the selected item when switching viewports, fixes dragging in Firefox, keeps inline edits syncing after keyboard undo, avoids duplicate drawer items and nested interactive aria attributes in the outline, and fixes nested slot and `resolveFields` handling. Puck's `@puckeditor/cli` pin (`PUCK_CLI`) moves to `0.25.0-canary.8b6e0f33` (the release tagged `latest` when 0.24.3 was published), with the previous pin recorded in `EARLIER_SITE_OVERRIDES` so `goodfellow update` updates older sites' overrides while leaving any site-chosen pin alone.
+- Updated dependencies [b0d3156]
+- Updated dependencies [be647df]
+- Updated dependencies [80aca2d]
+- Updated dependencies [93c9882]
+- Updated dependencies [fb1de2d]
+- Updated dependencies [5c51c98]
+- Updated dependencies [6b5ecf4]
+- Updated dependencies [8947a60]
+- Updated dependencies [41e6e01]
+- Updated dependencies [be12ecd]
+- Updated dependencies [38350d1]
+- Updated dependencies [9b62121]
+- Updated dependencies [febec70]
+- Updated dependencies [ecce389]
+- Updated dependencies [d0a6b5e]
+- Updated dependencies [bf8f183]
+- Updated dependencies [f2f4981]
+- Updated dependencies [573c033]
+- Updated dependencies [140515d]
+- Updated dependencies [d0853f2]
+- Updated dependencies [c607944]
+- Updated dependencies [c80b0b3]
+- Updated dependencies [5f05130]
+- Updated dependencies [a757814]
+- Updated dependencies [bf97ed9]
+- Updated dependencies [f5dc46f]
+- Updated dependencies [76a3aea]
+- Updated dependencies [bab23e3]
+- Updated dependencies [e65bfe8]
+- Updated dependencies [997d7e0]
+  - @goodfellow-cms/core@0.18.0
+
 ## 0.17.0
 
 ### Patch Changes

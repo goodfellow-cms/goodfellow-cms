@@ -1,6 +1,6 @@
 {
   "name": "@goodfellow-cms/react",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Renders Goodfellow CMS pages with React.",
   "keywords": [
     "goodfellow",

@@ -1,5 +1,60 @@
 # @goodfellow-cms/blocks
 
+## 0.18.0
+
+### Minor Changes
+
+- bf97ed9: Add `sameAs` organization profile links in Site Settings (`Organization.sameAs`), `author` (`Person`) and `updated` (`dateModified`, `article:modified_time`) metadata on dated collection items, `<lastmod>` in `sitemap.xml`, and `data-language` / `language-*` tags on Code blocks.
+
+### Patch Changes
+
+- 1870a99: The Announcement bar no longer stops the editor when it's added to a page or opened there. The editor gives its message as the box it's typed into on the page, not as text, and the bar read it as text; in the editor it now always shows, for its message to be written in. A message that isn't text leaves the bar out on published pages and in apps, rather than stopping them.
+- 6b5ecf4: Polish the default theme tokens, built-in blocks, and registry blocks from a frontend design audit.
+  
+  - Separate default dark-mode `muted` (`#171717`), `secondary`/`accent` (`#262626`), and `border` (`#3f3f46`) tokens so borders stay visible on muted surfaces, and give form fields a `field` color (`border-field`): the site's border color, made only as much darker or lighter as WCAG's 3:1 for controls needs against the background (`--gf-field`, from `themeToCss()`), leaving shadcn/ui's `input` color, which fills dark outline buttons and tabs, on the border color.
+  - Add zero-specificity global `:focus-visible` outlines, with a band of the background and a line of the foreground around the ring so focus shows whatever the ring's color, `prefers-reduced-motion` support, proportional `--radius-*` scaling for `--radius: 0`, and hover feedback on consent buttons in `@goodfellow-cms/react/theme.css`.
+  - Constrain `.gf-prose` reading measure (`--gf-prose-width: 68ch`), keeping centered and right-aligned text where it's aligned, fix first-child heading top margins, add list item spacing, and refine blockquote callouts in `@goodfellow-cms/blocks/styles.css`.
+  - Fix `useParts()` default-prop override traps on `Section`, `Heading`, `Text`, `Image`, `MediaText`, `Gallery`, and `Video`; fix `SiteBrand`'s `font-body` tagline class, `Calendar` month link accessible names (WCAG 2.5.3), `Code` copy button visibility on touch devices, `AnnouncementBar` touch target, empty `Image`/`MediaText` placeholders on live pages, keyboard scrolling on `Code`/`Table`, and `Pullquote`/button/input consistency.
+  - Fix `@goodfellow-cms/registry` layout, semantic, and accessibility issues: `shadcn-tabs` wrapping overflow, `shadcn-cards` empty-gap hacks and semantic `font-heading` titles, `shadcn-call-to-action` double vertical padding, `shadcn-notice` visual kinds and `role="note"`/`role="alert"` distinction, `shadcn-pricing` and `shadcn-testimonials` two-item grids and `tabular-nums`, `shadcn-carousel` empty-slide filtering and mobile button placement, `panel` dark-mode border, `slideshow-hero` focus rings, dot targets with hover over the whole target, and a pause for keyboard focus that a mouse click doesn't leave on, `social-links` touch targets, `logos` keyboard focus parity, and `withKeywords()` coverage across all registry blocks.
+- febec70: Reading another calendar stops after a set number of repeats and occurrences, shared by every calendar in the file and spent on events that don't repeat first, leaves out an event whose UID can't be read rather than the whole file, takes time in step with how many events a file has, changes an occurrence only in the event with its UID, and builds keep up to 50 calendars at a time. The app API stops reading a request's body once it's larger than it accepts, whatever its `Content-Length` says, without waiting on a clone of the request that nobody reads.
+- c80b0b3: Goodfellow uses Puck 0.24.3 (from 0.24.1), which includes Puck's fix for sanitizing richtext fallback HTML (`GHSA-39mc-c4jc-8q4q`), retains the selected item when switching viewports, fixes dragging in Firefox, keeps inline edits syncing after keyboard undo, avoids duplicate drawer items and nested interactive aria attributes in the outline, and fixes nested slot and `resolveFields` handling. Puck's `@puckeditor/cli` pin (`PUCK_CLI`) moves to `0.25.0-canary.8b6e0f33` (the release tagged `latest` when 0.24.3 was published), with the previous pin recorded in `EARLIER_SITE_OVERRIDES` so `goodfellow update` updates older sites' overrides while leaving any site-chosen pin alone.
+- 76a3aea: Published sites work better with a keyboard and screen readers. Pages with a site header start with a **Skip to content** link, whose words owners can change for each language in Site Settings (**Skip link**). Form, newsletter and search fields, the Dark mode switch's track and focus rings now stand out at 3:1 or more against the page, unless a site's own CSS sets `--input` or `--ring`. Inside a Section set to the main color, links and muted text take the Section's text color. Search results, "no results" and a code block's **Copied** are announced. Wide code and tables can be focused to scroll. Gallery pictures without a description get a link name such as "Open image 2 of 5". Share and Donate links say they open a new tab. New forms explain the `*` and start lists on **Choose one**. Video captions are named by their language's name. In the registry, new Notices say their kind in words, Notice uses `role="note"`, Tabs panels show their focus outline, Carousel's button names can be translated, Hero can use a section heading, and Countdown has a Pause button, in the page's language for countdowns already on a site (English or Spanish). Forms and Notices already on a site look as they did, so a site in another language doesn't show English words that nobody wrote. New blocks' defaults are clearer: Button says where it goes, Collection list and Collection loop say "Nothing here yet." when empty, and Search's no-results message suggests what to try.
+- Updated dependencies [b0d3156]
+- Updated dependencies [be647df]
+- Updated dependencies [80aca2d]
+- Updated dependencies [93c9882]
+- Updated dependencies [fb1de2d]
+- Updated dependencies [5c51c98]
+- Updated dependencies [6b5ecf4]
+- Updated dependencies [8947a60]
+- Updated dependencies [ae83fb3]
+- Updated dependencies [41e6e01]
+- Updated dependencies [be12ecd]
+- Updated dependencies [38350d1]
+- Updated dependencies [9b62121]
+- Updated dependencies [febec70]
+- Updated dependencies [ecce389]
+- Updated dependencies [d0a6b5e]
+- Updated dependencies [bf8f183]
+- Updated dependencies [f2f4981]
+- Updated dependencies [573c033]
+- Updated dependencies [140515d]
+- Updated dependencies [d0853f2]
+- Updated dependencies [c607944]
+- Updated dependencies [c80b0b3]
+- Updated dependencies [5f05130]
+- Updated dependencies [4f2f054]
+- Updated dependencies [a757814]
+- Updated dependencies [bf97ed9]
+- Updated dependencies [f5dc46f]
+- Updated dependencies [76a3aea]
+- Updated dependencies [bab23e3]
+- Updated dependencies [e65bfe8]
+- Updated dependencies [997d7e0]
+  - @goodfellow-cms/core@0.18.0
+  - @goodfellow-cms/react@0.18.0
+  - @goodfellow-cms/expo@0.18.0
+
 ## 0.17.0
 
 ### Minor Changes

@@ -1,5 +1,88 @@
 # @goodfellow-cms/admin
 
+## 0.18.0
+
+### Minor Changes
+
+- bf97ed9: Add `sameAs` organization profile links in Site Settings (`Organization.sameAs`), `author` (`Person`) and `updated` (`dateModified`, `article:modified_time`) metadata on dated collection items, `<lastmod>` in `sitemap.xml`, and `data-language` / `language-*` tags on Code blocks.
+
+### Patch Changes
+
+- b0d3156: The admin panel is easier to use with a keyboard and a screen reader, and some of its words are clearer.
+  
+  - **The page editor works without a mouse.** Enter or Space on a block in the list adds it after the chosen block (or at the end of the page), and each block in the list has an Add button. Enter or Space on a block on the page chooses it, and the chosen block's settings start with **Move up** and **Move down**. Puck's Blocks and Outline tabs can be reached with Tab, and blocks on the page are named by their kind, such as "Heading block".
+  - **Each screen names the browser tab**, such as "Pages · My site", and moving to another screen puts focus on its heading.
+  - **Messages that come and go**, such as "Published." and a copied file address, are read by screen readers from one live region that's always on the page.
+  - **Fields and their borders are easier to see**: input borders now meet 3:1 against the page in light and dark mode.
+  - **Small controls are bigger**: the help bubble's button, the media picker's check boxes, and tag remove buttons are at least 24 by 24 pixels. Escape hides a help bubble's words, which can now be pointed at without them closing.
+  - **Buttons say what they're for**: each media card's Copy, Replace, Details, and Delete name the file, links that open a new tab say so, and the site preview's frame names the page it shows.
+  - **Leaving unpublished changes asks in the admin panel's own dialog**, with **Leave and lose changes** and **Stay on this page** in place of the browser's OK and Cancel.
+  - **Publish errors say what went wrong**: a lost connection, an account that can't publish any more, or the host's limit on requests, each with its own next step.
+  - **Clearer words**: empty lists say how to add the first thing, errors that gave no next step now do, deletes say Site history can bring things back, and the same act has the same word everywhere (**Discard**, **New menu**, **New redirect**, **Remove**, **Save as synced block**). The Media screen's **Select files** is now **Select**, and the home page's row says why it can't be moved, scheduled, or deleted.
+- dbe1343: The admin panel has warmer colors, quieter Site Settings headings, and a "More actions" menu for each page's less
+  common actions, which works from the keyboard and closes once focus leaves it.
+- c86555d: Screen readers now read every status message the admin panel shows, such as "Uploaded.", "Loading versions…", "Imported My site.", and a translation's progress, from the one live region that's always on the page. Before, some screen readers could skip a message that appeared with its words already in it, and "Published." first appeared hidden. Each message still shows where it did, and its buttons aren't read out with it.
+- 5c51c98: Custom CSS can't use rules that make the site's build load other files: `@import` of anything but an `http://` or `https://` address, `@plugin`, `@config`, `@reference`, `@source`, and `@tailwind`. `goodfellow build`, `goodfellow dev`, and Next.js builds and development servers (as `withGoodfellow()` reads the config) stop with a message naming them, and the admin panel's Custom CSS tab says so before publishing. They belong in the site's own stylesheet. `customCssBuildRules()` and `customCssBuildProblem()` find them.
+- 38350d1: When a save on GitLab lands on top of someone else's newer change and GitLab won't revert it, the admin panel now says so and asks the editor to reload the page and check the site's history, on full-stack sites too, rather than saying to try again.
+  
+  A full-stack site's `onPublish` hears about such a save too, since the site has it, so a site that clears its cached pages there doesn't keep showing them.
+  
+  The full-stack API also ignores anything a site's `onError` throws, so the editor still gets their answer, such as to check the site's history.
+- 3820451: The steps for adding a plugin's secrets on GitLab say what scoping a variable to the `goodfellow-tasks` environment does: the site's other jobs don't get it.
+- 9b62121: Imports take time in step with what they import, and stop at sizes far past real content:
+  
+  - **Reading a WordPress site by its address** gives up on any one answer over 32 MB or slower than a minute, saying the site couldn't be read, on a later page of a list as on the first.
+  - **The admin panel's WordPress import** leaves a media file over 50 MB, or one that takes more than a minute to download, where it is, as it does media the site won't let a browser copy.
+  - **Synced patterns that place each other** are put in place at most 500 times in one page or post; the rest are left out and the import lists them.
+  - **WordPress's block comments, menus and Markdown files** are read in one pass however they're arranged, where some arrangements used to take minutes. A Markdown link's text over 1,000 characters, or a reference's label over 999, is left as it was rather than given its new address.
+- 40d4388: Unpublished changes kept in the browser are now kept for each signed-in account. Changes kept before this update aren't offered back, since they don't say whose they are. Saved AI keys are cleared when the site no longer accepts a sign-in, as when signing out.
+- 32f7374: In the AI settings, the list of a service's models is now fetched with a new address or key once its field is left for another part of the page, or Enter is pressed, not at each pause while it's typed or when another window is chosen.
+- f2f4981: Goodfellow's Next.js sites use Next.js 16.5.2, Next.js's security release for 16.5, and updates now keep existing Next.js sites on it. `goodfellow-next update`, the nightly update, and the Updates screen move `next` (with `eslint-config-next` and `@next/*` packages on the same release) to the release Goodfellow's Next.js sites use (`SITE_NEXT`), where the site still has one Goodfellow's starter wrote (`EARLIER_SITE_NEXT`: 16.3.8, 16.4.1, 16.4.3, 16.4.5, or 16.5.1). A release or range of Next.js the site chose itself is left alone, as site-chosen overrides are, and going back to an older Goodfellow release never moves Next.js back. Where Goodfellow is already up to date, the update moves only Next.js, once the Goodfellow release the site has installed is three days old, and publishes it as "Update Next.js to …", so sites get 16.5.2 the night after they install this release.
+  
+  The check that publishes the nightly update now lets it change Next.js's packages to plain versions. Sites' setup files keep the check they were made with, since updates can't change them, so on a site whose check is older, the update still installs Goodfellow, leaves Next.js as it is, and the Updates screen says that Next.js waits until a developer brings the setup files up to date, after which updates move it by themselves. Setup files that can't be read keep Next.js where it is too, rather than stopping the update, and the Updates screen says when Next.js waits for a later night. New sites, and the company example, start on Next.js 16.5.2.
+- d0853f2: Paths of owners' files, and of the files a site import keeps as the site has them, are now matched in any spelling Windows and macOS read as the same file: letter case, letters that fold to the same one, characters macOS passes over, a Windows file stream after `:`, and trailing dots and spaces; a part that may be a Windows short name, such as `CONTEN~1`, is taken as an owners' file. A site import lists the files it leaves out because they spell one of Goodfellow's content folders or files another way, and replacing or taking a collection keeps the site's own copy of each item where it still loads with the collection's settings the import writes.
+- c607944: Plugin tasks started through a full-stack site's server are told who asked, with their role and the limits the site's permissions set them, and plugin server modules are told those limits too. Where the site's permissions can't be read, an editor's limits allow nothing. A task's input can't be an object whose only key is `goodfellowServer`, which Goodfellow keeps for itself.
+- c80b0b3: Goodfellow uses Puck 0.24.3 (from 0.24.1), which includes Puck's fix for sanitizing richtext fallback HTML (`GHSA-39mc-c4jc-8q4q`), retains the selected item when switching viewports, fixes dragging in Firefox, keeps inline edits syncing after keyboard undo, avoids duplicate drawer items and nested interactive aria attributes in the outline, and fixes nested slot and `resolveFields` handling. Puck's `@puckeditor/cli` pin (`PUCK_CLI`) moves to `0.25.0-canary.8b6e0f33` (the release tagged `latest` when 0.24.3 was published), with the previous pin recorded in `EARLIER_SITE_OVERRIDES` so `goodfellow update` updates older sites' overrides while leaving any site-chosen pin alone.
+- 5f05130: Automatic updates install only Goodfellow releases built by its release workflow on master, and a plugin or theme installed early must have been built from the same branch as the release the site had, or from a tag of the same form where that was, and the admin panel offers only those, asking npm again where a site's record of the release it had doesn't say which branch or tag that was built from. The sign-in service's weekly update takes only releases built on master too.
+- 49af9df: Drafts kept in the browser, on full-stack sites, in demos, and on the development servers, are kept for the person who signed in, and so is which draft the browser was working in: someone else signing in on the same browser never opens them, and they're forgotten as that person signs in, however the sign-in before theirs ended, whether by signing out, a sign-in that ran out, or signing out of the site itself where the admin panel has no address to sign out at. A tab still open for the person before keeps nothing more once someone else has signed in on the site, and other sites at the same address, the development servers' included, keep theirs. A person whose sign-in ran out finds their draft again when they sign in, in whatever letter case their login comes, where nobody else has meanwhile, and the browser forgets which draft it was in only where the site's list of drafts came back without it, not where reading it failed. A draft kept in the browser before this release is no longer opened, since nothing says whose it was, and goes when someone next signs out; on sites whose drafts are on branches, the draft the browser was in opens again for whoever signs in.
+- 76a3aea: Published sites work better with a keyboard and screen readers. Pages with a site header start with a **Skip to content** link, whose words owners can change for each language in Site Settings (**Skip link**). Form, newsletter and search fields, the Dark mode switch's track and focus rings now stand out at 3:1 or more against the page, unless a site's own CSS sets `--input` or `--ring`. Inside a Section set to the main color, links and muted text take the Section's text color. Search results, "no results" and a code block's **Copied** are announced. Wide code and tables can be focused to scroll. Gallery pictures without a description get a link name such as "Open image 2 of 5". Share and Donate links say they open a new tab. New forms explain the `*` and start lists on **Choose one**. Video captions are named by their language's name. In the registry, new Notices say their kind in words, Notice uses `role="note"`, Tabs panels show their focus outline, Carousel's button names can be translated, Hero can use a section heading, and Countdown has a Pause button, in the page's language for countdowns already on a site (English or Spanish). Forms and Notices already on a site look as they did, so a site in another language doesn't show English words that nobody wrote. New blocks' defaults are clearer: Button says where it goes, Collection list and Collection loop say "Nothing here yet." when empty, and Search's no-results message suggests what to try.
+- 997d7e0: The WordPress export writes pages and items for members only as private pages and posts, which only the WordPress site's editors and administrators can read once it's imported (or as drafts while they wait to be shown), and says that the file itself holds their text; it leaves menu links to pages and posts that aren't published out, whatever follows the address after `#` or `?`, and lists them in its notes, in the admin panel and on the command line.
+- Updated dependencies [b0d3156]
+- Updated dependencies [be647df]
+- Updated dependencies [80aca2d]
+- Updated dependencies [93c9882]
+- Updated dependencies [fb1de2d]
+- Updated dependencies [5c51c98]
+- Updated dependencies [6b5ecf4]
+- Updated dependencies [8947a60]
+- Updated dependencies [41e6e01]
+- Updated dependencies [be12ecd]
+- Updated dependencies [38350d1]
+- Updated dependencies [9b62121]
+- Updated dependencies [febec70]
+- Updated dependencies [ecce389]
+- Updated dependencies [d0a6b5e]
+- Updated dependencies [bf8f183]
+- Updated dependencies [f2f4981]
+- Updated dependencies [573c033]
+- Updated dependencies [140515d]
+- Updated dependencies [d0853f2]
+- Updated dependencies [c607944]
+- Updated dependencies [c80b0b3]
+- Updated dependencies [5f05130]
+- Updated dependencies [488b514]
+- Updated dependencies [a757814]
+- Updated dependencies [bf97ed9]
+- Updated dependencies [f5dc46f]
+- Updated dependencies [76a3aea]
+- Updated dependencies [bab23e3]
+- Updated dependencies [e65bfe8]
+- Updated dependencies [997d7e0]
+  - @goodfellow-cms/core@0.18.0
+  - @goodfellow-cms/react@0.18.0
+  - @goodfellow-cms/registry@0.18.0
+  - @goodfellow-cms/ai@0.18.0
+
 ## 0.17.0
 
 ### Minor Changes

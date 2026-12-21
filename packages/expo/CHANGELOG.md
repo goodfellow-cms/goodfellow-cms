@@ -1,5 +1,43 @@
 # @goodfellow-cms/expo
 
+## 0.18.0
+
+### Patch Changes
+
+- ae83fb3: In apps, a link in another site's frame, such as a video player's, opens in the phone's browser only when it's tapped: the frame was tapped a moment before, without scrolling, and on iOS a link was tapped too. Each tap opens one page.
+- 4f2f054: Apps follow no manifest naming a text file as their manifest, or as the `media` folder or in it, in any case or spelling (`Manifest.json`, `manifest.json/a.json`, `Media`), where it could take the place of the manifest or the pictures, nor files a case-insensitive phone can't keep side by side (`About.json` and `about.json`, or `a` and `a/b.json`). A page or picture renamed by case alone is kept on case-insensitive phones, since old files are removed before new ones are written. `fileStorage()` checks that every file it reads, writes, removes, or downloads is inside its folder by the address the phone's file system gives it, shows a downloaded picture from the file it asked for, and refuses a folder that is the app's documents folder itself or outside it (`..`).
+- Updated dependencies [b0d3156]
+- Updated dependencies [be647df]
+- Updated dependencies [80aca2d]
+- Updated dependencies [93c9882]
+- Updated dependencies [fb1de2d]
+- Updated dependencies [5c51c98]
+- Updated dependencies [6b5ecf4]
+- Updated dependencies [8947a60]
+- Updated dependencies [41e6e01]
+- Updated dependencies [be12ecd]
+- Updated dependencies [38350d1]
+- Updated dependencies [9b62121]
+- Updated dependencies [febec70]
+- Updated dependencies [ecce389]
+- Updated dependencies [d0a6b5e]
+- Updated dependencies [bf8f183]
+- Updated dependencies [f2f4981]
+- Updated dependencies [573c033]
+- Updated dependencies [140515d]
+- Updated dependencies [d0853f2]
+- Updated dependencies [c607944]
+- Updated dependencies [c80b0b3]
+- Updated dependencies [5f05130]
+- Updated dependencies [a757814]
+- Updated dependencies [bf97ed9]
+- Updated dependencies [f5dc46f]
+- Updated dependencies [76a3aea]
+- Updated dependencies [bab23e3]
+- Updated dependencies [e65bfe8]
+- Updated dependencies [997d7e0]
+  - @goodfellow-cms/core@0.18.0
+
 ## 0.17.0
 
 ### Patch Changes
