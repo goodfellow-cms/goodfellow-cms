@@ -48,6 +48,7 @@ export {
   type AppRole,
   type AppSession,
   isSettingsPath,
+  pathKey,
 } from "./app-api.js";
 export { applyBasePath, cssUrl, hasControlCharacter, normalizeBase, withBase } from "./base-path.js";
 export {
@@ -708,6 +709,7 @@ export {
   redirectProblems,
   redirectSchema,
   redirectsFileSchema,
+  redirectsFollowMoves,
   redirectTarget,
   storedRedirects,
 } from "./content/redirects.js";

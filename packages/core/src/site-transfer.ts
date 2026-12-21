@@ -8,18 +8,23 @@
  * lost that the receiving site can show.
  */
 
+import { isSettingsPath, pathKey } from "./app-api.js";
 import { mediaFileChange } from "./content/changes.js";
 import type { Collection } from "./content/collections.js";
 import { mediaDetailsOf } from "./content/credits.js";
 import { ContentError } from "./content/errors.js";
-import { allPages, type ContentSource, loadSiteContent, type SiteContent } from "./content/load.js";
+import { siteLanguages } from "./content/languages.js";
+import { allPages, type ContentSource, loadSiteContent, parseContentFile, type SiteContent } from "./content/load.js";
 import { type MediaStorage, mediaStorageFileSchema, withStoredAddresses } from "./content/media-storage.js";
 import { type OwnersOnlyFields, ownersOnlyChanges } from "./content/owners-only.js";
 import {
   COLLECTIONS_DIR,
   CONTENT_DIR,
+  FOOTER_FILE,
+  HEADER_FILE,
   INSTALLED_PLUGINS_FILE,
   INSTALLED_RECORD_FILE,
+  languageLayoutFile,
   MEDIA_DIR,
   MEDIA_FILE,
   MEDIA_STORAGE_FILE,
@@ -31,7 +36,7 @@ import {
   SYNCED_BLOCKS_DIR,
   UPDATES_FILE,
 } from "./content/paths.js";
-import { type CollectionField, TITLE_FIELD } from "./content/schemas.js";
+import { type CollectionField, isLanguageCode, layoutFileSchema, TITLE_FIELD } from "./content/schemas.js";
 import { serializeContent } from "./content/serialize.js";
 import type { FileChange } from "./content/store.js";
 import { SYNCED_BLOCK } from "./content/synced-blocks.js";
@@ -310,6 +315,8 @@ export type SiteImportNote =
   | { kind: "collection-differs"; collections: string[] }
   /** Media files left out, too large to copy. */
   | { kind: "uncopied"; files: string[] }
+  /** Files named as Goodfellow's in other letters or spellings, as another system wrote them, left out. */
+  | { kind: "other-spelling"; files: string[] }
   /** Media the export's storage keeps, which isn't in it: content links to where it's kept. */
   | { kind: "stored-media"; count: number; merged: boolean }
   /** The export's other languages, added to the site so its pages in them load. */
@@ -534,7 +541,10 @@ export async function planSiteImport(
     own !== undefined &&
     own.plugin === storage.plugin &&
     trimChars(own.url, "/", { start: false }) === trimChars(storage.url, "/", { start: false });
-  const never = new Set<string>(NEVER_IMPORTED);
+  // Letter case aside, since a repository checked out on Windows or macOS reads `content/Permissions.json` as
+  // `content/permissions.json`.
+  const neverImported = new Set<string>(NEVER_IMPORTED);
+  const never = { has: (path: string) => neverImported.has(pathKey(path)) };
   const read = (path: string): string | undefined => {
     if (!exported.has(path) || never.has(path)) return undefined;
     const text = files.read(path);
@@ -654,6 +664,14 @@ export async function planSiteImport(
     if (await write(page.file, text)) summary.pages += 1;
   }
 
+  // A site's item that the export has only in another spelling (`pathKey()`), such as
+  // `content/Collections/news/a.json`, stays rather than neither copy, where the resulting site still loads.
+  const exportedKeys = new Map<string, string[]>();
+  for (const path of exported) exportedKeys.set(pathKey(path), [...(exportedKeys.get(pathKey(path)) ?? []), path]);
+  const spelledOtherwise = (file: string) => (exportedKeys.get(pathKey(file)) ?? []).some((path) => path !== file);
+  /** Files kept only because the export has them in another spelling; true when dropping one counts in `removed`. */
+  const retained = new Map<string, boolean>();
+
   // Collections and their items.
   const differing: string[] = [];
   for (const collection of from.collections) {
@@ -693,7 +711,14 @@ export async function planSiteImport(
       // Taken whole: the site's items the export doesn't have go, as do ones it keeps in another format.
       if (existing && !replace) {
         const kept = new Set(collection.entries.map((entry) => entry.file));
-        for (const entry of existing.entries) if (!kept.has(entry.file)) remove(entry.file);
+        for (const entry of existing.entries) {
+          if (kept.has(entry.file)) continue;
+          if (spelledOtherwise(entry.file)) {
+            retained.set(entry.file, false);
+            continue;
+          }
+          remove(entry.file);
+        }
       }
       continue;
     }
@@ -744,9 +769,81 @@ export async function planSiteImport(
     if (wrote) summary.syncedBlocks += 1;
   }
 
+  const isSettingsFolder = (path: string) =>
+    ["content/styles/", "content/code/", "content/admin-text/"].some((folder) => path.startsWith(folder));
+  const settingsFiles = [...exported].filter(isSettingsFolder);
+  // What the import handles itself, apart from anything else the export has in its content folder.
+  const handled = (path: string) =>
+    path === SITE_FILE ||
+    path === MENUS_FILE ||
+    path === REDIRECTS_FILE ||
+    path === MEDIA_FILE ||
+    never.has(path) ||
+    path.startsWith(`${PAGES_DIR}/`) ||
+    path.startsWith(`${COLLECTIONS_DIR}/`) ||
+    path.startsWith(`${SYNCED_BLOCKS_DIR}/`) ||
+    path.startsWith(`${CONTENT_DIR}/layout/`) ||
+    isSettingsFolder(path);
+  /** A header or footer the site reads: `content/layout/header.json`, or a language's, `content/layout/header.es.json`. */
+  const layoutName = (path: string) => {
+    const match = /^content\/layout\/(?:header|footer)(?:\.([^/]+))?\.json$/.exec(path);
+    return match !== null && (match[1] === undefined || isLanguageCode(match[1]));
+  };
+  const fromOther = siteLanguages(from.settings).filter((language) => !language.main);
+  const intoOther = siteLanguages(into.settings).filter((language) => !language.main);
+  const finalLanguages = replace
+    ? fromOther
+    : (mergedLanguages(options.settings ? fromOther : intoOther, options.settings ? intoOther : fromOther) ?? []);
+  const expectedLayouts = new Set<string>([
+    HEADER_FILE,
+    FOOTER_FILE,
+    ...finalLanguages.flatMap((language) => [
+      languageLayoutFile("header", language.code),
+      languageLayoutFile("footer", language.code),
+    ]),
+  ]);
+  const siteKeys = new Map<string, string[]>();
+  for (const path of site.files) siteKeys.set(pathKey(path), [...(siteKeys.get(pathKey(path)) ?? []), path]);
+  const contentFiles = new Set([
+    ...from.pages.map((page) => page.file),
+    ...from.collections.flatMap((collection) => [collection.file, ...collection.entries.map((entry) => entry.file)]),
+    ...(from.syncedBlocks ?? []).flatMap((block) => [
+      block.file,
+      ...Object.values(block.languages ?? {}).map((language) => language.file),
+    ]),
+  ]);
+  /**
+   * A file in another spelling (`pathKey()`) of one the import handles, such as `content/layout/header.JSON`, which
+   * isn't brought in as a file of its own: the export has it as the site spells it too, the site already has it in
+   * another spelling, or the site doesn't read it. Of files only in other spellings, the first in order comes.
+   */
+  const spelledAside = (path: string): boolean => {
+    const key = pathKey(path);
+    if (contentFiles.has(path)) return false;
+    const same = exportedKeys.get(key) ?? [];
+    const expected = same.find((candidate) => expectedLayouts.has(candidate));
+    if (expected !== undefined) return path !== expected;
+    if (key === path) return false;
+    if ((isSettingsFolder(path) || path.startsWith(`${CONTENT_DIR}/layout/`)) && !siteFiles.has(path)) {
+      if ((siteKeys.get(key) ?? []).some((existing) => existing !== path)) return true;
+    }
+    if (same.includes(key) || [...same].sort()[0] !== path) return true;
+    if (path.startsWith(`${CONTENT_DIR}/layout/`)) return !layoutName(path) && layoutName(key);
+    return !isSettingsFolder(path) && handled(key);
+  };
+
   // The header and footer.
   if (replace || options.layout) {
     for (const path of [...exported].filter((file) => file.startsWith(`${CONTENT_DIR}/layout/`)).sort()) {
+      if (spelledAside(path)) continue;
+      const raw = read(path);
+      if (raw !== undefined) {
+        const checked = parseContentFile("layout", layoutFileSchema, path, raw);
+        if (!checked.ok) {
+          const newer = /newer version/.test(checked.problem.message);
+          throw new SiteImportError(newer ? "newer" : "invalid", `${path}: ${checked.problem.message}`);
+        }
+      }
       const text = withSiteBlocks(path, "data", path.slice(`${CONTENT_DIR}/layout/`.length).replace(/\.json$/, ""));
       if (text === undefined) {
         protect.add(path);
@@ -757,9 +854,6 @@ export async function planSiteImport(
   }
 
   // Site Settings, the theme, custom CSS and code, and the admin panel's languages.
-  const settingsFiles = [...exported].filter((path) =>
-    ["content/styles/", "content/code/", "content/admin-text/"].some((folder) => path.startsWith(folder)),
-  );
   const siteSettings = parsed(SITE_FILE, siteFiles.has(SITE_FILE) ? await site.read(SITE_FILE) : undefined) ?? {
     version: CURRENT_VERSION.site,
   };
@@ -781,6 +875,7 @@ export async function planSiteImport(
     }
     if (await write(SITE_FILE, serializeContent(next))) summary.settings = true;
     for (const path of settingsFiles) {
+      if (spelledAside(path)) continue;
       const text = read(path);
       if (text !== undefined && (await write(path, text))) summary.settings = true;
     }
@@ -908,30 +1003,102 @@ export async function planSiteImport(
   }
 
   // Anything else the export has in its content folder.
-  const known = (path: string) =>
-    path === SITE_FILE ||
-    path === MENUS_FILE ||
-    path === REDIRECTS_FILE ||
-    path === MEDIA_FILE ||
-    never.has(path) ||
-    path.startsWith(`${PAGES_DIR}/`) ||
-    path.startsWith(`${COLLECTIONS_DIR}/`) ||
-    path.startsWith(`${SYNCED_BLOCKS_DIR}/`) ||
-    path.startsWith(`${CONTENT_DIR}/layout/`) ||
-    settingsFiles.includes(path);
+  // Owners' settings come only with them, above. A file named as one handled above in another spelling, such as
+  // `content/Collections/news/a.json`, is that file where the repository is checked out on Windows or macOS
+  // (`pathKey()`), so it isn't brought in as a file of its own, and the notes list it.
+  const otherSpelling: string[] = [];
+  const known = (path: string) => {
+    // An owners' file or one never imported, in another spelling, is left out like the rest.
+    const settings = isSettingsPath(path) && !handled(path);
+    if (settings || (never.has(path) && pathKey(path) !== path)) {
+      otherSpelling.push(path);
+      return true;
+    }
+    if (handled(pathKey(path)) && spelledAside(path)) {
+      otherSpelling.push(path);
+      return true;
+    }
+    if (handled(path) || isSettingsPath(path)) return true;
+    if (!handled(pathKey(path))) return false;
+    otherSpelling.push(path);
+    return true;
+  };
   for (const path of [...exported].filter((file) => file.startsWith(`${CONTENT_DIR}/`) && !known(file))) {
     if (!replace && siteFiles.has(path)) continue;
     const text = read(path);
     if (text !== undefined) await write(path, text);
   }
 
-  // Replacing: what the export doesn't have goes.
+  // Replacing: what the export doesn't have goes, apart from a file it has in another spelling, left out above, so the
+  // site keeps its own copy rather than neither.
   if (replace) {
+    const otherKeys = new Set(otherSpelling.map(pathKey));
     for (const path of site.files) {
       if (!TRANSFER_FOLDERS.some((folder) => path.startsWith(`${folder}/`))) continue;
       if (never.has(path) || protect.has(path) || out.has(path) || exported.has(path)) continue;
+      if (otherKeys.has(pathKey(path))) {
+        retained.set(path, true);
+        continue;
+      }
       remove(path);
       summary.removed += 1;
+    }
+  }
+
+  // Any file kept only because the export had it in another spelling must still leave a loadable site.
+  if (retained.size > 0) {
+    const siteCache = new Map<string, Promise<string | undefined>>();
+    const readSite = (path: string) => {
+      let text = siteCache.get(path);
+      if (!text) {
+        text = site.read(path);
+        siteCache.set(path, text);
+      }
+      return text;
+    };
+    const loads = async (dropped: Set<string>) => {
+      const filesAfter: string[] = [];
+      for (const path of siteFiles) {
+        if (dropped.has(path)) continue;
+        const change = out.get(path);
+        if (change && "delete" in change) continue;
+        filesAfter.push(path);
+      }
+      for (const [path, change] of out) {
+        if (!("delete" in change) && !siteFiles.has(path)) filesAfter.push(path);
+      }
+      const afterSource: ContentSource = {
+        read: async (path) => {
+          if (dropped.has(path)) return undefined;
+          const change = out.get(path);
+          if (change) return "content" in change ? change.content : undefined;
+          return siteFiles.has(path) ? readSite(path) : undefined;
+        },
+        list: async (dir) => filesAfter.filter((path) => path.startsWith(`${dir}/`)),
+      };
+      try {
+        await loadSiteContent(afterSource);
+        return true;
+      } catch (error) {
+        // Only the content not fitting counts: a file that can't be read stops the import rather than going.
+        if (error instanceof ContentError || error instanceof MigrationError) return false;
+        throw error;
+      }
+    };
+    const all = new Set(retained.keys());
+    // Where the site doesn't load even without them, its problem is another, so they stay rather than go for nothing.
+    if (!(await loads(new Set())) && (await loads(all))) {
+      const rank = (path: string) => (path === SITE_FILE ? 0 : path.endsWith("/_collection.json") ? 1 : 2);
+      const ordered = [...retained.entries()].sort(([a], [b]) => rank(a) - rank(b));
+      const dropped = new Set(all);
+      for (const [path] of ordered) {
+        dropped.delete(path);
+        if (!(await loads(dropped))) dropped.add(path);
+      }
+      for (const path of dropped) {
+        remove(path);
+        if (retained.get(path)) summary.removed += 1;
+      }
     }
   }
 
@@ -954,6 +1121,7 @@ export async function planSiteImport(
   if (taken.length > 0) notes.push({ kind: "taken", items: taken });
   if (differing.length > 0) notes.push({ kind: "collection-differs", collections: differing });
   if (notCopied.length > 0) notes.push({ kind: "uncopied", files: notCopied });
+  if (otherSpelling.length > 0) notes.push({ kind: "other-spelling", files: otherSpelling.sort() });
   try {
     const text = files.read(INSTALLED_PLUGINS_FILE);
     const plugins = text === undefined ? [] : Object.keys((JSON.parse(text) as { plugins?: object }).plugins ?? {});

@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { blocks } from "@goodfellow-cms/blocks";
-import type { FileChange, StorageLike } from "@goodfellow-cms/core";
+import { type FileChange, type StorageLike, serializeContent } from "@goodfellow-cms/core";
 import { github } from "@goodfellow-cms/github";
 import { fakeGitHub } from "@goodfellow-cms/github/testing";
 import { describeSite, templateOnly } from "@goodfellow-cms/react";
@@ -640,6 +640,34 @@ describe("changing a site", () => {
     expect(result.text).toContain("would undo theirs");
   });
 
+  it("publishes only the redirects its own page moves write", async () => {
+    const files = { ...starterFiles(), "public/media/placeholder.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>" };
+    const { call, fake } = await connect({ files });
+    // Moved twice in one draft: a redirect from each address it had.
+    const moved = (await call("move_page", { address: "/about", to: "/about-us" })).json();
+    await call("move_page", { address: "/about-us", to: "/team", draft: moved.draft });
+    const branch = `goodfellow-draft-${moved.draft}`;
+    const redirects = JSON.parse(String(fake.repo.files(branch).get("content/redirects.json")));
+    expect(redirects.redirects).toEqual(
+      expect.arrayContaining([
+        { from: "/about", to: "/team" },
+        { from: "/about-us", to: "/team" },
+      ]),
+    );
+    const content = serializeContent({
+      ...redirects,
+      redirects: [...redirects.redirects, { from: "/news", to: "/team" }],
+    });
+    fake.repo.commit([{ path: "content/redirects.json", content }], "Add", { branch });
+    const refused = await call("publish", { draft: moved.draft, message: "Move About" });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("content/redirects.json");
+    fake.repo.commit([{ path: "content/redirects.json", content: serializeContent(redirects) }], "Back", { branch });
+    expect((await call("publish", { draft: moved.draft, message: "Move About" })).json()).toMatchObject({
+      published: true,
+    });
+  });
+
   it("refuses to publish what someone saved to a draft without its checks", async () => {
     const { call, fake } = await connect();
     const { draft } = (await call("save_page", { address: "/about", blocks: [heading("Mine")] })).json();
@@ -688,6 +716,12 @@ describe("changing a site", () => {
     const tries: Array<[string, FileChange[]]> = [
       ["blocks/installed/raw/block.tsx", [{ path: "blocks/installed/raw/block.tsx", content: "export {};" }]],
       ["content/code/head.html", [{ path: "content/code/head.html", content: "<script></script>" }]],
+      // In other letters, which a repository checked out on Windows or macOS reads as the same files.
+      ["content/CODE/head.html", [{ path: "content/CODE/head.html", content: "<script></script>" }]],
+      ["content/Media-storage.json", [{ path: "content/Media-storage.json", content: '{"version":1}' }]],
+      ["content/\u017ftyles/custom.css", [{ path: "content/\u017ftyles/custom.css", content: "body{}" }]],
+      // Only Site Settings as Goodfellow names them are Claude's to change, so the change is clearly refused.
+      ["content/Site.json", [{ path: "content/Site.json", content: JSON.stringify(site) }]],
       ["content/permissions.json", [{ path: "content/permissions.json", content: '{"version":1,"editors":{}}' }]],
       [
         "content/site.json",

@@ -159,6 +159,8 @@ function noteText(t: Translate, note: SiteImportNote, blockName: (name: string) 
       return t("siteTransfer.note.collectionDiffers", { collections: listed(t, note.collections) });
     case "uncopied":
       return t("siteTransfer.note.uncopied", { items: listed(t, note.files) });
+    case "other-spelling":
+      return t("siteTransfer.note.otherSpelling", { items: listed(t, note.files) });
     case "stored-media":
       return t(note.merged ? "siteTransfer.note.storedMerged" : "siteTransfer.note.stored", {
         count: String(note.count),

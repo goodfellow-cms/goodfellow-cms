@@ -112,8 +112,10 @@ Detailed reference for `@goodfellow-cms/next` static and full-stack Next.js site
   review (see Plugins; the Blocks screen's **Submit for review**, from `AppSession.codeReview` and
   `Account.codeReview`), unless `codeChanges: "publish"` (`AppApiOptions.codeChanges`, `goodfellowApi({ codeChanges })`)
   lets them publish code; editors may not change what `isSettingsPath()` covers (Site Settings, redirects, updates,
-  custom CSS and code, collections' `_collection.json`, installed blocks' code). Editors also may not change blocks'
-  settings marked `metadata: { owners: true }` (`isOwnersOnlyField()`, such as Custom HTML's `sanitize`):
+  custom CSS and code, collections' `_collection.json`, installed blocks' code), in any spelling a repository checked
+  out on Windows or macOS reads as theirs (`pathKey()`: letter case, letters such as `ſ` that fold to them,
+  compatibility forms, and trailing dots and spaces), such as `content/CODE/head.html`. Editors also may not change
+  blocks' settings marked `metadata: { owners: true }` (`isOwnersOnlyField()`, such as Custom HTML's `sanitize`):
   `goodfellowApi()` passes `ownersOnlyFields(config.blocks)` as `AppApiOptions.ownersOnly`, and `ownersOnlyChanges()`
   refuses a write where such a value changed on a block, by id, as pages draw it (its starting value where it's left
   out, since `preparePage()` fills defaults in, and `null` a value of its own), a new block's isn't its default, or a

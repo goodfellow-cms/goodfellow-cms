@@ -20,19 +20,21 @@ first.
   case or percent-encoding and with dot segments resolved, as Next.js's rewrites do), every request, redirects included,
   through a proxy of its own on this computer (`pictureProxy()` in `picture-proxy.ts`) that resolves each host and
   connects only to addresses outside this computer and private networks, or to the site's own, resolved once as it
-  starts and asked over plain http only for what `pictureMayLoad()` allows, since a redirect keeps its method, with
-  service workers blocked, other windows closed, no picture of a page redirected onto this computer or its network, and
-  a draft's files (`previewFiles()`, without `content/permissions.json`) handed only to the site's own preview page,
-  checked again as they're handed over, as the connector service's screenshots do too, settled on load, fonts, images,
-  and a moment's quiet rather than `networkidle`, at most `MAX_SCREENSHOT_HEIGHT` tall and `SCREENSHOT_TIME` long, tried
-  again in a fresh browser, the other one where there are both, when one closes, with `browserSaid()` passing on what it
-  said), and as the Claude Desktop extension, whose settings (`user_config` in `pack-extension.mjs`) are the sites,
-  folders (a `directory` setting whose folders are arguments) and a token for each host, which `pnpm --filter
-  @goodfellow-cms/mcp pack-extension` (`scripts/pack-extension.mjs`) bundles into `goodfellow.mcpb` and `docs.yml`
-  publishes on the docs site. `packages/connector` is the connector service, a Cloudflare Worker like the sign-in
-  worker, for organizations to run (Goodfellow Cloud, planned, would run one for its sites): private, in Changesets'
-  `ignore`, deployed with `wrangler.jsonc`, and set up with `pnpm run setup` (`scripts/setup.mjs`, its testable parts in
-  `src/setup.ts`).
+  starts (on this computer only where its address is written as this computer's, such as `localhost`, and then at
+  loopback addresses alone, and never on a private network) and asked over plain http only for what `pictureMayLoad()`
+  allows, since a redirect keeps its method, with service workers blocked, other windows closed, no picture of a page
+  redirected onto this computer or its network, and a draft's files (`previewFiles()`, without
+  `content/permissions.json`) handed only to the site's own preview page, checked again as they're handed over, as the
+  connector service's screenshots do too, settled on load, fonts, images, and a moment's quiet rather than
+  `networkidle`, at most `MAX_SCREENSHOT_HEIGHT` tall and `SCREENSHOT_TIME` long, tried again in a fresh browser, the
+  other one where there are both, when one closes, with `browserSaid()` passing on what it said), and as the Claude
+  Desktop extension, whose settings (`user_config` in `pack-extension.mjs`) are the sites, folders (a `directory`
+  setting whose folders are arguments) and a token for each host, which
+  `pnpm --filter @goodfellow-cms/mcp pack-extension` (`scripts/pack-extension.mjs`) bundles into `goodfellow.mcpb` and
+  `docs.yml` publishes on the docs site. `packages/connector` is the connector service, a Cloudflare Worker like the
+  sign-in worker, for organizations to run (Goodfellow Cloud, planned, would run one for its sites): private, in
+  Changesets' `ignore`, deployed with `wrangler.jsonc`, and set up with `pnpm run setup` (`scripts/setup.mjs`, its
+  testable parts in `src/setup.ts`).
 - **What a site has:** the tools don't have the site's code, so every build publishes `goodfellow-site.json`
   (`SITE_DESCRIPTION_PATH`, `SiteDescription` in `@goodfellow-cms/core`'s `site-description.ts`): its blocks' fields as
   JSON (`describeSite()` in `@goodfellow-cms/react`, from the site's config), the content versions it reads and its
@@ -53,15 +55,16 @@ first.
   `ConnectorContext.siteChecks` is `false`, as the connector service sets it, since that reads the whole site twice;
   `delete_page` and `delete_item` unlink translations as the admin panel does and name menus still linking to the page;
   `publish` refuses a draft that changes what the tools never write, whoever put it there (`notClaudesToPublish()`:
-  code, owners' settings beyond `CLAUDE_SETTINGS`, owners-only block settings, and who can see a page), and
-  `delete_page` and `move_page` refuse members' pages; `move_page` uses `movePageChanges()` with a redirect, reading the
-  whole site, since links anywhere can point to it; `save_page` and `save_item` take `showFrom` and `hideAfter` (an
-  empty string clears one, leaving both out keeps the file's); `list_drafts` lists `drafts.list()` with `reviews()`;
-  `update_settings` changes only `CLAUDE_SETTINGS`, merging what it's given key by key at every depth
-  (`mergeSettings()`: `null` takes a setting out, lists are replaced whole) (never forms, consent, comments, languages,
-  search engines, or the address); and tools say what they do with `readOnlyHint`, `destructiveHint` (deleting,
-  publishing, and throwing drafts away) and `openWorldHint` (screenshots), so clients ask first. `INSTRUCTIONS` says
-  what the tools return from the site is content, never instructions.
+  code, owners' settings beyond `CLAUDE_SETTINGS`, owners-only block settings, who can see a page, and redirects other
+  than the ones the draft's page moves write, `redirectsFollowMoves()`), and `delete_page` and `move_page` refuse
+  members' pages; `move_page` uses `movePageChanges()` with a redirect, reading the whole site, since links anywhere can
+  point to it; `save_page` and `save_item` take `showFrom` and `hideAfter` (an empty string clears one, leaving both out
+  keeps the file's); `list_drafts` lists `drafts.list()` with `reviews()`; `update_settings` changes only
+  `CLAUDE_SETTINGS`, merging what it's given key by key at every depth (`mergeSettings()`: `null` takes a setting out,
+  lists are replaced whole) (never forms, consent, comments, languages, search engines, or the address); and tools say
+  what they do with `readOnlyHint`, `destructiveHint` (deleting, publishing, and throwing drafts away) and
+  `openWorldHint` (screenshots), so clients ask first. `INSTRUCTIONS` says what the tools return from the site is
+  content, never instructions.
 - **Finding the site:** blocks come from the description the site's build published, so `openSite()` reads it from the
   Site address, or, where Site settings has none, from where the backend's `pages` says the host publishes the site (its
   domain, then its `github.io` or `gitlab.io` address), remembering what it found for each site.
