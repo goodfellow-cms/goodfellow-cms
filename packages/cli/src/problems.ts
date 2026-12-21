@@ -55,7 +55,10 @@ export function reportBuildCause(cause: BuildCause, env: NodeJS.ProcessEnv = pro
   if (env.GITHUB_ACTIONS === "true") {
     const title = cause.kind === "content" ? "A content file has a problem" : "The site's code couldn't be built";
     const file = cause.file ? `file=${escapeCommand(cause.file, true)},` : "";
-    lines.push(`::error ${file}title=${escapeCommand(title, true)}::${escapeCommand(cause.message)}`);
+    // The message is an editor's words or a tool's, so it gets the same `##[` change as other lines; the file stays as it
+    // is, as the annotation's place, and as a property it's never at a line's start.
+    const message = escapeCommand(cause.message).replaceAll("##[", "## [");
+    lines.push(`::error ${file}title=${escapeCommand(title, true)}::${message}`);
   }
   return lines;
 }

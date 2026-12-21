@@ -33,7 +33,9 @@ export const BUILD_CAUSE_MARKER = "goodfellow-build-problem ";
 
 /** The line `goodfellow build` prints about why it failed. */
 export function formatBuildCause(cause: BuildCause): string {
-  return `${BUILD_CAUSE_MARKER}${JSON.stringify(cause)}`;
+  // A `#` is only ever in a string here, so it's written as an escape, which reads back the same, and no `##[` in an
+  // editor's words reaches the log as it is.
+  return `${BUILD_CAUSE_MARKER}${JSON.stringify(cause).replaceAll("#", "\\u0023")}`;
 }
 
 /** The last cause `goodfellow build` printed in a build's log, if any. */

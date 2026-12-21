@@ -181,6 +181,77 @@ describe("WordPress export files", () => {
     expect(menu?.items[2]?.parent).toBe(menu?.items[1]?.id);
   });
 
+  it("writes titles, excerpts, menu labels, and categories as text, which WordPress shows as HTML", async () => {
+    const tag = "<img src=x onerror=1>";
+    const content = await loadSiteContent(
+      source({
+        ...FILES,
+        "content/menus.json": json({ version: 1, menus: { main: [{ label: `Home ${tag}`, href: "/" }] } }),
+        "content/pages/about.json": json({
+          version: 1,
+          data: { root: { props: { title: `About ${tag}`, description: `Who ${tag}` } }, content: [] },
+        }),
+        "content/collections/news/_collection.json": json({
+          ...JSON.parse(FILES["content/collections/news/_collection.json"] ?? "{}"),
+          name: `News ${tag}`,
+          fields: [
+            { name: "title", label: "Title", type: "text" },
+            { name: "date", label: "Date", type: "date" },
+            { name: "summary", label: "Summary", type: "textarea" },
+            { name: "topics", label: "Topics", type: "tags", options: [{ value: "youth", label: `Youth ${tag}` }] },
+            { name: "body", label: "Text", type: "richtext" },
+          ],
+        }),
+        "content/collections/news/picnic.md": `---\nversion: 1\ntitle: Picnic ${tag}\ndate: 2026-06-14\nsummary: Join ${tag}\ntopics:\n  - youth\n---\n\nJoin us.\n`,
+      }),
+    );
+    const { xml } = wordPressExport(content, { mediaFiles: MEDIA, now: NOW });
+    expect(xml).not.toContain(tag);
+    for (const text of [
+      `Home ${tag}`,
+      `About ${tag}`,
+      `Who ${tag}`,
+      `News ${tag}`,
+      `Youth ${tag}`,
+      `Picnic ${tag}`,
+      `Join ${tag}`,
+    ]) {
+      expect(xml).toContain(text.replace(/</g, "&lt;").replace(/>/g, "&gt;"));
+    }
+    // Imported again, they read as they did.
+    const site = readWordPressExport(xml);
+    expect(site.items.find((item) => item.slug === "picnic")?.title).toBe(`Picnic ${tag}`);
+  });
+
+  it("writes a rich-text summary as HTML, as a page shows it, and a text summary's entities as text", async () => {
+    const content = await loadSiteContent(
+      source({
+        ...FILES,
+        "content/collections/news/_collection.json": json({
+          ...JSON.parse(FILES["content/collections/news/_collection.json"] ?? "{}"),
+          // A calendar's summary may be rich text.
+          calendar: { when: "when", summary: "summary" },
+          sort: { field: "when", order: "desc" },
+          fields: [
+            { name: "title", label: "Title", type: "text" },
+            { name: "when", label: "When", type: "event" },
+            { name: "summary", label: "Summary", type: "richtext" },
+            { name: "body", label: "Text", type: "richtext" },
+          ],
+        }),
+        "content/collections/news/picnic.md": `---\nversion: 1\ntitle: Picnic\nwhen:\n  start: 2026-06-14T12:00\nsummary: '<p>Read <a href="/news">our news</a>, Caf&eacute;.<script>x</script></p>'\n---\n\nJoin us.\n`,
+        "content/pages/about.json": json({
+          version: 1,
+          data: { root: { props: { title: "About", description: "Fish &mdash; chips" } }, content: [] },
+        }),
+      }),
+    );
+    const { xml } = wordPressExport(content, { mediaFiles: MEDIA, now: NOW });
+    expect(xml).toContain('<excerpt:encoded><![CDATA[<p>Read <a href="/news">our news</a>, Caf&eacute;.</p>]]>');
+    expect(xml).not.toContain("<script>x");
+    expect(xml).toContain("<excerpt:encoded><![CDATA[Fish &amp;mdash; chips]]>");
+  });
+
   it("turns blocks into WordPress's", async () => {
     const { result } = await exported();
     const home = readWordPressExport(result.xml).items.find((item) => item.slug === "home")?.content ?? "";
@@ -231,6 +302,71 @@ describe("WordPress export files", () => {
     );
     expect(wordPressExport(content, { mediaFiles: MEDIA, now: NOW }).notes).toContainEqual({ kind: "no-address" });
     expect(wordPressExportName(content)).toBe("st-brendan-s.wordpress.xml");
+  });
+
+  it("writes members' pages and items as private, or drafts while they wait, leaves menu links to them out, and says so", async () => {
+    const files = {
+      ...FILES,
+      "content/menus.json": json({
+        version: 1,
+        menus: {
+          main: [
+            { label: "Home", href: "/" },
+            {
+              label: "Council",
+              href: "/parish-council",
+              children: [
+                { label: "Staff", href: "/about/staff" },
+                { label: "Minutes", href: "/parish-council?view=minutes" },
+              ],
+            },
+            { label: "April", href: "/minutes/april" },
+            { label: "Council minutes", href: "/parish-council#minutes" },
+            { label: "Council direct", href: " https://stbrendan.example.org/parish-council" },
+          ],
+        },
+      }),
+      "content/pages/parish-council.json": json({
+        version: 1,
+        data: { root: { props: { title: "Parish council", visibility: "members" } } },
+      }),
+      "content/collections/minutes/_collection.json": json({
+        version: 1,
+        name: "Minutes",
+        entryName: "Minutes",
+        path: "/minutes/{slug}",
+        visibility: "members",
+        fields: [{ name: "title", label: "Title", type: "text" }],
+      }),
+      "content/collections/minutes/march.json": json({ version: 1, fields: { title: "March meeting" } }),
+      "content/collections/minutes/april.json": json({
+        version: 1,
+        showFrom: "2026-11-29T08:00",
+        fields: { title: "April meeting" },
+      }),
+    };
+    const content = await loadSiteContent(source(files));
+    const result = wordPressExport(content, { mediaFiles: MEDIA, now: NOW });
+    const statusOf = (title: string) =>
+      result.xml
+        .split("<item>")
+        .find((item) => item.includes(`<title><![CDATA[${title}]]></title>`))
+        ?.match(/<wp:status><!\[CDATA\[(\w+)\]\]><\/wp:status>/)?.[1];
+    expect(statusOf("Parish council")).toBe("private");
+    expect(statusOf("March meeting")).toBe("private");
+    // WordPress can't schedule a private post, so one waiting to be shown is a draft until then.
+    expect(statusOf("April meeting")).toBe("draft");
+    expect(statusOf("About")).toBe("publish");
+    // Menu links to them are left out, and a link under one moves to the top.
+    const menu = readWordPressExport(result.xml).menus?.[0];
+    expect(menu?.items.map((item) => [item.label, item.parent])).toEqual([
+      ["Home", 0],
+      ["Staff", 0],
+    ]);
+    expect(result.notes).toContainEqual({
+      kind: "members",
+      items: expect.arrayContaining(["Parish council", "March meeting", "April meeting"]),
+    });
   });
 
   it("writes a heading's alignment only from the ones it knows, and names files with a stray % in their address", async () => {

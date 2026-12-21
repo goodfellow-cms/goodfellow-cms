@@ -7,6 +7,7 @@ import {
   markdownParts,
   markdownText,
   markdownToHtml,
+  markdownWithHtmlAsText,
   parseMarkdownEntry,
   serializeMarkdownEntry,
 } from "./markdown.js";
@@ -180,6 +181,61 @@ describe("markdownParts", () => {
 
   it("gives plain text for summaries", () => {
     expect(markdownText("# Hi\n\nSome **bold** & <i>more</i>.")).toBe("Hi Some bold & <i>more</i>.");
+    expect(markdownText("Fish &mdash; chips &copy; 2026")).toBe("Fish — chips © 2026");
+  });
+});
+
+describe("markdownWithHtmlAsText", () => {
+  it("makes no links of addresses in a block of HTML, which the site shows as text", () => {
+    const written = markdownWithHtmlAsText("<div>\nhttps://example.com and www.example.org\nme@example.com\n</div>\n");
+    expect(markdownToHtml(written)).not.toContain("<a");
+    expect(markdownToHtml(written)).toContain("https://example.com and www.example.org\nme@example.com");
+    // Outside one, they're left as they are.
+    expect(markdownWithHtmlAsText("See https://example.com.")).toBe("See https://example.com.");
+  });
+
+  it("keeps an autolink's own address when HTML touching it is written as text", () => {
+    const written = markdownWithHtmlAsText("a <code>https://example.com</code>");
+    expect(written).toBe("a &lt;code>[https://example.com](https://example.com)&lt;/code>");
+    expect(markdownToHtml(written)).toContain('<a href="https://example.com">https://example.com</a>');
+    // Markdown syntax inside the URL label is escaped so the visible URL stays intact.
+    const starry = markdownWithHtmlAsText("a https://example.com/a**b**c<i>x</i>");
+    expect(markdownToHtml(starry)).toContain('<a href="https://example.com/a**b**c">https://example.com/a**b**c</a>');
+    // Ordinary links touching HTML stay as they are.
+    expect(markdownWithHtmlAsText("<code>[Example](https://example.com)</code>")).toBe(
+      "&lt;code>[Example](https://example.com)&lt;/code>",
+    );
+  });
+
+  it("escapes the HTML in a table's cells, and leaves code with an escaped | as it is", () => {
+    const table =
+      "| Code | HTML |\n| --- | --- |\n| `<b>\\|` | <b>x</b> |\n|     <i>y</i> | ~~~<img src=x onerror=alert(1)> |\n| <div>**bold**</div> | z |\n";
+    expect(markdownWithHtmlAsText(table)).toBe(
+      "| Code | HTML |\n| --- | --- |\n| `<b>\\|` | &lt;b>x&lt;/b> |\n|     &lt;i>y&lt;/i> | ~~~&lt;img src=x onerror=alert(1)> |\n| &lt;div>**bold**&lt;/div> | z |\n",
+    );
+    // Reference definitions from the document still resolve inside table cells.
+    const refTable = "| [https://example.com<i>x</i>][ref] |\n| --- |\n\n[ref]: /target\n";
+    const written = markdownWithHtmlAsText(refTable);
+    expect(written).toBe("| [https://example.com&lt;i>x&lt;/i>][ref] |\n| --- |\n\n[ref]: /target\n");
+    expect(markdownToHtml(written)).toContain('<a href="/target">https://example.com&lt;i&gt;x&lt;/i&gt;</a>');
+    // An unclosed <a ...> in one cell doesn't leak inLink state into later cells.
+    const linkTable = "| <a href=x> | https://example.com<i>x</i> |\n| --- | --- |\n";
+    expect(markdownWithHtmlAsText(linkTable)).toBe(
+      "| &lt;a href=x> | [https://example.com](https://example.com)&lt;i>x&lt;/i> |\n| --- | --- |\n",
+    );
+  });
+
+  it("reads a long table in time that grows with it, not with its square", () => {
+    const rows = (count: number) => `| a | b |\n| - | - |\n${"| `x\\|` | <b>y</b> |\n".repeat(count)}`;
+    const time = (text: string) => {
+      const start = performance.now();
+      markdownWithHtmlAsText(text);
+      return performance.now() - start;
+    };
+    time(rows(200));
+    const small = time(rows(1_000));
+    const large = time(rows(16_000));
+    expect(large).toBeLessThan(Math.max(small, 5) * 64);
   });
 });
 

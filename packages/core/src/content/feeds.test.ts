@@ -76,18 +76,41 @@ describe("feeds", () => {
     expect(files.map((file) => file.path)).toEqual(["/feeds/news.rss", "/feeds/news.atom"]);
     const [rss = "", atom = ""] = files.map((file) => file.content);
     expect(rss).toContain("<title>News – St. Joseph</title>");
-    expect(rss).toContain("<description>A parish &amp; school</description>");
+    expect(rss).toContain("<description>A parish &amp;amp; school</description>");
     expect(rss).toContain(
       '<atom:link href="https://parish.example/feeds/news.rss" rel="self" type="application/rss+xml"/>',
     );
-    expect(rss.indexOf("The choir")).toBeLessThan(rss.indexOf("The &lt;fair&gt;"));
+    expect(rss.indexOf("The choir")).toBeLessThan(rss.indexOf("The &amp;lt;fair&amp;gt;"));
     expect(rss).toContain('<guid isPermaLink="true">https://parish.example/news/fair/</guid>');
     // Midnight in the site's time zone.
     expect(rss).toContain("<pubDate>Sun, 01 Nov 2026 04:00:00 GMT</pubDate>");
-    expect(rss).toContain("<description>Games &amp; food.</description>");
+    expect(rss).toContain("<description>Games &amp;amp; food.</description>");
     expect(atom).toContain("<updated>2026-11-08T05:00:00.000Z</updated>");
     expect(atom).toContain('<link rel="alternate" type="text/html" href="https://parish.example/news/choir/"/>');
     expect(feedLinks(content)).toEqual([{ title: "News – St. Joseph", href: "/feeds/news.rss" }]);
+  });
+
+  it("writes summaries as text in RSS, whose readers show descriptions as HTML", async () => {
+    const content = await site(
+      { description: "Our <b>parish</b>" },
+      {
+        "content/collections/news/fair.json": {
+          version: 1,
+          fields: {
+            title: "Use <b> for bold",
+            date: "2026-11-01",
+            text: "<p>Bring &lt;img src=x onerror=1&gt; along &mdash; &copy; 2026.</p>",
+          },
+        },
+      },
+    );
+    const [rss = "", atom = ""] = feedFiles(content, new Date("2026-12-01T00:00:00Z")).map((file) => file.content);
+    expect(rss).toContain("<description>Our &amp;lt;b&amp;gt;parish&amp;lt;/b&amp;gt;</description>");
+    // Titles too, and every entity reads as the character it stands for.
+    expect(rss).toContain("<title>Use &amp;lt;b&amp;gt; for bold</title>");
+    expect(rss).toContain("<description>Bring &amp;lt;img src=x onerror=1&amp;gt; along — © 2026.</description>");
+    // Atom's summaries are text, which readers show as text.
+    expect(atom).toContain("<summary>Bring &lt;img src=x onerror=1&gt; along — © 2026.</summary>");
   });
 
   it("gives each language's feed its own address, as its own and Atom's id", async () => {

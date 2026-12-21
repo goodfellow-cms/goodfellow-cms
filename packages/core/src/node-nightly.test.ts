@@ -134,4 +134,17 @@ describe("reportNightly", () => {
     ]);
     expect(await readFile(output, "utf8")).toBe("build=true\nupdate=true\n");
   });
+
+  it("keeps the live site's date to one line, as words", async () => {
+    const lines = await reportNightly({
+      build: false,
+      update: false,
+      reasons: ["current"],
+      mode: "changed",
+      live: { currentUntil: "2026-11-02\n::error::x ##[warning]y" },
+    } as unknown as Parameters<typeof reportNightly>[0]);
+    const last = lines.at(-1) ?? "";
+    expect(last).toContain("The live site stays current until 2026-11-02");
+    expect(last).not.toMatch(/[\n\r]|##\[/);
+  });
 });

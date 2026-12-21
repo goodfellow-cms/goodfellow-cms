@@ -848,6 +848,9 @@ importers:
       domhandler:
         specifier: 6.0.1
         version: 6.0.1
+      entities:
+        specifier: 8.1.0
+        version: 8.1.0
       fflate:
         specifier: 0.8.3
         version: 0.8.3

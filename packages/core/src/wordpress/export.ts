@@ -20,9 +20,12 @@ import { dateField } from "../content/entry-details.js";
 import type { SiteContent } from "../content/load.js";
 import { isSafeUrl, markdownToHtml } from "../content/markdown.js";
 import { mediaKind } from "../content/media-files.js";
+import { linkTarget } from "../content/page-address.js";
 import { MEDIA_DIR } from "../content/paths.js";
+import { cleanRichText } from "../content/sanitize.js";
 import { type Schedule, scheduleState } from "../content/schedule.js";
 import type { CollectionField } from "../content/schemas.js";
+import { isMembersCollection, isMembersOnly } from "../content/visibility.js";
 import { type EmbedSite, embeddedPost } from "../embeds.js";
 import { trimChars } from "../trim.js";
 import { vimeoVideo, youtubeVideo } from "../video.js";
@@ -74,6 +77,11 @@ export type WordPressExportNote =
   | { kind: "redirects"; count: number }
   /** Pages and items their schedule has hidden again, exported as drafts. */
   | { kind: "hidden"; items: string[] }
+  /**
+   * Pages and items for the site's members only, exported as private, which only the WordPress site's editors and
+   * administrators can read, or as drafts while they're waiting to be shown; menu links to them are left out.
+   */
+  | { kind: "members"; items: string[] }
   /** The site has no address, so WordPress can't download its media. */
   | { kind: "no-address" }
   /** The header and footer, which WordPress's theme shows instead, with the menus. */
@@ -165,6 +173,15 @@ function cdata(value: string): string {
 }
 
 const escapeText = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** Plain text as HTML that shows it as it is. */
+const htmlText = (value: string) => escapeText(value).replace(/"/g, "&quot;");
+
+/**
+ * Plain text where WordPress shows HTML, such as a title, a menu item's label, or a category's name: escaped, so it
+ * reads in WordPress as it did on the site.
+ */
+const plain = (value: string) => cdata(htmlText(value));
 
 /** `2026-06-14T12:00` → `2026-06-14 12:00:00`, as WordPress writes dates. */
 function wpDate(local: string): string {
@@ -447,8 +464,9 @@ interface Item {
   order: number;
   /** Its date in the site's time zone, `YYYY-MM-DDTHH:MM`. */
   date: string;
-  status: "publish" | "future" | "draft";
+  status: "publish" | "future" | "draft" | "private";
   content: string;
+  /** As HTML, which WordPress shows it as. */
   excerpt: string;
   image?: number;
   terms: Array<{ domain: "category" | "post_tag"; slug: string; name: string }>;
@@ -491,6 +509,7 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
 
   const leftOut = new Map<string, Set<string>>();
   const hidden: string[] = [];
+  const members: string[] = [];
   const exported = new Set(
     content.collections.filter((collection) => collection.settings.path).map((collection) => collection.id),
   );
@@ -505,10 +524,20 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
     synced: (name) => syncedIds.get(name),
     note: (block) => leftOut.set(block, (leftOut.get(block) ?? new Set()).add(item)),
   });
-  const timing = (schedule: Schedule, fallback: string, title: string) => {
+  const timing = (schedule: Schedule, fallback: string, title: string, membersOnly: boolean) => {
     const state = scheduleState(schedule, now, timeZone);
     if (state === "hidden") hidden.push(title);
-    const status: Item["status"] = state === "waiting" ? "future" : state === "hidden" ? "draft" : "publish";
+    // WordPress has no members, and can't schedule a private post: members' pages are private, which only its
+    // editors and administrators can read, once they're shown, and drafts while hidden or waiting to be shown.
+    if (membersOnly) members.push(title);
+    const status: Item["status"] =
+      state === "hidden" || (membersOnly && state === "waiting")
+        ? "draft"
+        : membersOnly
+          ? "private"
+          : state === "waiting"
+            ? "future"
+            : "publish";
     return { status, date: state === "waiting" && schedule.showFrom ? schedule.showFrom : fallback };
   };
   const today = zonedTime(now, timeZone);
@@ -536,9 +565,9 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
       // Top-level pages have no parent: the home page isn't one.
       parent: segments.length > 1 ? (pageIds.get(`/${segments.slice(0, -1).join("/")}`) ?? 0) : 0,
       order,
-      ...timing(page.content, today, title),
+      ...timing(page.content, today, title, isMembersOnly(page, content.collections)),
       content: puckBlocks(blocks, context(title)).join("\n\n"),
-      excerpt: text(props.description),
+      excerpt: htmlText(text(props.description)),
       ...(image && { image }),
       terms: [],
     });
@@ -654,13 +683,22 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
         path: entry.path ?? "",
         parent: 0,
         order: 0,
-        ...timing(entry.content, date.length === 10 ? `${date}T00:00` : date, title),
+        ...timing(entry.content, date.length === 10 ? `${date}T00:00` : date, title, isMembersCollection(collection)),
         content: [
           // A featured image that isn't in the media library is shown in the post instead.
           ...(imageValue && !imageId && media(imageValue) ? [image(media(imageValue), "", "")] : []),
           ...blocks,
         ].join("\n\n"),
-        excerpt: summary ? text(values[summary.name]) : "",
+        // WordPress shows an excerpt as HTML: a rich-text summary's, as a page shows it, and any other's text, escaped.
+        excerpt: summary
+          ? summary.type === "richtext"
+            ? cleanRichText(
+                markdown?.body === summary.name
+                  ? markdownToHtml(text(values[summary.name]))
+                  : text(values[summary.name]),
+              )
+            : htmlText(text(values[summary.name]))
+          : "",
         ...(imageId && { image: imageId }),
         terms: [{ domain: "category", slug: collection.id, name: collection.settings.name }, ...choices],
       });
@@ -679,12 +717,12 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
     const add = (label: string, href: string, parent: number) => {
       const id = newId();
       order += 1;
-      const target = itemIds.get(href.replace(/\/+$/, "") || "/");
+      const target = itemIds.get(trimChars(href, "/", { start: false }) || "/");
       const meta = target
         ? { type: "post_type", object: target.type, objectId: String(target.id), url: "" }
         : { type: "custom", object: "custom", objectId: String(id), url: link(href) };
       menuItems.push(`<item>
-<title>${cdata(label)}</title>
+<title>${plain(label)}</title>
 <wp:post_id>${id}</wp:post_id>
 <wp:post_date>${cdata(wpDate(today))}</wp:post_date>
 <wp:post_name>${cdata(`menu-item-${id}`)}</wp:post_name>
@@ -692,7 +730,7 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
 <wp:post_parent>0</wp:post_parent>
 <wp:menu_order>${order}</wp:menu_order>
 <wp:post_type>${cdata("nav_menu_item")}</wp:post_type>
-<category domain="nav_menu" nicename="${escapeAttribute(menu)}">${cdata(name)}</category>
+<category domain="nav_menu" nicename="${escapeAttribute(menu)}">${plain(name)}</category>
 ${postmeta("_menu_item_type", meta.type)}
 ${postmeta("_menu_item_menu_item_parent", String(parent))}
 ${postmeta("_menu_item_object_id", meta.objectId)}
@@ -704,9 +742,55 @@ ${postmeta("_menu_item_url", meta.url)}
 </item>`);
       return id;
     };
+    const decodePath = (pathname: string) => {
+      try {
+        return decodeURIComponent(pathname);
+      } catch {
+        return pathname;
+      }
+    };
+    let siteOrigin: string | undefined;
+    let siteBase = "";
+    if (siteUrl) {
+      try {
+        const parsed = new URL(siteUrl);
+        siteOrigin = parsed.origin;
+        siteBase = trimChars(decodePath(parsed.pathname), "/", { start: false });
+      } catch {
+        // An invalid site URL matches no absolute menu links.
+      }
+    }
+    const localHref = (raw: string): string => {
+      const href = raw.trim();
+      if (!siteOrigin) return href;
+      if (!href.startsWith("//") && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)) return href;
+      try {
+        const parsed = new URL(href, siteUrl);
+        if (parsed.origin !== siteOrigin) return href;
+        let path = decodePath(parsed.pathname);
+        if (siteBase) {
+          if (path !== siteBase && !path.startsWith(`${siteBase}/`)) return href;
+          path = path.slice(siteBase.length) || "/";
+        }
+        return `${path}${parsed.search}${parsed.hash}`;
+      } catch {
+        return href;
+      }
+    };
+    // A link to a page or post that isn't public, such as one for members only, is left out with its label, and a
+    // link under it goes to the menu's top level. Its page is found without what comes after `#` or `?`.
+    const shown = (href: string) => {
+      const normalized = localHref(href);
+      const page = linkTarget(normalized);
+      const cut = normalized.search(/[?#]/);
+      const bare = cut < 0 ? normalized : normalized.slice(0, cut);
+      const key = page?.kind === "page" ? page.path : bare ? trimChars(bare, "/", { start: false }) || "/" : "";
+      const target = key ? itemIds.get(key) : undefined;
+      return !target || target.status === "publish" || target.status === "future";
+    };
     for (const entry of entries) {
-      const parent = add(entry.label, entry.href, 0);
-      for (const child of entry.children ?? []) add(child.label, child.href, parent);
+      const parent = shown(entry.href) ? add(entry.label, entry.href, 0) : 0;
+      for (const child of entry.children ?? []) if (shown(child.href)) add(child.label, child.href, parent);
     }
   }
 
@@ -714,6 +798,7 @@ ${postmeta("_menu_item_url", meta.url)}
   for (const [name, where] of leftOut) notes.push({ kind: "left-out-block", name, items: [...where] });
   if (withoutPages.length > 0) notes.push({ kind: "no-pages", collections: withoutPages });
   if (hidden.length > 0) notes.push({ kind: "hidden", items: hidden });
+  if (members.length > 0) notes.push({ kind: "members", items: members });
   if ((content.redirects?.length ?? 0) > 0) notes.push({ kind: "redirects", count: content.redirects?.length ?? 0 });
   if (!siteUrl && attachments.size > 0) notes.push({ kind: "no-address" });
   if (content.header.data.content.length > 0 || content.footer.data.content.length > 0) notes.push({ kind: "layout" });
@@ -721,7 +806,7 @@ ${postmeta("_menu_item_url", meta.url)}
   const instant = (local: string) => zonedInstant(local, timeZone);
   const gmt = (local: string) => instant(local).toISOString().slice(0, 19).replace("T", " ");
   const itemXml = (item: Item) => `<item>
-<title>${cdata(item.title)}</title>
+<title>${plain(item.title)}</title>
 <link>${escapeText(`${siteUrl}${item.path}`)}</link>
 <pubDate>${instant(item.date).toUTCString()}</pubDate>
 <dc:creator>${cdata("")}</dc:creator>
@@ -741,12 +826,12 @@ ${postmeta("_menu_item_url", meta.url)}
 <wp:post_type>${cdata(item.type)}</wp:post_type>
 <wp:post_password>${cdata("")}</wp:post_password>
 <wp:is_sticky>0</wp:is_sticky>
-${item.terms.map((term) => `<category domain="${term.domain}" nicename="${escapeAttribute(term.slug)}">${cdata(term.name)}</category>`).join("\n")}
+${item.terms.map((term) => `<category domain="${term.domain}" nicename="${escapeAttribute(term.slug)}">${plain(term.name)}</category>`).join("\n")}
 ${item.image ? postmeta("_thumbnail_id", String(item.image)) : ""}
 </item>`;
   const attachmentXml = [...attachments.values()].map(
     (file) => `<item>
-<title>${cdata(file.name.replace(/\.[^.]+$/, ""))}</title>
+<title>${plain(file.name.replace(/\.[^.]+$/, ""))}</title>
 <link>${escapeText(file.url)}</link>
 <guid isPermaLink="false">${escapeText(file.url)}</guid>
 <wp:post_id>${file.id}</wp:post_id>
@@ -771,9 +856,9 @@ ${item.image ? postmeta("_thumbnail_id", String(item.image)) : ""}
 <wp:wxr_version>1.2</wp:wxr_version>
 <wp:base_site_url>${escapeText(siteUrl)}</wp:base_site_url>
 <wp:base_blog_url>${escapeText(siteUrl)}</wp:base_blog_url>
-${[...categories].map(([slug, name], index) => `<wp:category><wp:term_id>${index + 1}</wp:term_id><wp:category_nicename>${cdata(slug)}</wp:category_nicename><wp:category_parent>${cdata("")}</wp:category_parent><wp:cat_name>${cdata(name)}</wp:cat_name></wp:category>`).join("\n")}
-${[...tags].map(([slug, name], index) => `<wp:tag><wp:term_id>${categories.size + index + 1}</wp:term_id><wp:tag_slug>${cdata(slug)}</wp:tag_slug><wp:tag_name>${cdata(name)}</wp:tag_name></wp:tag>`).join("\n")}
-${menuTerms.map((term, index) => `<wp:term><wp:term_id>${categories.size + tags.size + index + 1}</wp:term_id><wp:term_taxonomy>${cdata("nav_menu")}</wp:term_taxonomy><wp:term_slug>${cdata(term.slug)}</wp:term_slug><wp:term_name>${cdata(term.name)}</wp:term_name></wp:term>`).join("\n")}
+${[...categories].map(([slug, name], index) => `<wp:category><wp:term_id>${index + 1}</wp:term_id><wp:category_nicename>${cdata(slug)}</wp:category_nicename><wp:category_parent>${cdata("")}</wp:category_parent><wp:cat_name>${plain(name)}</wp:cat_name></wp:category>`).join("\n")}
+${[...tags].map(([slug, name], index) => `<wp:tag><wp:term_id>${categories.size + index + 1}</wp:term_id><wp:tag_slug>${cdata(slug)}</wp:tag_slug><wp:tag_name>${plain(name)}</wp:tag_name></wp:tag>`).join("\n")}
+${menuTerms.map((term, index) => `<wp:term><wp:term_id>${categories.size + tags.size + index + 1}</wp:term_id><wp:term_taxonomy>${cdata("nav_menu")}</wp:term_taxonomy><wp:term_slug>${cdata(term.slug)}</wp:term_slug><wp:term_name>${plain(term.name)}</wp:term_name></wp:term>`).join("\n")}
 ${[...attachmentXml, ...items.map(itemXml), ...menuItems].join("\n")}
 </channel>
 </rss>
