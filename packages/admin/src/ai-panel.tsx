@@ -264,7 +264,15 @@ export function ServiceSettings({
   useEffect(() => {
     if (held && !(held.field === "baseUrl" ? showsAddress : showsKey)) setHeld(undefined);
   }, [held, showsAddress, showsKey]);
-  useEffect(() => onForgetAiKeys(() => setHeld((current) => (current?.field === "apiKey" ? undefined : current))), []);
+  useEffect(
+    () =>
+      onForgetAiKeys((cleared) =>
+        setHeld((current) =>
+          current?.field === "apiKey" && (cleared === undefined || cleared === provider) ? undefined : current,
+        ),
+      ),
+    [provider],
+  );
   const server = sitePays ? siteAi?.server : undefined;
   const serverFetch = sitePays ? siteAi?.fetch : undefined;
   useEffect(() => {

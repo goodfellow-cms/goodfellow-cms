@@ -163,8 +163,16 @@ export function editKeeper(): EditKeeper {
   return keeper;
 }
 
+let forgetGeneration = 0;
+
+/** Counts how many times kept edits were explicitly cleared (e.g. on sign-out). */
+export function keptEditsGeneration(): number {
+  return forgetGeneration;
+}
+
 /** Forgets every change kept in this browser, as signing out does. Never throws. */
 export async function forgetKeptEdits(): Promise<void> {
+  forgetGeneration += 1;
   await editKeeper()
     .clear()
     .catch(() => undefined);

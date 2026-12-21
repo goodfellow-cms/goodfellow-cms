@@ -39,23 +39,37 @@ function savePreferences(preferences: Preferences): void {
   }
 }
 
-/** The open AI settings, told when the keys are forgotten so none keeps one to save again. */
-const forgetting = new Set<() => void>();
+/** The open AI settings and panels, told when keys are forgotten so none keeps one to save or send again. */
+const forgetting = new Set<(provider?: ProviderId) => void>();
 /** How many times the keys have been forgotten, so settings opened before can tell theirs is gone. */
 let forgotten = 0;
 
 /** Removes every saved AI key from this browser, such as when the editor signs out, and from the settings open. */
 export function forgetAiKeys(): void {
   forgotten += 1;
-  for (const drop of forgetting) drop();
+  for (const drop of forgetting) drop(undefined);
   for (const provider of PROVIDER_IDS) keyStorage(provider).clear();
 }
 
-/** Runs `listener` whenever saved AI keys are forgotten in this tab. */
-export function onForgetAiKeys(listener: () => void): () => void {
+/**
+ * Runs `listener` whenever saved AI keys are forgotten in this tab (`provider` is `undefined`) or removed from
+ * `localStorage` by another tab (`provider` names the removed key, or `undefined` when all storage is cleared).
+ */
+export function onForgetAiKeys(listener: (provider?: ProviderId) => void): () => void {
   forgetting.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.storageArea !== localStorageOrNull() || event.newValue !== null) return;
+    if (event.key === null) {
+      listener(undefined);
+      return;
+    }
+    if (!event.key.startsWith("goodfellow.ai.key.")) return;
+    listener(event.key.slice("goodfellow.ai.key.".length) as ProviderId);
+  };
+  globalThis.addEventListener?.("storage", onStorage);
   return () => {
     forgetting.delete(listener);
+    globalThis.removeEventListener?.("storage", onStorage);
   };
 }
 
@@ -106,26 +120,14 @@ export function useAiSettings(providers: ProviderId[]) {
   // typed afterwards, such as by whoever signs in next, is kept as usual.
   const opened = useRef(forgotten);
   useEffect(() => {
-    const drop = () => setState((current) => ({ ...current, apiKey: undefined }));
+    const drop = (cleared?: ProviderId) =>
+      setState((current) =>
+        cleared === undefined || current.provider === cleared ? { ...current, apiKey: undefined } : current,
+      );
     const unlisten = onForgetAiKeys(drop);
     // Keys forgotten between the first render and now went before these settings could hear of it.
     if (opened.current !== forgotten) drop();
-    // Another tab forgetting remembered keys removes them from localStorage; drop any copy held here too.
-    const onStorage = (event: StorageEvent) => {
-      if (event.storageArea !== localStorageOrNull() || event.newValue !== null) return;
-      if (event.key === null) {
-        drop();
-        return;
-      }
-      if (!event.key.startsWith("goodfellow.ai.key.")) return;
-      const cleared = event.key.slice("goodfellow.ai.key.".length);
-      setState((current) => (current.provider === cleared ? { ...current, apiKey: undefined } : current));
-    };
-    globalThis.addEventListener?.("storage", onStorage);
-    return () => {
-      unlisten();
-      globalThis.removeEventListener?.("storage", onStorage);
-    };
+    return unlisten;
   }, []);
 
   const update = useCallback((asked: Partial<AiSettingsState>) => {

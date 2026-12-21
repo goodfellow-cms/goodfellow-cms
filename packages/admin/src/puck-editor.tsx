@@ -24,7 +24,7 @@ import { storedData } from "./changes.js";
 import { applyEditorChange, findBlock } from "./editor-change.js";
 import { type FrameClient, useFrame, useFrameUpdates } from "./frame/host.js";
 import type { EditorChange, EditorOpen, EditorState } from "./frame/protocol.js";
-import { editKeeper, type KeptEdit, keptEditKey } from "./kept-edits.js";
+import { editKeeper, type KeptEdit, keptEditKey, keptEditsGeneration } from "./kept-edits.js";
 import { useMayChange } from "./limits.js";
 import { changesAny, useTellsOfNewer } from "./live-changes.js";
 import {
@@ -351,7 +351,7 @@ function EditorFor({
   // Keeps what's edited in this browser once typing stops, and forgets it once nothing is left to publish. Not while
   // changes from before are offered, or this editor's own are kept to put back after someone else's were loaded.
   const keepPaused = status.type === "kept" || status.type === "reloaded";
-  const pendingKeep = useRef<{ key: string; data: Data; published: string } | undefined>(undefined);
+  const pendingKeep = useRef<{ key: string; data: Data; published: string; generation: number } | undefined>(undefined);
   useEffect(() => {
     if (!keptChecked || keepPaused || readOnly || !state) {
       pendingKeep.current = undefined;
@@ -369,7 +369,7 @@ function EditorFor({
       return;
     }
     const edited = state.data;
-    pendingKeep.current = { key: keptKey, data: edited, published: from };
+    pendingKeep.current = { key: keptKey, data: edited, published: from, generation: keptEditsGeneration() };
     const timer = setTimeout(() => {
       pendingKeep.current = undefined;
       keptSaved.current = true;
@@ -380,11 +380,12 @@ function EditorFor({
     return () => clearTimeout(timer);
   }, [keptChecked, keepPaused, readOnly, state, dirty, keptKey]);
 
-  // Save any pending edit under the outgoing account's key before an account-switch remount disposes this editor.
+  // Save any pending edit under the outgoing account's key before an account-switch remount disposes this editor,
+  // unless kept edits were explicitly cleared (e.g. on sign-out).
   useEffect(
     () => () => {
       const pending = pendingKeep.current;
-      if (!pending) return;
+      if (!pending || pending.generation !== keptEditsGeneration()) return;
       pendingKeep.current = undefined;
       void editKeeper()
         .save(pending.key, { data: pending.data, published: pending.published, savedAt: Date.now() })
@@ -524,6 +525,7 @@ function EditorFor({
     if (result.ok) {
       published.current = serializeContent(storedData(next));
       keptSaved.current = false;
+      pendingKeep.current = undefined;
       void editKeeper()
         .remove(keptAt)
         .catch(() => undefined);

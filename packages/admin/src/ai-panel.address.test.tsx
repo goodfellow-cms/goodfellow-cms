@@ -220,6 +220,54 @@ describe("ServiceSettings' list of models", () => {
     expect(keys).not.toContain("Bearer key");
     await act(async () => root.unmount());
   });
+
+  it("drops a held key when another tab removes it from localStorage", async () => {
+    vi.useFakeTimers();
+    const keys: Array<string | null> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        keys.push(new Headers(init?.headers).get("authorization"));
+        return new Response(JSON.stringify({ data: [{ id: "model-a" }] }), { status: 200 });
+      }),
+    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const base: Settings = {
+      provider: "custom",
+      model: "",
+      apiKey: "key",
+      baseUrl: "https://ai.example.org/v1",
+      remember: true,
+    };
+    const render = (settings: Settings) =>
+      act(async () => {
+        root.render(
+          <AdminContext.Provider value={{ account: { broker: false } } as unknown as AdminContextValue}>
+            <ServiceSettings providers={["custom"]} settings={settings} onChange={() => {}} />
+          </AdminContext.Provider>,
+        );
+      });
+    await render(base);
+    await focus(field(container, 'input[type="password"]'));
+    await act(async () => {
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: "goodfellow.ai.key.custom",
+          oldValue: "key",
+          newValue: null,
+          storageArea: localStorage,
+        }),
+      );
+    });
+    await render({ ...base, apiKey: undefined });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(keys).not.toContain("Bearer key");
+    await act(async () => root.unmount());
+  });
 });
 
 /** The form, drawn, once it has asked the service at first. */
