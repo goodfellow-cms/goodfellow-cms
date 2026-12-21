@@ -207,6 +207,11 @@ describe("markdownWithHtmlAsText", () => {
     const written = markdownWithHtmlAsText(refTable);
     expect(written).toBe("| [https://example.com&lt;i>x&lt;/i>][ref] |\n| --- |\n\n[ref]: /target\n");
     expect(markdownToHtml(written)).toContain('<a href="/target">https://example.com&lt;i&gt;x&lt;/i&gt;</a>');
+    // An unclosed <a ...> in one cell doesn't leak inLink state into later cells.
+    const linkTable = "| <a href=x> | https://example.com<i>x</i> |\n| --- | --- |\n";
+    expect(markdownWithHtmlAsText(linkTable)).toBe(
+      "| &lt;a href=x> | [https://example.com](https://example.com)&lt;i>x&lt;/i> |\n| --- | --- |\n",
+    );
   });
 
   it("reads a long table in time that grows with it, not with its square", () => {

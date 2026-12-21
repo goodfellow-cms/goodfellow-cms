@@ -755,7 +755,8 @@ ${postmeta("_menu_item_url", meta.url)}
         const parsed = new URL(href);
         if (parsed.origin !== siteOrigin) return href;
         let path = parsed.pathname;
-        if (siteBase && (path === siteBase || path.startsWith(`${siteBase}/`))) {
+        if (siteBase) {
+          if (path !== siteBase && !path.startsWith(`${siteBase}/`)) return href;
           path = path.slice(siteBase.length) || "/";
         }
         return `${path}${parsed.search}${parsed.hash}`;

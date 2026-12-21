@@ -353,8 +353,6 @@ function tableCells(row: string): string[] {
 export function markdownWithHtmlAsText(markdown: string): string {
   const marked = new Marked({ gfm: true, async: false });
   const top = marked.lexer(markdown);
-  const cellLexer = new marked.Lexer({ gfm: true });
-  cellLexer.tokens.links = top.links;
   const rewrite = (source: string, tokens: Token[]): string => {
     let written = "";
     let cursor = 0;
@@ -425,6 +423,8 @@ export function markdownWithHtmlAsText(markdown: string): string {
               .map((cell) => {
                 const before = /^\s*/.exec(cell)?.[0] ?? "";
                 const body = cell.slice(before.length);
+                const cellLexer = new marked.Lexer({ gfm: true });
+                cellLexer.tokens.links = top.links;
                 return before + rewrite(body, cellLexer.inlineTokens(body));
               })
               .join("|");
