@@ -266,7 +266,10 @@ function fillHtml(text: string, values: Values): string {
         out = `${out.slice(0, opener)}&lt;${out.slice(opener + 1)}`;
         state = "text";
       } else if (inValue()) parts.push({ text: value, value: true });
-      else if (state === "text" || state === "comment" || state === "bogus") out += escapeHtml(value);
+      // In a comment, with its dashes and `!` written as references too, so a value can't end it where the owners' HTML
+      // goes on with a `>`, as `--{x}>` would with `!`.
+      else if (state === "comment") out += escapeHtml(value).replace(/[-!]/g, (char) => `&#${char.charCodeAt(0)};`);
+      else if (state === "text" || state === "bogus") out += escapeHtml(value);
       i += match[0].length;
       continue;
     }

@@ -465,6 +465,7 @@ export {
   pageFocus,
   photoCreditSchema,
 } from "./content/credits.js";
+export { customCssBuildProblem, customCssBuildRules } from "./content/css-comments.js";
 export {
   checkEditedData,
   checkPuckData,

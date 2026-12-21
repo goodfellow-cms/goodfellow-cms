@@ -120,10 +120,11 @@ checks, and media. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   two ways, or that leaves a comment, tag, text element, or template open, which would hide the template's end, its
   note, and the rest of the page, is made safe before it's held, as HTML that would end its template early is); blocks
   that show another site's frame should too. `HeadCode` and `BodyCode` with `held` put the code in `<template>`s
-  (`CONSENT_CODE_ATTRIBUTE`), keeping the head's `meta`, `style`, and links to the site's own files
-  (`isHeldHeadElement()` with the Site address, `headElementHtml()`), and leave out code that would end its template
-  early (`endsHeldTemplate()`, which the custom-html block makes safe instead and Site Settings refuses to publish while
-  the site asks). The editor and previews render in the browser, so they show everything.
+  (`CONSENT_CODE_ATTRIBUTE`), keeping the head's `meta`, `style`, and links to the site's own files, by every copy of
+  their `href` and their `imagesrcset` (`isHeldHeadElement()` with the Site address, `headElementHtml()`), and leave out
+  code that would end its template early (`endsHeldTemplate()`, which the custom-html block makes safe instead and Site
+  Settings refuses to publish while the site asks). The editor and previews render in the browser, so they show
+  everything.
 - **Asking:** `ConsentNotice` comes after the footer in `PageFooter`, so both renderers show it once a page in its
   language, `hidden` until `consentScript()` (core's `consent.ts`, no imports), which both renderers add at the end of
   the body, shows it, with the kinds it asks about (`CONSENT_KINDS_ATTRIBUTE`) and its days (`CONSENT_DAYS_ATTRIBUTE`)

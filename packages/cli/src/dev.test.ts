@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type DevPluginFrames, serveEditor, serveMedia, servePluginFrames } from "./dev.js";
+import { type DevPluginFrames, dev, serveEditor, serveMedia, servePluginFrames } from "./dev.js";
 
 type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => Promise<void>;
 
@@ -38,6 +38,15 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "goodfellow-dev-"));
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
+
+describe("goodfellow dev", () => {
+  it("stops before it starts anything where the custom CSS would make Tailwind load a file", async () => {
+    await mkdir(join(root, "content", "styles"), { recursive: true });
+    await writeFile(join(root, "content", "styles", "custom.css"), '@plugin "./x.mjs";\n');
+    // No server or bundle starts, so nothing is left running: it stops before it even looks for the config.
+    await expect(dev({ root })).rejects.toThrow(/custom CSS .* uses @plugin/);
+  });
+});
 
 describe("goodfellow dev's media", () => {
   it("sends SVGs sandboxed, so one opened at the admin panel's address can't use the development API", async () => {

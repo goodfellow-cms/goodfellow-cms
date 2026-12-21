@@ -7,6 +7,7 @@
 import { isExternalLink } from "../external-links.js";
 import { trimChars } from "../trim.js";
 import { cssImageSetStrings, withoutCssComments } from "./css-comments.js";
+import { srcsetAddresses } from "./srcset.js";
 
 /** An element of the head's code: its tag, its attributes in order, and the text inside it. */
 export interface HeadElement {
@@ -169,7 +170,8 @@ function cssAddresses(css: string): string[] {
 /**
  * Whether a head element waits for visitors' agreement on a site that asks:
  * scripts and `noscript`, which could load anything; links to other sites,
- * such as another site's stylesheet; styles that load from other sites
+ * such as another site's stylesheet, by any of their `href`s or `imagesrcset`'s
+ * addresses; styles that load from other sites
  * (`@import`, `url()` or `image-set()`, or any CSS escape, which could spell one); a `base`,
  * which would send the page's own addresses elsewhere; and a `meta` refresh.
  * Links on the site itself (its own stylesheet, manifest, or icons, by a
@@ -178,8 +180,9 @@ function cssAddresses(css: string): string[] {
  */
 export function isHeldHeadElement(element: HeadElement, siteUrl?: string): boolean {
   if (HELD_TAGS.has(element.tag) || element.tag === "base") return true;
-  const attribute = (key: string) => element.attributes.find(([name]) => name.toLowerCase() === key)?.[1];
-  if (element.tag === "meta") return attribute("http-equiv")?.trim().toLowerCase() === "refresh";
+  // A browser reading the HTML keeps an attribute's first copy and React its last, so every copy counts.
+  const values = (key: string) => element.attributes.filter(([name]) => name.toLowerCase() === key).map(([, v]) => v);
+  if (element.tag === "meta") return values("http-equiv").some((value) => value.trim().toLowerCase() === "refresh");
   if (element.tag === "style") {
     const css = element.content ?? "";
     // Escapes can spell `url(` or an address in ways the addresses read here wouldn't see.
@@ -187,8 +190,10 @@ export function isHeldHeadElement(element: HeadElement, siteUrl?: string): boole
     return cssAddresses(css).some((address) => !/^data:/i.test(address) && isOtherSite(address, siteUrl));
   }
   if (element.tag !== "link") return false;
-  const href = attribute("href");
-  return href === undefined || isOtherSite(href, siteUrl);
+  // A link loads its `href` and, as a preload, its `imagesrcset`'s addresses.
+  const hrefs = values("href");
+  if (hrefs.length === 0) return true;
+  return [...hrefs, ...values("imagesrcset").flatMap(srcsetAddresses)].some((address) => isOtherSite(address, siteUrl));
 }
 
 /**

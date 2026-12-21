@@ -2582,6 +2582,8 @@ export const strings: Strings = {
   "css.intro":
     "El CSS de aquí se aplica a todas las páginas y se impone a los estilos propios de los bloques. El @apply de Tailwind también funciona.",
   "css.label": "CSS propio",
+  "css.error.buildRules":
+    "El CSS propio no puede usar {rules}, porque cargarían otros archivos en la compilación del sitio, que se detiene por ellos. Ponlos en la hoja de estilos del propio sitio.",
   "code.editorHint":
     "Tab sangra, y las sugerencias aparecen mientras escribes. Pulsa Escape y luego Tab para salir del editor. Ctrl+F busca y sustituye.",
   "code.intro":

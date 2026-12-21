@@ -154,13 +154,16 @@ function isLink(name: string): boolean {
 /**
  * Whether an element can stay, by its local name (in SVG's namespace) and,
  * for animations, the attribute it animates: animating a link or an event
- * handler would set it after the file's been cleaned.
+ * handler would set it after the file's been cleaned. An attribute named with
+ * any prefix counts by its local name, since the prefix can be declared as
+ * XLink's, or anything else, wherever the file likes.
  */
 export function keepsSvgElement(localName: string, animates: string | null): boolean {
   if (!SVG_ELEMENTS.has(localName)) return false;
   if (localName.startsWith("animate")) {
     const name = normalizedSvgValue(animates ?? "");
-    if (isLink(name) || name.startsWith("on")) return false;
+    const local = name.slice(name.lastIndexOf(":") + 1);
+    if (local === "href" || local.startsWith("on")) return false;
   }
   return true;
 }
