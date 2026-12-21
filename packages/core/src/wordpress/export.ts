@@ -783,7 +783,8 @@ ${postmeta("_menu_item_url", meta.url)}
       const page = linkTarget(normalized);
       const cut = normalized.search(/[?#]/);
       const bare = cut < 0 ? normalized : normalized.slice(0, cut);
-      const target = itemIds.get(page?.kind === "page" ? page.path : trimChars(bare, "/", { start: false }) || "/");
+      const key = page?.kind === "page" ? page.path : bare ? trimChars(bare, "/", { start: false }) || "/" : "";
+      const target = key ? itemIds.get(key) : undefined;
       return !target || target.status === "publish" || target.status === "future";
     };
     for (const entry of entries) {
