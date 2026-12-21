@@ -19,20 +19,11 @@ export function withoutCssComments(css: string, urls = true): string {
   let from = 0;
   let at = 0;
   const closes: UrlCloses = { from: 0, at: -1 };
+  const unclosed: Record<'"' | "'", number> = { '"': -1, "'": -1 };
   while (at < css.length) {
     const char = css.charAt(at);
     if (char === '"' || char === "'") {
-      at += 1;
-      while (at < css.length) {
-        const inside = css.charAt(at);
-        if (inside === char) {
-          at += 1;
-          break;
-        }
-        if (inside === "\n" || inside === "\r" || inside === "\f") break;
-        // An escaped line break carries the string on to the next line, a CR LF pair being one.
-        at += inside === "\\" ? (css.startsWith("\r\n", at + 1) ? 3 : 2) : 1;
-      }
+      at = stringEnd(css, at, !urls, unclosed);
       continue;
     }
     // A hash (`#url`) or at-keyword (`@url`) is one token with its name, never a `url(`, so it's passed over whole.
@@ -343,16 +334,38 @@ function importAddress(text: string, from: number, closes: UrlCloses): [number, 
  * `@plugin`, and what either reading finds is listed. Reading goes forwards only.
  */
 export function customCssBuildRules(css: string): string[] {
-  const found = buildRulesIn(withoutCssComments(css));
-  for (const rule of buildRulesIn(withoutCssComments(css, false))) if (!found.includes(rule)) found.push(rule);
+  const found = buildRulesIn(withoutCssComments(css), false);
+  for (const rule of buildRulesIn(withoutCssComments(css, false), true)) if (!found.includes(rule)) found.push(rule);
   return found;
 }
 
+/**
+ * Where a quoted string starting at `from` ends: after its closing quote, or at a line break / EOF in browsers.
+ * In Tailwind's parser (`tailwind` true), an unterminated string doesn't swallow the rest of the stylesheet, so
+ * scanning resumes right after the opening quote; `unclosed` avoids quadratic rescanning on repeated quotes.
+ */
+function stringEnd(css: string, from: number, tailwind: boolean, unclosed: Record<'"' | "'", number>): number {
+  const quote = css.charAt(from) as '"' | "'";
+  if (tailwind && from < unclosed[quote]) return from + 1;
+  let at = from + 1;
+  while (at < css.length) {
+    const inside = css.charAt(at);
+    if (inside === quote) return at + 1;
+    if (inside === "\n" || inside === "\r" || inside === "\f") break;
+    // An escaped line break carries the string on to the next line, a CR LF pair being one.
+    at += inside === "\\" ? (css.startsWith("\r\n", at + 1) ? 3 : 2) : 1;
+  }
+  if (!tailwind) return at;
+  unclosed[quote] = at;
+  return from + 1;
+}
+
 /** The build at-rules `customCssBuildRules()` finds in CSS whose comments are already taken out. */
-function buildRulesIn(text: string): string[] {
+function buildRulesIn(text: string, tailwind: boolean): string[] {
   const found: string[] = [];
   const closes: UrlCloses = { from: 0, at: -1 };
   const slashes: UrlCloses = { from: Number.POSITIVE_INFINITY, at: -1 };
+  const unclosed: Record<'"' | "'", number> = { '"': -1, "'": -1 };
   const syntax = /[;{}"'\\]/g;
   let syntaxAt = -1;
   const nextSyntax = (from: number): number => {
@@ -366,16 +379,7 @@ function buildRulesIn(text: string): string[] {
   while (at < text.length) {
     const char = text.charAt(at);
     if (char === '"' || char === "'") {
-      at += 1;
-      while (at < text.length) {
-        const inside = text.charAt(at);
-        if (inside === char) {
-          at += 1;
-          break;
-        }
-        if (inside === "\n" || inside === "\r" || inside === "\f") break;
-        at += inside === "\\" ? (text.startsWith("\r\n", at + 1) ? 3 : 2) : 1;
-      }
+      at = stringEnd(text, at, tailwind, unclosed);
       continue;
     }
     if (char === "@") {

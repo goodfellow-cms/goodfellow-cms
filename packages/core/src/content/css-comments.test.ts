@@ -157,6 +157,11 @@ describe("customCssBuildRules", () => {
     expect(customCssBuildRules('/* \\\\*/ @plugin "./x.mjs";')).toEqual(["@plugin"]);
   });
 
+  it("catches build rules after an unterminated string in Tailwind's reading, but not inside a closed one", () => {
+    expect(customCssBuildRules("a{content:\"; } @plugin './probe.mjs';")).toEqual(["@plugin"]);
+    expect(customCssBuildRules("a{content:\"; } @plugin './probe.mjs';\";}")).toEqual([]);
+  });
+
   it("takes time in proportion to the CSS's length", () => {
     const start = performance.now();
     customCssBuildRules(`${"@import ".repeat(20000)}${"url(".repeat(20000)}`);
