@@ -160,6 +160,8 @@ describe("customCssBuildRules", () => {
   it("catches build rules after an unterminated string in Tailwind's reading, but not inside a closed one", () => {
     expect(customCssBuildRules("a{content:\"; } @plugin './probe.mjs';")).toEqual(["@plugin"]);
     expect(customCssBuildRules("a{content:\"; } @plugin './probe.mjs';\";}")).toEqual([]);
+    expect(customCssBuildRules('a{content:"\f/*";} @plugin \'./probe.mjs\'; /*"*/')).toEqual(["@plugin"]);
+    expect(customCssBuildRules('a{content:"\r/*";} @plugin \'./probe.mjs\'; /*"*/')).toEqual(["@plugin"]);
   });
 
   it("takes time in proportion to the CSS's length", () => {

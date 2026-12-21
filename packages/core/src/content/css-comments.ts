@@ -351,7 +351,7 @@ function stringEnd(css: string, from: number, tailwind: boolean, unclosed: Recor
   while (at < css.length) {
     const inside = css.charAt(at);
     if (inside === quote) return at + 1;
-    if (inside === "\n" || inside === "\r" || inside === "\f") break;
+    if (inside === "\n" || (!tailwind && (inside === "\r" || inside === "\f"))) break;
     // An escaped line break carries the string on to the next line, a CR LF pair being one.
     at += inside === "\\" ? (css.startsWith("\r\n", at + 1) ? 3 : 2) : 1;
   }
