@@ -692,7 +692,11 @@ export function wordPressExport(content: SiteContent, options: WordPressExportOp
         // WordPress shows an excerpt as HTML: a rich-text summary's, as a page shows it, and any other's text, escaped.
         excerpt: summary
           ? summary.type === "richtext"
-            ? cleanRichText(text(values[summary.name]))
+            ? cleanRichText(
+                markdown?.body === summary.name
+                  ? markdownToHtml(text(values[summary.name]))
+                  : text(values[summary.name]),
+              )
             : htmlText(text(values[summary.name]))
           : "",
         ...(imageId && { image: imageId }),
@@ -738,23 +742,31 @@ ${postmeta("_menu_item_url", meta.url)}
 </item>`);
       return id;
     };
+    const decodePath = (pathname: string) => {
+      try {
+        return decodeURIComponent(pathname);
+      } catch {
+        return pathname;
+      }
+    };
     let siteOrigin: string | undefined;
     let siteBase = "";
     if (siteUrl) {
       try {
         const parsed = new URL(siteUrl);
         siteOrigin = parsed.origin;
-        siteBase = trimChars(parsed.pathname, "/", { start: false });
+        siteBase = trimChars(decodePath(parsed.pathname), "/", { start: false });
       } catch {
         // An invalid site URL matches no absolute menu links.
       }
     }
     const localHref = (href: string): string => {
       if (!siteOrigin) return href;
+      if (!href.startsWith("//") && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)) return href;
       try {
-        const parsed = new URL(href);
+        const parsed = new URL(href, siteUrl);
         if (parsed.origin !== siteOrigin) return href;
-        let path = parsed.pathname;
+        let path = decodePath(parsed.pathname);
         if (siteBase) {
           if (path !== siteBase && !path.startsWith(`${siteBase}/`)) return href;
           path = path.slice(siteBase.length) || "/";
@@ -769,9 +781,9 @@ ${postmeta("_menu_item_url", meta.url)}
     const shown = (href: string) => {
       const normalized = localHref(href);
       const page = linkTarget(normalized);
-      const target = itemIds.get(
-        page?.kind === "page" ? page.path : trimChars(normalized, "/", { start: false }) || "/",
-      );
+      const cut = normalized.search(/[?#]/);
+      const bare = cut < 0 ? normalized : normalized.slice(0, cut);
+      const target = itemIds.get(page?.kind === "page" ? page.path : trimChars(bare, "/", { start: false }) || "/");
       return !target || target.status === "publish" || target.status === "future";
     };
     for (const entry of entries) {
