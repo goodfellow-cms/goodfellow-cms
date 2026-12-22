@@ -8,6 +8,7 @@ import {
   isMemberRole,
   lockLinks,
   MAX_NAME_LENGTH,
+  nameGiven,
   RESET_IDENTIFIER,
   renewLinks,
   retireResetLinks,
@@ -506,7 +507,9 @@ export async function acceptInvitation(siteAuth: SiteAuth, request: Request, bod
     throw new EditorsError(400, `Give your name, in ${MAX_NAME_LENGTH} characters at most.`);
   }
   try {
-    await siteAuth.api.resetPassword({ body: { token, newPassword: password } });
+    // Marking them joined, naming them, and retiring their other links happen as the password is set (`onPasswordReset`).
+    const choose = () => siteAuth.api.resetPassword({ body: { token, newPassword: password } });
+    await (naming ? nameGiven.run(name, choose) : choose());
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode;
     if (status === 400 && password.length < context.password.config.minPasswordLength) {
@@ -518,14 +521,5 @@ export async function acceptInvitation(siteAuth: SiteAuth, request: Request, bod
     if (status === 400) throw expired;
     if (status === 409) throw new EditorsError(409, "Your password is being set at the moment. Try again in a moment.");
     throw error;
-  }
-  // Marking them joined, and retiring their other links, happened as the password was set (`onPasswordReset`), so no
-  // invitation can take the account over by now, and the name is the reader's own to give.
-  if (!naming) return;
-  try {
-    await context.internalAdapter.updateUser(userId, { name });
-  } catch (error) {
-    // The password is set and the link is used, so signing in is what's next; the account goes by its address.
-    console.error(`A reader's name wasn't saved: ${error instanceof Error ? error.name : "error"}.`);
   }
 }

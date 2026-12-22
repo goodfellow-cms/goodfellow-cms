@@ -1030,6 +1030,44 @@ export function planMarkdownImport(
 }
 
 /**
+ * `rewriteMarkdown()` for the inline links and pictures of text with no code in it. An address ends at the first space,
+ * `)` or `>`, so where a link never ends, the ones that start inside its address end at the same place, and what's there
+ * is read only once, however many there are.
+ */
+function rewriteInline(text: string, link: (address: string) => string, media: (address: string) => string): string {
+  // Link text is read no further than 1,000 characters, so text with many `[` and no `]` is read once over.
+  const opening = /(!?)\[((?:[^\]\\]|\\.){0,1000})\]\(\s*<?/g;
+  const stop = /[)\s>]/g;
+  // Each run of spaces is taken whole, so spaces with no `)` after them are read once over too.
+  const ending = />?((?:(?=(\s+))\2(?:"[^"]*"|'[^']*'))?)(?=(\s*))\3\)/y;
+  let end = -1;
+  let closing: RegExpExecArray | null = null;
+  let written = "";
+  let cursor = 0;
+  for (let found = opening.exec(text); found; found = opening.exec(text)) {
+    const [whole, bang = "", words = ""] = found;
+    const start = found.index + whole.length;
+    if (start > end) {
+      stop.lastIndex = start;
+      end = stop.exec(text)?.index ?? text.length;
+      ending.lastIndex = end;
+      closing = ending.exec(text);
+    }
+    if (!closing) {
+      opening.lastIndex = found.index + 1;
+      continue;
+    }
+    const address = text.slice(start, end);
+    const to = bang ? media(address) : link(address);
+    written += text.slice(cursor, found.index);
+    written += to ? `${bang}[${words}](${to}${closing[1] ?? ""})` : bang ? "" : words;
+    cursor = end + closing[0].length;
+    opening.lastIndex = cursor;
+  }
+  return written + text.slice(cursor);
+}
+
+/**
  * Markdown with its links' and pictures' addresses given by `link` and
  * `media`: inline ones, `[words](address)` and `![words](address)`, and
  * reference definitions, `[name]: address`. A link whose address goes is just
@@ -1045,19 +1083,7 @@ export function rewriteMarkdown(
     .map((piece, index) => {
       if (index % 2 === 1) return piece;
       return (
-        piece
-          .replace(
-            // Link text is read no further than 1,000 characters, so text with many `[` and no `]` is read once over,
-            // and each run of spaces and the address are taken whole, `(?=(…))\n` matching what the lookahead did and
-            // never less, so spaces with no `)` after them are read once over too. An address holds 20 `[` at most, so
-            // links that never end aren't each read to the end of the text, however long one address may be.
-            /(!?)\[((?:[^\]\\]|\\.){0,1000})\]\((?=(\s*))\3<?(?=([^)\s>[]*(?:\[[^)\s>[]*){0,20}))\4>?((?:(?=(\s+))\6(?:"[^"]*"|'[^']*'))?)(?=(\s*))\7\)/g,
-            (_, bang: string, words_: string, _spaces: string, address: string, title: string) => {
-              const to = bang ? media(address) : link(address);
-              if (to) return `${bang}[${words_}](${to}${title})`;
-              return bang ? "" : words_;
-            },
-          )
+        rewriteInline(piece, link, media)
           // A link label is 999 characters at most, as CommonMark has it.
           .replace(
             /^( {0,3}\[[^\]]{1,999}\]:[ \t]*)<?(\S+?)>?(?=[ \t]|$)/gm,

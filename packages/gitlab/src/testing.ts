@@ -167,9 +167,10 @@ export function fakeGitLab(options: FakeGitLabOptions) {
   }
   const invitations = new Map<string, number>();
   /** Protected branches and who may push to them: GitLab protects the default branch for Maintainers. */
-  const protectedBranches = new Map<string, { push: number; merge: number; forcePush: boolean; deployKeys?: number[] }>(
-    [[repo.defaultBranch, { push: 40, merge: 40, forcePush: false }]],
-  );
+  const protectedBranches = new Map<
+    string,
+    { push: number; merge: number; forcePush: boolean; deployKeys?: number[]; users?: number[] }
+  >([[repo.defaultBranch, { push: 40, merge: 40, forcePush: false }]]);
   /** Protected tags and who may create them: none, as GitLab has it. */
   const protectedTags = new Map<string, number>();
   /** Each change to a protected branch, in order: `DELETE main`, `POST main`, `PATCH main`. */
@@ -248,27 +249,30 @@ export function fakeGitLab(options: FakeGitLabOptions) {
     // The free plan's one level of each, with ids as GitLab gives them, and the deploy keys that may push.
     const shownProtection = (
       name: string,
-      branch: { push: number; merge: number; forcePush: boolean; deployKeys?: number[] },
+      branch: { push: number; merge: number; forcePush: boolean; deployKeys?: number[]; users?: number[] },
     ) => ({
       name,
       push_access_levels: [
         { id: 1, access_level: branch.push, deploy_key_id: null },
         ...(branch.deployKeys ?? []).map((key) => ({ id: 100 + key, access_level: 40, deploy_key_id: key })),
+        // Paid plans let people through by name, whatever their role.
+        ...(branch.users ?? []).map((user) => ({ id: 500 + user, access_level: null, user_id: user })),
       ],
       merge_access_levels: [{ id: 2, access_level: branch.merge }],
       allow_force_push: branch.forcePush,
     });
-    if (rest === "/protected_branches" && request.method === "GET") {
+    if ((rest === "/protected_branches" || rest === "/protected_tags") && request.method === "GET") {
       const query = new URL(request.url).searchParams;
       const size = Number(query.get("per_page") ?? 20);
       const page = Number(query.get("page") ?? 1);
-      const all = [...protectedBranches].map(([name, branch]) => shownProtection(name, branch));
+      const all =
+        rest === "/protected_tags"
+          ? [...protectedTags].map(([name, create]) => ({
+              name,
+              create_access_levels: [{ id: 1, access_level: create }],
+            }))
+          : [...protectedBranches].map(([name, branch]) => shownProtection(name, branch));
       return json(all.slice((page - 1) * size, page * size));
-    }
-    if (rest === "/protected_tags" && request.method === "GET") {
-      return json(
-        [...protectedTags].map(([name, create]) => ({ name, create_access_levels: [{ id: 1, access_level: create }] })),
-      );
     }
     const protection = rest.match(/^\/protected_branches\/([^/]+)$/);
     if (protection) {

@@ -1039,8 +1039,13 @@ describe("updates", () => {
     await refused("release, team-*, a, b, c, and 2 more");
     for (const name of ["release", "team-*", "a", "b", "c", "d"]) fake.protectedBranches.delete(name);
     await refused("v1");
-    // Ones only Maintainers change, or nobody does, let no one else reach it.
-    fake.protectedTags.set("v1", 40);
+    // Ones only Maintainers change, or nobody does, let no one else reach it, however many there are.
+    for (let tag = 1; tag <= 100; tag++) fake.protectedTags.set(`v${tag}`, 40);
+    // Someone let through by name may have any role, unless the main branch lets them through too.
+    fake.protectedBranches.set("release", { push: 40, merge: 40, forcePush: false, users: [7] });
+    await refused("release");
+    const now = fake.protectedBranches.get("main");
+    if (now) fake.protectedBranches.set("main", { ...now, users: [7] });
     fake.protectedBranches.set("frozen", { push: 0, merge: 0, forcePush: false });
     await updates.enable?.();
     expect(fake.updateSettings.deployKeys).toHaveLength(1);

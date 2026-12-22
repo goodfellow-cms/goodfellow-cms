@@ -58,11 +58,11 @@ The docs site changes only with a release. To publish a fix to the docs sooner, 
 ## Setting up (once)
 
 1. **npm:** create the free organization `goodfellow-cms` at <https://www.npmjs.com/org/create>, so the `@goodfellow-cms` packages can be published. `goodfellow` and `create-goodfellow` aren't in the organization, but whoever publishes them first owns them.
-2. **How the Release workflow signs in to npm.** By trusted publishing, with no secret: npm sets it up in each package's settings, so each package has to exist first. Make the first release from your computer (merge the version pull request as usual: the workflow will fail at publishing, then run `pnpm release:publish`). Then, shortly before the next release, give each of the 12 packages a trusted publisher that may only stage versions, with npm 11.15 or later:
+2. **How the Release workflow signs in to npm.** By trusted publishing, with no secret: npm sets it up in each package's settings, so each package has to exist first. Make the first release from your computer (merge the version pull request as usual: the workflow will fail at publishing, then run `pnpm release:publish`). Then, shortly before the next release, give each of the 15 packages a trusted publisher that may only stage versions, with npm 11.15 or later:
 
    ```sh
-   for pkg in @goodfellow-cms/admin @goodfellow-cms/ai @goodfellow-cms/bitbucket @goodfellow-cms/blocks @goodfellow-cms/core \
-     @goodfellow-cms/github @goodfellow-cms/gitlab @goodfellow-cms/mcp @goodfellow-cms/next \
+   for pkg in @goodfellow-cms/admin @goodfellow-cms/ai @goodfellow-cms/bitbucket @goodfellow-cms/blocks @goodfellow-cms/broker \
+     @goodfellow-cms/core @goodfellow-cms/expo @goodfellow-cms/github @goodfellow-cms/gitlab @goodfellow-cms/mcp @goodfellow-cms/next \
      @goodfellow-cms/react @goodfellow-cms/registry goodfellow create-goodfellow; do
      npm trust github "$pkg" --file release.yml --repo goodfellow-cms/goodfellow-cms --allow-stage-publish --yes
    done

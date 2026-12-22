@@ -5,6 +5,7 @@ import type { Where } from "better-auth";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   authorizeWith,
+  LINK_LOCK,
   lockLinks,
   MAX_NAME_LENGTH,
   MEMBER_ROLE,
@@ -112,6 +113,31 @@ describe("signing up", () => {
       // A reader's account can't edit the site.
       const asking = new Request(`${SITE}/api/goodfellow/session`, { headers: { cookie: cookie ?? "" } });
       expect(await authorizeWith(auth, asking)).toBe(false);
+    } finally {
+      close();
+    }
+  });
+
+  it("lets a reader sign up again where the name they gave couldn't be saved", async () => {
+    const sent = fakeResend();
+    const { auth, context, close } = await site();
+    try {
+      const user = async () => (await context.internalAdapter.findUserByEmail("rita@example.org"))?.user;
+      const token = () => linkIn(sent.at(-1)?.text).searchParams.get("token") ?? "";
+      await signUp(auth, SITE_ENV, signingUp({ email: "rita@example.org" }));
+      await vi.waitFor(() => expect(sent).toHaveLength(1), SENT);
+      const { updateUser } = context.internalAdapter;
+      context.internalAdapter.updateUser = () => Promise.reject(new Error("The database is away."));
+      await expect(choose(auth, token(), PASSWORD)).rejects.toThrow();
+      context.internalAdapter.updateUser = updateUser;
+      expect(await user()).toMatchObject({ emailVerified: false, name: "rita@example.org" });
+      // Once the failed try's hold on the account's links has run out, in 30 seconds.
+      const held = [{ field: "id", value: `${LINK_LOCK}${(await user())?.id}` }];
+      await context.adapter.deleteMany({ model: "verification", where: held });
+      await signUp(auth, SITE_ENV, signingUp({ email: "rita@example.org" }, "203.0.113.9"));
+      await vi.waitFor(() => expect(sent).toHaveLength(2), SENT);
+      await choose(auth, token(), PASSWORD);
+      expect(await user()).toMatchObject({ emailVerified: true, name: "Rita" });
     } finally {
       close();
     }

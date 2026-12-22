@@ -1,4 +1,4 @@
-import { decodeHTML } from "entities";
+import { decodeHTML, decodeHTMLStrict } from "entities";
 import { Marked, type Token, type Tokens } from "marked";
 import { Lexer, parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { isExternalLink, isSafeUrl, NEW_TAB } from "../external-links.js";
@@ -269,11 +269,11 @@ function markdownRenderer(options: MarkdownOptions) {
         if (!isSafeUrl(href)) return text;
         const newTab = options.externalLinks?.newTab && isExternalLink(href, options.externalLinks.siteUrl);
         const target = newTab ? ` target="${NEW_TAB.target}" rel="${NEW_TAB.rel}"` : "";
-        return `<a href="${escapeHtml(href)}"${title ? ` title="${escapeHtml(title)}"` : ""}${target}>${text}</a>`;
+        return `<a href="${escapeHtml(href)}"${title ? ` title="${escapeHtml(decodeHTMLStrict(title))}"` : ""}${target}>${text}</a>`;
       },
       image({ href, title, text }) {
         if (!isSafeUrl(href)) return escapeHtml(text);
-        return `<img src="${escapeHtml(href)}" alt="${escapeHtml(text)}"${title ? ` title="${escapeHtml(title)}"` : ""}>`;
+        return `<img src="${escapeHtml(href)}" alt="${escapeHtml(text)}"${title ? ` title="${escapeHtml(decodeHTMLStrict(title))}"` : ""}>`;
       },
       code({ text, lang }) {
         return `${renderCode(text, lang).html}\n`;
@@ -364,9 +364,14 @@ function tableCells(row: string): string[] {
 
 /**
  * Text that isn't HTML as the site reads it (a link's address and title, a definition), with what another program could
- * read as a tag escaped. An address in `<…>` isn't one: `<https:` has a `:`, which no tag's name does.
+ * read as a tag escaped, but for an address in `<…>`: straight after `](`, or a definition's `]:`, with only its title
+ * or the link's end after it, `<` is Markdown's own.
  */
-const tagsAsText = (text: string) => text.replace(/<(?=[a-z][a-z0-9-]*(?:[\s/>]|$)|[!?])/gi, "&lt;");
+const tagsAsText = (text: string) =>
+  text.replace(
+    /((?:\]\(|\[(?!\^)[^\]\n]{1,999}\]:)[ \t]{0,9}\n?[ \t]{0,9}<[^<>\n]{0,2000}>(?=[ \t]{0,9}(?:[\n)]|$)|[ \t]{1,9}["'(]))|<(?=[a-z][a-z0-9-]*(?:[\s/>]|$)|[!?])/gi,
+    (_, address: string | undefined) => address ?? "&lt;",
+  );
 
 /** A reference link's definition with its tags as text: every `<` of a footnote, whose words some programs show. */
 const definitionAsText = (raw: string) => (/^\s*\[\^/.test(raw) ? raw.replace(/</g, "&lt;") : tagsAsText(raw));

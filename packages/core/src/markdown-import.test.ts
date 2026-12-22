@@ -322,6 +322,11 @@ describe("reading imported Markdown", () => {
     const long = `data:image/png;base64,${"A".repeat(50_000)}`;
     expect(rewriteMarkdown(`![a](${long}) [b](/x[1][2])`, note, note)).toBe("![a](/to) [b](/to)");
     expect(seen).toEqual([long, "/x[1][2]"]);
+    const bracketed = `images/${"[a]".repeat(50)}.png`;
+    expect(rewriteMarkdown(`![a](${bracketed} "Us")`, note, note)).toBe('![a](/to "Us")');
+    expect(seen.at(-1)).toBe(bracketed);
+    // A link that never ends leaves the ones after it, and inside its words, as links.
+    expect(rewriteMarkdown("[a](/x [b [c](/y) [d]( </z> 't' )", note, note)).toBe("[a](/x [b [c](/to) [d](/to 't')");
   });
 
   it("finds template code, HTML and a title heading as before", () => {

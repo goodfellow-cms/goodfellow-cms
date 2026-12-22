@@ -49,15 +49,24 @@ interface ProjectDeployKey {
   can_push?: boolean;
 }
 
+/** Who a protection lets through: everyone with a role, or, on paid plans, one person or group by their id. */
+interface AccessLevel {
+  id?: number;
+  access_level: number | null;
+  user_id?: number | null;
+  group_id?: number | null;
+  deploy_key_id?: number | null;
+}
+
 interface ProtectedBranch {
   name?: string;
-  push_access_levels?: Array<{ id?: number; access_level: number | null; deploy_key_id?: number | null }>;
-  merge_access_levels?: Array<{ id?: number; access_level: number | null }>;
+  push_access_levels?: AccessLevel[];
+  merge_access_levels?: AccessLevel[];
 }
 
 interface ProtectedTag {
   name?: string;
-  create_access_levels?: Array<{ access_level: number | null }>;
+  create_access_levels?: AccessLevel[];
 }
 
 /**
@@ -113,9 +122,15 @@ async function everyProtection<T>(api: ApiOptions, base: string, kind: "branches
 /** GitLab's Maintainer role, which can read a project's variables, so nothing is kept from it. */
 const MAINTAINER = 40;
 
+/** The one person or group a level lets through, whatever their role, or `undefined` for one that's a role's. */
+function oneNamed(level: AccessLevel): string | undefined {
+  if (level.user_id) return `user ${level.user_id}`;
+  return level.group_id ? `group ${level.group_id}` : undefined;
+}
+
 /** The lowest role any of the levels lets through, Maintainers where none does ("No one", or a deploy key alone). */
-function lowestRole(levels: ReadonlyArray<{ access_level: number | null }>): number {
-  const roles = levels.map((level) => level.access_level ?? 0).filter((level) => level > 0);
+function lowestRole(levels: readonly AccessLevel[]): number {
+  const roles = levels.map((level) => (oneNamed(level) ? 0 : (level.access_level ?? 0))).filter((level) => level > 0);
   return Math.min(MAINTAINER, ...roles);
 }
 
@@ -130,7 +145,8 @@ function named(names: readonly string[]): string {
 /**
  * Refuses to go on where someone who can't change the main branch can change another protected branch, or make a
  * protected tag: GitLab gives a protected variable to any job there that names its environment, whatever the job, so
- * they could take the publishing key and publish to the main branch with it.
+ * they could take the publishing key and publish to the main branch with it. A person or group let through by name may
+ * have any role, so they count as someone who can't, unless the main branch lets them through by name too.
  */
 async function refuseWeakerProtections(
   api: ApiOptions,
@@ -138,16 +154,23 @@ async function refuseWeakerProtections(
   branch: string,
   branches: readonly ProtectedBranch[],
 ): Promise<void> {
-  const changing = (protection: ProtectedBranch) =>
-    lowestRole([...(protection.push_access_levels ?? []), ...(protection.merge_access_levels ?? [])]);
+  const changing = (protection: ProtectedBranch) => [
+    ...(protection.push_access_levels ?? []),
+    ...(protection.merge_access_levels ?? []),
+  ];
   const covering = branches.filter((protection) => protects(protection.name, branch));
   // A main branch nothing protects yet is about to be protected for Developers, the lowest role that pushes anywhere.
   if (covering.length === 0) return;
-  const main = Math.min(...covering.map(changing));
+  const mainLevels = covering.flatMap(changing);
+  const main = lowestRole(mainLevels);
+  const mainNamed = new Set(mainLevels.map(oneNamed));
+  const letsMoreIn = (levels: readonly AccessLevel[]) =>
+    lowestRole(levels) < main ||
+    levels.some((level) => oneNamed(level) !== undefined && !mainNamed.has(oneNamed(level)));
   const tags = await everyProtection<ProtectedTag>(api, base, "tags");
   const weaker = [
-    ...branches.filter((protection) => !covering.includes(protection) && changing(protection) < main),
-    ...tags.filter((tag) => lowestRole(tag.create_access_levels ?? []) < main),
+    ...branches.filter((protection) => !covering.includes(protection) && letsMoreIn(changing(protection))),
+    ...tags.filter((tag) => letsMoreIn(tag.create_access_levels ?? [])),
   ].map((protection) => protection.name ?? "");
   if (weaker.length === 0) return;
   throw new UpdatesError(

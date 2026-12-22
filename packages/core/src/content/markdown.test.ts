@@ -240,6 +240,14 @@ describe("markdownWithHtmlAsText", () => {
     ]) {
       expect(markdownWithHtmlAsText(markdown), markdown).not.toMatch(/<\/?[a-z]+[\s/>]/i);
     }
+    // An address in `<…>` is Markdown's own, wherever it leads.
+    for (const markdown of ["[x](<about>)", '![pic](<media/photo.png> "Us")', "[r]: <about>", "[r]:\n<b> 'Words'"]) {
+      expect(markdownWithHtmlAsText(markdown)).toBe(markdown);
+    }
+    // A title reads the same once it's imported again.
+    for (const markdown of ['[go](/x "<b>")', '![pic](/x.png "<b>")', '[go][r]\n\n[r]: /x "<b>"']) {
+      expect(markdownToHtml(markdownWithHtmlAsText(markdown)), markdown).toContain('title="&lt;b&gt;"');
+    }
     // Code stays code, however a program measures the tab before it in a quote or a list.
     expect(markdownWithHtmlAsText("> \t- <b>")).toBe(">     - <b>");
     expect(markdownWithHtmlAsText("Words\n\n    <b>\n")).toBe("Words\n\n    <b>\n");
