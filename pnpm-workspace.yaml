@@ -21,9 +21,9 @@ overrides:
   # (webStandardStreamableHttp.js) nor goodfellow-mcp and the Claude Desktop extension (stdio.js) import, so it's
   # installed but never run; this keeps the audit clean, and npm installs of @goodfellow-cms/mcp don't get it.
   "@hono/node-server@<2.1.6": "^2.1.6"
-  # Hono, which @hono/node-server brings in, asks for 4.13.13; 4.13.16 fixes GHSA-4m76-xfj5-7975,
-  # GHSA-h7mg-cq63-vhpq and GHSA-3gg2-335m-rxc6, and is never run here for the same reason.
-  "hono@<4.13.16": "^4.13.16"
+  # Hono, which @hono/node-server brings in, asks for 4.13.13; 4.13.26 fixes GHSA-4m76-xfj5-7975,
+  # GHSA-h7mg-cq63-vhpq, GHSA-3gg2-335m-rxc6, and GHSA-fchq-xxfc-3c5m, and is never run here for the same reason.
+  "hono@<4.13.26": "^4.13.26"
   # Sigstore's packages (cacache and @tufjs/models) and Expo's tools ask for glob 13
   # and minimatch 10; glob 14.0.6 fixes GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c, and minimatch 11.0.8 fixes
   # GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75, and both keep the
@@ -58,6 +58,13 @@ overrides:
   # GHSA-rwwr-mcmf-whxp. plist 5 is an ES module, which Node's `require()` loads in every release Goodfellow supports,
   # and simple-plist calls only its `parse` and `build`, which plist 5 keeps.
   "plist@<5.0.1": "^5.0.1"
+  # htmlparser2, which core reads HTML with, asks for domutils 4.0.2 and up; 4.1.0 fixes GHSA-42h4-gpjh-8xhf,
+  # GHSA-qx47-vpjg-465w, GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj, and GHSA-pvqx-4ghw-x6gp. Sites take it from core's
+  # SITE_OVERRIDES.
+  "domutils@<4.1.0": "^4.1.0"
+  # Tailwind 3, which twrnc uses in apps, and its postcss-nested ask for postcss-selector-parser 6.1; 6.1.6 fixes
+  # GHSA-67xj-gfww-g738.
+  "postcss-selector-parser@<6.1.6": "^6.1.6"
   # Puck 0.24.3 depends on its command line at `latest`, which moves with each release Puck publishes of it (all
   # canaries so far). Nothing here runs it (it's only `npx @puckeditor/core`'s), so it's pinned to the release that
   # was `latest` when 0.24.3 was published; core's SITE_OVERRIDES (PUCK_CLI) pins sites' to the same.

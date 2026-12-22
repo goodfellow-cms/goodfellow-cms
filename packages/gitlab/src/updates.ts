@@ -164,10 +164,9 @@ async function refuseWeakerProtections(
     ...(protection.merge_access_levels ?? []),
   ];
   const covering = branches.filter((protection) => protects(protection.name, branch));
-  // A main branch nothing protects yet is about to be protected for Developers, the lowest role that pushes anywhere.
-  if (covering.length === 0) return;
   const mainLevels = covering.flatMap(changing);
-  const main = lowestRole(mainLevels);
+  // A main branch nothing protects yet is about to be protected for Developers.
+  const main = covering.length > 0 ? lowestRole(mainLevels) : DEVELOPER;
   const mainNamed = new Set(mainLevels.map(oneNamed));
   const letsMoreIn = (levels: readonly AccessLevel[]) =>
     lowestRole(levels) < main ||

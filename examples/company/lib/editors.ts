@@ -521,12 +521,12 @@ export async function acceptInvitation(siteAuth: SiteAuth, request: Request, bod
     if (status === 400) throw expired;
     if (status === 409) throw new EditorsError(409, "Your password is being set at the moment. Try again in a moment.");
     if (status !== undefined) throw error;
-    // The database failed, perhaps after the link was used, so trying again could say it has been: a new one works
-    // either way, once this try's lock on the account's links runs out.
-    console.error(`A password wasn't set: ${error instanceof Error ? error.name : "error"}.`);
+    // The database failed, perhaps after the link was used, so trying it again could say it has been. Either all of it
+    // was saved, and signing in works, or a new link does, once this try's lock on the account's links runs out.
+    console.error(`Setting a password didn't finish: ${error instanceof Error ? error.name : "error"}.`);
     throw new EditorsError(
       500,
-      "Something went wrong, and this link may not work again. Wait a minute, then sign up again for a new one, or, if an admin invited you, ask them to send it again.",
+      "Something went wrong. Wait a minute, then try signing in with the password you chose. If that doesn't work, sign up again for a new link, or, if an admin invited you, ask them to send it again.",
     );
   }
 }

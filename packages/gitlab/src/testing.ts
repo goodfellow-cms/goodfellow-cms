@@ -318,6 +318,7 @@ export function fakeGitLab(options: FakeGitLabOptions) {
           merge,
           forcePush: body.allow_force_push ?? found.forcePush,
           ...(deployKeys.length > 0 && { deployKeys }),
+          ...(found.users && { users: found.users }),
         };
         protectedBranches.set(name, changed);
         protectionChanges.push(`PATCH ${name}`);

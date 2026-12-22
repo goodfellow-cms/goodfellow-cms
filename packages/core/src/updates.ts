@@ -46,7 +46,10 @@ export const PUCK_CLI = "0.25.0-canary.8b6e0f33";
  * satori, which vinext's Open Graph images bring them, asks for fflate 0.7.3
  * (0.7.5 fixes GHSA-px8p-9vwx-vf98). sharp, which Next.js, wrangler and
  * Goodfellow's image resizing bring sites, asks for semver 7.8.5 and up
- * (7.8.6 fixes GHSA-rfgr-cjwv-66j6). The workspace's other overrides
+ * (7.8.6 fixes GHSA-rfgr-cjwv-66j6). htmlparser2, which this package reads HTML
+ * with, asks for domutils 4.0.2 and up, which new sites take at a fixed release,
+ * but an older site's lockfile keeps the one it has (4.1.0 fixes
+ * GHSA-42h4-gpjh-8xhf and four advisories with it). The workspace's other overrides
  * (cross-spawn, terser, node-forge, Zod, Hono, and semver for Babel and
  * React Native) are for packages sites don't install: React Native's and
  * Expo's tools, the MCP SDK, and Vite's optional terser, which npm doesn't
@@ -61,6 +64,7 @@ export const SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, str
   "@cloudflare/vite-plugin": { ws: "^8.23.0" },
   satori: { fflate: "^0.7.5" },
   sharp: { semver: "^7.8.6" },
+  htmlparser2: { domutils: "^4.1.0" },
 };
 
 /**
@@ -82,6 +86,7 @@ export const EARLIER_SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<str
   "@cloudflare/vite-plugin": { ws: [] },
   satori: { fflate: [] },
   sharp: { semver: [] },
+  htmlparser2: { domutils: [] },
 };
 
 /**

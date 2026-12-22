@@ -130,7 +130,7 @@ describe("signing up", () => {
       context.internalAdapter.updateUser = () => Promise.reject(new Error("The database is away."));
       await expect(choose(auth, token(), PASSWORD)).rejects.toMatchObject({
         status: 500,
-        message: expect.stringContaining("Wait a minute, then sign up again"),
+        message: expect.stringMatching(/try signing in .* sign up again for a new link/),
       });
       context.internalAdapter.updateUser = updateUser;
       expect(await user()).toMatchObject({ emailVerified: false, name: "rita@example.org" });

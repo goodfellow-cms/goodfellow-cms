@@ -1053,6 +1053,7 @@ describe("updates", () => {
     fake.protectedBranches.set("frozen", { push: 0, merge: 0, forcePush: false });
     await updates.enable?.();
     expect(fake.updateSettings.deployKeys).toHaveLength(1);
+    expect(fake.protectedBranches.get("main")?.users).toEqual([7]);
     // Where Developers may change the main branch itself, others they can change give them nothing more.
     fake.protectedBranches.set("release", { push: 30, merge: 30, forcePush: false });
     const main = fake.protectedBranches.get("main");
@@ -1077,6 +1078,11 @@ describe("updates", () => {
   it("protects an unprotected main branch for Developers, as protected variables need", async () => {
     const { fake, updates } = await site(KEYED);
     fake.protectedBranches.delete("main");
+    // Someone let through elsewhere by name may be no Developer; Developers themselves may change the main branch.
+    fake.protectedBranches.set("release", { push: 30, merge: 30, forcePush: false, users: [7] });
+    await expect(updates.enable?.()).rejects.toMatchObject({ problem: "exposed" });
+    expect(fake.updateSettings.deployKeys).toHaveLength(0);
+    fake.protectedBranches.set("release", { push: 30, merge: 30, forcePush: false });
     await updates.enable?.();
     expect(fake.protectedBranches.get("main")).toMatchObject({ push: 30, merge: 30 });
     expect(fake.protectedBranches.get("main")?.deployKeys).toHaveLength(1);
