@@ -148,11 +148,12 @@ describe("the fonts' build cache", () => {
       // A font's new version is a new address, which is read from Google.
       const newer = css.replace("v1/b.woff2", "v2/b.woff2");
       expect(await selfHostFonts(out, site, { read: async () => newer, readFont, cache })).toEqual({ hosted: 2 });
-      expect(asked).toEqual([
+      // The first build reads its files at once, so they're asked for in either order.
+      expect(asked.slice(0, 2).sort()).toEqual([
         "https://fonts.gstatic.com/s/lora/v1/a.woff2",
         "https://fonts.gstatic.com/s/lora/v1/b.woff2",
-        "https://fonts.gstatic.com/s/lora/v2/b.woff2",
       ]);
+      expect(asked.slice(2)).toEqual(["https://fonts.gstatic.com/s/lora/v2/b.woff2"]);
     });
   });
 
