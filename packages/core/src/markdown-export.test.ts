@@ -173,7 +173,7 @@ describe("markdownExport", () => {
     // The HTML itself, never an earlier copy of its characters, and with its entities as the site shows them.
     expect(note).toContain("Type \\<i> to show: &lt;i>this&lt;/i>.");
     expect(note).toContain("&lt;div>Tom &amp;amp; Jerry&lt;/div>");
-    expect(note).toContain('- [go](/x/ "<b>") then &lt;b>this&lt;/b>');
+    expect(note).toContain('- [go](/x/ "&lt;b>") then &lt;b>this&lt;/b>');
     // Once a block of HTML is escaped it's no longer one, so the Markdown in it is written as text too.
     const block = "&lt;section>\n\\# Big\n\\- item\n1\\. one\n\\*em\\* and \\[a\\](/b)\n&lt;/section>";
     expect(note).toContain(block);

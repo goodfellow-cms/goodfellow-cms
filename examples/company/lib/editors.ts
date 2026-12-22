@@ -7,6 +7,8 @@ import {
   editorAsking,
   isMemberRole,
   lockLinks,
+  MAX_NAME_LENGTH,
+  nameGiven,
   RESET_IDENTIFIER,
   renewLinks,
   retireResetLinks,
@@ -169,9 +171,9 @@ export function invitationFrom(body: unknown): Invitation {
 /**
  * A new single-use link that lets someone who hasn't joined choose a password, as Better Auth's password reset reads
  * it, at the site's own address, never the request's, which a visitor could choose, lasting `hours`: an invitation's,
- * or a reader's who signed up (lib/sign-up.ts), whose link says the page to go on to, and with `name`, the name the
- * account takes with it, sent only while the account is still a reader's (`readerOnly`). Their earlier links stop
- * working, so one that went astray can't be used later.
+ * whose `name` and `role` the account takes with it, or a reader's who signed up (lib/sign-up.ts), whose link says the
+ * page to go on to, sent only while the account is still a reader's (`readerOnly`). Their earlier links stop working,
+ * so one that went astray can't be used later.
  */
 export async function passwordLink(
   siteAuth: SiteAuth,
@@ -475,7 +477,9 @@ export function problemResponse(error: unknown): Response {
 
 /**
  * Accepts an invitation: sets the password the person chose with the invitation's link, which then stops working, as
- * do their other links (`onPasswordReset` in lib/auth.ts), and marks their address as theirs, since the link reached it. Answers the same for any link that doesn't work.
+ * do their other links (`onPasswordReset` in lib/auth.ts), and marks their address as theirs, since the link reached
+ * it. A reader who signed up gives their name with it, since whoever typed their address on the sign-up page may have
+ * been someone else (lib/sign-up.ts). Answers the same for any link that doesn't work.
  */
 export async function acceptInvitation(siteAuth: SiteAuth, request: Request, body: unknown): Promise<void> {
   if (!fromThisSite(request)) throw new EditorsError(403, "Accept the invitation from the site's own pages.");
@@ -490,8 +494,22 @@ export async function acceptInvitation(siteAuth: SiteAuth, request: Request, bod
   const context = await siteAuth.$context;
   const verification = await context.internalAdapter.findVerificationValue(`${RESET_IDENTIFIER}${token}`);
   if (!verification || verification.expiresAt < new Date()) throw expired;
+  const userId = verification.value;
+  const account = (await context.internalAdapter.findUserById(userId)) as {
+    emailVerified?: boolean;
+    role?: string | null;
+  } | null;
+  const naming = account !== null && !account.emailVerified && isMemberRole(account.role);
+  const sent = typeof given.name === "string" ? given.name : "";
+  const name = sent.trim();
+  // The name's length counts as it's sent, spaces and all.
+  if (naming && (name === "" || sent.length > MAX_NAME_LENGTH)) {
+    throw new EditorsError(400, `Give your name, in ${MAX_NAME_LENGTH} characters at most.`);
+  }
   try {
-    await siteAuth.api.resetPassword({ body: { token, newPassword: password } });
+    // Marking them joined, naming them, and retiring their other links happen as the password is set (`onPasswordReset`).
+    const choose = () => siteAuth.api.resetPassword({ body: { token, newPassword: password } });
+    await (naming ? nameGiven.run(name, choose) : choose());
   } catch (error) {
     const status = (error as { statusCode?: number }).statusCode;
     if (status === 400 && password.length < context.password.config.minPasswordLength) {
@@ -502,7 +520,13 @@ export async function acceptInvitation(siteAuth: SiteAuth, request: Request, bod
     }
     if (status === 400) throw expired;
     if (status === 409) throw new EditorsError(409, "Your password is being set at the moment. Try again in a moment.");
-    throw error;
+    if (status !== undefined) throw error;
+    // The database failed, perhaps after the link was used, so trying it again could say it has been. Either all of it
+    // was saved, and signing in works, or a new link does, once this try's lock on the account's links runs out.
+    console.error(`Setting a password didn't finish: ${error instanceof Error ? error.name : "error"}.`);
+    throw new EditorsError(
+      500,
+      "Something went wrong. Wait a minute, then try signing in with the password you chose. If that doesn't work, sign up again for a new link, or, if an admin invited you, ask them to send it again.",
+    );
   }
-  // Marking them joined, and retiring their other links, happened as the password was set (`onPasswordReset`).
 }

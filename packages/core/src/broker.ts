@@ -8,6 +8,7 @@
  * call before making it (`brokerChangeCheck()`).
  */
 import { adminOrigin, startsAsMarkup } from "./admin-domain.js";
+import { pathKey } from "./app-api.js";
 import { CommentsError } from "./comments.js";
 import { extensionOf, mediaKind } from "./content/media-files.js";
 import { CONTENT_DIR, MEDIA_DIR } from "./content/paths.js";
@@ -368,9 +369,11 @@ export function brokerChangeCheck(changes: readonly FileChange[], siteUrl: strin
   const check: BrokerChangeCheck = { refused: [], confirm: [] };
   for (const change of changes) {
     const { path } = change;
+    // As Windows and macOS read it where the repository is checked out there, so `content/CODE/` is `content/code/`.
+    const key = pathKey(path);
     // Only a path written one way is checked against the workflows: `./.github/…` or `.github//…` is refused too.
     if (!isPlainPath(path) || isWorkflowPath(path)) check.refused.push(path);
-    else if (path.startsWith(`${CONTENT_DIR}/code/`)) check.confirm.push({ path, kind: "custom-code" });
+    else if (key.startsWith(`${CONTENT_DIR}/code/`)) check.confirm.push({ path, kind: "custom-code" });
     else if (!isContentPath(path)) check.confirm.push({ path, kind: "code" });
     // The media library's own kinds can't run on the site's address, but for SVGs, whose cleaning the broker can't
     // check, and a file that starts as a page does, which a host typing files by what they hold would open as one;
@@ -383,7 +386,7 @@ export function brokerChangeCheck(changes: readonly FileChange[], siteUrl: strin
         startsAsMarkup("content" in change ? change.content : change.bytes))
     ) {
       check.confirm.push({ path, kind: "media-code" });
-    } else if (path === `${CONTENT_DIR}/site.json`) {
+    } else if (key === `${CONTENT_DIR}/site.json`) {
       // Written as text or as bytes, which every backend publishes alike; deleting it takes the address away.
       const text =
         "content" in change

@@ -1020,6 +1020,48 @@ describe("updates", () => {
     expect(await updates.setup()).toBe("needs-setup");
   });
 
+  it("makes no key where people who can't change the main branch could reach it from another", async () => {
+    const { fake, updates } = await site(KEYED);
+    const refused = async (names: string) => {
+      await expect(updates.enable?.()).rejects.toMatchObject({
+        problem: "exposed",
+        message: expect.stringContaining(`: ${names}.`),
+      });
+      expect(fake.updateSettings.deployKeys).toHaveLength(0);
+      expect(fake.updateSettings.variables.size).toBe(0);
+    };
+    fake.protectedBranches.set("release", { push: 30, merge: 40, forcePush: false });
+    fake.protectedBranches.set("team-*", { push: 40, merge: 30, forcePush: false });
+    fake.protectedTags.set("v1", 30);
+    await refused("release, team-*, and v1");
+    for (const name of ["a", "b", "c", "d"])
+      fake.protectedBranches.set(name, { push: 30, merge: 30, forcePush: false });
+    await refused("release, team-*, a, b, c, and 2 more");
+    for (const name of ["release", "team-*", "a", "b", "c", "d"]) fake.protectedBranches.delete(name);
+    await refused("v1");
+    // Ones only Maintainers change, or nobody does, let no one else reach it, however many there are.
+    for (let tag = 1; tag <= 100; tag++) fake.protectedTags.set(`v${tag}`, 40);
+    // Someone let through by name may have any role, unless the main branch lets them through too.
+    fake.protectedBranches.set("release", { push: 40, merge: 40, forcePush: false, users: [7] });
+    await refused("release");
+    const now = fake.protectedBranches.get("main");
+    if (now) fake.protectedBranches.set("main", { ...now, users: [7] });
+    // Whoever has another deploy key's private half could reach it too.
+    fake.protectedBranches.set("release", { push: 40, merge: 40, forcePush: false, deployKeys: [90] });
+    await refused("release");
+    fake.protectedBranches.delete("release");
+    fake.protectedBranches.set("frozen", { push: 0, merge: 0, forcePush: false });
+    await updates.enable?.();
+    expect(fake.updateSettings.deployKeys).toHaveLength(1);
+    expect(fake.protectedBranches.get("main")?.users).toEqual([7]);
+    // Where Developers may change the main branch itself, others they can change give them nothing more.
+    fake.protectedBranches.set("release", { push: 30, merge: 30, forcePush: false });
+    const main = fake.protectedBranches.get("main");
+    if (main) fake.protectedBranches.set("main", { ...main, push: 30 });
+    await updates.enable?.();
+    expect(fake.updateSettings.deployKeys).toHaveLength(1);
+  });
+
   it("keeps the publishing key where letting editors publish changes the main branch's protection", async () => {
     const fake = fakeGitLab({
       project: "parish/site",
@@ -1036,9 +1078,22 @@ describe("updates", () => {
   it("protects an unprotected main branch for Developers, as protected variables need", async () => {
     const { fake, updates } = await site(KEYED);
     fake.protectedBranches.delete("main");
+    // Someone let through elsewhere by name may be no Developer; Developers themselves may change the main branch.
+    fake.protectedBranches.set("release", { push: 30, merge: 30, forcePush: false, users: [7] });
+    await expect(updates.enable?.()).rejects.toMatchObject({ problem: "exposed" });
+    expect(fake.updateSettings.deployKeys).toHaveLength(0);
+    fake.protectedBranches.set("release", { push: 30, merge: 30, forcePush: false });
     await updates.enable?.();
     expect(fake.protectedBranches.get("main")).toMatchObject({ push: 30, merge: 30 });
     expect(fake.protectedBranches.get("main")?.deployKeys).toHaveLength(1);
+  });
+
+  it("lets no role push to the main branch where a wildcard lets only one person or deploy key", async () => {
+    const { fake, updates } = await site(KEYED);
+    fake.protectedBranches.delete("main");
+    fake.protectedBranches.set("*", { push: 0, merge: 40, forcePush: false, users: [7], deployKeys: [90] });
+    await updates.enable?.();
+    expect(fake.protectedBranches.get("main")).toMatchObject({ push: 0, merge: 40 });
   });
 
   it("takes the key away again where GitLab won't let it publish to the main branch", async () => {
@@ -1101,7 +1156,7 @@ describe("updates", () => {
     const many = await site(KEYED);
     many.fake.protectedBranches.delete("main");
     for (let i = 0; i < 150; i++)
-      many.fake.protectedBranches.set(`release-${i}`, { push: 30, merge: 30, forcePush: false });
+      many.fake.protectedBranches.set(`release-${i}`, { push: 40, merge: 40, forcePush: false });
     // On the second page of GitLab's list.
     many.fake.protectedBranches.set("*", { push: 40, merge: 40, forcePush: false });
     await many.updates.enable?.();

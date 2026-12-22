@@ -1,6 +1,7 @@
 // The site's own sign-in: Better Auth, with email addresses and passwords, and three roles: the site's admins and
 // editors, whom an admin invites, and its readers, who sign up themselves to subscribe (lib/sign-up.ts). Better Auth is given the
 // database's dialect (lib/db/dialect.ts), never a driver, so this file is the same on every host.
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { AppEditor } from "@goodfellow-cms/core";
 import { type BetterAuthOptions, type BetterAuthPlugin, betterAuth, type Where } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -422,14 +423,19 @@ function resetLinks(siteEnv: SiteEnv) {
       await releaseEmailSlot(context.adapter, slot);
     },
     // A password chosen from a link: the account's other links go, and its address is shown to be its person's, since
-    // the link reached it, which is what joining is (lib/editors.ts). Both while the lock is held.
+    // the link reached it, which is what joining is (lib/editors.ts), with the name a reader gave with the password. All
+    // while the lock is held, and the last two as one, so where they can't be saved, the reader can sign up again.
     async onPasswordReset({ user }: { user: { id: string } }) {
       if (!context) return;
       await retireResetLinks(context.adapter, user.id);
-      await context.internalAdapter.updateUser(user.id, { emailVerified: true });
+      const name = nameGiven.getStore();
+      await context.internalAdapter.updateUser(user.id, { emailVerified: true, ...(name && { name }) });
     },
   };
 }
+
+/** The name a reader gives with the password they're choosing, while it's set (`acceptInvitation()` in lib/editors.ts). */
+export const nameGiven = new AsyncLocalStorage<string>();
 
 /**
  * The paths of Better Auth's admin plugin, which only the server uses (lib/editors.ts, through `api`), never a

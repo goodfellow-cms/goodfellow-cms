@@ -1,19 +1,23 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
-import { alertClass, linkClass, submitClass } from "@/app/account-form-styles";
+import { type FormEvent, useEffect, useState } from "react";
+import { alertClass, fieldClass, labelClass, linkClass, submitClass } from "@/app/account-form-styles";
 import { Confirmation } from "@/app/confirmation";
 import { NewPasswordFields, passwordProblem } from "@/app/reset-password/new-password-fields";
 import { nextPath } from "@/app/sign-in/next-path";
+import { MAX_NAME_LENGTH } from "@/lib/account-limits";
 
 /**
  * Choosing a password with an invitation's link, or a sign-up's, which then stops working, then signing in: to edit,
- * after an invitation, or at the page a reader signed up from, which their link names.
+ * after an invitation, or at the page a reader signed up from, which their link names. Only a sign-up's link names one,
+ * and a reader gives their name here, since only someone their email reached gets this far (lib/sign-up.ts).
  */
 export function AcceptInviteForm() {
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [signIn, setSignIn] = useState<string>();
+  const [reader, setReader] = useState(false);
+  useEffect(() => setReader(new URLSearchParams(location.search).has("next")), []);
 
   async function accept(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -28,7 +32,7 @@ export function AcceptInviteForm() {
       const response = await fetch("/api/accept-invite/", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, password }),
+        body: JSON.stringify({ token, password, ...(reader && { name: String(form.get("name")) }) }),
       });
       if (response.ok) return setSignIn(`/sign-in/?next=${encodeURIComponent(nextPath("/admin/"))}`);
       const { error } = (await response.json().catch(() => ({}))) as { error?: string };
@@ -55,6 +59,12 @@ export function AcceptInviteForm() {
   }
   return (
     <form onSubmit={accept} className="grid gap-4">
+      {reader && (
+        <label className={labelClass}>
+          Your name
+          <input name="name" autoComplete="name" required maxLength={MAX_NAME_LENGTH} className={fieldClass} />
+        </label>
+      )}
       <NewPasswordFields />
       {problem && (
         <p role="alert" className={alertClass}>

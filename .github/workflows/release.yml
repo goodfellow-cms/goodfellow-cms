@@ -5,8 +5,8 @@
 # publish nothing. See RELEASING.md.
 #
 # npm accepts this workflow through trusted publishing (each package's settings on
-# npmjs.com name this repository and release.yml, for staged publishing only), or
-# an NPM_TOKEN secret.
+# npmjs.com name this repository and release.yml, for staged publishing only), so
+# there's no npm token.
 name: Release
 
 on:
@@ -85,12 +85,7 @@ jobs:
           npm install --global "$RUNNER_TEMP/$tarball"
       - run: pnpm install --frozen-lockfile
       - id: publish
-        env:
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          # Without the secret, npm signs in with trusted publishing. npm reads the token from the environment.
-          if [ -n "$NPM_TOKEN" ]; then echo '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > "$HOME/.npmrc"; fi
-          node scripts/release.mjs publish --ci
+        run: node scripts/release.mjs publish --ci
 
   # Staged versions aren't published until a maintainer approves them. This checks every minute and
   # gives up after 5 hours; once they're approved, running the workflow again tags them and deploys the docs.

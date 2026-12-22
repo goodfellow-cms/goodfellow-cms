@@ -147,12 +147,14 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   `@goodfellow-cms/gitlab`'s `updates.ts`: a new deploy key that may push to the main branch, protecting it for
   Developers where it wasn't, the variable, removing older keys and turning job token pushes off; or, for a
   `.gitlab-ci.yml` without `PUBLISH_MARK`, from before, job token pushes; and a nightly schedule, throwing
-  `UpdatesError` `publishing` where GitLab won't let the key push), reads the last run (GitHub: the workflow's `update`
-  and `publish-update` jobs and the site's version before and after; GitLab: the result line in the prepare job's log,
-  or the pages or `update` job's in older pipelines) and starts it. `letEditorsPublish()` keeps the key's place in the
-  branch's protection. The Updates screen is `updates-screen.tsx`; it publishes `content/updates.json`
-  (`parseUpdateSettings()` and `updateSettingsFile()`) with `updateSettingsFileChange()`, and offers to go back to the
-  newest older release in `package.json`'s history.
+  `UpdatesError` `publishing` where GitLab won't let the key push, and `exposed`, before making a key, where another
+  protected branch or tag lets in a lower role than the main branch does, or a person, group, or deploy key by name it
+  doesn't, `refuseWeakerProtections()`), reads the last run (GitHub: the workflow's `update` and `publish-update` jobs
+  and the site's version before and after; GitLab: the result line in the prepare job's log, or the pages or `update`
+  job's in older pipelines) and starts it.
+  `letEditorsPublish()` keeps the key's place in the branch's protection. The Updates screen is `updates-screen.tsx`; it
+  publishes `content/updates.json` (`parseUpdateSettings()` and `updateSettingsFile()`) with
+  `updateSettingsFileChange()`, and offers to go back to the newest older release in `package.json`'s history.
 - **Custom domains:** a backend's optional `pages` (`PagesDomains` in `@goodfellow-cms/core`'s `domains.ts`) is its
   host's own Pages: where it publishes the site, connecting a domain (which returns the DNS records to add), the host's
   checks and HTTPS, and removing it. Hosts' Pages addresses and record formats live in the backend packages

@@ -5,7 +5,7 @@
 // event can only make the site ask Stripe again.
 import { boundedText } from "@goodfellow-cms/core/server";
 import Stripe from "stripe";
-import { claimRow, type SiteAuth } from "./auth.ts";
+import { claimRow, type SiteAuth, takeEmailSlot } from "./auth.ts";
 import { escapeHtml } from "./email.ts";
 import { type EntitlementAdapter, grant, subscribedUntil } from "./entitlements.ts";
 import type { SiteEnv } from "./env.ts";
@@ -186,6 +186,18 @@ export function refererPath(request: Request, siteUrl: string): string | undefin
   }
 }
 
+/** How many times one account may go to Stripe's pages, to buy or to manage what it pays for, and in how many seconds. */
+export const STRIPE_ACCOUNT_LIMIT = { window: 10 * 60, max: 10 };
+
+/** The start of the identifier, and id, of the rows that count them (`takeEmailSlot()`). */
+export const STRIPE_ASKED_IDENTIFIER = "stripe-asked:";
+
+/** Counts one more request to Stripe for an account, or refuses it: each costs some of the site's own share of them. */
+async function countAsked(adapter: Parameters<typeof takeEmailSlot>[0], userId: string): Promise<void> {
+  if (await takeEmailSlot(adapter, STRIPE_ASKED_IDENTIFIER, userId, STRIPE_ACCOUNT_LIMIT)) return;
+  throw new PaymentsError(429, "That's a lot of tries. Wait ten minutes, then try again.");
+}
+
 /** What making a Checkout Session needs. */
 export interface CheckoutOptions {
   siteAuth: SiteAuth;
@@ -231,6 +243,7 @@ export async function checkoutAddress(request: Request, options: CheckoutOptions
   const member = (await subscribedUntil(options.adapter, session.user.id)) !== undefined;
   const button = await findButton(place, member ? "members" : "everyone");
   if (!button) throw new PaymentsError(404, NOT_ON_PAGE);
+  await countAsked((await siteAuth.$context).adapter, session.user.id);
   // A price Stripe doesn't have isn't on sale; any other failure, such as a key without the permission, is the site's.
   const price = await orMissing(stripe.prices.retrieve(button.price));
   if (!price?.active) throw new PaymentsError(409, "This isn't on sale at the moment.");
@@ -954,6 +967,7 @@ export async function billingAddress(
   if (!session || session.user.banned) throw new PaymentsError(401, "Sign in first.");
   const customer = await options.customer(session.user.id);
   if (!customer) throw new PaymentsError(404, "You don't pay for anything here.");
+  await countAsked((await siteAuth.$context).adapter, session.user.id);
   try {
     const portal = await stripe.billingPortal.sessions.create({
       customer,

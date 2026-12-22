@@ -2214,6 +2214,8 @@ export const strings: Strings = {
     "La configuración de generación de este sitio no instala actualizaciones, así que no hay nada que ejecutar.",
   "updates.error.publishing":
     "GitLab no dejó que Goodfellow publicara actualizaciones en este sitio. Alguien propietario del sitio puede dejar que “Goodfellow publishing” publique en el sitio publicado desde la configuración del proyecto en GitLab y volver a activar las actualizaciones.",
+  "updates.error.exposed":
+    "No se activaron las actualizaciones porque algunas personas que no pueden publicar en el sitio publicado podrían hacerlo a través de otra parte protegida del proyecto en GitLab. Alguien propietario del sitio puede abrir la configuración del proyecto en GitLab, dejar que solo los Maintainers cambien las que se nombran en los detalles, o dejar de protegerlas, y volver a activar las actualizaciones.",
   "updates.error.save": "No se pudo guardar el cambio. Inténtalo de nuevo en un momento.",
   "updates.error.other": "Algo salió mal. Inténtalo de nuevo en un momento.",
   "editors.intro": "Las personas que pueden editar este sitio.",

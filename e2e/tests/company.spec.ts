@@ -306,7 +306,6 @@ test("lets readers sign up, and admins give them a subscription by hand and take
   await page.getByRole("link", { name: "Already subscribed? Sign in" }).click();
   await page.getByRole("link", { name: "Sign up" }).click();
   await expect(page).toHaveURL(`${SITE}/sign-up/?next=%2Fhandbook`);
-  await page.getByLabel("Your name").fill("Rita Reader");
   await page.getByLabel("Email address").fill(email);
   await page.getByRole("button", { name: "Sign up" }).click();
   // The confirmation takes the keyboard's focus from the form it replaces, so screen readers read it out.
@@ -327,6 +326,7 @@ test("lets readers sign up, and admins give them a subscription by hand and take
   expect(new URL(choosing).origin).toBe(SITE);
   await page.goto(choosing);
   await expect(page.getByRole("heading", { name: "Choose your password" })).toBeVisible();
+  await page.getByLabel("Your name").fill("Rita Reader");
   await page.getByLabel("New password").fill(password);
   await page.getByLabel("The same password again").fill(password);
   await page.getByRole("button", { name: "Set my password" }).click();

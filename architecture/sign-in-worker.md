@@ -121,12 +121,13 @@ for package invariants.
   domain of its own, not `workers.dev`) blocks a computer, the browser can't read Cloudflare's answer, which is
   `unavailable`, and the sign-in screen opens the token form. Requests that can cost one signed as the app
   (`/github/check`, `/github/start`, `/github/token` and `/github/session`, `LIMITED_PATHS`) also go through
-  Cloudflare's rate limiter, the `LOOKUPS` binding in both Wrangler configs, 60 a minute for each address, counted
-  under the worker's own host too since an account's workers can share a namespace, answering `unavailable` with 429
-  past it, since the app's hourly limit at GitHub is every site's. It slows one address, not many together; the worker
-  keeps no count itself, and runs unlimited without the binding. Missing installations are remembered apart from found
-  ones (`missedInstallations`), so asking about many repositories never forgets a site's, and a session gives code
-  tokens only for the first code repository it asked about (`SessionData.codeRepo`, `codeFor()`).
+  Cloudflare's rate limiter, the `LOOKUPS` binding in both Wrangler configs, 60 a minute for each address (an
+  IPv6 one by its first 64 bits, `countedAddress()`), counted under the worker's own host too since an account's workers
+  can share a namespace, answering `unavailable` with 429 past it, since the app's hourly limit at GitHub is every
+  site's. It slows one address, not many together; the worker keeps no count itself, and runs unlimited without the
+  binding. Missing installations are remembered apart from found ones (`missedInstallations`), so asking about many
+  repositories never forgets a site's, and a session gives code tokens only for the first code repository it asked about
+  (`SessionData.codeRepo`, `codeFor()`).
 - **Naming it, and GitLab's and Bitbucket's own:** Site Settings' Security tab (`SignInSection` in
   `sign-in-settings.tsx`) publishes the backend line's `signIn` on GitHub, once the service's `/health` says it's set
   up, and walks owners through GitLab's application or Bitbucket's consumer form, with each value to copy

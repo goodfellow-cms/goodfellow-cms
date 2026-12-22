@@ -1,4 +1,4 @@
-import { decodeHTML } from "entities";
+import { decodeHTML, decodeHTMLStrict } from "entities";
 import { Marked, type Token, type Tokens } from "marked";
 import { Lexer, parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { isExternalLink, isSafeUrl, NEW_TAB } from "../external-links.js";
@@ -269,11 +269,11 @@ function markdownRenderer(options: MarkdownOptions) {
         if (!isSafeUrl(href)) return text;
         const newTab = options.externalLinks?.newTab && isExternalLink(href, options.externalLinks.siteUrl);
         const target = newTab ? ` target="${NEW_TAB.target}" rel="${NEW_TAB.rel}"` : "";
-        return `<a href="${escapeHtml(href)}"${title ? ` title="${escapeHtml(title)}"` : ""}${target}>${text}</a>`;
+        return `<a href="${escapeHtml(href)}"${title ? ` title="${escapeHtml(decodeHTMLStrict(title))}"` : ""}${target}>${text}</a>`;
       },
       image({ href, title, text }) {
         if (!isSafeUrl(href)) return escapeHtml(text);
-        return `<img src="${escapeHtml(href)}" alt="${escapeHtml(text)}"${title ? ` title="${escapeHtml(title)}"` : ""}>`;
+        return `<img src="${escapeHtml(href)}" alt="${escapeHtml(text)}"${title ? ` title="${escapeHtml(decodeHTMLStrict(title))}"` : ""}>`;
       },
       code({ text, lang }) {
         return `${renderCode(text, lang).html}\n`;
@@ -362,21 +362,70 @@ function tableCells(row: string): string[] {
   return cells;
 }
 
+/** A `<` another program could read as the start of a tag, a comment, or the like: `<https:` can't be one. */
+const TAG_START = /<(?=[a-z][a-z0-9-]*(?:[\s/>]|$)|[!?])/gi;
+
+/** Text that isn't HTML as the site reads it, with what another program could read as a tag escaped. */
+const tagsAsText = (text: string) => text.replace(TAG_START, "&lt;");
+
+/**
+ * A link's, a picture's, or a definition's address and title, with the tags in them as text. An address keeps leading
+ * where it does, so it's written with no `<` that could start a tag, rather than with an escape: `<my file.png>` as
+ * `my%20file.png`, and `/a<b/c` as `/a%3Cb/c`, which is how browsers ask for them.
+ */
+const addressAsText = (text: string) =>
+  tagsAsText(
+    text.replace(
+      /((?:\]\(|\[(?!\^)[^\]\n]{1,999}\]:)\s{0,20})(<[^<>\n]*>|[^\s<]\S*)/,
+      (_, before: string, address: string) => {
+        const bare =
+          address.startsWith("<") && address.search(TAG_START) === 0
+            ? address
+                .slice(1, -1)
+                .replace(/\\.|[()]/g, (found) => (found.length > 1 ? found : `\\${found}`))
+                .replace(/\s/g, encodeURIComponent)
+            : address;
+        return before + bare.replace(TAG_START, "%3C");
+      },
+    ),
+  );
+
+/** A reference link's definition with its tags as text: every `<` of a footnote, whose words some programs show. */
+const definitionAsText = (raw: string) => (/^\s*\[\^/.test(raw) ? raw.replace(/</g, "&lt;") : addressAsText(raw));
+
+/** How many times Markdown is read again, at most, for HTML that only became HTML once other HTML was text. */
+const HTML_PASSES = 8;
+
 /**
  * Markdown with the HTML in it written as text: each piece of HTML is escaped (`&` and `<`), and the Markdown in a block
  * of it too, so a program that shows Markdown's HTML as HTML shows it as text, as `markdownToHtml` does. Code is left
  * as it is.
+ *
+ * A block of HTML ends where a paragraph wouldn't, so once one is text, the lines after it can be read as part of it.
+ * What's written is read again until no HTML is left in it.
  */
 export function markdownWithHtmlAsText(markdown: string): string {
+  let text = markdown;
+  for (let pass = 0; pass < HTML_PASSES; pass++) {
+    const written = withHtmlAsText(text);
+    if (written === text) return text;
+    text = written;
+  }
+  // Only text made to do so gets here. Every `<` that could open a tag goes, in code too.
+  return withHtmlAsText(text) === text ? text : text.replace(/<(?=[a-z/!?])/gi, "&lt;");
+}
+
+/** One reading of `markdownWithHtmlAsText()`. */
+function withHtmlAsText(markdown: string): string {
   const marked = new Marked({ gfm: true, async: false });
   const top = marked.lexer(markdown);
   const rewrite = (source: string, tokens: Token[]): string => {
     let written = "";
     let cursor = 0;
-    /** Writes what's left up to `to` as it is. */
-    const keep = (to: number) => {
+    /** Writes what's left up to `to`, which is in no token's text: markers, addresses, and definitions given twice. */
+    const keep = (to: number, asText = tagsAsText) => {
       if (to <= cursor) return;
-      written += source.slice(cursor, to);
+      written += asText(source.slice(cursor, to));
       cursor = to;
     };
     // Tokens don't say where they are, and inside a list or a quote their lines lose their indent and markers, so each
@@ -398,7 +447,32 @@ export function markdownWithHtmlAsText(markdown: string): string {
         const token = list[index];
         if (!token) continue;
         if (token.type === "html") find(token.raw, true, (token as Tokens.HTML).block);
-        else if (token.type === "link" || token.type === "image") {
+        else if (token.type === "code" && token.codeBlockStyle === "indented" && token.raw.includes("<")) {
+          // After a quote's or a list's marker, a tab is as wide as what's left to the next stop, so programs differ on
+          // whether it's enough to make code: four spaces are, in all of them. Straight after a definition or a table,
+          // though, some read it as a paragraph's next line, so there its HTML is text too.
+          const previous = list[index - 1];
+          const unsure = (previous?.type === "def" || previous?.type === "table") && !/\n[ \t]*\n$/.test(previous.raw);
+          for (const line of token.raw.split("\n")) {
+            const piece = line.trim();
+            const at = piece ? source.indexOf(piece, cursor) : -1;
+            if (at < 0) continue;
+            const before = source.slice(cursor, at);
+            written += before.replace(/[ \t]+$/, (indent) => indent.replace(/\t/g, "    "));
+            written += unsure ? tagsAsText(piece) : piece;
+            cursor = at + piece.length;
+          }
+        } else if (token.type === "def") {
+          const lines = definitionAsText(token.raw).split("\n");
+          for (const [line, raw] of token.raw.split("\n").entries()) {
+            const piece = raw.trim();
+            const at = piece ? source.indexOf(piece, cursor) : -1;
+            if (at < 0) continue;
+            keep(at);
+            written += lines[line]?.trim() ?? "";
+            cursor = at + piece.length;
+          }
+        } else if (token.type === "link" || token.type === "image") {
           // A bare autolink touching HTML (`<code>https://example.com</code>`) would swallow the escaped `&lt;` as
           // part of its address once the tag is written as text, so write it as an explicit link instead.
           const next = list[index + 1];
@@ -425,7 +499,7 @@ export function markdownWithHtmlAsText(markdown: string): string {
           walk(("tokens" in token && token.tokens) || []);
           const last = lines.at(-1)?.trim() ?? "";
           const end = start < 0 ? -1 : source.indexOf(last, start);
-          if (end >= 0) keep(end + last.length);
+          if (end >= 0) keep(end + last.length, addressAsText);
         } else if (token.type === "list") walk((token as Tokens.List).items);
         else if (token.type === "table") {
           // A cell's tokens lose the `\` before an escaped `|`, so they can't be found as they're written: each row
@@ -453,7 +527,7 @@ export function markdownWithHtmlAsText(markdown: string): string {
       }
     };
     walk(tokens);
-    return written + source.slice(cursor);
+    return written + tagsAsText(source.slice(cursor));
   };
   return rewrite(markdown, top);
 }

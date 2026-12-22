@@ -225,6 +225,50 @@ describe("markdownWithHtmlAsText", () => {
     );
   });
 
+  it("leaves no HTML that writing other HTML as text brought back", () => {
+    const image = "<img src=x onerror=1>";
+    const definition = `[r]: /x "${image}"`;
+    for (const markdown of [
+      `<script>1</script>\n${definition}`,
+      `> ${image}\n${definition}`,
+      `> ${image}\n\t- ${image}`,
+      `${image}\n[r]: /y\n"${image}"`,
+      `Words[^1]\n\n[^1]: ${image}`,
+      `[^1]: One\n\n[^1]: ${image}`,
+      `[r]: /x\n    - ${image}`,
+      `[r]: /x\n    ](${image})`,
+      `[a](/x "](${image})")`,
+      `[a](<https://example.org> "- a\n  ${image}")`,
+    ]) {
+      expect(markdownWithHtmlAsText(markdown), markdown).not.toMatch(/<\/?[a-z]+[\s/>]/i);
+    }
+    // An address in `<…>`, or with a `<`, leads where it did, with nothing that looks like a tag.
+    for (const markdown of [
+      "[x](<about>)",
+      '![pic](<media/photo.png> "Us")',
+      "[r]: <about>",
+      "[r]:\n<b> 'Words'",
+      "[x](/a<b/c)",
+    ]) {
+      const written = markdownWithHtmlAsText(`${markdown}\n\n[r]`);
+      expect(written, markdown).not.toMatch(/<[a-z]/i);
+      // Browsers ask for `<` in an address as `%3C`.
+      expect(markdownToHtml(written), markdown).toBe(markdownToHtml(`${markdown}\n\n[r]`).replace("/a&lt;b", "/a%3Cb"));
+    }
+    expect(markdownWithHtmlAsText("[x](<my (old) file.png>)")).toBe("[x](my%20\\(old\\)%20file.png)");
+    expect(markdownWithHtmlAsText("[x](<https://example.org/a b>)")).toBe("[x](<https://example.org/a b>)");
+    // A title reads the same once it's imported again.
+    for (const markdown of ['[go](/x "<b>")', '![pic](/x.png "<b>")', '[go][r]\n\n[r]: /x "<b>"']) {
+      expect(markdownToHtml(markdownWithHtmlAsText(markdown)), markdown).toContain('title="&lt;b&gt;"');
+    }
+    // Code stays code, however a program measures the tab before it in a quote or a list.
+    expect(markdownWithHtmlAsText("> \t- <b>")).toBe(">     - <b>");
+    expect(markdownWithHtmlAsText("Words\n\n    <b>\n")).toBe("Words\n\n    <b>\n");
+    // A definition keeps the address it gives, in its own `<…>` too.
+    const kept = '[r]: <https://example.org/a b> "Words"\n\n[See][r]';
+    expect(markdownWithHtmlAsText(kept)).toBe(kept);
+  });
+
   it("reads a long table in time that grows with it, not with its square", () => {
     const rows = (count: number) => `| a | b |\n| - | - |\n${"| `x\\|` | <b>y</b> |\n".repeat(count)}`;
     const time = (text: string) => {
