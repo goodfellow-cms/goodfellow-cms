@@ -27,7 +27,7 @@ export function SignUpForm() {
         method: "POST",
         headers: { "content-type": "application/json" },
         // Where to go once the password is chosen: the page they came from (lib/sign-up.ts keeps it on this site).
-        body: JSON.stringify({ name: String(form.get("name")), email, next: nextPath() }),
+        body: JSON.stringify({ email, next: nextPath() }),
       });
       if (response.ok) return setSentTo(email);
       const { error } = (await response.json().catch(() => ({}))) as { error?: string };
@@ -60,10 +60,6 @@ export function SignUpForm() {
 
   return (
     <form onSubmit={signUp} className="grid gap-4">
-      <label className={labelClass}>
-        Your name
-        <input name="name" autoComplete="name" required maxLength={100} className={fieldClass} />
-      </label>
       <label className={labelClass}>
         Email address
         <input name="email" type="email" autoComplete="email" required className={fieldClass} />

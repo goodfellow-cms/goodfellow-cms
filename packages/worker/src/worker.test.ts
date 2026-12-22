@@ -325,6 +325,11 @@ describe("signing in", () => {
     // Another address isn't limited by the first's requests, and nor are requests that ask GitHub nothing.
     expect((await check("203.0.113.2")).status).toBe(200);
     expect((await call("/health")).status).toBe(200);
+    // One connection's IPv6 addresses count as one, since it can take a new one for every request.
+    expect((await check("2001:db8:1:2::1")).status).toBe(200);
+    expect((await check("2001:db8:1:2::2")).status).toBe(200);
+    expect((await check("2001:db8:1:2:ffff::3")).status).toBe(429);
+    asked.splice(-3);
     // Counted under the worker's own address too, since an account's workers can share the limiter's namespace.
     const host = new URL(WORKER).host;
     expect(asked).toEqual([1, 1, 1, 1, 1, 2].map((last) => `${host} 203.0.113.${last}`));

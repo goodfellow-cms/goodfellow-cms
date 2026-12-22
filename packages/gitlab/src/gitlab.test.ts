@@ -1020,6 +1020,38 @@ describe("updates", () => {
     expect(await updates.setup()).toBe("needs-setup");
   });
 
+  it("makes no key where people who can't change the main branch could reach it from another", async () => {
+    const { fake, updates } = await site(KEYED);
+    const refused = async (names: string) => {
+      await expect(updates.enable?.()).rejects.toMatchObject({
+        problem: "exposed",
+        message: expect.stringContaining(`: ${names}.`),
+      });
+      expect(fake.updateSettings.deployKeys).toHaveLength(0);
+      expect(fake.updateSettings.variables.size).toBe(0);
+    };
+    fake.protectedBranches.set("release", { push: 30, merge: 40, forcePush: false });
+    fake.protectedBranches.set("team-*", { push: 40, merge: 30, forcePush: false });
+    fake.protectedTags.set("v1", 30);
+    await refused("release, team-*, and v1");
+    for (const name of ["a", "b", "c", "d"])
+      fake.protectedBranches.set(name, { push: 30, merge: 30, forcePush: false });
+    await refused("release, team-*, a, b, c, and 2 more");
+    for (const name of ["release", "team-*", "a", "b", "c", "d"]) fake.protectedBranches.delete(name);
+    await refused("v1");
+    // Ones only Maintainers change, or nobody does, let no one else reach it.
+    fake.protectedTags.set("v1", 40);
+    fake.protectedBranches.set("frozen", { push: 0, merge: 0, forcePush: false });
+    await updates.enable?.();
+    expect(fake.updateSettings.deployKeys).toHaveLength(1);
+    // Where Developers may change the main branch itself, others they can change give them nothing more.
+    fake.protectedBranches.set("release", { push: 30, merge: 30, forcePush: false });
+    const main = fake.protectedBranches.get("main");
+    if (main) fake.protectedBranches.set("main", { ...main, push: 30 });
+    await updates.enable?.();
+    expect(fake.updateSettings.deployKeys).toHaveLength(1);
+  });
+
   it("keeps the publishing key where letting editors publish changes the main branch's protection", async () => {
     const fake = fakeGitLab({
       project: "parish/site",
@@ -1101,7 +1133,7 @@ describe("updates", () => {
     const many = await site(KEYED);
     many.fake.protectedBranches.delete("main");
     for (let i = 0; i < 150; i++)
-      many.fake.protectedBranches.set(`release-${i}`, { push: 30, merge: 30, forcePush: false });
+      many.fake.protectedBranches.set(`release-${i}`, { push: 40, merge: 40, forcePush: false });
     // On the second page of GitLab's list.
     many.fake.protectedBranches.set("*", { push: 40, merge: 40, forcePush: false });
     await many.updates.enable?.();

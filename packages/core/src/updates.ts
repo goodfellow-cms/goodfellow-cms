@@ -758,7 +758,9 @@ export type UpdatesProblem =
   /** The site's build setup has no update job. */
   | "missing"
   /** The host didn't let the key the update job publishes with publish to the main branch. */
-  | "publishing";
+  | "publishing"
+  /** People who can't change the main branch could reach the key from another protected branch or tag. */
+  | "exposed";
 
 export class UpdatesError extends Error {
   override name = "UpdatesError";

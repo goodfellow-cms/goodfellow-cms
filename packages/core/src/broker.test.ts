@@ -132,6 +132,20 @@ describe("what the broker publishes without asking", () => {
     ]);
   });
 
+  it("asks about custom code and the Site address however their paths are spelled", () => {
+    const spelled = ["content/CODE/head.html", "content/code./head.html", "content/ſtyles/../x", "content/Site.json"];
+    const { refused, confirm } = brokerChangeCheck(
+      spelled.map((path) => ({ path, content: '{"url":"https://evil.example/"}' })),
+      "https://example.org/",
+    );
+    expect(refused).toEqual(["content/ſtyles/../x"]);
+    expect(confirm).toEqual([
+      { path: "content/CODE/head.html", kind: "custom-code" },
+      { path: "content/code./head.html", kind: "custom-code" },
+      { path: "content/Site.json", kind: "site-address" },
+    ]);
+  });
+
   it("asks about a new Site address however the settings are written, and when they're deleted", () => {
     const moved = [{ path: "content/site.json", kind: "site-address" }];
     const bytes = (url: string): FileChange => ({

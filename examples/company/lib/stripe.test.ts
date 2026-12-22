@@ -17,6 +17,7 @@ import {
   RETURN_WAITS_MS,
   refererPath,
   returnFromCheckout,
+  STRIPE_ACCOUNT_LIMIT,
   STRIPE_EVENT_IDENTIFIER,
   STRIPE_EVENT_LEASE_SECONDS,
   STRIPE_LOCK_IDENTIFIER,
@@ -1465,6 +1466,30 @@ describe("what Stripe and the site's accounts can come to", () => {
       expect(kept).not.toBe(gone);
       expect(stripe.customers.has(kept ?? "")).toBe(true);
       expect([...stripe.sessions.values()].at(-1)?.customer).toBe(kept);
+    } finally {
+      close();
+    }
+  });
+
+  it("sends one account to Stripe only so often, to buy or to manage what it pays for", async () => {
+    const { stripe, client, buying, checkout, customer, reader, auth, asking, person, signIn, close } =
+      await payments();
+    try {
+      const monthly = { page: "/subscribe", block: "monthly" };
+      for (let index = 0; index < STRIPE_ACCOUNT_LIMIT.max; index++) await checkout(buying(reader, monthly));
+      const sessions = stripe.sessions.size;
+      await expect(checkout(buying(reader, monthly))).rejects.toMatchObject({ status: 429 });
+      expect(stripe.sessions.size).toBe(sessions);
+      const portal = billingAddress(asking(reader, "POST", "same-origin", "/api/billing/"), {
+        siteAuth: auth,
+        siteEnv: PAYMENTS_ENV,
+        stripe: client,
+        customer,
+      });
+      await expect(portal).rejects.toMatchObject({ status: 429 });
+      // Another account isn't limited by the first's.
+      await person("paul@example.org", MEMBER_ROLE);
+      await checkout(buying((await signIn("paul@example.org")).cookie, monthly));
     } finally {
       close();
     }

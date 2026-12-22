@@ -55,6 +55,11 @@ interface ProtectedBranch {
   merge_access_levels?: Array<{ id?: number; access_level: number | null }>;
 }
 
+interface ProtectedTag {
+  name?: string;
+  create_access_levels?: Array<{ access_level: number | null }>;
+}
+
 /**
  * How the site's pipeline publishes updates, read without its comments, so a commented-out job counts for
  * nothing: with the publish job's deploy key (`keyed`), with the job token (`job-token`, from before), or not.
@@ -85,26 +90,69 @@ function levelsCovering(protections: readonly ProtectedBranch[], branch: string)
   return { push: lowest("push_access_levels"), merge: lowest("merge_access_levels") };
 }
 
-/** How many pages of the project's protected branches are read, at most, before giving up. */
+/** How many pages of the project's protected branches, or tags, are read, at most, before giving up. */
 const PROTECTION_PAGES = 20;
 
 /**
- * Every protected branch of the project, page by page, since a wildcard covering the main branch may be on any of
- * them: where there are more than can be read, nothing is protected anew, rather than for Developers.
+ * Every protected branch of the project, or tag, page by page, since a wildcard covering the main branch may be on any
+ * of them: where there are more than can be read, nothing is protected anew, rather than for Developers.
  */
-async function everyProtection(api: ApiOptions, base: string): Promise<ProtectedBranch[]> {
-  const all: ProtectedBranch[] = [];
+async function everyProtection<T>(api: ApiOptions, base: string, kind: "branches" | "tags"): Promise<T[]> {
+  const all: T[] = [];
   for (let page = 1; page <= PROTECTION_PAGES; page++) {
-    const found = await gitlabJson<ProtectedBranch[]>(
-      api,
-      `${base}/protected_branches?per_page=100&page=${page}`,
-    ).catch(notAllowed);
+    const found = await gitlabJson<T[]>(api, `${base}/protected_${kind}?per_page=100&page=${page}`).catch(notAllowed);
     all.push(...found);
     if (found.length < 100) return all;
   }
   throw new UpdatesError(
     "publishing",
-    "The project protects too many branches to tell how its main branch is protected. Protect the main branch in GitLab's settings, then try again.",
+    `The project protects too many ${kind} to tell who could reach the publishing key. Remove the protections it doesn't need in GitLab's settings, then try again.`,
+  );
+}
+
+/** GitLab's Maintainer role, which can read a project's variables, so nothing is kept from it. */
+const MAINTAINER = 40;
+
+/** The lowest role any of the levels lets through, Maintainers where none does ("No one", or a deploy key alone). */
+function lowestRole(levels: ReadonlyArray<{ access_level: number | null }>): number {
+  const roles = levels.map((level) => level.access_level ?? 0).filter((level) => level > 0);
+  return Math.min(MAINTAINER, ...roles);
+}
+
+/** Names as English lists them, five at most: `a`, `a and b`, `a, b, and c`, or `a, b, c, d, e, and 2 more`. */
+function named(names: readonly string[]): string {
+  const shown = names.length > 6 ? [...names.slice(0, 5), `${names.length - 5} more`] : [...names];
+  const last = shown.pop() ?? "";
+  if (shown.length === 0) return last;
+  return `${shown.join(", ")}${shown.length > 1 ? "," : ""} and ${last}`;
+}
+
+/**
+ * Refuses to go on where someone who can't change the main branch can change another protected branch, or make a
+ * protected tag: GitLab gives a protected variable to any job there that names its environment, whatever the job, so
+ * they could take the publishing key and publish to the main branch with it.
+ */
+async function refuseWeakerProtections(
+  api: ApiOptions,
+  base: string,
+  branch: string,
+  branches: readonly ProtectedBranch[],
+): Promise<void> {
+  const changing = (protection: ProtectedBranch) =>
+    lowestRole([...(protection.push_access_levels ?? []), ...(protection.merge_access_levels ?? [])]);
+  const covering = branches.filter((protection) => protects(protection.name, branch));
+  // A main branch nothing protects yet is about to be protected for Developers, the lowest role that pushes anywhere.
+  if (covering.length === 0) return;
+  const main = Math.min(...covering.map(changing));
+  const tags = await everyProtection<ProtectedTag>(api, base, "tags");
+  const weaker = [
+    ...branches.filter((protection) => !covering.includes(protection) && changing(protection) < main),
+    ...tags.filter((tag) => lowestRole(tag.create_access_levels ?? []) < main),
+  ].map((protection) => protection.name ?? "");
+  if (weaker.length === 0) return;
+  throw new UpdatesError(
+    "exposed",
+    `People who can't change ${branch} can change these protected branches or tags, whose jobs could read the publishing key: ${named(weaker)}.`,
   );
 }
 
@@ -161,11 +209,15 @@ async function publishingKeys(api: ApiOptions, base: string): Promise<ProjectDep
  * protected variables need, and gives its private half to the publish job's
  * environment alone. Keys added before are removed once the new one works,
  * since their private halves can't be read back, and job tokens can no
- * longer push, as only the publish job publishes. The setup page makes it for
+ * longer push, as only the publish job publishes. Nothing is made where another
+ * protected branch or tag would let more people reach the key than may change
+ * the main branch (`refuseWeakerProtections()`). The setup page makes it for
  * a site it creates, and the Updates screen when updates are turned on.
  */
 export async function addPublishingKey(api: ApiOptions, project: string, branch: string): Promise<void> {
   const base = `/projects/${encodeURIComponent(project)}`;
+  const protections = await everyProtection<ProtectedBranch>(api, base, "branches");
+  await refuseWeakerProtections(api, base, branch, protections);
   const before = await publishingKeys(api, base).catch(notAllowed);
   const made = await newDeployKey(DEPLOY_KEY_TITLE);
   const added = await gitlabJson<ProjectDeployKey>(api, `${base}/deploy_keys`, {
@@ -178,7 +230,7 @@ export async function addPublishingKey(api: ApiOptions, project: string, branch:
     if (!protection.ok) {
       // As the wildcard protections covering it allow, or for Developers where none does, as protected variables
       // need the branch protected.
-      const levels = levelsCovering(await everyProtection(api, base), branch);
+      const levels = levelsCovering(protections, branch);
       await gitlabRequest(api, `${base}/protected_branches`, {
         method: "POST",
         body: {

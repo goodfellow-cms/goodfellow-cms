@@ -7,6 +7,7 @@ import {
   editorAsking,
   isMemberRole,
   lockLinks,
+  MAX_NAME_LENGTH,
   RESET_IDENTIFIER,
   renewLinks,
   retireResetLinks,
@@ -169,9 +170,9 @@ export function invitationFrom(body: unknown): Invitation {
 /**
  * A new single-use link that lets someone who hasn't joined choose a password, as Better Auth's password reset reads
  * it, at the site's own address, never the request's, which a visitor could choose, lasting `hours`: an invitation's,
- * or a reader's who signed up (lib/sign-up.ts), whose link says the page to go on to, and with `name`, the name the
- * account takes with it, sent only while the account is still a reader's (`readerOnly`). Their earlier links stop
- * working, so one that went astray can't be used later.
+ * whose `name` and `role` the account takes with it, or a reader's who signed up (lib/sign-up.ts), whose link says the
+ * page to go on to, sent only while the account is still a reader's (`readerOnly`). Their earlier links stop working,
+ * so one that went astray can't be used later.
  */
 export async function passwordLink(
   siteAuth: SiteAuth,
@@ -475,7 +476,9 @@ export function problemResponse(error: unknown): Response {
 
 /**
  * Accepts an invitation: sets the password the person chose with the invitation's link, which then stops working, as
- * do their other links (`onPasswordReset` in lib/auth.ts), and marks their address as theirs, since the link reached it. Answers the same for any link that doesn't work.
+ * do their other links (`onPasswordReset` in lib/auth.ts), and marks their address as theirs, since the link reached
+ * it. A reader who signed up gives their name with it, since whoever typed their address on the sign-up page may have
+ * been someone else (lib/sign-up.ts). Answers the same for any link that doesn't work.
  */
 export async function acceptInvitation(siteAuth: SiteAuth, request: Request, body: unknown): Promise<void> {
   if (!fromThisSite(request)) throw new EditorsError(403, "Accept the invitation from the site's own pages.");
@@ -490,6 +493,18 @@ export async function acceptInvitation(siteAuth: SiteAuth, request: Request, bod
   const context = await siteAuth.$context;
   const verification = await context.internalAdapter.findVerificationValue(`${RESET_IDENTIFIER}${token}`);
   if (!verification || verification.expiresAt < new Date()) throw expired;
+  const userId = verification.value;
+  const account = (await context.internalAdapter.findUserById(userId)) as {
+    emailVerified?: boolean;
+    role?: string | null;
+  } | null;
+  const naming = account !== null && !account.emailVerified && isMemberRole(account.role);
+  const sent = typeof given.name === "string" ? given.name : "";
+  const name = sent.trim();
+  // The name's length counts as it's sent, spaces and all.
+  if (naming && (name === "" || sent.length > MAX_NAME_LENGTH)) {
+    throw new EditorsError(400, `Give your name, in ${MAX_NAME_LENGTH} characters at most.`);
+  }
   try {
     await siteAuth.api.resetPassword({ body: { token, newPassword: password } });
   } catch (error) {
@@ -504,5 +519,13 @@ export async function acceptInvitation(siteAuth: SiteAuth, request: Request, bod
     if (status === 409) throw new EditorsError(409, "Your password is being set at the moment. Try again in a moment.");
     throw error;
   }
-  // Marking them joined, and retiring their other links, happened as the password was set (`onPasswordReset`).
+  // Marking them joined, and retiring their other links, happened as the password was set (`onPasswordReset`), so no
+  // invitation can take the account over by now, and the name is the reader's own to give.
+  if (!naming) return;
+  try {
+    await context.internalAdapter.updateUser(userId, { name });
+  } catch (error) {
+    // The password is set and the link is used, so signing in is what's next; the account goes by its address.
+    console.error(`A reader's name wasn't saved: ${error instanceof Error ? error.name : "error"}.`);
+  }
 }

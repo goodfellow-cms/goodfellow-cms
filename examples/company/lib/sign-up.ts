@@ -5,7 +5,6 @@
 import { generateRandomString } from "better-auth/crypto";
 import {
   isMemberRole,
-  MAX_NAME_LENGTH,
   MEMBER_ROLE,
   releaseEmailSlot,
   SIGN_UP_FROM_IDENTIFIER,
@@ -34,37 +33,28 @@ export class SignUpError extends Error {
   }
 }
 
-/** What someone signing up gives: their name, their address, and the page to go on to once they've chosen a password. */
+/** What someone signing up gives: their address, and the page to go on to once they've chosen a password. */
 export interface SignUp {
-  name: string;
   email: string;
   next: string;
 }
 
-/**
- * The sign-up as asked, checked, since anyone can send anything: an address, and a name of `MAX_NAME_LENGTH` at most
- * as it's sent, spaces and all, which is stored without the spaces around it.
- */
+/** The sign-up as asked, checked, since anyone can send anything. */
 export function signUpFrom(body: unknown): SignUp {
   const given = (body ?? {}) as Record<string, unknown>;
   const email = typeof given.email === "string" ? given.email.trim().toLowerCase() : "";
-  const sent = typeof given.name === "string" ? given.name : "";
-  const name = sent.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     throw new SignUpError(400, "Give your email address.");
   }
-  if (name === "" || sent.length > MAX_NAME_LENGTH) {
-    throw new SignUpError(400, `Give your name, in ${MAX_NAME_LENGTH} characters at most.`);
-  }
-  return { name, email, next: sitePath(typeof given.next === "string" ? given.next : undefined) };
+  return { email, next: sitePath(typeof given.next === "string" ? given.next : undefined) };
 }
 
 /**
  * Sends the address a link to choose a password: for a new reader's account, which this makes, or one a reader made
- * before and never chose a password for, which takes the name typed with the link it's sent, since anyone can sign up
- * with any address and the account's name should be its owner's, not whoever asked first. An address that already has an account with
- * a password, or an editor's, is sent nothing. Each account is sent at most `VERIFY_ACCOUNT_LIMIT`'s emails, however
- * many ask.
+ * before and never chose a password for. Anyone can sign up with any address, so the account's name is asked for with
+ * its password (`acceptInvitation()`), from whoever the link reached, and until then it's the address. An address that
+ * already has an account with a password, or an editor's, is sent nothing. Each account is sent at most
+ * `VERIFY_ACCOUNT_LIMIT`'s emails, however many ask.
  */
 async function sendLink(siteAuth: SiteAuth, siteEnv: SiteEnv, signUp: SignUp): Promise<void> {
   const context = await siteAuth.$context;
@@ -75,7 +65,7 @@ async function sendLink(siteAuth: SiteAuth, siteEnv: SiteEnv, signUp: SignUp): P
   if (!user) {
     try {
       user = (await internalAdapter.createUser(
-        { email: signUp.email, name: signUp.name, emailVerified: false, role: MEMBER_ROLE },
+        { email: signUp.email, name: signUp.email, emailVerified: false, role: MEMBER_ROLE },
         { method: "email-password" },
       )) as Account;
       await internalAdapter.linkAccount({
@@ -93,13 +83,9 @@ async function sendLink(siteAuth: SiteAuth, siteEnv: SiteEnv, signUp: SignUp): P
   if (!slot) return;
   let link: string;
   try {
-    // The name goes with the link: an account takes the name of the sign-up whose link is the one that works, and a
-    // sign-up past the account's share, which sends nothing, changes nothing. A new account's too, since another
-    // sign-up may have sent its link, and its name, since this one made it.
     link = await passwordLink(siteAuth, siteEnv, user.id, {
       hours: VERIFY_HOURS,
       next: signUp.next,
-      name: signUp.name,
       readerOnly: true,
     });
   } catch {

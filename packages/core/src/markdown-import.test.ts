@@ -297,6 +297,7 @@ describe("reading imported Markdown", () => {
     const checks: Array<[(count: number) => void, number]> = [
       [(count) => rewriteMarkdown("[".repeat(count), same, same), 2_000],
       [(count) => rewriteMarkdown("[a\n".repeat(count), same, same), 1_000],
+      [(count) => rewriteMarkdown("[a](".repeat(count), same, same), 1_000],
       [(count) => rewriteMarkdown(`[a](${" ".repeat(count)}x`, same, same), 20_000],
       [(count) => rewriteMarkdown(`[a](x${" ".repeat(count)}"t`, same, same), 20_000],
       [(count) => hasTemplateCode("{{<".repeat(count)), 10_000],
@@ -309,6 +310,18 @@ describe("reading imported Markdown", () => {
     // memory there shows.
     expect(timed(() => rewriteMarkdown("[".repeat(200_000), same, same))).toBeLessThan(10_000);
     expect(timed(() => rewriteMarkdown("[a\n".repeat(100_000), same, same))).toBeLessThan(10_000);
+    expect(timed(() => rewriteMarkdown("[a](".repeat(100_000), same, same))).toBeLessThan(10_000);
+  });
+
+  it("reads long addresses, and ones with brackets", () => {
+    const seen: string[] = [];
+    const note = (address: string) => {
+      seen.push(address);
+      return "/to";
+    };
+    const long = `data:image/png;base64,${"A".repeat(50_000)}`;
+    expect(rewriteMarkdown(`![a](${long}) [b](/x[1][2])`, note, note)).toBe("![a](/to) [b](/to)");
+    expect(seen).toEqual([long, "/x[1][2]"]);
   });
 
   it("finds template code, HTML and a title heading as before", () => {

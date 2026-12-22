@@ -29,8 +29,9 @@ and [architecture/nextjs.md](nextjs.md).
   browser's pages can name it, `isMemberRole()` counting an account with none) and a `passwordLink()` (lib/editors.ts)
   to choose one, carrying the page to go on to (`sitePath()`, `lib/site-path.ts`, which the sign-in page's `nextPath()`
   uses too), so nobody signs in with an address until a password has been chosen from a link sent to it; signing up
-  again before then sends a new link and takes the name just typed, so a stranger who asked first doesn't choose the
-  owner's (and reset emails greet nobody by name), an invitation takes such an account over (its name and role changed
+  again before then sends a new link, the account goes by its address until its name is given with the password
+  (`acceptInvitation()`), so a stranger who signs up with someone's address never names their account (and reset emails
+  greet nobody by name), an invitation takes such an account over (its name and role changed
   under the account's link lock, in `passwordLink()`, so never while its own link is being used), and an address with a
   password, or an editor's, is sent nothing, with the same answer; `SIGN_UP_LIMIT` a network address
   (`SIGN_UP_FROM_IDENTIFIER` slots) and `VERIFY_ACCOUNT_LIMIT` an account (`VERIFY_SENT_IDENTIFIER` slots, given back
@@ -138,7 +139,8 @@ and [architecture/nextjs.md](nextjs.md).
   only to one of the site's paths, `refererPath()` through `sitePath()`); each account pays as one Stripe customer, made
   before its first Checkout (`accountCustomer()`, with an idempotency key for the account, so Checkouts started at once
   share it, and kept in `user.stripeCustomerId` by the first to write it, which each reads back, `customerOf()`), which
-  `billingAddress()` opens Stripe's customer portal for, whether or not anything it paid for still holds.
+  `billingAddress()` opens Stripe's customer portal for, whether or not anything it paid for still holds; an account
+  goes to either of Stripe's pages `STRIPE_ACCOUNT_LIMIT` times at most (`STRIPE_ASKED_IDENTIFIER` slots).
 - **Prices:** owners see every Buy button on the site as visitors see it (`buttonsOn()`, a language's header and footer
   once with the main language's, unless a synced block in them has a version of its own in that language) with what
   Stripe says of its price (`checkPrices()`, a `PriceCheck`, `PRICE_CHECKS_AT_ONCE` prices at a time, worded by

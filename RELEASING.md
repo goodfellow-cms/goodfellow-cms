@@ -58,19 +58,17 @@ The docs site changes only with a release. To publish a fix to the docs sooner, 
 ## Setting up (once)
 
 1. **npm:** create the free organization `goodfellow-cms` at <https://www.npmjs.com/org/create>, so the `@goodfellow-cms` packages can be published. `goodfellow` and `create-goodfellow` aren't in the organization, but whoever publishes them first owns them.
-2. **How the Release workflow signs in to npm.** Either:
-   - **A token:** on npmjs.com, create a granular access token with read and write access to all packages and to the `goodfellow-cms` organization, allowed to publish without two-factor codes. Add it to the repository as the secret `NPM_TOKEN` (Settings → Secrets and variables → Actions). It works from the first release, but it's a long-lived secret that has to be renewed when it expires.
-   - **Trusted publishing**, with no secret: npm sets it up in each package's settings, so each package has to exist first. Make the first release from your computer (merge the version pull request as usual: the workflow will fail at publishing, then run `pnpm release:publish`). Then, shortly before the next release, give each of the 12 packages a trusted publisher that may only stage versions, with npm 11.15 or later:
+2. **How the Release workflow signs in to npm.** By trusted publishing, with no secret: npm sets it up in each package's settings, so each package has to exist first. Make the first release from your computer (merge the version pull request as usual: the workflow will fail at publishing, then run `pnpm release:publish`). Then, shortly before the next release, give each of the 12 packages a trusted publisher that may only stage versions, with npm 11.15 or later:
 
-     ```sh
-     for pkg in @goodfellow-cms/admin @goodfellow-cms/ai @goodfellow-cms/bitbucket @goodfellow-cms/blocks @goodfellow-cms/core \
-       @goodfellow-cms/github @goodfellow-cms/gitlab @goodfellow-cms/mcp @goodfellow-cms/next \
-       @goodfellow-cms/react @goodfellow-cms/registry goodfellow create-goodfellow; do
-       npm trust github "$pkg" --file release.yml --repo goodfellow-cms/goodfellow-cms --allow-stage-publish --yes
-     done
-     ```
+   ```sh
+   for pkg in @goodfellow-cms/admin @goodfellow-cms/ai @goodfellow-cms/bitbucket @goodfellow-cms/blocks @goodfellow-cms/core \
+     @goodfellow-cms/github @goodfellow-cms/gitlab @goodfellow-cms/mcp @goodfellow-cms/next \
+     @goodfellow-cms/react @goodfellow-cms/registry goodfellow create-goodfellow; do
+     npm trust github "$pkg" --file release.yml --repo goodfellow-cms/goodfellow-cms --allow-stage-publish --yes
+   done
+   ```
 
-     `--allow-stage-publish` without `--allow-publish` means npm refuses `npm publish` from the workflow, so nothing reaches npm without a maintainer's approval. A package has only one trusted publisher: to replace one, such as one added for the repository's earlier owner, `chartung17` (npm matches the owner exactly), find its id with `npm trust list <package>` and remove it with `npm trust revoke --id <id> <package>` first. npm drops a trusted publisher that hasn't published within 2 days of being added. Once it works, npm recommends "Require two-factor authentication and disallow tokens" under each package's Settings → Publishing access.
+   `--allow-stage-publish` without `--allow-publish` means npm refuses `npm publish` from the workflow, so nothing reaches npm without a maintainer's approval. A package has only one trusted publisher: to replace one, such as one added for the repository's earlier owner, `chartung17` (npm matches the owner exactly), find its id with `npm trust list <package>` and remove it with `npm trust revoke --id <id> <package>` first. npm drops a trusted publisher that hasn't published within 2 days of being added. Once it works, npm recommends "Require two-factor authentication and disallow tokens" under each package's Settings → Publishing access.
 3. **Make the repository public** (Settings → General → Danger Zone). npm's provenance needs it to be.
 4. **The docs site** is at <https://goodfellowcms.com/>, on Cloudflare Pages, which `docs.yml` uploads it to:
    1. In Cloudflare's dashboard, under **Workers & Pages → Create → Pages → Use direct upload**, make a project named `goodfellowcms` (another name goes in the repository's **Actions variable** `DOCS_PAGES_PROJECT`). Under the project's **Custom domains**, add `goodfellowcms.com`, and `www.goodfellowcms.com` if you want it, with a redirect rule sending it to `goodfellowcms.com`.

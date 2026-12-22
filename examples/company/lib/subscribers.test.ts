@@ -37,12 +37,12 @@ function signingUp(body: unknown, ip = "192.0.2.1") {
 }
 
 /** Chooses a password with a link's token, as the password page does. */
-function choose(siteAuth: Parameters<typeof acceptInvitation>[0], token: string, password = PASSWORD) {
+function choose(siteAuth: Parameters<typeof acceptInvitation>[0], token: string, password = PASSWORD, name = "Rita") {
   const request = new Request(`${SITE}/api/accept-invite/`, {
     method: "POST",
     headers: { "sec-fetch-site": "same-origin" },
   });
-  return acceptInvitation(siteAuth, request, { token, password });
+  return acceptInvitation(siteAuth, request, { token, password, name });
 }
 
 /** The subscriptions given someone by hand, as the database holds them. */
@@ -78,14 +78,15 @@ describe("signing up", () => {
       await signUp(
         auth,
         SITE_ENV,
-        signingUp({ name: "  Visit https://other.example now  ", email: " Rita@Example.org ", next: "/handbook/" }),
+        signingUp({ name: "Visit https://other.example now", email: " Rita@Example.org ", next: "/handbook/" }),
       );
       await vi.waitFor(() => expect(sent).toHaveLength(1), SENT);
       const found = await context.internalAdapter.findUserByEmail("rita@example.org");
       expect(found?.user).toMatchObject({
         role: MEMBER_ROLE,
         emailVerified: false,
-        name: "Visit https://other.example now",
+        // Anyone can sign up with anyone's address, so nothing they typed names the account.
+        name: "rita@example.org",
       });
       expect(sent[0]).toMatchObject({ to: "rita@example.org", subject: "Choose your password for localhost:4321" });
       // Anyone can sign up with anyone's address, so the email says nothing they typed.
@@ -95,8 +96,17 @@ describe("signing up", () => {
       expect(link.searchParams.get("next")).toBe("/handbook/");
       // Nobody signs in before a password is chosen from the link, which confirms the address.
       expect((await signIn("rita@example.org")).response.ok).toBe(false);
-      await choose(auth, link.searchParams.get("token") ?? "");
-      expect((await context.internalAdapter.findUserByEmail("rita@example.org"))?.user.emailVerified).toBe(true);
+      const token = link.searchParams.get("token") ?? "";
+      // The name is asked for with the password, and one that won't do leaves the link working. Its length counts as
+      // it's sent, so spaces can't make a long one fit.
+      for (const name of ["", "   ", "R".repeat(MAX_NAME_LENGTH + 1), `a${" ".repeat(MAX_NAME_LENGTH)}`]) {
+        await expect(choose(auth, token, PASSWORD, name)).rejects.toMatchObject({ status: 400 });
+      }
+      await choose(auth, token, PASSWORD, "  Rita Reader ");
+      expect((await context.internalAdapter.findUserByEmail("rita@example.org"))?.user).toMatchObject({
+        emailVerified: true,
+        name: "Rita Reader",
+      });
       const { response, cookie } = await signIn("rita@example.org");
       expect(response.status).toBe(200);
       // A reader's account can't edit the site.
@@ -116,14 +126,14 @@ describe("signing up", () => {
       await vi.waitFor(() => expect(sent).toHaveLength(1), SENT);
       expect((await signIn("rita@example.org", "anything the stranger might try")).response.ok).toBe(false);
       // Rita, whose first link ran out, signs up again herself, and gets a new one, which is the one that works.
-      await signUp(auth, SITE_ENV, signingUp({ name: "Rita", email: "rita@example.org" }, "198.51.100.7"));
+      await signUp(auth, SITE_ENV, signingUp({ email: "rita@example.org" }, "198.51.100.7"));
       await vi.waitFor(() => expect(sent).toHaveLength(2), SENT);
       const first = linkIn(sent[0]?.text).searchParams.get("token") ?? "";
       const second = linkIn(sent[1]?.text).searchParams.get("token") ?? "";
       await expect(choose(auth, first)).rejects.toThrow(EditorsError);
       await choose(auth, second, "rita's very own password");
       expect((await signIn("rita@example.org", "rita's very own password")).response.status).toBe(200);
-      // Her account has the name she typed, not the stranger's, and a reset email greets nobody by name.
+      // Her account has the name she gave with her password, not the stranger's, and a reset email greets nobody by name.
       expect((await context.internalAdapter.findUserByEmail("rita@example.org"))?.user.name).toBe("Rita");
       await auth.handler(
         new Request(`${SITE}/api/auth/request-password-reset/`, {
@@ -147,44 +157,19 @@ describe("signing up", () => {
     }
   });
 
-  it("names a new account after the sign-up whose link works, though another's was sent first", async () => {
+  it("lets nobody who signs up with someone's address name their account, whichever link they use", async () => {
     const sent = fakeResend();
     const { auth, context, close } = await site();
     try {
-      // The first sign-up makes the account, then waits, just before it takes its share of emails…
-      let made = false;
-      let held = false;
-      let release = () => {};
-      const go = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const createUser = context.internalAdapter.createUser.bind(context.internalAdapter);
-      vi.spyOn(context.internalAdapter, "createUser").mockImplementation(async (...args) => {
-        const user = await createUser(...args);
-        made = true;
-        return user;
-      });
-      const deleteMany = context.adapter.deleteMany.bind(context.adapter);
-      vi.spyOn(context.adapter, "deleteMany").mockImplementation(async (...args) => {
-        if (made && !held) {
-          held = true;
-          await go;
-        }
-        return deleteMany(...args);
-      });
-      await signUp(auth, SITE_ENV, signingUp({ name: "Ann", email: "ann@example.org" }));
-      await vi.waitFor(() => expect(held).toBe(true), SENT);
-      // …while a second, with another name, is sent its link.
-      await signUp(auth, SITE_ENV, signingUp({ name: "Bea", email: "ann@example.org" }, "198.51.100.7"));
+      await signUp(auth, SITE_ENV, signingUp({ email: "ann@example.org" }));
       await vi.waitFor(() => expect(sent).toHaveLength(1), SENT);
-      release();
+      // A stranger signs up with her address after her, so it's their sign-up's link that works.
+      await signUp(auth, SITE_ENV, signingUp({ name: "Mallory", email: "ann@example.org" }, "198.51.100.7"));
       await vi.waitFor(() => expect(sent).toHaveLength(2), SENT);
-      // The first's link is the one that works, so the account has the first's name.
-      const second = linkIn(sent[0]?.text).searchParams.get("token") ?? "";
-      const first = linkIn(sent[1]?.text).searchParams.get("token") ?? "";
-      await expect(choose(auth, second)).rejects.toThrow(EditorsError);
-      await choose(auth, first);
-      expect((await context.internalAdapter.findUserByEmail("ann@example.org"))?.user.name).toBe("Ann");
+      const name = async () => (await context.internalAdapter.findUserByEmail("ann@example.org"))?.user.name;
+      expect(await name()).toBe("ann@example.org");
+      await choose(auth, linkIn(sent[1]?.text).searchParams.get("token") ?? "", PASSWORD, "Ann");
+      expect(await name()).toBe("Ann");
     } finally {
       close();
     }
@@ -198,7 +183,7 @@ describe("signing up", () => {
       await person("ivy@example.org", "editor", false);
       for (const email of ["eddie@example.org", "ivy@example.org", "nina@example.org"]) {
         await expect(
-          signUp(auth, SITE_ENV, signingUp({ name: "Eve", email }, `198.51.100.${email.length}`)),
+          signUp(auth, SITE_ENV, signingUp({ email }, `198.51.100.${email.length}`)),
         ).resolves.toBeUndefined();
       }
       await vi.waitFor(() => expect(sent).toHaveLength(1), SENT);
@@ -215,49 +200,44 @@ describe("signing up", () => {
     try {
       // From several addresses, so only the account's own limit holds.
       for (let index = 0; index < VERIFY_ACCOUNT_LIMIT.max + 2; index++) {
-        await signUp(auth, SITE_ENV, signingUp({ name: "Rita", email: "rita@example.org" }, `198.51.100.${index}`));
+        await signUp(auth, SITE_ENV, signingUp({ email: "rita@example.org" }, `198.51.100.${index}`));
         // One after another, as people asking at different times would.
         await vi.waitFor(() => expect(sent).toHaveLength(Math.min(index + 1, VERIFY_ACCOUNT_LIMIT.max)), SENT);
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
       expect(sent).toHaveLength(VERIFY_ACCOUNT_LIMIT.max);
-      // A sign-up past the account's share, which sends nothing, doesn't change its name either.
-      await signUp(auth, SITE_ENV, signingUp({ name: "Mallory", email: "rita@example.org" }, "198.51.100.99"));
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      expect((await context.internalAdapter.findUserByEmail("rita@example.org"))?.user.name).toBe("Rita");
       // A sign-up that made no link, as while another of the account's is being sent or used, uses none of its share.
-      await signUp(auth, SITE_ENV, signingUp({ name: "Paul", email: "paul@example.org" }, "192.0.2.50"));
+      await signUp(auth, SITE_ENV, signingUp({ email: "paul@example.org" }, "192.0.2.50"));
       await vi.waitFor(() => expect(sent).toHaveLength(VERIFY_ACCOUNT_LIMIT.max + 1), SENT);
       const paul = (await context.internalAdapter.findUserByEmail("paul@example.org"))?.user.id ?? "";
       const holder = await lockLinks(context.adapter, paul);
       await signUp(auth, SITE_ENV, signingUp({ name: "Mallory", email: "paul@example.org" }, "192.0.2.51"));
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(sent).toHaveLength(VERIFY_ACCOUNT_LIMIT.max + 1);
-      expect((await context.internalAdapter.findUserByEmail("paul@example.org"))?.user.name).toBe("Paul");
       await unlockLinks(context.adapter, paul, holder ?? "");
       for (let index = 1; index < VERIFY_ACCOUNT_LIMIT.max; index++) {
-        await signUp(auth, SITE_ENV, signingUp({ name: "Paul", email: "paul@example.org" }, `192.0.2.${60 + index}`));
+        await signUp(auth, SITE_ENV, signingUp({ email: "paul@example.org" }, `192.0.2.${60 + index}`));
         await vi.waitFor(() => expect(sent).toHaveLength(VERIFY_ACCOUNT_LIMIT.max + 1 + index), SENT);
       }
       // From one address, only so many sign-ups at all, whatever their addresses.
       const before = sent.length;
       for (let index = 0; index < SIGN_UP_LIMIT.max; index++) {
-        await signUp(auth, SITE_ENV, signingUp({ name: "N", email: `n${index}@example.org` }, "203.0.113.1"));
+        await signUp(auth, SITE_ENV, signingUp({ email: `n${index}@example.org` }, "203.0.113.1"));
       }
       // Their emails are sent after answering, and must be before the database closes.
       await vi.waitFor(() => expect(sent).toHaveLength(before + SIGN_UP_LIMIT.max), SENT);
-      const over = signUp(auth, SITE_ENV, signingUp({ name: "N", email: "over@example.org" }, "203.0.113.1"));
+      const over = signUp(auth, SITE_ENV, signingUp({ email: "over@example.org" }, "203.0.113.1"));
       await expect(over).rejects.toMatchObject({ status: 429 });
     } finally {
       close();
     }
   });
 
-  it("is refused where the site can't send email, from other sites, and for a name or address that won't do", async () => {
+  it("is refused where the site can't send email, from other sites, and for an address that won't do", async () => {
     const { EMAIL_PROVIDER: _, ...withoutEmail } = SITE_ENV;
     const { auth, context, close } = await site(withoutEmail);
     try {
-      const refused = signUp(auth, withoutEmail, signingUp({ name: "Rita", email: "rita@example.org" }));
+      const refused = signUp(auth, withoutEmail, signingUp({ email: "rita@example.org" }));
       await expect(refused).rejects.toMatchObject({ status: 503 });
       expect(await context.internalAdapter.findUserByEmail("rita@example.org")).toBeNull();
       const elsewhere = new Request(`${SITE}/api/sign-up/`, {
@@ -269,18 +249,11 @@ describe("signing up", () => {
     } finally {
       close();
     }
-    // The name's length counts as it's sent, so spaces can't make a long one fit.
-    expect(() => signUpFrom({ name: `a${" ".repeat(MAX_NAME_LENGTH)}`, email: "a@example.org" })).toThrow(SignUpError);
-    expect(() => signUpFrom({ name: "R".repeat(MAX_NAME_LENGTH + 1), email: "a@example.org" })).toThrow(SignUpError);
-    expect(() => signUpFrom({ name: "   ", email: "a@example.org" })).toThrow(SignUpError);
-    expect(() => signUpFrom({ name: "Rita", email: "not an address" })).toThrow(SignUpError);
-    expect(signUpFrom({ name: "R".repeat(MAX_NAME_LENGTH), email: "a@example.org", next: "//other.example/" })).toEqual(
-      {
-        name: "R".repeat(MAX_NAME_LENGTH),
-        email: "a@example.org",
-        next: "/",
-      },
-    );
+    expect(() => signUpFrom({ email: "not an address" })).toThrow(SignUpError);
+    expect(signUpFrom({ name: "Rita", email: "a@example.org", next: "//other.example/" })).toEqual({
+      email: "a@example.org",
+      next: "/",
+    });
   });
 
   it("lets an admin invite an address someone signed up with but never chose a password for", async () => {
@@ -363,7 +336,7 @@ describe("signing up", () => {
       const invitation = { email: "ivy@example.org", name: "Ivy", role: "editor" as const };
       await expect(inviteEditor(auth, SITE_ENV, asking(olive), invitation)).rejects.toMatchObject({ status: 409 });
       expect((await context.internalAdapter.findUserById(ivy.id)) as unknown).toMatchObject({
-        name: "Mallory",
+        name: "ivy@example.org",
         role: MEMBER_ROLE,
       });
       await unlockLinks(context.adapter, ivy.id, holder ?? "");

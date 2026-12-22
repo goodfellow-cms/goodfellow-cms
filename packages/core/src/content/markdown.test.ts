@@ -225,6 +225,29 @@ describe("markdownWithHtmlAsText", () => {
     );
   });
 
+  it("leaves no HTML that writing other HTML as text brought back", () => {
+    const image = "<img src=x onerror=1>";
+    const definition = `[r]: /x "${image}"`;
+    for (const markdown of [
+      `<script>1</script>\n${definition}`,
+      `> ${image}\n${definition}`,
+      `> ${image}\n\t- ${image}`,
+      `${image}\n[r]: /y\n"${image}"`,
+      `Words[^1]\n\n[^1]: ${image}`,
+      `[^1]: One\n\n[^1]: ${image}`,
+      `[r]: /x\n    - ${image}`,
+      `[a](<https://example.org> "- a\n  ${image}")`,
+    ]) {
+      expect(markdownWithHtmlAsText(markdown), markdown).not.toMatch(/<\/?[a-z]+[\s/>]/i);
+    }
+    // Code stays code, however a program measures the tab before it in a quote or a list.
+    expect(markdownWithHtmlAsText("> \t- <b>")).toBe(">     - <b>");
+    expect(markdownWithHtmlAsText("Words\n\n    <b>\n")).toBe("Words\n\n    <b>\n");
+    // A definition keeps the address it gives, in its own `<…>` too.
+    const kept = '[r]: <https://example.org/a b> "Words"\n\n[See][r]';
+    expect(markdownWithHtmlAsText(kept)).toBe(kept);
+  });
+
   it("reads a long table in time that grows with it, not with its square", () => {
     const rows = (count: number) => `| a | b |\n| - | - |\n${"| `x\\|` | <b>y</b> |\n".repeat(count)}`;
     const time = (text: string) => {

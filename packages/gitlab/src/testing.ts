@@ -170,6 +170,8 @@ export function fakeGitLab(options: FakeGitLabOptions) {
   const protectedBranches = new Map<string, { push: number; merge: number; forcePush: boolean; deployKeys?: number[] }>(
     [[repo.defaultBranch, { push: 40, merge: 40, forcePush: false }]],
   );
+  /** Protected tags and who may create them: none, as GitLab has it. */
+  const protectedTags = new Map<string, number>();
   /** Each change to a protected branch, in order: `DELETE main`, `POST main`, `PATCH main`. */
   const protectionChanges: string[] = [];
 
@@ -262,6 +264,11 @@ export function fakeGitLab(options: FakeGitLabOptions) {
       const page = Number(query.get("page") ?? 1);
       const all = [...protectedBranches].map(([name, branch]) => shownProtection(name, branch));
       return json(all.slice((page - 1) * size, page * size));
+    }
+    if (rest === "/protected_tags" && request.method === "GET") {
+      return json(
+        [...protectedTags].map(([name, create]) => ({ name, create_access_levels: [{ id: 1, access_level: create }] })),
+      );
     }
     const protection = rest.match(/^\/protected_branches\/([^/]+)$/);
     if (protection) {
@@ -612,6 +619,9 @@ export function fakeGitLab(options: FakeGitLabOptions) {
         ),
       ],
     });
+    if (rest === "/protected_branches" && request.method === "GET")
+      return json(project.protectedMain ? [levels()] : []);
+    if (rest === "/protected_tags" && request.method === "GET") return json([]);
     if (rest === "/protected_branches/main" && request.method === "GET") {
       return project.protectedMain ? json(levels()) : json({ message: "404 Not found" }, 404);
     }
@@ -1347,6 +1357,7 @@ export function fakeGitLab(options: FakeGitLabOptions) {
     members,
     invitations,
     protectedBranches,
+    protectedTags,
     protectionChanges,
     failBuild,
     cancelBuild,

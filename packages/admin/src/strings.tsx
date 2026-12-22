@@ -2304,6 +2304,8 @@ export const defaultStrings = {
   "updates.error.missing": "This site's build setup doesn't install updates, so there's nothing to run.",
   "updates.error.publishing":
     "GitLab didn't let Goodfellow publish updates to this site. One of the site's owners can let “Goodfellow publishing” publish to the live site in the project's settings on GitLab, then turn updates on again.",
+  "updates.error.exposed":
+    "Updates weren't turned on, because some people who can't publish to the live site could do it through another protected part of the project on GitLab. One of the site's owners can open the project's settings on GitLab and let only Maintainers change the ones named in the details, or stop protecting them, then turn updates on again.",
   "updates.error.save": "The change couldn't be saved. Try again in a moment.",
   "updates.error.other": "Something went wrong. Try again in a moment.",
   "editors.intro": "The people who can edit this site.",

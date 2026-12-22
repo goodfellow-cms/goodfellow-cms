@@ -52,6 +52,7 @@ import {
   type UserTokens,
   userTokens,
 } from "./github.js";
+import { countedAddress } from "./network-address.js";
 import { base64UrlEncode, challengeFor, createSealer, type Sealer } from "./seal.js";
 import { createSelfSetup } from "./self-setup.js";
 
@@ -1140,7 +1141,7 @@ export function createWorker(options: WorkerOptions = {}) {
       if (LIMITED_PATHS.has(path) && env.LOOKUPS) {
         // Cloudflare shares a limiter's counts between an account's workers that name the same namespace, so each
         // worker counts under its own address.
-        const key = `${url.host} ${request.headers.get("cf-connecting-ip") ?? "unknown"}`;
+        const key = `${url.host} ${countedAddress(request.headers.get("cf-connecting-ip"))}`;
         // A limiter that can't answer leaves signing in working.
         const { success } = await env.LOOKUPS.limit({ key }).catch(() => ({ success: true }));
         if (!success) {
