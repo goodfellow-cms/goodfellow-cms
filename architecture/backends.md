@@ -148,10 +148,10 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   Developers where it wasn't, the variable, removing older keys and turning job token pushes off; or, for a
   `.gitlab-ci.yml` without `PUBLISH_MARK`, from before, job token pushes; and a nightly schedule, throwing
   `UpdatesError` `publishing` where GitLab won't let the key push, and `exposed`, before making a key, where another
-  protected branch or tag lets in a lower role than the main branch does, or a person or group by name it doesn't name,
-  `refuseWeakerProtections()`), reads the last run (GitHub: the workflow's `update` and `publish-update` jobs and the
-  site's version before and after; GitLab: the result line in the prepare job's log, or the pages or `update` job's in
-  older pipelines) and starts it.
+  protected branch or tag lets in a lower role than the main branch does, or a person, group, or deploy key by name it
+  doesn't, `refuseWeakerProtections()`), reads the last run (GitHub: the workflow's `update` and `publish-update` jobs
+  and the site's version before and after; GitLab: the result line in the prepare job's log, or the pages or `update`
+  job's in older pipelines) and starts it.
   `letEditorsPublish()` keeps the key's place in the branch's protection. The Updates screen is `updates-screen.tsx`; it
   publishes `content/updates.json` (`parseUpdateSettings()` and `updateSettingsFile()`) with
   `updateSettingsFileChange()`, and offers to go back to the newest older release in `package.json`'s history.

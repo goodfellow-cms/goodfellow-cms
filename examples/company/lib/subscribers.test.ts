@@ -128,7 +128,10 @@ describe("signing up", () => {
       await vi.waitFor(() => expect(sent).toHaveLength(1), SENT);
       const { updateUser } = context.internalAdapter;
       context.internalAdapter.updateUser = () => Promise.reject(new Error("The database is away."));
-      await expect(choose(auth, token(), PASSWORD)).rejects.toThrow();
+      await expect(choose(auth, token(), PASSWORD)).rejects.toMatchObject({
+        status: 500,
+        message: expect.stringContaining("Wait a minute, then sign up again"),
+      });
       context.internalAdapter.updateUser = updateUser;
       expect(await user()).toMatchObject({ emailVerified: false, name: "rita@example.org" });
       // Once the failed try's hold on the account's links has run out, in 30 seconds.

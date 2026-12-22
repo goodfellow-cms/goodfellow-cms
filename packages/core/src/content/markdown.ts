@@ -362,19 +362,36 @@ function tableCells(row: string): string[] {
   return cells;
 }
 
+/** A `<` another program could read as the start of a tag, a comment, or the like: `<https:` can't be one. */
+const TAG_START = /<(?=[a-z][a-z0-9-]*(?:[\s/>]|$)|[!?])/gi;
+
+/** Text that isn't HTML as the site reads it, with what another program could read as a tag escaped. */
+const tagsAsText = (text: string) => text.replace(TAG_START, "&lt;");
+
 /**
- * Text that isn't HTML as the site reads it (a link's address and title, a definition), with what another program could
- * read as a tag escaped, but for an address in `<…>`: straight after `](`, or a definition's `]:`, with only its title
- * or the link's end after it, `<` is Markdown's own.
+ * A link's, a picture's, or a definition's address and title, with the tags in them as text. An address keeps leading
+ * where it does, so it's written with no `<` that could start a tag, rather than with an escape: `<my file.png>` as
+ * `my%20file.png`, and `/a<b/c` as `/a%3Cb/c`, which is how browsers ask for them.
  */
-const tagsAsText = (text: string) =>
-  text.replace(
-    /((?:\]\(|\[(?!\^)[^\]\n]{1,999}\]:)[ \t]{0,9}\n?[ \t]{0,9}<[^<>\n]{0,2000}>(?=[ \t]{0,9}(?:[\n)]|$)|[ \t]{1,9}["'(]))|<(?=[a-z][a-z0-9-]*(?:[\s/>]|$)|[!?])/gi,
-    (_, address: string | undefined) => address ?? "&lt;",
+const addressAsText = (text: string) =>
+  tagsAsText(
+    text.replace(
+      /((?:\]\(|\[(?!\^)[^\]\n]{1,999}\]:)\s{0,20})(<[^<>\n]*>|[^\s<]\S*)/,
+      (_, before: string, address: string) => {
+        const bare =
+          address.startsWith("<") && address.search(TAG_START) === 0
+            ? address
+                .slice(1, -1)
+                .replace(/\\.|[()]/g, (found) => (found.length > 1 ? found : `\\${found}`))
+                .replace(/\s/g, encodeURIComponent)
+            : address;
+        return before + bare.replace(TAG_START, "%3C");
+      },
+    ),
   );
 
 /** A reference link's definition with its tags as text: every `<` of a footnote, whose words some programs show. */
-const definitionAsText = (raw: string) => (/^\s*\[\^/.test(raw) ? raw.replace(/</g, "&lt;") : tagsAsText(raw));
+const definitionAsText = (raw: string) => (/^\s*\[\^/.test(raw) ? raw.replace(/</g, "&lt;") : addressAsText(raw));
 
 /** How many times Markdown is read again, at most, for HTML that only became HTML once other HTML was text. */
 const HTML_PASSES = 8;
@@ -406,9 +423,9 @@ function withHtmlAsText(markdown: string): string {
     let written = "";
     let cursor = 0;
     /** Writes what's left up to `to`, which is in no token's text: markers, addresses, and definitions given twice. */
-    const keep = (to: number) => {
+    const keep = (to: number, asText = tagsAsText) => {
       if (to <= cursor) return;
-      written += tagsAsText(source.slice(cursor, to));
+      written += asText(source.slice(cursor, to));
       cursor = to;
     };
     // Tokens don't say where they are, and inside a list or a quote their lines lose their indent and markers, so each
@@ -482,7 +499,7 @@ function withHtmlAsText(markdown: string): string {
           walk(("tokens" in token && token.tokens) || []);
           const last = lines.at(-1)?.trim() ?? "";
           const end = start < 0 ? -1 : source.indexOf(last, start);
-          if (end >= 0) keep(end + last.length);
+          if (end >= 0) keep(end + last.length, addressAsText);
         } else if (token.type === "list") walk((token as Tokens.List).items);
         else if (token.type === "table") {
           // A cell's tokens lose the `\` before an escaped `|`, so they can't be found as they're written: each row

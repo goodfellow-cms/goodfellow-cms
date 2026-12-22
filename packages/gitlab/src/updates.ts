@@ -49,7 +49,10 @@ interface ProjectDeployKey {
   can_push?: boolean;
 }
 
-/** Who a protection lets through: everyone with a role, or, on paid plans, one person or group by their id. */
+/**
+ * Who a protection lets through: everyone with a role, or, whatever `access_level` says beside its id (40), a deploy
+ * key or, on paid plans, one person or group.
+ */
 interface AccessLevel {
   id?: number;
   access_level: number | null;
@@ -90,6 +93,7 @@ function levelsCovering(protections: readonly ProtectedBranch[], branch: string)
   const lowest = (kind: "push_access_levels" | "merge_access_levels") => {
     const levels = covering
       .flatMap((protection) => protection[kind] ?? [])
+      .filter((level) => !oneNamed(level))
       .map((level) => level.access_level)
       .filter((level): level is number => level !== null);
     const roles = levels.filter((level) => level > 0);
@@ -122,8 +126,9 @@ async function everyProtection<T>(api: ApiOptions, base: string, kind: "branches
 /** GitLab's Maintainer role, which can read a project's variables, so nothing is kept from it. */
 const MAINTAINER = 40;
 
-/** The one person or group a level lets through, whatever their role, or `undefined` for one that's a role's. */
+/** The one person, group, or deploy key a level lets through, or `undefined` for one that's a role's. */
 function oneNamed(level: AccessLevel): string | undefined {
+  if (level.deploy_key_id) return `deploy key ${level.deploy_key_id}`;
   if (level.user_id) return `user ${level.user_id}`;
   return level.group_id ? `group ${level.group_id}` : undefined;
 }
@@ -145,8 +150,8 @@ function named(names: readonly string[]): string {
 /**
  * Refuses to go on where someone who can't change the main branch can change another protected branch, or make a
  * protected tag: GitLab gives a protected variable to any job there that names its environment, whatever the job, so
- * they could take the publishing key and publish to the main branch with it. A person or group let through by name may
- * have any role, so they count as someone who can't, unless the main branch lets them through by name too.
+ * they could take the publishing key and publish to the main branch with it. A person, group, or deploy key let through
+ * by name may be anyone's, so they count as someone who can't, unless the main branch lets them through by name too.
  */
 async function refuseWeakerProtections(
   api: ApiOptions,

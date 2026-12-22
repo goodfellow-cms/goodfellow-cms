@@ -256,7 +256,7 @@ export function fakeGitLab(options: FakeGitLabOptions) {
         { id: 1, access_level: branch.push, deploy_key_id: null },
         ...(branch.deployKeys ?? []).map((key) => ({ id: 100 + key, access_level: 40, deploy_key_id: key })),
         // Paid plans let people through by name, whatever their role.
-        ...(branch.users ?? []).map((user) => ({ id: 500 + user, access_level: null, user_id: user })),
+        ...(branch.users ?? []).map((user) => ({ id: 500 + user, access_level: 40, user_id: user })),
       ],
       merge_access_levels: [{ id: 2, access_level: branch.merge }],
       allow_force_push: branch.forcePush,

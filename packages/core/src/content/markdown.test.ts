@@ -236,14 +236,27 @@ describe("markdownWithHtmlAsText", () => {
       `Words[^1]\n\n[^1]: ${image}`,
       `[^1]: One\n\n[^1]: ${image}`,
       `[r]: /x\n    - ${image}`,
+      `[r]: /x\n    ](${image})`,
+      `[a](/x "](${image})")`,
       `[a](<https://example.org> "- a\n  ${image}")`,
     ]) {
       expect(markdownWithHtmlAsText(markdown), markdown).not.toMatch(/<\/?[a-z]+[\s/>]/i);
     }
-    // An address in `<…>` is Markdown's own, wherever it leads.
-    for (const markdown of ["[x](<about>)", '![pic](<media/photo.png> "Us")', "[r]: <about>", "[r]:\n<b> 'Words'"]) {
-      expect(markdownWithHtmlAsText(markdown)).toBe(markdown);
+    // An address in `<…>`, or with a `<`, leads where it did, with nothing that looks like a tag.
+    for (const markdown of [
+      "[x](<about>)",
+      '![pic](<media/photo.png> "Us")',
+      "[r]: <about>",
+      "[r]:\n<b> 'Words'",
+      "[x](/a<b/c)",
+    ]) {
+      const written = markdownWithHtmlAsText(`${markdown}\n\n[r]`);
+      expect(written, markdown).not.toMatch(/<[a-z]/i);
+      // Browsers ask for `<` in an address as `%3C`.
+      expect(markdownToHtml(written), markdown).toBe(markdownToHtml(`${markdown}\n\n[r]`).replace("/a&lt;b", "/a%3Cb"));
     }
+    expect(markdownWithHtmlAsText("[x](<my (old) file.png>)")).toBe("[x](my%20\\(old\\)%20file.png)");
+    expect(markdownWithHtmlAsText("[x](<https://example.org/a b>)")).toBe("[x](<https://example.org/a b>)");
     // A title reads the same once it's imported again.
     for (const markdown of ['[go](/x "<b>")', '![pic](/x.png "<b>")', '[go][r]\n\n[r]: /x "<b>"']) {
       expect(markdownToHtml(markdownWithHtmlAsText(markdown)), markdown).toContain('title="&lt;b&gt;"');

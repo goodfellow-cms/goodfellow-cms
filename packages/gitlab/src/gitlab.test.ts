@@ -1046,6 +1046,10 @@ describe("updates", () => {
     await refused("release");
     const now = fake.protectedBranches.get("main");
     if (now) fake.protectedBranches.set("main", { ...now, users: [7] });
+    // Whoever has another deploy key's private half could reach it too.
+    fake.protectedBranches.set("release", { push: 40, merge: 40, forcePush: false, deployKeys: [90] });
+    await refused("release");
+    fake.protectedBranches.delete("release");
     fake.protectedBranches.set("frozen", { push: 0, merge: 0, forcePush: false });
     await updates.enable?.();
     expect(fake.updateSettings.deployKeys).toHaveLength(1);
@@ -1076,6 +1080,14 @@ describe("updates", () => {
     await updates.enable?.();
     expect(fake.protectedBranches.get("main")).toMatchObject({ push: 30, merge: 30 });
     expect(fake.protectedBranches.get("main")?.deployKeys).toHaveLength(1);
+  });
+
+  it("lets no role push to the main branch where a wildcard lets only one person or deploy key", async () => {
+    const { fake, updates } = await site(KEYED);
+    fake.protectedBranches.delete("main");
+    fake.protectedBranches.set("*", { push: 0, merge: 40, forcePush: false, users: [7], deployKeys: [90] });
+    await updates.enable?.();
+    expect(fake.protectedBranches.get("main")).toMatchObject({ push: 0, merge: 40 });
   });
 
   it("takes the key away again where GitLab won't let it publish to the main branch", async () => {
