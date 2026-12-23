@@ -8,6 +8,7 @@ import {
   GITHUB_BUILD_CONCURRENCY,
   GITHUB_DEPLOY_CONCURRENCY,
   GITHUB_NEWEST_REF,
+  GITHUB_PAGES_DEPLOY_STEP,
   githubBuildCacheStep,
   githubUpdateJobs,
   LOCKFILE_CACHE,
@@ -241,6 +242,8 @@ describe("the starters' workflows", () => {
         expect(setup?.with?.["package-manager-cache"], `${site} ${job}`).toBe(false);
       }
       expect(deploy).toContain(BUILD_LOCKFILE_STEP);
+      // Setups planned for new sites, content repositories, and brokers wait for GitHub Pages as this does.
+      expect(deploy).toContain(GITHUB_PAGES_DEPLOY_STEP);
       // Both builds keep what later builds use again, from npm ci on, and only where they run.
       const next = cli === "goodfellow-next";
       expect(deploy).toContain(githubBuildCacheStep({ next, when: "steps.lockfile.outputs.stale != 'true'" }));

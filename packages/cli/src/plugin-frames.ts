@@ -17,6 +17,7 @@ import {
   mediaStorageOrigins,
 } from "@goodfellow-cms/core/node";
 import { type Plugin, type Rolldown, build as viteBuild } from "vite";
+import { writeAfter } from "./editor-bundle.js";
 import { findEntry, type Manifest } from "./manifest.js";
 
 const ENTRY = "virtual:goodfellow/plugin-frame";
@@ -26,6 +27,8 @@ export interface PluginFrameOptions {
   root: string;
   base: string;
   outDir: string;
+  /** The build that empties `outDir`, which this one can overlap but only writes after (`writeAfter()`). */
+  after?: Promise<unknown>;
   /** Rebuilds as the plugin's code changes, as `goodfellow dev` does, calling `onBuilt` after each build. */
   watch?: { onBuilt: (error?: Error) => void };
 }
@@ -46,7 +49,7 @@ function adminModule(root: string, specifier: string): string {
  */
 export async function buildPluginFrame(
   plugin: GoodfellowPlugin,
-  { root, base, outDir, watch }: PluginFrameOptions,
+  { root, base, outDir, after, watch }: PluginFrameOptions,
 ): Promise<{ url: string; close(): Promise<void> }> {
   if (!plugin.admin) throw new Error(`${plugin.name} has no admin module.`);
   // Its id names its folder, so a name that isn't a plugin's could write anywhere under the build.
@@ -104,7 +107,12 @@ export async function buildPluginFrame(
     root,
     configFile: false,
     logLevel: "warn",
-    plugins: [entry, licensesPlugin(plugin.title, `${dir}${LICENSES_FILE}`), ...(watch ? [record] : [])],
+    plugins: [
+      entry,
+      licensesPlugin(plugin.title, `${dir}${LICENSES_FILE}`),
+      ...(after ? [writeAfter(after)] : []),
+      ...(watch ? [record] : []),
+    ],
     base,
     ...(watch && { mode: "development" }),
     build: {

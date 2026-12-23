@@ -41,6 +41,11 @@ Detailed reference for the two-realm editor sandbox and separate admin addresses
   (`frame/scope-css.ts`: each rule's selectors become `.gf-canvas :is(…)`, the page's own (`:root`, `html`, `body`) the
   canvas, and width media queries container queries), and the page's preview widths resize the canvas
   (`editor.viewport`).
+- **Bundles at once:** `goodfellow build` makes the site's bundle, the islands', the editor's, and plugins' frames' (one
+  plugin at a time) side by side, each with Vite plugins of its own. Only the site's empties the output folder, so the
+  others get `writeAfter()`, which holds their files back until it's done and has them write nothing where it fails. No
+  bundle is kept between builds: a cache of code would let whatever else can write to it, such as a plugin's task,
+  change the admin panel that later builds publish.
 - **Pages:** `goodfellow build` bundles the frames as one classic script (`EDITOR_ENTRY`, IIFE, `EDITOR_PRELUDE` first,
   which removes WebRTC) and writes `admin/editor/index.html` with `editorPolicy()` as its Content Security Policy;
   `goodfellow dev` bundles them the same way, rebuilt as the site's code changes (`buildEditor()` in `editor-bundle.ts`,

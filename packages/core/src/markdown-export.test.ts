@@ -145,7 +145,7 @@ describe("markdownExport", () => {
           fields: {
             title: "The fall fair",
             date: "2026-10-04",
-            body: "<p>Bring &lt;img src=x onerror=1&gt; along.</p>",
+            body: "<p>Bring &lt;img src=x onerror=1&gt; along.</p><p>One {: .x} and <code>a\n&lt;b&gt;</code> and <code> &lt;i&gt;</code></p>",
           },
         }),
         "content/collections/notes/_collection.json": json({
@@ -166,6 +166,8 @@ describe("markdownExport", () => {
     const result = markdownExport(content, { now: NOW });
     const body = (path: string) => result.files.find((found) => found.path === path)?.content ?? "";
     expect(body("news/fair.md")).toContain("Bring \\<img src=x onerror=1> along.");
+    // Rich text is written by the same rules as Markdown items.
+    expect(body("news/fair.md")).toContain("One &#123;: .x} and `a <b>` and ` &lt;i>`");
     const note = body("notes/hello.md");
     expect(note).toContain("Hi &lt;img src=x onerror=1> there, and `<b>` stays.");
     expect(note).toContain("&lt;div>\n&lt;script>x&lt;/script>\n&lt;/div>");

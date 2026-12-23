@@ -11,11 +11,27 @@ const MANIFEST = "editor-manifest.json";
 export interface EditorBundleOptions {
   base: string;
   outDir: string;
+  /** The build that empties `outDir`, which this one can overlap but only writes after (`writeAfter()`). */
+  after?: Promise<unknown>;
   /**
    * Rebuilds when the site's code changes, as `goodfellow dev` does, calling
    * `onStart` as each build starts and `onBuilt` after it, with what went wrong, if anything.
    */
   watch?: { onBuilt: (error?: Error) => void; onStart?: () => void };
+}
+
+/**
+ * Holds a build's files back until another build is done, so the two can
+ * bundle at once while the other empties and fills the folder they share.
+ * Where the other fails, this one does too, writing nothing.
+ */
+export function writeAfter(build: Promise<unknown>): Plugin {
+  return {
+    name: "goodfellow:write-after",
+    async generateBundle() {
+      await build;
+    },
+  };
 }
 
 export interface EditorBundle {
@@ -35,7 +51,7 @@ export interface EditorBundle {
 export async function buildEditor(
   viteConfig: InlineConfig,
   entries: Plugin,
-  { base, outDir, watch }: EditorBundleOptions,
+  { base, outDir, after, watch }: EditorBundleOptions,
 ): Promise<EditorBundle> {
   const writePage = async () => {
     const manifestPath = join(outDir, MANIFEST);
@@ -61,7 +77,7 @@ export async function buildEditor(
 
   const output = await viteBuild({
     ...viteConfig,
-    plugins: [...(viteConfig.plugins ?? []), entries],
+    plugins: [...(viteConfig.plugins ?? []), entries, ...(after ? [writeAfter(after)] : [])],
     base,
     // Development builds keep React's warnings and skip minifying, so rebuilds are quick.
     ...(watch && { mode: "development" }),
