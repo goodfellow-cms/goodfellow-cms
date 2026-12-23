@@ -48,6 +48,7 @@ export {
   type AppRole,
   type AppSession,
   changesFileTwice,
+  isOtherSpelling,
   isSettingsPath,
   pathKey,
 } from "./app-api.js";

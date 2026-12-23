@@ -98,6 +98,15 @@ describe("editors' permissions", () => {
     ).toEqual([{ path: "content/pages/about.json", kind: "page", address: "/about" }]);
   });
 
+  it("allow no page or item in another spelling, which would replace one the limits don't cover", async () => {
+    const content = await site();
+    const everything = { pages: ["/"] };
+    expect(outsideLimits(content, everything, [write("content/pages/about.json", page("About"))])).toEqual([]);
+    for (const path of ["content/PAGES/about.json", "content/collections/news/First.md", "content/Menus.json"]) {
+      expect(outsideLimits(content, everything, [{ path, delete: true }]), path).toEqual([{ path, kind: "other" }]);
+    }
+  });
+
   it("count a translation only of a page the site has, and only one in each language", async () => {
     const content = await site();
     const news = { pages: ["/news"] };
