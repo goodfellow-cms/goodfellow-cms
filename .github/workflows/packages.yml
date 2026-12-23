@@ -44,6 +44,8 @@ jobs:
           path: ${{ runner.temp }}/packages.tar.zst
           compression-level: 0
           retention-days: 90
+          # Where this run is started again.
+          overwrite: true
 
   tidy:
     # Deletes the older copies, without running any of the site's code.
