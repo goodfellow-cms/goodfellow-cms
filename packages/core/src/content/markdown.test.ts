@@ -276,17 +276,23 @@ describe("markdownWithHtmlAsText", () => {
       `a \`b\n <script>1</script>\``,
       `> a \`b\n> <!X>${image}\``,
       `a \`\`b\n<![CDATA[]]>${image}\`\``,
+      "`a  \n  b`",
+      "> `a\t\n>  b`",
     ]) {
       // On one line, no line of the code starts as a block of HTML would.
       const written = markdownWithHtmlAsText(markdown);
       expect(written.trim(), markdown).not.toContain("\n");
-      expect(markdownToHtml(written), markdown).toBe(markdownToHtml(markdown).replace(/\s+(?=&lt;)/, " "));
+      expect(markdownToHtml(written).replace(/\s/g, " ").trim(), markdown).toBe(
+        markdownToHtml(markdown).replace(/\s/g, " ").trim(),
+      );
     }
     for (const markdown of [
       `https://example.com(\`${image}\``,
+      `https://example.com\\\`x \`${image}\``,
       `me@example.com\`x\` \`${image}\``,
       `https://example.com![p](\\${image}`,
       `One \` and\n\n===\n\`\n\`${image}\``,
+      `One\n\nTwo \`\n| a |\n| - |\n| \`${image}\` |`,
       `One \`\n| a |\n| - |\n| \`${image}\` |`,
       `- ~~~\n${image}`,
       `- \`\`\`\n\t${image}`,
@@ -295,6 +301,14 @@ describe("markdownWithHtmlAsText", () => {
       `One <!--\n===\n${image}`,
       `[r]: </y> \`<i>\n<\`    ${image}\``,
       `>1. \n===\n\t${image}`,
+      `[r]: </y> \n    \`\n\`${image}\``,
+      `[r]: </y> \n    \`<b>\n\`${image}\``,
+      `> > [^1]: ~~~\n\t ${image}`,
+      `me@example.com\\\` \`${image}\``,
+      `One\n===\n\t\`<b>\n\`${image}\``,
+      `# One\\|b|\n|-|-|\n\`${image}|b\``,
+      `    ${image}|b\n|-|-|`,
+      `\`\`\` |b\n|-|-|\n${image}\n\`\`\``,
     ]) {
       expect(markdownWithHtmlAsText(markdown), markdown).not.toMatch(/<(img|!--)/);
     }
@@ -302,8 +316,11 @@ describe("markdownWithHtmlAsText", () => {
     for (const markdown of [
       'Use `<b>` or `<i>`, (`<u>`) and\n``<a href="`">``.',
       "See https://example.com: `<b>`",
+      "One \\` and `<b>`.",
       "One ` alone.\n\nThen `<b>`.",
       "```html\n<b>x</b>\n```",
+      "```md\n| <b> |\n| --- |\n```",
+      "    | <b> |\n\nOne",
       "- Item\n\n  ~~~\n  <b>x</b>\n  ~~~",
       "| `<b>` | `<i>` |\n| --- | --- |\n| `<u>` | x |",
     ]) {

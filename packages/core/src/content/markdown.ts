@@ -406,9 +406,28 @@ function touchesAddress(source: string, at: number): boolean {
   return word.length === LONGEST_WORD || /:\/\/|www\.|@/i.test(word);
 }
 
-/** Whether a block of code is closed by a fence of its own. One that isn't ends in different places in programs. */
+/** Whether the line before the one `at` is on has anything but quotes' markers on it. */
+function followsText(source: string, at: number): boolean {
+  const end = source.lastIndexOf("\n", at);
+  return end > 0 && /[^ \t>]/.test(source.slice(source.lastIndexOf("\n", end - 1) + 1, end));
+}
+
+/** The rest of a line, then a line that may be the one under a table's header. */
+const TABLE_NEXT = /[ \t]*\n[ \t>]*[|:-][|:\- \t]*(?:\n|$)/y;
+
+/** Whether some programs read the line of code that ends at `end` as a table's header, for the line after it. */
+function isTableHeader(source: string, line: string, end: number): boolean {
+  TABLE_NEXT.lastIndex = end;
+  return line.includes("|") && TABLE_NEXT.test(source);
+}
+
+/**
+ * Whether every program finds a block of code between its fences: not where it has no closing one, which ends in
+ * different places, nor where the first may be a table's header.
+ */
 function isClosedFence(raw: string): boolean {
   const lines = raw.trim().split("\n");
+  if (lines[0]?.includes("|")) return false;
   return lines.length > 1 && /^[\s>]*(`{3,}|~{3,})$/.test(lines.at(-1) ?? "");
 }
 
@@ -441,7 +460,7 @@ export function markdownWithHtmlAsText(markdown: string): string {
 function withHtmlAsText(markdown: string): string {
   const marked = new Marked({ gfm: true, async: false });
   const top = marked.lexer(markdown);
-  /** Whether this paragraph has had a backtick that programs may pair with others than its own. */
+  /** Whether this paragraph has had a backtick that programs may pair with others than its own, or may be a table. */
   let stray = false;
   const rewrite = (source: string, tokens: Token[]): string => {
     let written = "";
@@ -458,7 +477,8 @@ function withHtmlAsText(markdown: string): string {
     // Tokens don't say where they are, and inside a list or a quote their lines lose their indent and markers, so each
     // line of each token with no tokens inside it is found in turn after the last. Every one is found, text and escapes
     // included, so a piece of HTML is never taken for an earlier copy of its characters, such as an escaped one.
-    const find = (raw: string, write: (piece: string) => string) => {
+    // With `odd`, a backtick in it is one programs may pair with others, noted once the blank lines before it are passed.
+    const find = (raw: string, write: (piece: string) => string, odd = false) => {
       for (const line of raw.split("\n")) {
         const piece = line.trim();
         if (!piece) continue;
@@ -467,6 +487,8 @@ function withHtmlAsText(markdown: string): string {
         keep(at);
         written += write(piece);
         cursor = at + piece.length;
+        // As text, the line under a table's header starts a table in other programs, whose cells may cut code in two.
+        if (odd && (piece.includes("`") || (piece.includes("|") && /^[|:\- \t]+$/.test(piece)))) stray = true;
       }
     };
     const walk = (list: Token[]) => {
@@ -478,18 +500,20 @@ function withHtmlAsText(markdown: string): string {
           find(token.raw, (piece) => escapeHtmlLine(block ? markdownAsText(piece) : piece));
         } else if (token.type === "codespan") {
           let started = false;
+          let after = "";
           for (const line of token.raw.split("\n")) {
             const piece = line.trim();
             const at = piece ? source.indexOf(piece, cursor) : -1;
             if (at < 0) continue;
             // A line that starts as a block of HTML does would end the paragraph, and the code, in other programs.
-            if (started) written += " ";
+            if (started) written += `${after} ${line.slice(0, line.length - line.trimStart().length)}`;
             else {
               keep(at);
               if (touchesAddress(source, at)) stray = true;
             }
             started = true;
             written += stray ? tagsAsText(piece) : piece;
+            after = line.slice(line.trimEnd().length);
             cursor = at + piece.length;
           }
         } else if (token.type === "escape" && token.raw === "\\<") {
@@ -503,23 +527,22 @@ function withHtmlAsText(markdown: string): string {
           // After a quote's or a list's marker, a tab is as wide as what's left to the next stop, so programs differ on
           // whether it's enough to make code: four spaces are, in all of them. With no blank line before it, though,
           // some read it as a paragraph's next line, so there its HTML is text too.
-          const previous = list[index - 1];
-          let unsure = previous !== undefined && previous.type !== "space" && !/\n[ \t]*\n$/.test(previous.raw);
+          let unsure: boolean | undefined;
           for (const line of token.raw.split("\n")) {
             const piece = line.trim();
             const at = piece ? source.indexOf(piece, cursor) : -1;
             if (at < 0) continue;
+            unsure ??= followsText(source, at);
             const before = source.slice(cursor, at);
             const margin = before.slice(before.lastIndexOf("\n") + 1);
             const indent = margin.slice(margin.trimEnd().length);
             // Nor is a line that isn't indented by that much code in every program, or what follows it.
             if (indent.length < 4 && !indent.includes("\t")) unsure = true;
             written += before.replace(/[ \t]+$/, (indent) => indent.replace(/\t/g, "    "));
-            written += unsure ? tagsAsText(piece) : piece;
             cursor = at + piece.length;
+            written += unsure || isTableHeader(source, piece, cursor) ? tagsAsText(piece) : piece;
           }
         } else if (token.type === "def") {
-          if (token.raw.includes("`")) stray = true;
           const lines = definitionAsText(token.raw).split("\n");
           for (const [line, raw] of token.raw.split("\n").entries()) {
             const piece = raw.trim();
@@ -528,6 +551,7 @@ function withHtmlAsText(markdown: string): string {
             keep(at);
             written += lines[line]?.trim() ?? "";
             cursor = at + piece.length;
+            if (piece.includes("`")) stray = true;
           }
         } else if (token.type === "link" || token.type === "image") {
           // A bare autolink touching HTML (`<code>https://example.com</code>`) would swallow the escaped `&lt;` as
@@ -580,10 +604,12 @@ function withHtmlAsText(markdown: string): string {
           }
         } else if ("tokens" in token && token.tokens && token.type !== "code" && token.type !== "codespan")
           walk(token.tokens);
-        else if (token.type === "code") find(token.raw, isClosedFence(token.raw) ? (piece) => piece : tagsAsText);
+        else if (token.type === "code" && isClosedFence(token.raw)) find(token.raw, (piece) => piece);
         else {
-          if (token.raw.includes("`")) stray = true;
-          find(token.raw, tagsAsText);
+          // Code here may be a paragraph's text in other programs. An escaped backtick is in no pair, unless a bare
+          // address before it takes the backslash.
+          const at = token.type === "escape" ? source.indexOf(token.raw, cursor) : -1;
+          find(token.raw, tagsAsText, at < 0 || touchesAddress(source, at));
         }
       }
     };

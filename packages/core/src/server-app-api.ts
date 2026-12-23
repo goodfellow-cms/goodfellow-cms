@@ -8,6 +8,7 @@ import {
   type CollectionSources,
   ConflictError,
   type ContentSource,
+  changesFileTwice,
   collectionFileSchema,
   collectionSettingsFile,
   decodeBase64,
@@ -257,12 +258,12 @@ function toFileChange(value: unknown, pathOf: (value: unknown) => string = edita
 }
 
 /**
- * The changes a body sends, each `toFileChange()`, with no path twice: hosts write the last of two changes to one
+ * The changes a body sends, each `toFileChange()`, with no file twice (`changesFileTwice()`): hosts write the last of two changes to one
  * file, while every check here reads the first, so a harmless first change could carry a refused second one.
  */
 function toFileChanges(values: unknown[], pathOf?: (value: unknown) => string): FileChange[] {
   const changes = values.map((value) => toFileChange(value, pathOf));
-  if (new Set(changes.map((change) => change.path)).size !== changes.length) {
+  if (changesFileTwice(changes)) {
     throw new BadRequest("That changes one file twice.");
   }
   return changes;

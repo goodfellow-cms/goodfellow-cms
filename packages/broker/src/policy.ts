@@ -282,23 +282,21 @@ async function pluginQuestion(
 
 /**
  * The theme a set of changes installs early, if it does, which the broker asks about since it skips the wait. Its
- * record is found by `pathKey()`, since one written otherwise can be the same file where the site is checked out.
+ * record is found by `pathKey()`, since one written otherwise can be the same file where the site is checked out, and
+ * there's only one (`changesFileTwice()`).
  */
 function themeEarlyQuestion(changes: readonly FileChange[]): BrokerQuestion | undefined {
-  for (const change of changes) {
-    const content = pathKey(change.path) === THEME_FILE ? changeText(change) : undefined;
-    if (content === undefined) continue;
-    try {
-      const record = themeRecordSchema.safeParse(JSON.parse(content));
-      const early = record.success ? record.data.early : undefined;
-      if (record.success && early) {
-        return { kind: "theme-early", name: record.data.name, release: record.data.release, ...early };
-      }
-    } catch {
-      // Not JSON, so no record.
-    }
+  const content = changeText(changes.find((candidate) => pathKey(candidate.path) === THEME_FILE));
+  if (content === undefined) return undefined;
+  try {
+    const record = themeRecordSchema.safeParse(JSON.parse(content));
+    const early = record.success ? record.data.early : undefined;
+    return record.success && early
+      ? { kind: "theme-early", name: record.data.name, release: record.data.release, ...early }
+      : undefined;
+  } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 async function questionsFor(

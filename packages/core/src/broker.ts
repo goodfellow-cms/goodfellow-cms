@@ -8,7 +8,7 @@
  * call before making it (`brokerChangeCheck()`).
  */
 import { adminOrigin, startsAsMarkup } from "./admin-domain.js";
-import { pathKey } from "./app-api.js";
+import { changesFileTwice, pathKey } from "./app-api.js";
 import { CommentsError } from "./comments.js";
 import { extensionOf, mediaKind } from "./content/media-files.js";
 import { CONTENT_DIR, MEDIA_DIR } from "./content/paths.js";
@@ -608,11 +608,11 @@ export function rebuiltChange(value: unknown): FileChange {
   throw refuse();
 }
 
-/** A list of changes, each `rebuiltChange()`, with no path twice, since only one of them would be written. */
+/** A list of changes, each `rebuiltChange()`, with no file twice (`changesFileTwice()`), since only one would be kept. */
 export function rebuiltChanges(value: unknown): FileChange[] {
   if (!Array.isArray(value)) throw new BrokerRefusedError("not-here", "The broker can't read those changes.");
   const changes = value.map(rebuiltChange);
-  if (new Set(changes.map((change) => change.path)).size !== changes.length) {
+  if (changesFileTwice(changes)) {
     throw new BrokerRefusedError("not-here", "The broker can't publish two changes to one file at once.");
   }
   return changes;

@@ -152,11 +152,8 @@ describe("what the broker asks before making a call", () => {
       action: "ask",
       questions: [{ kind: "theme-early", name: "goodfellow-theme-harbor", release: "1.1.0", ...early }],
     });
-    // Another spelling of the record that Windows and macOS read as it, beside one that isn't early.
-    const respelled = [
-      { path: "content/styles/theme.json", content: "{}" },
-      { path: "content/STYLES/theme.json", content: changes[0]?.content ?? "" },
-    ];
+    // Another spelling of the record that Windows and macOS read as it.
+    const respelled = [{ path: "content/STYLES/theme.json", content: changes[0]?.content ?? "" }];
     expect(await decide({ path: "write", args: [respelled], target: {} }, SITE)).toMatchObject({
       action: "ask",
       questions: [{ kind: "theme-early", release: "1.1.0" }],

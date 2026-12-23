@@ -853,6 +853,24 @@ describe("appApi", () => {
     expect(written.status).toBe(400);
     const reviewed = await post("review", { changes: twice, title: "Storage", from: await revisionNow() });
     expect(reviewed.status).toBe(400);
+    // Nor one of the records it checks under two spellings, which Windows and macOS read as one file.
+    signIn(OWEN);
+    for (const paths of [
+      ["content/media-storage.json", "content/MEDIA-storage.json"],
+      ["content/styles/theme.json", "content/STYLES/theme.json"],
+      ["plugins/installed/installed.json", "plugins/installed/Installed.json"],
+    ]) {
+      const changes = paths.map((path) => ({ path, content: "{}" }));
+      const from = await revisionNow();
+      const answers = [
+        await post("write", { changes, message: "Records", expectedRevision: from }),
+        await post("review", { changes, title: "Records", from }),
+      ];
+      expect(
+        answers.map((answer) => answer.status),
+        paths[0],
+      ).toEqual([400, 400]);
+    }
   });
 
   it("takes changes for review only from the live branch as it is, as it does a publish", async () => {

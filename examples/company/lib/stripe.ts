@@ -922,6 +922,8 @@ export async function returnFromCheckout(
   });
   if (!session) return next;
   // Anyone signed in can ask about any id, each asking Stripe, so past their share it goes on, and the event writes it.
+  // Paid for after using it up, the page may stay the public one for up to `PAYWALL_SECONDS`, as it may past the waits
+  // below: accepted, since it takes that many returns in minutes, and mends itself.
   const { adapter } = await options.siteAuth.$context;
   if (!(await takeEmailSlot(adapter, STRIPE_BACK_IDENTIFIER, session.user.id, STRIPE_ACCOUNT_LIMIT))) return next;
   // A Session Stripe doesn't have bought nothing; any other failure is passed on, for the route to log, and the webhook
