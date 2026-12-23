@@ -572,6 +572,26 @@ const TABLE_DELIMITER = /^[ \t>]*[|:-][|:\- \t]*$/;
 /** How many times Markdown is read again, at most, for HTML that only became HTML once other HTML was text. */
 const HTML_PASSES = 8;
 
+/** What starts a template tag in Jekyll, Eleventy, or Hugo, or an escaped character, whose backslash may be for a brace. */
+const TEMPLATE_START = /\{(?=[{%])|\\[\s\S]/g;
+
+/** An address in Markdown: a bare one, or a link's, a picture's, or a definition's. */
+const ADDRESS = /(?:https?:\/\/|www\.|\]\([ \t]*<?|\]:[ \t]*<?)[^\s<>]*/gi;
+
+/**
+ * Markdown with the first brace of `{{` and `{%` written as `&#123;`, which shows the same: Jekyll and Eleventy run them
+ * as template tags, and Hugo runs `{{<` and `{{%`, before reading the Markdown, so what they make of an item's text
+ * could be anything, or stop the site's build. That's so in code too, where the entity shows as it's written. In an
+ * address it's `%7B`, which leads to the same place.
+ */
+export function markdownWithTemplatesAsText(markdown: string): string {
+  const text = markdown.replace(ADDRESS, (address) => address.replace(/\\?\{(?=[{%])/g, "%7B"));
+  return text.replace(TEMPLATE_START, (found, at: number) =>
+    // A brace's own backslash goes, as it would escape the entity instead.
+    found === "{" || (found === "\\{" && /[{%]/.test(text[at + 2] ?? "")) ? "&#123;" : found,
+  );
+}
+
 /**
  * Markdown with the HTML in it written as text: each piece of HTML is escaped (`&` and `<`), and the Markdown in a block
  * of it too, so a program that shows Markdown's HTML as HTML shows it as text, as `markdownToHtml` does.

@@ -8,6 +8,7 @@ import {
   markdownText,
   markdownToHtml,
   markdownWithHtmlAsText,
+  markdownWithTemplatesAsText,
   parseMarkdownEntry,
   serializeMarkdownEntry,
 } from "./markdown.js";
@@ -182,6 +183,32 @@ describe("markdownParts", () => {
   it("gives plain text for summaries", () => {
     expect(markdownText("# Hi\n\nSome **bold** & <i>more</i>.")).toBe("Hi Some bold & <i>more</i>.");
     expect(markdownText("Fish &mdash; chips &copy; 2026")).toBe("Fish — chips © 2026");
+  });
+});
+
+describe("markdownWithTemplatesAsText", () => {
+  it("writes what starts a template tag as text", () => {
+    const text = markdownWithTemplatesAsText("a {{ x }} {% if %} {{{y}}} {{< z >}} `{{ b }}`");
+    expect(text).toBe("a &#123;{ x }} &#123;% if %} &#123;&#123;{y}}} &#123;{< z >}} `&#123;{ b }}`");
+    expect(markdownWithTemplatesAsText(text)).toBe(text);
+    // The tools don't read a backslash as Markdown does, so an escaped brace starts a tag too.
+    expect(markdownWithTemplatesAsText("\\{{ x }} \\\\{{ y }}")).toBe("&#123;{ x }} \\\\&#123;{ y }}");
+  });
+
+  it("shows text as it was", () => {
+    for (const text of ["a {{ x }} {% if %}", "\\{{ x }}", "\\\\{{ x }}", "\\{\\{ x }}", "{ a: 1 } %}"])
+      expect(markdownToHtml(markdownWithTemplatesAsText(text))).toBe(markdownToHtml(text));
+  });
+
+  it("keeps where addresses lead", () => {
+    const text = '[a](/b{{c}} "{%d%}") https://e.com/{{x}} [r]\n\n[r]: /\\{{y}}';
+    const written = '[a](/b%7B{c}} "&#123;%d%}") https://e.com/%7B{x}} [r]\n\n[r]: /%7B{y}}';
+    expect(markdownWithTemplatesAsText(text)).toBe(written);
+  });
+
+  it("leaves other braces and escapes alone", () => {
+    const kept = "{ a: 1 } {b} \\{c} \\{\\{ d }} \\\\ `{e}` }} %}";
+    expect(markdownWithTemplatesAsText(kept)).toBe(kept);
   });
 });
 
