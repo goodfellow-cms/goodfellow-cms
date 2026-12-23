@@ -4,7 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { githubBuildCacheStep, githubUpdateJobs, LOCKFILE_CACHE } from "./github-workflows.js";
+import {
+  GITHUB_BUILD_CONCURRENCY,
+  GITHUB_DEPLOY_CONCURRENCY,
+  GITHUB_NEWEST_REF,
+  githubBuildCacheStep,
+  githubUpdateJobs,
+  LOCKFILE_CACHE,
+} from "./github-workflows.js";
 import { gitlabPagesPipelineJobs } from "./gitlab-publish.js";
 import {
   BUILD_LOCKFILE_JOB,
@@ -254,7 +261,26 @@ describe("the starters' workflows", () => {
       // published, and published on top of it.
       const checkedOut = (job: string) =>
         jobs[job]?.steps.find((step) => step.uses?.startsWith("actions/checkout@"))?.with?.ref;
-      expect(jobs.build?.outputs?.ref).toBe(checkedOut("build"));
+      expect(jobs.build?.outputs?.ref).toBe(`\${{ steps.lockfile.outputs.ref }}`);
+      expect(build[at]?.run).toContain('echo "ref=$(git rev-parse HEAD)"');
+      // Every build takes the branch's newest commit, so whichever builds last never deploys older content, and only
+      // a publish's stops another. The rest of the workflow never waits, and no deploy is stopped.
+      expect(checkedOut("build")).toBe(GITHUB_NEWEST_REF);
+      expect(checkedOut(BUILD_LOCKFILE_JOB)).toBe(GITHUB_NEWEST_REF);
+      expect(deploy).toContain(GITHUB_BUILD_CONCURRENCY);
+      expect(deploy).toContain(GITHUB_DEPLOY_CONCURRENCY);
+      expect(parse(deploy).concurrency).toBeUndefined();
+      const turns = Object.entries(parse(deploy).jobs as Record<string, { concurrency?: Record<string, unknown> }>);
+      expect(
+        Object.fromEntries(turns.flatMap(([job, { concurrency }]) => (concurrency ? [[job, concurrency]] : []))),
+      ).toEqual({
+        build: {
+          group: "pages-build",
+          "cancel-in-progress": `\${{ github.event_name == 'push' && github.run_attempt == 1 }}`,
+        },
+        [BUILD_LOCKFILE_JOB]: { group: "pages-build", "cancel-in-progress": false },
+        deploy: { group: "pages", "cancel-in-progress": false },
+      });
       expect(checkedOut(LOCKFILE_JOB)).toBe(`\${{ needs.build.outputs.ref }}`);
       expect(jobs[LOCKFILE_JOB]?.outputs?.ref).toBe(`\${{ needs.build.outputs.ref }}`);
       expect(checkedOut(PUBLISH_LOCKFILE_JOB)).toBe(`\${{ needs.${LOCKFILE_JOB}.outputs.ref }}`);
@@ -263,7 +289,6 @@ describe("the starters' workflows", () => {
       const unchecked = (steps: Step[]) =>
         steps.map(({ if: _, ...step }) => ({ ...step, with: { ...step.with, ref: undefined } }));
       expect(unchecked(again)).toEqual(unchecked(build.filter((step) => step.id !== "lockfile")));
-      expect(again[0]?.with?.ref).toBe(`\${{ needs.publish-lockfile.outputs.sha }}`);
       expect(jobs.deploy?.needs).toEqual(["build", BUILD_LOCKFILE_JOB]);
       expect(deploy).toContain(
         githubUpdateJobs({ update: `npx ${cli} update`, nightly: `npx ${cli} nightly`, lockfile: true }),

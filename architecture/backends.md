@@ -64,8 +64,11 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   tells it a build failed before any deployment existed. The admin panel explains it with `BuildProblemButton`
   (`build-problem.tsx`), and checks whether the publish changed the site's code with `changedPaths()`. A cancelled build
   isn't a failure where the branch has moved on: the starters' GitLab Pages jobs are `interruptible`, so a newer publish
-  cancels a running build, and GitHub's concurrency group replaces a waiting run, so `deployStatus()` reports the branch
-  head's build, which includes the commit (the fakes' `cancelBuild()`).
+  cancels a running build, and so does the GitHub Pages workflows' `build` job (`GITHUB_BUILD_CONCURRENCY`), whose
+  `deploy` is never stopped, so `deployStatus()` reports the branch head's build, which includes the commit (the fakes'
+  `cancelBuild()`). On GitHub only a push's build cancels another, since a run cancelled for the branch's newest commit
+  would look failed, and every build checks out the branch rather than its run's commit, since a nightly run that
+  started before a publish can build after it.
 - **Cloudflare's and Netlify's builds:** Cloudflare Pages, Workers Builds (a check run named `Workers Builds: <name>`
   from the same app, posted only once it's done), and Netlify build every push themselves and report to the git host, so
   `deployStatus()` reads that: GitHub's check runs of Cloudflare's app, or commit statuses (`HOST_BUILDS`, which takes

@@ -283,6 +283,31 @@ export function updateLockfileScript({ writtenFirst = false }: { writtenFirst?: 
 /** `updateLockfileScript()` for jobs whose commits only ever come from a job that ran the site's code. */
 export const UPDATE_LOCKFILE = updateLockfileScript();
 
+/**
+ * How builds for GitHub Pages take turns, after the build job's `runs-on`: a
+ * publish's build stops one still running for an older commit, rather than
+ * waiting for it to be built and deployed. Only a push's own first run may,
+ * since then the stopped run's commit is never the branch's newest, whose
+ * status the admin panel shows in its place (`deployStatus()`). Builds must
+ * check out the branch (`GITHUB_NEWEST_REF`), not their run's commit: one that
+ * started its run first can build last, as after a long nightly update.
+ */
+export const GITHUB_BUILD_CONCURRENCY = `    # Each build takes the main branch's newest commit, so a publish stops a build still running for an older one,
+    # which its own includes. Any other build, and a publish's run again, waits for one
+    # that's running, and none stops a deploy.
+    concurrency:
+      group: pages-build
+      cancel-in-progress: \${{ github.event_name == 'push' && github.run_attempt == 1 }}`;
+
+/** The branch's newest commit, for `actions/checkout`'s `ref`, where without one it takes the run's own. */
+export const GITHUB_NEWEST_REF = `\${{ github.ref }}`;
+
+/** How deploys to GitHub Pages take turns, after the deploy job's `runs-on`: none is stopped once it has started. */
+export const GITHUB_DEPLOY_CONCURRENCY = `    # One at a time, each finishing before the next starts.
+    concurrency:
+      group: pages
+      cancel-in-progress: false`;
+
 /** The steps that set up Node.js and install the site's packages. */
 export const GITHUB_INSTALL_STEPS = `      - uses: actions/setup-node@v5
         with:

@@ -100,6 +100,24 @@ describe("planSite with the content in a repository of its own", () => {
     expect(text(files, "content-repository/README.md")).toContain("[parish/site](https://github.com/parish/site)");
   });
 
+  it("lets a newer publish's build replace an older one on GitHub Pages, and builds the content as it is now", async () => {
+    const files = await plan("github-pages");
+    const workflow = parse(text(files, "content-repository/.github/workflows/deploy.yml"));
+    expect(workflow.concurrency).toBeUndefined();
+    expect(workflow.jobs.build.concurrency).toEqual({
+      group: "pages-build",
+      "cancel-in-progress": `\${{ github.event_name == 'push' && github.run_attempt == 1 }}`,
+    });
+    expect(workflow.jobs.deploy.concurrency).toEqual({ group: "pages", "cancel-in-progress": false });
+    const checkouts = (workflow.jobs.build.steps as { uses?: string; with?: Record<string, unknown> }[]).filter(
+      (step) => step.uses?.startsWith("actions/checkout@"),
+    );
+    expect(checkouts.map((step) => [step.with?.repository, step.with?.ref])).toEqual([
+      ["parish/site", undefined],
+      [undefined, `\${{ github.ref }}`],
+    ]);
+  });
+
   it("builds GitHub Pages from the content repository, and updates the code in its own", async () => {
     const files = await plan("github-pages");
     expect(files.has(".github/workflows/deploy.yml")).toBe(false);
@@ -121,7 +139,7 @@ describe("planSite with the content in a repository of its own", () => {
     });
     expect(steps[1]).toEqual({
       uses: "actions/checkout@v5",
-      with: { path: "content-repository", "persist-credentials": false },
+      with: { path: "content-repository", "persist-credentials": false, ref: `\${{ github.ref }}` },
     });
     expect(steps.map((step) => step.run).filter(Boolean)).toEqual([
       "npm ci",
@@ -132,7 +150,11 @@ describe("planSite with the content in a repository of its own", () => {
     const scheduled = parse(text(files, "content-repository/.github/workflows/scheduled.yml"));
     expect(scheduled.on.schedule).toEqual([{ cron: "47 * * * *" }]);
     const check = scheduled.jobs.check.steps as Array<Record<string, unknown>>;
-    expect(check.slice(0, 2)).toEqual(steps.slice(0, 2));
+    // The code and content as the build checks them out, but at its own run's commit, since it only looks.
+    expect(check.slice(0, 2)).toEqual([
+      steps[0],
+      { uses: "actions/checkout@v5", with: { path: "content-repository", "persist-credentials": false } },
+    ]);
     expect(check.map((step) => step.run).filter(Boolean)).toEqual([
       "npm ci",
       "npx goodfellow content copy",

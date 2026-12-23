@@ -18,7 +18,10 @@ import { CLOUDFLARE_DEPLOY_HOOK } from "./cloudflare-setup.js";
 import { CONTENT_REPOSITORY_DIR } from "./content/paths.js";
 import {
   cloudflareRebuildSteps,
+  GITHUB_BUILD_CONCURRENCY,
+  GITHUB_DEPLOY_CONCURRENCY,
   GITHUB_INSTALL_STEPS,
+  GITHUB_NEWEST_REF,
   githubBuildCacheStep,
   githubScheduledJobs,
   githubUpdateJobs,
@@ -189,18 +192,17 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
+${GITHUB_BUILD_CONCURRENCY}
     permissions:
       contents: read
       pages: read
     steps:
 ${CODE_CHECKOUT(setup)}
+          # The content as it is now, never this run's own older commit.
+          ref: ${GITHUB_NEWEST_REF}
 ${GITHUB_INSTALL_STEPS}
 ${githubBuildCacheStep({ next: Boolean(setup.next) })}
       - id: pages
@@ -215,6 +217,7 @@ ${build}
   deploy:
     needs: build
     runs-on: ubuntu-latest
+${GITHUB_DEPLOY_CONCURRENCY}
     permissions:
       pages: write
       id-token: write
