@@ -682,12 +682,12 @@ describe("bundles made at once", () => {
     try {
       await writeFile(join(root, "entry.js"), "console.log(1);\n");
       const outDir = join(root, "dist");
-      const bundle = (after: Promise<unknown>) =>
+      const bundle = (after: Promise<unknown>, onBundled = () => {}) =>
         viteBuild({
           root,
           configFile: false,
           logLevel: "silent",
-          plugins: [writeAfter(after)],
+          plugins: [writeAfter(after), { name: "bundled", renderChunk: () => onBundled() }],
           build: { outDir, emptyOutDir: false, rolldownOptions: { input: join(root, "entry.js") } },
         });
       const failed = Promise.reject(new Error("The site's bundle failed."));
@@ -699,8 +699,11 @@ describe("bundles made at once", () => {
       expect(await written()).toEqual([]);
 
       let done = () => {};
-      const waiting = bundle(new Promise<void>((resolve) => (done = resolve)));
-      // Long enough for a file this small to be bundled and written, were nothing holding it back.
+      let bundled = () => {};
+      const reached = new Promise<void>((resolve) => (bundled = resolve));
+      const waiting = bundle(new Promise<void>((resolve) => (done = resolve)), bundled);
+      // Bundled, with only its files to write, which a moment is long enough for, were nothing holding them back.
+      await reached;
       await new Promise((resolve) => setTimeout(resolve, 500));
       expect(await written()).toEqual([]);
       done();
