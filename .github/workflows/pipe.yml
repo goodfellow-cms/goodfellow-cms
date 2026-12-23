@@ -1,0 +1,17 @@
+name: Pipe
+on:
+  push:
+    branches: [claude/kept-packages-prototype]
+permissions:
+  contents: read
+jobs:
+  pipe:
+    strategy: { fail-fast: false, matrix: { image: ['', 'mcr.microsoft.com/playwright:v1.63.0-resolute'] } }
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: bash pipe.sh
