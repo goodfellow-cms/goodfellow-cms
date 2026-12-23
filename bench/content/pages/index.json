@@ -1,0 +1,395 @@
+{
+  "version": 1,
+  "data": {
+    "content": [
+      {
+        "type": "Section",
+        "props": {
+          "id": "Section-hero",
+          "background": "primary",
+          "backgroundImage": "/media/church.svg",
+          "className": "py-28 md:py-36",
+          "content": [
+            {
+              "type": "Heading",
+              "props": {
+                "id": "Heading-hero",
+                "align": "left",
+                "className": "",
+                "level": "h1",
+                "text": "Welcome to St. Joseph Parish"
+              }
+            },
+            {
+              "type": "Text",
+              "props": {
+                "id": "Text-hero",
+                "align": "left",
+                "className": "mt-4 max-w-2xl text-lg opacity-90",
+                "content": "<p>A Catholic community in the heart of Anytown. Whether you're new to the area, coming back to the Church or just visiting, you're welcome here.</p>"
+              }
+            },
+            {
+              "type": "Flex",
+              "props": {
+                "id": "Flex-hero",
+                "align": "center",
+                "className": "mt-8",
+                "direction": "row",
+                "gap": "md",
+                "items": [
+                  {
+                    "type": "Button",
+                    "props": {
+                      "id": "Button-mass-times",
+                      "className": "",
+                      "href": "/mass-times",
+                      "label": "Mass times",
+                      "newTab": false,
+                      "size": "lg",
+                      "variant": "secondary"
+                    }
+                  },
+                  {
+                    "type": "Button",
+                    "props": {
+                      "id": "Button-visit",
+                      "className": "",
+                      "href": "/contact",
+                      "label": "Plan a visit",
+                      "newTab": false,
+                      "size": "lg",
+                      "variant": "outline"
+                    }
+                  }
+                ],
+                "justify": "start",
+                "wrap": true
+              }
+            }
+          ],
+          "overlay": "dark",
+          "overlayStrength": "light",
+          "padding": "lg",
+          "width": "normal"
+        }
+      },
+      {
+        "type": "Section",
+        "props": {
+          "id": "Section-times",
+          "background": "none",
+          "backgroundImage": "",
+          "className": "",
+          "content": [
+            {
+              "type": "Heading",
+              "props": {
+                "id": "Heading-times",
+                "align": "left",
+                "className": "mb-8",
+                "level": "h2",
+                "text": "Mass and confession"
+              }
+            },
+            {
+              "type": "Grid",
+              "props": {
+                "id": "Grid-times",
+                "className": "",
+                "columns": "3",
+                "gap": "md",
+                "items": [
+                  {
+                    "type": "MassTimes",
+                    "props": {
+                      "id": "MassTimes-weekend",
+                      "className": "",
+                      "headingLevel": "h3",
+                      "times": [
+                        {
+                          "day": "Saturday",
+                          "note": "Vigil Mass",
+                          "time": "5:00 pm"
+                        },
+                        {
+                          "day": "Sunday",
+                          "note": "",
+                          "time": "8:00 am"
+                        },
+                        {
+                          "day": "Sunday",
+                          "note": "With the parish choir",
+                          "time": "10:30 am"
+                        }
+                      ],
+                      "title": "Weekend Masses"
+                    }
+                  },
+                  {
+                    "type": "MassTimes",
+                    "props": {
+                      "id": "MassTimes-weekday",
+                      "className": "",
+                      "headingLevel": "h3",
+                      "times": [
+                        {
+                          "day": "Monday to Friday",
+                          "note": "",
+                          "time": "8:00 am"
+                        },
+                        {
+                          "day": "Saturday",
+                          "note": "",
+                          "time": "9:00 am"
+                        }
+                      ],
+                      "title": "Weekday Masses"
+                    }
+                  },
+                  {
+                    "type": "MassTimes",
+                    "props": {
+                      "id": "MassTimes-confession",
+                      "className": "",
+                      "headingLevel": "h3",
+                      "times": [
+                        {
+                          "day": "Saturday",
+                          "note": "",
+                          "time": "3:30 to 4:30 pm"
+                        },
+                        {
+                          "day": "Any time",
+                          "note": "Call the parish office",
+                          "time": "By appointment"
+                        }
+                      ],
+                      "title": "Confession"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "type": "Button",
+              "props": {
+                "id": "Button-all-times",
+                "className": "mt-8",
+                "href": "/mass-times",
+                "label": "All Mass and confession times",
+                "newTab": false,
+                "size": "md",
+                "variant": "link"
+              }
+            }
+          ],
+          "padding": "lg",
+          "width": "normal"
+        }
+      },
+      {
+        "type": "Section",
+        "props": {
+          "id": "Section-scripture",
+          "background": "muted",
+          "backgroundImage": "",
+          "className": "",
+          "content": [
+            {
+              "type": "Scripture",
+              "props": {
+                "id": "Scripture-home",
+                "align": "center",
+                "className": "",
+                "reference": "Matthew 11:28",
+                "text": "Come to me, all you that labour, and are burdened, and I will refresh you."
+              }
+            }
+          ],
+          "padding": "lg",
+          "width": "narrow"
+        }
+      },
+      {
+        "type": "Section",
+        "props": {
+          "id": "Section-events",
+          "background": "none",
+          "backgroundImage": "",
+          "className": "",
+          "content": [
+            {
+              "type": "Flex",
+              "props": {
+                "id": "Flex-events",
+                "align": "center",
+                "className": "mb-8",
+                "direction": "row",
+                "gap": "md",
+                "items": [
+                  {
+                    "type": "Heading",
+                    "props": {
+                      "id": "Heading-events",
+                      "align": "left",
+                      "className": "",
+                      "level": "h2",
+                      "text": "Coming up"
+                    }
+                  },
+                  {
+                    "type": "Button",
+                    "props": {
+                      "id": "Button-events",
+                      "className": "",
+                      "href": "/events",
+                      "label": "All events",
+                      "newTab": false,
+                      "size": "md",
+                      "variant": "outline"
+                    }
+                  }
+                ],
+                "justify": "between",
+                "wrap": true
+              }
+            },
+            {
+              "type": "CollectionList",
+              "props": {
+                "id": "CollectionList-events-home",
+                "className": "",
+                "collection": "events",
+                "columns": "3",
+                "dateField": "when",
+                "emptyText": "Nothing on the calendar right now. Check back soon.",
+                "imageField": "image",
+                "layout": "cards",
+                "limit": 3,
+                "order": "default",
+                "show": "upcoming",
+                "summaryField": "summary"
+              }
+            }
+          ],
+          "padding": "lg",
+          "width": "normal"
+        }
+      },
+      {
+        "type": "Section",
+        "props": {
+          "id": "Section-news",
+          "background": "none",
+          "backgroundImage": "",
+          "className": "",
+          "content": [
+            {
+              "type": "CollectionList",
+              "props": {
+                "id": "CollectionList-news-home",
+                "className": "",
+                "collection": "news",
+                "columns": "3",
+                "dateField": "date",
+                "emptyText": "No news yet.",
+                "heading": "Parish news",
+                "imageField": "image",
+                "layout": "list",
+                "limit": 3,
+                "moreHref": "/news",
+                "moreLabel": "All news",
+                "order": "newest",
+                "show": "all",
+                "summaryField": "summary"
+              }
+            }
+          ],
+          "padding": "md",
+          "width": "normal"
+        }
+      },
+      {
+        "type": "Section",
+        "props": {
+          "id": "Section-welcome",
+          "background": "secondary",
+          "backgroundImage": "",
+          "className": "",
+          "content": [
+            {
+              "type": "Flex",
+              "props": {
+                "id": "Flex-welcome",
+                "align": "center",
+                "className": "",
+                "direction": "row",
+                "gap": "md",
+                "items": [
+                  {
+                    "type": "Flex",
+                    "props": {
+                      "id": "Flex-welcome-text",
+                      "align": "start",
+                      "className": "",
+                      "direction": "column",
+                      "gap": "sm",
+                      "items": [
+                        {
+                          "type": "Heading",
+                          "props": {
+                            "id": "Heading-welcome",
+                            "align": "left",
+                            "className": "",
+                            "level": "h2",
+                            "text": "New to the parish?"
+                          }
+                        },
+                        {
+                          "type": "Text",
+                          "props": {
+                            "id": "Text-welcome",
+                            "align": "left",
+                            "className": "max-w-xl",
+                            "content": "<p>We'd love to meet you. Register with the parish to receive the bulletin and hear about events.</p>"
+                          }
+                        }
+                      ],
+                      "justify": "start",
+                      "wrap": true
+                    }
+                  },
+                  {
+                    "type": "Button",
+                    "props": {
+                      "id": "Button-register",
+                      "className": "",
+                      "href": "/contact",
+                      "label": "Register",
+                      "newTab": false,
+                      "size": "lg",
+                      "variant": "primary"
+                    }
+                  }
+                ],
+                "justify": "between",
+                "wrap": true
+              }
+            }
+          ],
+          "padding": "md",
+          "width": "normal"
+        }
+      }
+    ],
+    "root": {
+      "props": {
+        "className": "",
+        "description": "Mass times, events, and news from St. Joseph Parish in Anytown. All are welcome.",
+        "image": "",
+        "title": "St. Joseph Parish, Anytown"
+      }
+    }
+  }
+}

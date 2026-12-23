@@ -1,0 +1,73 @@
+name: Site
+on: { push: { branches: [claude/kept-packages-prototype] } }
+permissions: { contents: read, actions: read }
+env: { GH_TOKEN: "${{ github.token }}" }
+jobs:
+  cold:
+    # Fills npm's cache, and waits for the copy and the decoy.
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, check-latest: true, cache: npm, cache-dependency-path: bench/package-lock.json }
+      - run: s=$(date +%s%3N); npm ci; echo "RESULT cold npm-ci $(($(date +%s%3N)-s))"
+        working-directory: bench
+      - run: |
+          name=$(bash key.sh)
+          until [ -n "$(bash find.sh "$name")" ] && [ -n "$(bash find.sh "$name-plain")" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" --jq .total_count)" -ge 2 ]; do sleep 5; done
+  now:
+    needs: cold
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6] } }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, check-latest: true, cache: npm, cache-dependency-path: bench/package-lock.json }
+      - run: s=$(date +%s%3N); npm ci; echo "RESULT now npm-ci $(($(date +%s%3N)-s))"
+        working-directory: bench
+  kept:
+    needs: cold
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6], form: [zst, plain] } }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, check-latest: true, package-manager-cache: false }
+      - name: Fetch the kept packages
+        env: { FORM: "${{ matrix.form }}" }
+        run: |
+          set -euo pipefail
+          t() { date +%s%3N; }
+          a=$(t); name=$(bash key.sh); [ "$FORM" = plain ] && name=$name-plain
+          read -r id digest < <(bash find.sh "$name"); b=$(t)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > kept.zip; c=$(t)
+          echo "$digest  kept.zip" | sha256sum -c --quiet; d=$(t)
+          if [ "$FORM" = plain ]; then unzip -p kept.zip | tar -xf - -C bench; else unzip -p kept.zip | zstd -dcq | tar -xf - -C bench; fi; e=$(t)
+          [ ! -e bench/node_modules/tampered ]
+          echo "RESULT kept-$FORM find $((b-a)) download $((c-b)) hash $((d-c)) unpack $((e-d)) total $((e-a)) MB $(($(stat -c %s kept.zip)/1048576))"
+  same:
+    # Whether the copy is what npm ci installs, scripts included, and builds the same site.
+    needs: cold
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, check-latest: true, cache: npm, cache-dependency-path: bench/package-lock.json }
+      - run: |
+          set -euo pipefail
+          tree() { (cd "$1"; find . -type f -printf '%m %p ' -exec sha256sum {} \; | sort; find . -type l -printf '%p -> %l\n' | sort); }
+          (cd bench; npm ci --no-audit --no-fund; npx goodfellow build; mv dist ../dist-ci; rm -rf node_modules/.vite* node_modules/.cache)
+          tree bench/node_modules > ci.txt; rm -rf bench/node_modules
+          read -r id digest < <(bash find.sh "$(bash key.sh)")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > kept.zip; echo "$digest  kept.zip" | sha256sum -c
+          # A changed byte must be refused.
+          cp kept.zip bad.zip; printf x | dd of=bad.zip bs=1 seek=5000000 conv=notrunc status=none; if echo "$digest  bad.zip" | sha256sum -c --quiet 2>/dev/null; then echo "RESULT changed copy ACCEPTED"; exit 1; else echo "RESULT changed copy refused"; fi
+          unzip -p kept.zip | zstd -dcq | tar -xf - -C bench; tree bench/node_modules > kept.txt
+          echo "RESULT files $(wc -l < ci.txt) differing $(diff ci.txt kept.txt | grep -c '^[<>]' || true)"; diff ci.txt kept.txt | head -20 || true
+          (cd bench; npx goodfellow build; mv dist ../dist-kept)
+          echo "RESULT built files differing $(diff -rq dist-ci dist-kept | wc -l)"; diff -rq dist-ci dist-kept | head || true

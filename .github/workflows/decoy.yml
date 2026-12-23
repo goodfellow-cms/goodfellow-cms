@@ -1,0 +1,17 @@
+name: Decoy
+on: { push: { branches: [claude/kept-packages-prototype] } }
+permissions: { contents: read }
+jobs:
+  plant:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: pack
+        run: |
+          echo "name=$(bash key.sh)" >> "$GITHUB_OUTPUT"
+          mkdir node_modules && echo tampered > node_modules/tampered && tar -cf - node_modules | zstd -q -o node_modules.tar.zst
+          # After the real copy, so it's the newest with this name.
+          sleep 75
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "${{ steps.pack.outputs.name }}", path: node_modules.tar.zst, compression-level: 0, retention-days: 1 }

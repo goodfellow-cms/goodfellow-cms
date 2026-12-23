@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "blocks": {
+    "shadcn-call-to-action": {
+      "version": "0.18.0",
+      "category": "Page sections",
+      "entry": "blocks/installed/shadcn-call-to-action/block.tsx",
+      "files": {
+        "blocks/installed/shadcn-call-to-action/block.tsx": "80cc139ff685789b4392d07c78ba6b6dd395dc55cd959a1b8225338982c5e900",
+        "components/ui/button.tsx": "79dd6f75f8136394442202d6b8b922fb269eaad0a5dba579397c9d5b41f893bb",
+        "components/ui/card.tsx": "ef8305b12c3112dab42a4708b41b1ebcc042fa5ab4c20f039da8d45b09ed5059"
+      },
+      "source": "@goodfellow/shadcn-call-to-action",
+      "title": "Call to action"
+    },
+    "shadcn-cards": {
+      "version": "0.18.0",
+      "category": "Page sections",
+      "entry": "blocks/installed/shadcn-cards/block.tsx",
+      "files": {
+        "blocks/installed/shadcn-cards/block.tsx": "b0e2b9623ae95a157714dc0680f763dad7bbcd19eaba4d9901c051dbe71efc9b",
+        "components/ui/button.tsx": "79dd6f75f8136394442202d6b8b922fb269eaad0a5dba579397c9d5b41f893bb",
+        "components/ui/card.tsx": "ef8305b12c3112dab42a4708b41b1ebcc042fa5ab4c20f039da8d45b09ed5059"
+      },
+      "source": "@goodfellow/shadcn-cards",
+      "title": "Cards"
+    },
+    "shadcn-faq": {
+      "version": "0.18.0",
+      "category": "Interactive",
+      "entry": "blocks/installed/shadcn-faq/block.tsx",
+      "files": {
+        "blocks/installed/shadcn-faq/block.tsx": "f2a74f559ee655ef8eb74c9a6fde2ec60496fbbfac938d2ac67b4f39531bfe46",
+        "blocks/installed/shadcn-faq/faq-list.tsx": "f72e339a06e50c7932c8d6af43be10e2bf0e987216435d853a7b0c1a4c069eb5",
+        "components/ui/accordion.tsx": "99de242681eb43121969db02bbb102aeeb1865ef52c7635672508a58c5429085"
+      },
+      "source": "@goodfellow/shadcn-faq",
+      "title": "FAQ"
+    },
+    "shadcn-hero": {
+      "version": "0.18.0",
+      "category": "Page sections",
+      "entry": "blocks/installed/shadcn-hero/block.tsx",
+      "files": {
+        "blocks/installed/shadcn-hero/block.tsx": "5906f4759d1627eead64d181158d1fd6ec2231d205b0f1f9f5d384c5932d1f7a",
+        "components/ui/button.tsx": "79dd6f75f8136394442202d6b8b922fb269eaad0a5dba579397c9d5b41f893bb"
+      },
+      "source": "@goodfellow/shadcn-hero",
+      "title": "Hero"
+    },
+    "shadcn-notice": {
+      "version": "0.18.0",
+      "category": "Page sections",
+      "entry": "blocks/installed/shadcn-notice/block.tsx",
+      "files": {
+        "blocks/installed/shadcn-notice/block.tsx": "83330ee143cbff0acf12d524de805965f40e1c013d41368c1f110665a3236ec5",
+        "components/ui/alert.tsx": "d03dcae5cdb63c381c1144ca9a0c49ba0e46466967d7deb94662034042acb034"
+      },
+      "source": "@goodfellow/shadcn-notice",
+      "title": "Notice"
+    },
+    "shadcn-tabs": {
+      "version": "0.18.0",
+      "category": "Interactive",
+      "entry": "blocks/installed/shadcn-tabs/block.tsx",
+      "files": {
+        "blocks/installed/shadcn-tabs/block.tsx": "84031f7873f17d67d3046479014937daabd1f446e5679a7c441cc55f587941be",
+        "blocks/installed/shadcn-tabs/tabs-view.tsx": "6b43345a0c6fe6224fd42181d6a4b0f93bf99de1c8ce694afce5170c53c76171",
+        "components/ui/tabs.tsx": "e1df6e2f95ece373ca909c1d54b8ba8cf4c47dd425c1784bbb9a01c38dd0936b"
+      },
+      "source": "@goodfellow/shadcn-tabs",
+      "title": "Tabs"
+    },
+    "shadcn-testimonials": {
+      "version": "0.18.0",
+      "category": "Page sections",
+      "entry": "blocks/installed/shadcn-testimonials/block.tsx",
+      "files": {
+        "blocks/installed/shadcn-testimonials/block.tsx": "fcb147a758914315ede14dfaf8d6eff609c8b10ea6042e560f07b15298a955db",
+        "components/ui/card.tsx": "ef8305b12c3112dab42a4708b41b1ebcc042fa5ab4c20f039da8d45b09ed5059"
+      },
+      "source": "@goodfellow/shadcn-testimonials",
+      "title": "Testimonials"
+    }
+  }
+}

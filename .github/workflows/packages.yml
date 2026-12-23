@@ -1,0 +1,24 @@
+name: Packages
+on: { push: { branches: [claude/kept-packages-prototype] } }
+permissions: { contents: read }
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, check-latest: true }
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: bench
+      - id: pack
+        run: |
+          echo "name=$(bash key.sh)" >> "$GITHUB_OUTPUT"
+          du -sm bench/node_modules
+          time tar -C bench -cf node_modules.tar node_modules
+          time zstd -T0 -3 -q node_modules.tar -o node_modules.tar.zst
+          ls -l node_modules.tar*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "${{ steps.pack.outputs.name }}", path: node_modules.tar.zst, compression-level: 0, retention-days: 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "${{ steps.pack.outputs.name }}-plain", path: node_modules.tar, compression-level: 0, retention-days: 1 }
