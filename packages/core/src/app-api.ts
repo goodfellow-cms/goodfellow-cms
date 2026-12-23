@@ -9,10 +9,14 @@ import {
   INSTALLED_PLUGINS_FILE,
   INSTALLED_PLUGINS_INDEX,
   LIB_DIR,
+  MEDIA_FILE,
   MEDIA_STORAGE_FILE,
+  MENUS_FILE,
+  PAGES_DIR,
   PERMISSIONS_FILE,
   REDIRECTS_FILE,
   SITE_FILE,
+  SYNCED_BLOCKS_DIR,
   THEME_FILE,
   UPDATES_FILE,
 } from "./content/paths.js";
@@ -122,15 +126,35 @@ export function changesFileTwice(changes: readonly FileChange[]): boolean {
 /** A short name Windows gives a long one, such as `CONTEN~1` for `content`, which may be any folder's or file's. */
 const SHORT_NAME = /^[^.~]{1,6}~\d+(\.[^.]{0,3})?$/;
 
+/** Where Goodfellow's own files are in `content/`. A plugin's files, anywhere else there, may have any name. */
+const CONTENT_FILES = new Set([MENUS_FILE, MEDIA_FILE, MEDIA_STORAGE_FILE]);
+const CONTENT_FOLDERS = [PAGES_DIR, COLLECTIONS_DIR, SYNCED_BLOCKS_DIR, `${CONTENT_DIR}/layout`];
+
+/** A layout's or a synced block's file in one language, whose code may have capitals: `content/layout/header.pt-BR.json`. */
+const LANGUAGE_FILE = /^content\/(?:layout|synced-blocks)\/[a-z0-9-]+\.[a-z]{2,3}(?:-[A-Za-z0-9]+)*\.json$/;
+
+/**
+ * Whether a path is another spelling (`pathKey()`) of one of Goodfellow's own files in `content/`, such as
+ * `content/PAGES/about.json`. Goodfellow never writes one, and checks of a page or an item look for it as it's written,
+ * so they'd miss the file it would replace where the repository is checked out on Windows or macOS.
+ */
+export function isOtherSpelling(path: string): boolean {
+  const key = pathKey(path);
+  if (key === path || LANGUAGE_FILE.test(path)) return false;
+  return CONTENT_FILES.has(key) || CONTENT_FOLDERS.some((dir) => key.startsWith(`${dir}/`));
+}
+
 /**
  * Files only owners may change: Site Settings, redirects and updates, editors'
  * permissions, custom CSS and code, collections' settings and templates, the
- * admin panel's text, and installed blocks' code, and any path with a part that
- * may be a short name for another, since it may name one of those.
+ * admin panel's text, and installed blocks' code, any path with a part that may
+ * be a short name for another, since it may name one of those, and a page's or
+ * another content file's path in another spelling (`isOtherSpelling()`).
  */
 export function isSettingsPath(written: string): boolean {
   const path = pathKey(written);
   if (path.split("/").some((part) => SHORT_NAME.test(part))) return true;
+  if (isOtherSpelling(written)) return true;
   if (path === SITE_FILE || path === REDIRECTS_FILE || path === UPDATES_FILE || path === PERMISSIONS_FILE) return true;
   if (path.startsWith(`${CONTENT_DIR}/styles/`) || path.startsWith(`${CONTENT_DIR}/code/`)) return true;
   // The admin panel's words, which every editor reads.

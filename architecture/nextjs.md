@@ -114,7 +114,9 @@ Detailed reference for `@goodfellow-cms/next` static and full-stack Next.js site
   lets them publish code; editors may not change what `isSettingsPath()` covers (Site Settings, redirects, updates,
   custom CSS and code, collections' `_collection.json`, installed blocks' code), in any spelling a repository checked
   out on Windows or macOS reads as theirs (`pathKey()`: letter case, letters such as `ſ` that fold to them,
-  compatibility forms, and trailing dots and spaces), such as `content/CODE/head.html`. Editors also may not change
+  compatibility forms, and trailing dots and spaces), such as `content/CODE/head.html`, nor a page's or another
+  content file's path in another spelling (`isOtherSpelling()`), which the checks below would miss. Editors also may
+  not change
   blocks' settings marked `metadata: { owners: true }` (`isOwnersOnlyField()`, such as Custom HTML's `sanitize`):
   `goodfellowApi()` passes `ownersOnlyFields(config.blocks)` as `AppApiOptions.ownersOnly`, and `ownersOnlyChanges()`
   refuses a write where such a value changed on a block, by id, as pages draw it (its starting value where it's left

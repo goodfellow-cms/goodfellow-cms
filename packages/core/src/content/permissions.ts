@@ -12,6 +12,7 @@
  * servers check every write.
  */
 import { z } from "zod";
+import { isOtherSpelling } from "../app-api.js";
 import type { Collection, Entry } from "./collections.js";
 import { entryLanguage, languagePrefix, mainLanguage, pathLanguage } from "./languages.js";
 import {
@@ -312,6 +313,11 @@ export function outsideLimits(
   const after = { settings: content.settings, pages: pagesAfter(content, changes) };
   for (const change of changes) {
     const { path } = change;
+    // The page or item it would replace on some computers isn't found by this path, so its limits can't be checked.
+    if (isOtherSpelling(path)) {
+      problems.push({ path, kind: "other" });
+      continue;
+    }
     if (path.startsWith(`${PAGES_DIR}/`) && path.endsWith(".json")) {
       let address: string;
       try {

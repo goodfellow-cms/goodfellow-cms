@@ -261,9 +261,8 @@ describe("markdownWithHtmlAsText", () => {
     for (const markdown of ['[go](/x "<b>")', '![pic](/x.png "<b>")', '[go][r]\n\n[r]: /x "<b>"']) {
       expect(markdownToHtml(markdownWithHtmlAsText(markdown)), markdown).toContain('title="&lt;b&gt;"');
     }
-    // Code stays code, however a program measures the tab before it in a quote or a list.
-    expect(markdownWithHtmlAsText("> \t- <b>")).toBe(">     - <b>");
-    expect(markdownWithHtmlAsText("Words\n\n    <b>\n")).toBe("Words\n\n    <b>\n");
+    // Code that's only indented isn't code in every program, so its tags are text.
+    expect(markdownWithHtmlAsText("Words\n\n    <b>\n")).toBe("Words\n\n    &lt;b>\n");
     // A definition keeps the address it gives, in its own `<…>` too.
     const kept = '[r]: <https://example.org/a b> "Words"\n\n[See][r]';
     expect(markdownWithHtmlAsText(kept)).toBe(kept);
@@ -290,6 +289,8 @@ describe("markdownWithHtmlAsText", () => {
       `https://example.com(\`${image}\``,
       `https://example.com\\\`x \`${image}\``,
       `me@example.com\`x\` \`${image}\``,
+      `\v|a|b|\n|-|-|\nwww.example.com|\`${image}\`|`,
+      `https://example.com\ufeff\`${image}\``,
       `https://example.com![p](\\${image}`,
       `One \` and\n\n===\n\`\n\`${image}\``,
       `One\n\nTwo \`\n| a |\n| - |\n| \`${image}\` |`,
@@ -312,6 +313,11 @@ describe("markdownWithHtmlAsText", () => {
       `One\n- |\n\n\t${image}`,
       `    ${image}|b\n|-|-|`,
       `\`\`\` |b\n|-|-|\n${image}\n\`\`\``,
+      `> \t- ${image}`,
+      `> \t\u00a0${image}`,
+      `> \t\f${image}`,
+      `[r]: /y\r    ${image}`,
+      `[r]: /y\r\n    ${image}`,
     ]) {
       expect(markdownWithHtmlAsText(markdown), markdown).not.toMatch(/<(img|!--)/);
     }
@@ -325,11 +331,18 @@ describe("markdownWithHtmlAsText", () => {
       "One ` alone.\n\nThen `<b>`.",
       "```html\n<b>x</b>\n```",
       "```md\n| <b> |\n| --- |\n```",
-      "    | <b> |\n\nOne",
       "- Item\n\n  ~~~\n  <b>x</b>\n  ~~~",
       "| `<b>` | `<i>` |\n| --- | --- |\n| `<u>` | x |",
+      "| https://example.com | `<i>` |\n| --- | --- |\n| www.example.com | `<u>` |",
     ]) {
       expect(markdownWithHtmlAsText(markdown), markdown).toBe(markdown);
+    }
+  });
+
+  it("reads every kind of line break as one", () => {
+    const lines = ["One `<b>`", "<i>two</i>", "", "```", "<b>", "```", ""];
+    for (const end of ["\r", "\r\n"]) {
+      expect(markdownWithHtmlAsText(lines.join(end))).toBe(markdownWithHtmlAsText(lines.join("\n")));
     }
   });
 

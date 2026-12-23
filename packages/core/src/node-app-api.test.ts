@@ -753,6 +753,12 @@ describe("appApi", () => {
     expect((await write(page("members"))).status).toBe(200);
     signIn(ALICE);
     expect((await write(page("members", "Members' about"))).status).toBe(200);
+    // Nor in another spelling, which would replace it where the repository is checked out on Windows or macOS.
+    for (const path of ["content/PAGES/about.json", "content/pages/ABOUT.json", "content/pages./about.json"]) {
+      const spelled = await write(page("everyone"), path);
+      expect(spelled.status, path).toBe(403);
+      expect(await spelled.json(), path).toEqual({ error: "owners-only" });
+    }
     // Making it public again publishes it to everyone, however the page is sent.
     expect((await write(page())).status).toBe(403);
     const { revision } = (await (await call("revision")).json()) as { revision: string };
@@ -1359,6 +1365,17 @@ describe("isSettingsPath", () => {
       "co\ufeffntent/code/head.html",
       "CONTEN~1/code/head.html",
       "content/SITE~1.JSO",
+      // Pages, items, and other content files, which the checks of them look for as they're written.
+      "content/PAGES/about.json",
+      "content/pages/ABOUT.json",
+      "content/pages./about.json",
+      "content/pages/about.JSON",
+      "content/collections/News/first.json",
+      "content/collections/news/First.md",
+      "content/Menus.json",
+      "content/media.json.",
+      "content/Layout/header.pt-BR.json",
+      "content/synced-blocks/Hours.json",
     ]) {
       expect(isSettingsPath(path), path).toBe(true);
     }
@@ -1371,6 +1388,11 @@ describe("isSettingsPath", () => {
       "content/collections/news/first.json",
       "content/menus.json",
       "content/layout/header.json",
+      // Languages' codes have capitals, and a plugin's own files any name.
+      "content/layout/header.pt-BR.json",
+      "content/synced-blocks/mass-times.zh-Hant.json",
+      "content/events/Easter Vigil.json",
+      "public/media/IMG_0042.JPG",
       "content/media.json",
       "public/media/logo.png",
     ]) {

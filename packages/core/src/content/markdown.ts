@@ -398,31 +398,13 @@ const LONGEST_WORD = 200;
 
 /**
  * Whether what's at `at` touches a bare web or email address, which some programs take a backtick or a backslash after
- * it into. A word too long to look back over counts as one.
+ * it into. A word too long to look back over counts as one, and one ends only where they all end it: some take a byte
+ * order mark or a no-break space into an address.
  */
 function touchesAddress(source: string, at: number): boolean {
   const before = source.slice(Math.max(0, at - LONGEST_WORD), at);
-  const word = /\S*$/.exec(before)?.[0] ?? "";
+  const word = /[^ \t\n]*$/.exec(before)?.[0] ?? "";
   return word.length === LONGEST_WORD || /:\/\/|www\.|@/i.test(word);
-}
-
-/** Whether the line before the one `at` is on has anything but quotes' markers on it. */
-function followsText(source: string, at: number): boolean {
-  const end = source.lastIndexOf("\n", at);
-  return end > 0 && /[^ \t>]/.test(source.slice(source.lastIndexOf("\n", end - 1) + 1, end));
-}
-
-/** A line that starts as a list's item does. */
-const LIST_LINE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/m;
-
-/** Whether some programs read the line of code that ends at `end` as a table's header, for the line after it. */
-function isTableHeader(source: string, line: string, end: number): boolean {
-  if (!line.includes("|")) return false;
-  const [rest = "", next = ""] = [end, source.indexOf("\n", end) + 1 || source.length].map((start) => {
-    const stop = source.indexOf("\n", start);
-    return source.slice(start, stop < 0 ? source.length : stop);
-  });
-  return !rest.trim() && /[|:-]/.test(next) && /^[|:\- \t>]+$/.test(next);
 }
 
 /**
@@ -446,14 +428,17 @@ const HTML_PASSES = 8;
  * of it too, so a program that shows Markdown's HTML as HTML shows it as text, as `markdownToHtml` does.
  *
  * Code is left as it is only where every program would find the same code. Where they may not, after a backtick with no
- * other, one touching a bare address, or in a fence that's never closed, a tag in it is escaped too, though a program
- * that does find code there shows the escape. Code over more than one line is written on one, as it's shown.
+ * other, one touching a bare address, in a fence that's never closed, or in code that's only indented, a tag in it is
+ * escaped too, though a program that does find code there shows the escape. How much of an indent makes code depends on
+ * what's before it, which programs measure differently, so no indented code is taken for certain. Code over more than
+ * one line is written on one, as it's shown.
  *
  * A block of HTML ends where a paragraph wouldn't, so once one is text, the lines after it can be read as part of it.
  * What's written is read again until no HTML is left in it.
  */
 export function markdownWithHtmlAsText(markdown: string): string {
-  let text = markdown;
+  // Every line break as the one looked for here, as Markdown reads a carriage return as one too.
+  let text = markdown.replace(/\r\n?/g, "\n");
   for (let pass = 0; pass < HTML_PASSES; pass++) {
     const written = withHtmlAsText(text);
     if (written === text) return text;
@@ -538,27 +523,6 @@ function withHtmlAsText(markdown: string): string {
           keep(at);
           written += touchesAddress(source, at) ? "&lt;" : token.raw;
           cursor = at + token.raw.length;
-        } else if (token.type === "code" && token.codeBlockStyle === "indented" && token.raw.includes("<")) {
-          // After a quote's or a list's marker, a tab is as wide as what's left to the next stop, so programs differ on
-          // whether it's enough to make code: four spaces are, in all of them. With no blank line before it, though,
-          // some read it as a paragraph's next line, so there its HTML is text too, as it is after what may be a list:
-          // it's also a list item's paragraph where what's before it, such as a table lined with `- |`, is read as a list.
-          const previous = list[index - 1]?.type === "space" ? list[index - 2] : list[index - 1];
-          let unsure = previous && LIST_LINE.test(previous.raw) ? true : undefined;
-          for (const line of token.raw.split("\n")) {
-            const piece = line.trim();
-            const at = piece ? source.indexOf(piece, cursor) : -1;
-            if (at < 0) continue;
-            unsure ??= followsText(source, at);
-            const before = source.slice(cursor, at);
-            const margin = before.slice(before.lastIndexOf("\n") + 1);
-            const indent = margin.slice(margin.trimEnd().length);
-            // Nor is a line that isn't indented by that much code in every program, or what follows it.
-            if (indent.length < 4 && !indent.includes("\t")) unsure = true;
-            written += before.replace(/[ \t]+$/, (indent) => indent.replace(/\t/g, "    "));
-            cursor = at + piece.length;
-            written += unsure || isTableHeader(source, piece, cursor) ? tagsAsText(piece) : piece;
-          }
         } else if (token.type === "def") {
           const lines = definitionAsText(token.raw).split("\n");
           for (const [line, raw] of token.raw.split("\n").entries()) {
@@ -608,10 +572,14 @@ function withHtmlAsText(markdown: string): string {
             const at = source.indexOf(row, cursor);
             if (at < 0) continue;
             keep(at);
+            let start = at;
             written += tableCells(row)
               .map((cell) => {
                 const before = /^\s*/.exec(cell)?.[0] ?? "";
                 const body = cell.slice(before.length);
+                // Where a program finds no table, an address takes in the `|` after it, and what touches that.
+                if (body && touchesAddress(source, start + before.length)) stray = true;
+                start += cell.length + 1;
                 const cellLexer = new marked.Lexer({ gfm: true });
                 cellLexer.tokens.links = top.links;
                 return before + rewrite(body, cellLexer.inlineTokens(body));
