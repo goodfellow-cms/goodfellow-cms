@@ -269,6 +269,83 @@ describe("markdownWithHtmlAsText", () => {
     expect(markdownWithHtmlAsText(kept)).toBe(kept);
   });
 
+  it("leaves tags as written only in code every program finds, and escapes them where one may not", () => {
+    const image = "<img src=x onerror=1>";
+    for (const markdown of [
+      `a \`b\n<?x?>${image}\``,
+      `a \`b\n <script>1</script>\``,
+      `> a \`b\n> <!X>${image}\``,
+      `a \`\`b\n<![CDATA[]]>${image}\`\``,
+      "`a  \n  b`",
+      "> `a\t\n>  b`",
+    ]) {
+      // On one line, no line of the code starts as a block of HTML would.
+      const written = markdownWithHtmlAsText(markdown);
+      expect(written.trim(), markdown).not.toContain("\n");
+      expect(markdownToHtml(written).replace(/\s/g, " ").trim(), markdown).toBe(
+        markdownToHtml(markdown).replace(/\s/g, " ").trim(),
+      );
+    }
+    for (const markdown of [
+      `https://example.com(\`${image}\``,
+      `https://example.com\\\`x \`${image}\``,
+      `me@example.com\`x\` \`${image}\``,
+      `https://example.com![p](\\${image}`,
+      `One \` and\n\n===\n\`\n\`${image}\``,
+      `One\n\nTwo \`\n| a |\n| - |\n| \`${image}\` |`,
+      `One \`\n| a |\n| - |\n| \`${image}\` |`,
+      `- ~~~\n${image}`,
+      `- \`\`\`\n  ${image}\n  ~~~`,
+      `> \`\`\`\`\n> ${image}\n> \`\`\``,
+      `- \`\`\`\n\t${image}`,
+      `# One\n===\n\t${image}`,
+      `One\n===\n\t${image}`,
+      `One <!--\n===\n${image}`,
+      `[r]: </y> \`<i>\n<\`    ${image}\``,
+      `>1. \n===\n\t${image}`,
+      `[r]: </y> \n    \`\n\`${image}\``,
+      `[r]: </y> \n    \`<b>\n\`${image}\``,
+      `> > [^1]: ~~~\n\t ${image}`,
+      `me@example.com\\\` \`${image}\``,
+      `One\n===\n\t\`<b>\n\`${image}\``,
+      `# One\\|b|\n|-|-|\n\`${image}|b\``,
+      `One\n- |\n\n\t${image}`,
+      `    ${image}|b\n|-|-|`,
+      `\`\`\` |b\n|-|-|\n${image}\n\`\`\``,
+    ]) {
+      expect(markdownWithHtmlAsText(markdown), markdown).not.toMatch(/<(img|!--)/);
+    }
+    // Everyday code is left as it is, after other code, an address, or an odd backtick in another paragraph.
+    for (const markdown of [
+      'Use `<b>` or `<i>`, (`<u>`) and\n``<a href="`">``.',
+      "See https://example.com: `<b>`",
+      "One \\` and `<b>`.",
+      "## Press the ` key\nUse `<b>` here",
+      "- a `\n- `<b>`",
+      "One ` alone.\n\nThen `<b>`.",
+      "```html\n<b>x</b>\n```",
+      "```md\n| <b> |\n| --- |\n```",
+      "    | <b> |\n\nOne",
+      "- Item\n\n  ~~~\n  <b>x</b>\n  ~~~",
+      "| `<b>` | `<i>` |\n| --- | --- |\n| `<u>` | x |",
+    ]) {
+      expect(markdownWithHtmlAsText(markdown), markdown).toBe(markdown);
+    }
+  });
+
+  it("reads long text of code and addresses in time that grows with it, not with its square", () => {
+    for (const piece of ["`<b>`", "\\<b ", "a@b.co`<b>` ", "` ", "`\n<b>` ", "    <b>|\n", "    <b>|\n\t\t\t\t"]) {
+      const time = (count: number) => {
+        const text = piece.repeat(count);
+        const start = performance.now();
+        markdownWithHtmlAsText(text);
+        return performance.now() - start;
+      };
+      time(200);
+      expect(time(8_000), piece).toBeLessThan(Math.max(time(1_000), 5) * 32);
+    }
+  });
+
   it("reads a long table in time that grows with it, not with its square", () => {
     const rows = (count: number) => `| a | b |\n| - | - |\n${"| `x\\|` | <b>y</b> |\n".repeat(count)}`;
     const time = (text: string) => {

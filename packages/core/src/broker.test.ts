@@ -508,6 +508,13 @@ describe("the broker's backend in the admin panel", () => {
       ]),
     ).rejects.toBeInstanceOf(BrokerRefusedError);
     await expect(write([{ path: "content/pages/a.json", delete: "yes" }])).rejects.toBeInstanceOf(BrokerRefusedError);
+    // Nor a record the broker asks about under two spellings, which Windows and macOS read as one file.
+    for (const paths of [
+      ["content/STYLES/theme.json", "content/styles/theme.json"],
+      ["plugins/installed/Installed.json", "plugins/installed/installed.json"],
+    ]) {
+      await expect(write(paths.map((path) => ({ path, content: "{}" }))), paths[0]).rejects.toThrow(/two changes/);
+    }
     expect(checked).toEqual([]);
     expect(files.has("content/pages/a.json")).toBe(false);
 

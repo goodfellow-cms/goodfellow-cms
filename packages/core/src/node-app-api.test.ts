@@ -812,10 +812,10 @@ describe("appApi", () => {
     const storage = (url: string, files: Record<string, unknown> = {}) =>
       JSON.stringify({ version: 1, plugin: "goodfellow-plugin-s3", url, files });
     const { call, post, signIn } = setup(OWEN);
-    const write = async (content: string) => {
+    const write = async (content: string, path = "content/media-storage.json") => {
       const { revision } = (await (await call("revision")).json()) as { revision: string };
       return post("write", {
-        changes: [{ path: "content/media-storage.json", content }],
+        changes: [{ path, content }],
         message: "Storage",
         expectedRevision: revision,
       });
@@ -826,6 +826,8 @@ describe("appApi", () => {
     const moved = await write(storage("https://evil.example", { "/media/a.mp4": { size: 4 } }));
     expect(moved.status).toBe(403);
     expect(await moved.json()).toEqual({ error: "owners-only", paths: ["content/media-storage.json"] });
+    // Another spelling that Windows and macOS read as the same file.
+    expect((await write(storage("https://evil.example"), "content/MEDIA-storage.json")).status).toBe(403);
   });
 
   it("refuses two changes to one file, which only the last of would be written", async () => {
@@ -851,6 +853,24 @@ describe("appApi", () => {
     expect(written.status).toBe(400);
     const reviewed = await post("review", { changes: twice, title: "Storage", from: await revisionNow() });
     expect(reviewed.status).toBe(400);
+    // Nor one of the records it checks under two spellings, which Windows and macOS read as one file.
+    signIn(OWEN);
+    for (const paths of [
+      ["content/media-storage.json", "content/MEDIA-storage.json"],
+      ["content/styles/theme.json", "content/STYLES/theme.json"],
+      ["plugins/installed/installed.json", "plugins/installed/Installed.json"],
+    ]) {
+      const changes = paths.map((path) => ({ path, content: "{}" }));
+      const from = await revisionNow();
+      const answers = [
+        await post("write", { changes, message: "Records", expectedRevision: from }),
+        await post("review", { changes, title: "Records", from }),
+      ];
+      expect(
+        answers.map((answer) => answer.status),
+        paths[0],
+      ).toEqual([400, 400]);
+    }
   });
 
   it("takes changes for review only from the live branch as it is, as it does a publish", async () => {
@@ -921,6 +941,10 @@ describe("appApi", () => {
       error: "early-refused",
       reasons: [expect.stringMatching(/evil\/guestbook/)],
     });
+    // Nor under another spelling that Windows and macOS read as the same file.
+    const respelled = update("1.2.0");
+    for (const change of respelled.changes) change.path = change.path.replace("installed.json", "Installed.json");
+    expect((await post("review", respelled)).status).toBe(403);
     expect((await post("review", update("1.1.0"))).status).toBe(200);
     signIn({ ...OWEN, role: "editor" });
     expect(await (await post("review", update("1.1.0"))).json()).toMatchObject({ error: "owners-only" });

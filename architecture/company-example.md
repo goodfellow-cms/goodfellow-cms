@@ -140,7 +140,8 @@ and [architecture/nextjs.md](nextjs.md).
   before its first Checkout (`accountCustomer()`, with an idempotency key for the account, so Checkouts started at once
   share it, and kept in `user.stripeCustomerId` by the first to write it, which each reads back, `customerOf()`), which
   `billingAddress()` opens Stripe's customer portal for, whether or not anything it paid for still holds; an account
-  goes to either of Stripe's pages `STRIPE_ACCOUNT_LIMIT` times at most (`STRIPE_ASKED_IDENTIFIER` slots).
+  goes to either of Stripe's pages `STRIPE_ACCOUNT_LIMIT` times at most (`STRIPE_ASKED_IDENTIFIER` slots), and coming
+  back asks Stripe as many times, counted apart (`STRIPE_BACK_IDENTIFIER`), then leaves the purchase to the event.
 - **Prices:** owners see every Buy button on the site as visitors see it (`buttonsOn()`, a language's header and footer
   once with the main language's, unless a synced block in them has a version of its own in that language) with what
   Stripe says of its price (`checkPrices()`, a `PriceCheck`, `PRICE_CHECKS_AT_ONCE` prices at a time, worded by

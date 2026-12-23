@@ -6,12 +6,17 @@ import {
   CONTENT_DIR,
   HOOKS_DIR,
   INSTALLED_BLOCKS_DIR,
+  INSTALLED_PLUGINS_FILE,
+  INSTALLED_PLUGINS_INDEX,
   LIB_DIR,
+  MEDIA_STORAGE_FILE,
   PERMISSIONS_FILE,
   REDIRECTS_FILE,
   SITE_FILE,
+  THEME_FILE,
   UPDATES_FILE,
 } from "./content/paths.js";
+import type { FileChange } from "./content/store.js";
 import type { GitUser } from "./git.js";
 import { trimChars } from "./trim.js";
 
@@ -91,6 +96,27 @@ export function pathKey(path: string): string {
       return trimChars(colon < 0 ? part : part.slice(0, colon), ". ", { start: false });
     })
     .join("/");
+}
+
+/** Files read to decide whether a publish is allowed, or what to ask first, so a publish holds each only once. */
+const CHECKED_FILES = new Set([
+  INSTALLED_PLUGINS_FILE,
+  INSTALLED_PLUGINS_INDEX,
+  MEDIA_STORAGE_FILE,
+  "package.json",
+  THEME_FILE,
+]);
+
+/**
+ * Whether changes hold two to one file, since only one would be kept: the same path twice, or a file that's checked
+ * (`CHECKED_FILES`) under two spellings (`pathKey()`). Other files may differ in letter case alone, as when renamed.
+ */
+export function changesFileTwice(changes: readonly FileChange[]): boolean {
+  const files = changes.map(({ path }) => {
+    const key = pathKey(path);
+    return CHECKED_FILES.has(key) ? key : path;
+  });
+  return new Set(files).size !== files.length;
 }
 
 /** A short name Windows gives a long one, such as `CONTEN~1` for `content`, which may be any folder's or file's. */

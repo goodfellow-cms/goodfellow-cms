@@ -47,6 +47,7 @@ export {
   type AppEditor,
   type AppRole,
   type AppSession,
+  changesFileTwice,
   isSettingsPath,
   pathKey,
 } from "./app-api.js";

@@ -4,6 +4,7 @@ import { defineConfig } from "./config.js";
 import {
   definePlugin,
   describePlugin,
+  isPluginFile,
   isPluginName,
   isPluginOrigin,
   isPluginReadPath,
@@ -79,7 +80,13 @@ describe("a site's plugins", () => {
         title: "Greedy",
         permissions: {
           connect: ["http://tracker.example", "*", "https://*.example.com"],
-          files: ["content/code/head.html", "goodfellow.config.tsx", "public/media/../../.env", "content/pages/"],
+          files: [
+            "content/code/head.html",
+            "content/CODE/",
+            "goodfellow.config.tsx",
+            "public/media/../../.env",
+            "content/pages/",
+          ],
           secrets: [
             "GITHUB_TOKEN",
             "NODE_OPTIONS",
@@ -110,6 +117,7 @@ describe("a site's plugins", () => {
     expect(problems.map((problem) => problem.code)).toEqual([
       "bad-connect",
       "bad-connect",
+      "bad-file",
       "bad-file",
       "bad-file",
       "bad-file",
@@ -215,6 +223,19 @@ describe("what a plugin's screens may use", () => {
     expect(pluginMayUse(permissions, "content/site.json")).toBe(false);
     expect(pluginMayUse(permissions, "public/media/")).toBe(false);
     expect(pluginMayUse({ files: ["content/"] }, "content/code/head.html")).toBe(false);
+    // Other spellings that Windows or macOS read as the same folder.
+    for (const path of [
+      "content/CODE/head.html",
+      "content/co\u200cde/head.html",
+      "content/Code",
+      "content/\u200c/code/head.html",
+    ]) {
+      expect(isPluginFile(path), path).toBe(false);
+      expect(pluginMayUse({ files: ["content/", path] }, path), path).toBe(false);
+    }
+    expect(isPluginFile("content/\u200c/")).toBe(false);
+    expect(isPluginFile("content/codes/")).toBe(true);
+    expect(isPluginFile("content/codes/list.json")).toBe(true);
     expect(pluginMayList(permissions, "public/media")).toBe(true);
     expect(pluginMayList(permissions, "content/pages/")).toBe(false);
   });

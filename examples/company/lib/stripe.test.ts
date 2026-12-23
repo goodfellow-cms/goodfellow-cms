@@ -1061,6 +1061,28 @@ describe("coming back from Checkout", () => {
     }
   });
 
+  it("asks Stripe only so often for one account, then goes on without it", async () => {
+    const { auth, stripe, client, buying, checkout, context, reader, close } = await payments();
+    try {
+      await checkout(buying(reader, { page: "/subscribe", block: "monthly" }));
+      const session = [...stripe.sessions.values()][0];
+      const retrieve = vi.spyOn(client.checkout.sessions, "retrieve");
+      const back = () =>
+        returnFromCheckout(
+          new Request(`${SITE}/api/checkout/done/?next=%2Fsubscribe&session_id=${session?.id}x`, {
+            headers: { ...(reader && { cookie: reader }) },
+          }),
+          { siteAuth: auth, stripe: client, adapter: context.adapter },
+        );
+      for (let index = 0; index < STRIPE_ACCOUNT_LIMIT.max; index++) expect(await back()).toBe("/subscribe");
+      expect(retrieve).toHaveBeenCalledTimes(STRIPE_ACCOUNT_LIMIT.max);
+      expect(await back()).toBe("/subscribe");
+      expect(retrieve).toHaveBeenCalledTimes(STRIPE_ACCOUNT_LIMIT.max);
+    } finally {
+      close();
+    }
+  });
+
   it("writes it once more where another request took over writing it meanwhile", async () => {
     const { auth, stripe, client, buying, checkout, deliver, context, readerId, reader, close } = await payments();
     try {

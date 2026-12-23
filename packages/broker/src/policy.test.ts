@@ -85,6 +85,13 @@ describe("what the broker asks before making a call", () => {
       changes.map((change) => (change.path.endsWith("index.ts") ? { ...change, content: text } : change));
     expect(await decide({ path: "write", args: [withIndex(index(other))], target }, SITE)).toEqual(refused);
     expect(await decide({ path: "write", args: [changes.slice(0, 2)], target }, SITE)).toEqual(refused);
+    // Written otherwise, which Windows and macOS read as the same files.
+    const respelled = (list: typeof changes) => list.map((change) => ({ ...change, path: change.path.toUpperCase() }));
+    expect(await decide({ path: "write", args: [respelled(withIndex(index(other)))], target }, SITE)).toEqual(refused);
+    expect(await decide({ path: "write", args: [respelled(changes)], target }, SITE)).toMatchObject({
+      action: "ask",
+      questions: [{ kind: "plugins" }, { kind: "code" }],
+    });
     // Without package.json, whose dependencies stay as they were.
     expect(await decide({ path: "write", args: [changes.slice(1)], target }, SITE)).toEqual(refused);
     const withPackage = (text: string) =>
@@ -151,6 +158,12 @@ describe("what the broker asks before making a call", () => {
     expect(await decide({ path: "write", args: [changes], target: {} }, SITE)).toEqual({
       action: "ask",
       questions: [{ kind: "theme-early", name: "goodfellow-theme-harbor", release: "1.1.0", ...early }],
+    });
+    // Another spelling of the record that Windows and macOS read as it.
+    const respelled = [{ path: "content/STYLES/theme.json", content: changes[0]?.content ?? "" }];
+    expect(await decide({ path: "write", args: [respelled], target: {} }, SITE)).toMatchObject({
+      action: "ask",
+      questions: [{ kind: "theme-early", release: "1.1.0" }],
     });
     // Written as bytes, which every backend publishes alike.
     const [record] = changes;

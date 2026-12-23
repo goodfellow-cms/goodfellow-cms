@@ -19,6 +19,7 @@ import {
   normalizeDomain,
   outsideLimits,
   parseInstalledPlugins,
+  pathKey,
   readPermissions,
   SITE_FILE,
   type SiteEditor,
@@ -199,6 +200,14 @@ const DOMAIN_CHANGES: Record<string, "connect" | "secure" | "disconnect"> = {
   "pages.disconnect": "disconnect",
 };
 
+/**
+ * The change to a file, found by `pathKey()`, since one written otherwise can be the same file where the site is
+ * checked out. There's only one (`changesFileTwice()`).
+ */
+function changeTo(changes: readonly FileChange[], path: string): FileChange | undefined {
+  return changes.find((change) => pathKey(change.path) === path);
+}
+
 /** A change's text, written as text or as bytes, which every backend publishes alike. */
 function changeText(change: FileChange | undefined): string | undefined {
   if (!change) return undefined;
@@ -218,11 +227,10 @@ async function pluginFilesFit(
   installed: readonly { name: string; release: string }[],
   removed: readonly string[],
 ): Promise<boolean> {
-  const changed = (path: string) => changes.find((candidate) => candidate.path === path);
-  const index = changed(INSTALLED_PLUGINS_INDEX);
+  const index = changeTo(changes, INSTALLED_PLUGINS_INDEX);
   const indexText = index ? changeText(index) : await read?.(INSTALLED_PLUGINS_INDEX);
   if (indexText !== installedPluginsIndex({ version: 1, plugins: next })) return false;
-  const packageJson = changed("package.json");
+  const packageJson = changeTo(changes, "package.json");
   try {
     const was = JSON.parse((await read?.("package.json")) ?? "{}") as Record<string, unknown>;
     // Left out of the changes, it stays as it is, which still has to install what the record says.
@@ -260,7 +268,7 @@ async function pluginQuestion(
   changes: readonly FileChange[],
   read: ((path: string) => Promise<string | undefined>) | undefined,
 ): Promise<BrokerQuestion | "mismatch" | undefined> {
-  const content = changeText(changes.find((candidate) => candidate.path === INSTALLED_PLUGINS_FILE));
+  const content = changeText(changeTo(changes, INSTALLED_PLUGINS_FILE));
   if (content === undefined) return undefined;
   let next: InstalledPlugins["plugins"];
   let before: InstalledPlugins["plugins"];
@@ -279,9 +287,11 @@ async function pluginQuestion(
   return { kind: "plugins", installed, removed };
 }
 
-/** The theme a set of changes installs early, if it does, which the broker asks about since it skips the wait. */
+/**
+ * The theme a set of changes installs early, if it does, which the broker asks about since it skips the wait.
+ */
 function themeEarlyQuestion(changes: readonly FileChange[]): BrokerQuestion | undefined {
-  const content = changeText(changes.find((candidate) => candidate.path === THEME_FILE));
+  const content = changeText(changeTo(changes, THEME_FILE));
   if (content === undefined) return undefined;
   try {
     const record = themeRecordSchema.safeParse(JSON.parse(content));
