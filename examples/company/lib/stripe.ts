@@ -192,6 +192,9 @@ export const STRIPE_ACCOUNT_LIMIT = { window: 10 * 60, max: 10 };
 /** The start of the identifier, and id, of the rows that count them (`takeEmailSlot()`). */
 export const STRIPE_ASKED_IDENTIFIER = "stripe-asked:";
 
+/** The same for coming back from Checkout, counted apart, so going there never uses up coming back. */
+export const STRIPE_BACK_IDENTIFIER = "stripe-back:";
+
 /** Counts one more request to Stripe for an account, or refuses it: each costs some of the site's own share of them. */
 async function countAsked(adapter: Parameters<typeof takeEmailSlot>[0], userId: string): Promise<void> {
   if (await takeEmailSlot(adapter, STRIPE_ASKED_IDENTIFIER, userId, STRIPE_ACCOUNT_LIMIT)) return;
@@ -918,6 +921,9 @@ export async function returnFromCheckout(
     query: { disableCookieCache: true },
   });
   if (!session) return next;
+  // Anyone signed in can ask about any id, each asking Stripe, so past their share it goes on, and the event writes it.
+  const { adapter } = await options.siteAuth.$context;
+  if (!(await takeEmailSlot(adapter, STRIPE_BACK_IDENTIFIER, session.user.id, STRIPE_ACCOUNT_LIMIT))) return next;
   // A Session Stripe doesn't have bought nothing; any other failure is passed on, for the route to log, and the webhook
   // writes it anyway.
   const checkout = await orMissing(options.stripe.checkout.sessions.retrieve(sessionId));

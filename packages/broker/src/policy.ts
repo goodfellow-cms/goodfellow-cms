@@ -19,6 +19,7 @@ import {
   normalizeDomain,
   outsideLimits,
   parseInstalledPlugins,
+  pathKey,
   readPermissions,
   SITE_FILE,
   type SiteEditor,
@@ -279,19 +280,25 @@ async function pluginQuestion(
   return { kind: "plugins", installed, removed };
 }
 
-/** The theme a set of changes installs early, if it does, which the broker asks about since it skips the wait. */
+/**
+ * The theme a set of changes installs early, if it does, which the broker asks about since it skips the wait. Its
+ * record is found by `pathKey()`, since one written otherwise can be the same file where the site is checked out.
+ */
 function themeEarlyQuestion(changes: readonly FileChange[]): BrokerQuestion | undefined {
-  const content = changeText(changes.find((candidate) => candidate.path === THEME_FILE));
-  if (content === undefined) return undefined;
-  try {
-    const record = themeRecordSchema.safeParse(JSON.parse(content));
-    const early = record.success ? record.data.early : undefined;
-    return record.success && early
-      ? { kind: "theme-early", name: record.data.name, release: record.data.release, ...early }
-      : undefined;
-  } catch {
-    return undefined;
+  for (const change of changes) {
+    const content = pathKey(change.path) === THEME_FILE ? changeText(change) : undefined;
+    if (content === undefined) continue;
+    try {
+      const record = themeRecordSchema.safeParse(JSON.parse(content));
+      const early = record.success ? record.data.early : undefined;
+      if (record.success && early) {
+        return { kind: "theme-early", name: record.data.name, release: record.data.release, ...early };
+      }
+    } catch {
+      // Not JSON, so no record.
+    }
   }
+  return undefined;
 }
 
 async function questionsFor(

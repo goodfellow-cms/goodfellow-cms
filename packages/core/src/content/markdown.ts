@@ -393,13 +393,35 @@ const addressAsText = (text: string) =>
 /** A reference link's definition with its tags as text: every `<` of a footnote, whose words some programs show. */
 const definitionAsText = (raw: string) => (/^\s*\[\^/.test(raw) ? raw.replace(/</g, "&lt;") : addressAsText(raw));
 
+/** How far back `touchesAddress()` looks for the start of a word. */
+const LONGEST_WORD = 200;
+
+/**
+ * Whether what's at `at` touches a bare web or email address, which some programs take a backtick or a backslash after
+ * it into. A word too long to look back over counts as one.
+ */
+function touchesAddress(source: string, at: number): boolean {
+  const before = source.slice(Math.max(0, at - LONGEST_WORD), at);
+  const word = /\S*$/.exec(before)?.[0] ?? "";
+  return word.length === LONGEST_WORD || /:\/\/|www\.|@/i.test(word);
+}
+
+/** Whether a block of code is closed by a fence of its own. One that isn't ends in different places in programs. */
+function isClosedFence(raw: string): boolean {
+  const lines = raw.trim().split("\n");
+  return lines.length > 1 && /^[\s>]*(`{3,}|~{3,})$/.test(lines.at(-1) ?? "");
+}
+
 /** How many times Markdown is read again, at most, for HTML that only became HTML once other HTML was text. */
 const HTML_PASSES = 8;
 
 /**
  * Markdown with the HTML in it written as text: each piece of HTML is escaped (`&` and `<`), and the Markdown in a block
- * of it too, so a program that shows Markdown's HTML as HTML shows it as text, as `markdownToHtml` does. Code is left
- * as it is.
+ * of it too, so a program that shows Markdown's HTML as HTML shows it as text, as `markdownToHtml` does.
+ *
+ * Code is left as it is only where every program would find the same code. Where they may not, after a backtick with no
+ * other, one touching a bare address, or in a fence that's never closed, a tag in it is escaped too, though a program
+ * that does find code there shows the escape. Code over more than one line is written on one, as it's shown.
  *
  * A block of HTML ends where a paragraph wouldn't, so once one is text, the lines after it can be read as part of it.
  * What's written is read again until no HTML is left in it.
@@ -419,26 +441,31 @@ export function markdownWithHtmlAsText(markdown: string): string {
 function withHtmlAsText(markdown: string): string {
   const marked = new Marked({ gfm: true, async: false });
   const top = marked.lexer(markdown);
+  /** Whether this paragraph has had a backtick that programs may pair with others than its own. */
+  let stray = false;
   const rewrite = (source: string, tokens: Token[]): string => {
     let written = "";
     let cursor = 0;
     /** Writes what's left up to `to`, which is in no token's text: markers, addresses, and definitions given twice. */
     const keep = (to: number, asText = tagsAsText) => {
       if (to <= cursor) return;
-      written += asText(source.slice(cursor, to));
+      const between = source.slice(cursor, to);
+      if (/\n[ \t>]*\n/.test(between)) stray = false;
+      if (between.includes("`")) stray = true;
+      written += asText(between);
       cursor = to;
     };
     // Tokens don't say where they are, and inside a list or a quote their lines lose their indent and markers, so each
     // line of each token with no tokens inside it is found in turn after the last. Every one is found, text and escapes
     // included, so a piece of HTML is never taken for an earlier copy of its characters, such as an escaped one.
-    const find = (raw: string, asText: boolean, block = false) => {
+    const find = (raw: string, write: (piece: string) => string) => {
       for (const line of raw.split("\n")) {
         const piece = line.trim();
         if (!piece) continue;
         const at = source.indexOf(piece, cursor);
         if (at < 0) continue;
         keep(at);
-        written += asText ? escapeHtmlLine(block ? markdownAsText(piece) : piece) : piece;
+        written += write(piece);
         cursor = at + piece.length;
       }
     };
@@ -446,23 +473,53 @@ function withHtmlAsText(markdown: string): string {
       for (let index = 0; index < list.length; index++) {
         const token = list[index];
         if (!token) continue;
-        if (token.type === "html") find(token.raw, true, (token as Tokens.HTML).block);
-        else if (token.type === "code" && token.codeBlockStyle === "indented" && token.raw.includes("<")) {
+        if (token.type === "html") {
+          const { block } = token as Tokens.HTML;
+          find(token.raw, (piece) => escapeHtmlLine(block ? markdownAsText(piece) : piece));
+        } else if (token.type === "codespan") {
+          let started = false;
+          for (const line of token.raw.split("\n")) {
+            const piece = line.trim();
+            const at = piece ? source.indexOf(piece, cursor) : -1;
+            if (at < 0) continue;
+            // A line that starts as a block of HTML does would end the paragraph, and the code, in other programs.
+            if (started) written += " ";
+            else {
+              keep(at);
+              if (touchesAddress(source, at)) stray = true;
+            }
+            started = true;
+            written += stray ? tagsAsText(piece) : piece;
+            cursor = at + piece.length;
+          }
+        } else if (token.type === "escape" && token.raw === "\\<") {
+          // Some programs take the backslash into a bare address before it, which leaves the `<` with none.
+          const at = source.indexOf(token.raw, cursor);
+          if (at < 0) continue;
+          keep(at);
+          written += touchesAddress(source, at) ? "&lt;" : token.raw;
+          cursor = at + token.raw.length;
+        } else if (token.type === "code" && token.codeBlockStyle === "indented" && token.raw.includes("<")) {
           // After a quote's or a list's marker, a tab is as wide as what's left to the next stop, so programs differ on
-          // whether it's enough to make code: four spaces are, in all of them. Straight after a definition or a table,
-          // though, some read it as a paragraph's next line, so there its HTML is text too.
+          // whether it's enough to make code: four spaces are, in all of them. With no blank line before it, though,
+          // some read it as a paragraph's next line, so there its HTML is text too.
           const previous = list[index - 1];
-          const unsure = (previous?.type === "def" || previous?.type === "table") && !/\n[ \t]*\n$/.test(previous.raw);
+          let unsure = previous !== undefined && previous.type !== "space" && !/\n[ \t]*\n$/.test(previous.raw);
           for (const line of token.raw.split("\n")) {
             const piece = line.trim();
             const at = piece ? source.indexOf(piece, cursor) : -1;
             if (at < 0) continue;
             const before = source.slice(cursor, at);
+            const margin = before.slice(before.lastIndexOf("\n") + 1);
+            const indent = margin.slice(margin.trimEnd().length);
+            // Nor is a line that isn't indented by that much code in every program, or what follows it.
+            if (indent.length < 4 && !indent.includes("\t")) unsure = true;
             written += before.replace(/[ \t]+$/, (indent) => indent.replace(/\t/g, "    "));
             written += unsure ? tagsAsText(piece) : piece;
             cursor = at + piece.length;
           }
         } else if (token.type === "def") {
+          if (token.raw.includes("`")) stray = true;
           const lines = definitionAsText(token.raw).split("\n");
           for (const [line, raw] of token.raw.split("\n").entries()) {
             const piece = raw.trim();
@@ -523,11 +580,16 @@ function withHtmlAsText(markdown: string): string {
           }
         } else if ("tokens" in token && token.tokens && token.type !== "code" && token.type !== "codespan")
           walk(token.tokens);
-        else find(token.raw, false);
+        else if (token.type === "code") find(token.raw, isClosedFence(token.raw) ? (piece) => piece : tagsAsText);
+        else {
+          if (token.raw.includes("`")) stray = true;
+          find(token.raw, tagsAsText);
+        }
       }
     };
     walk(tokens);
-    return written + tagsAsText(source.slice(cursor));
+    keep(source.length);
+    return written;
   };
   return rewrite(markdown, top);
 }

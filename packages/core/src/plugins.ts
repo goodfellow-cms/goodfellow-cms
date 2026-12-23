@@ -19,6 +19,7 @@
  * only its own part.
  */
 import type { ComponentConfig, Config, Data } from "@puckeditor/core";
+import { pathKey } from "./app-api.js";
 import type { PageLink } from "./content/page-links.js";
 import type { EditorLimits } from "./content/permissions.js";
 import type { CustomFont, SiteSettings } from "./content/schemas.js";
@@ -696,14 +697,13 @@ function isRelativePath(path: string): boolean {
   );
 }
 
-/** Whether a plugin may declare a file or folder in `files`. */
+/** Whether a plugin may declare a file or folder in `files`: never `content/code/`, however it's written (`pathKey()`). */
 export function isPluginFile(path: string): boolean {
   return (
     isRelativePath(path) &&
     (path.startsWith("content/") || path.startsWith("public/media/")) &&
     path !== "content/" &&
-    !path.startsWith("content/code/") &&
-    path !== "content/code"
+    !`${pathKey(path)}/`.startsWith("content/code/")
   );
 }
 

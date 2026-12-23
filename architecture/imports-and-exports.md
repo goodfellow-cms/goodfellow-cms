@@ -113,7 +113,8 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   the media library's description, `ConvertContext.describe`), then `itemParts()` and `partsMarkdown()`; blocks Markdown
   can't hold (`LEFT_OUT`) are left out with a `left-out-block` note, and blocks of the site's own export what's in their
   slots. Markdown items keep their body, with its HTML written as text (`markdownWithHtmlAsText()`), as the site shows
-  it; rich text becomes Markdown, with `<` in its text escaped. Links keep the site's addresses through `pageLink()`
+  it, and code left as it is only where every program finds the same code; rich text becomes Markdown, with `<` in its
+  text escaped. Links keep the site's addresses through `pageLink()`
   (`links: "site"`, the default, which Hugo, Jekyll, Eleventy, and Astro serve the files at), or become paths to the
   exported files (`links: "files"`, for notes apps), through `rewriteMarkdown()`. What a schedule hides is left out
   unless `scheduled`. Media a storage plugin keeps is linked at its storage's address (`withStoredMedia()`), not copied.

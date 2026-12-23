@@ -152,6 +152,15 @@ describe("what the broker asks before making a call", () => {
       action: "ask",
       questions: [{ kind: "theme-early", name: "goodfellow-theme-harbor", release: "1.1.0", ...early }],
     });
+    // Another spelling of the record that Windows and macOS read as it, beside one that isn't early.
+    const respelled = [
+      { path: "content/styles/theme.json", content: "{}" },
+      { path: "content/STYLES/theme.json", content: changes[0]?.content ?? "" },
+    ];
+    expect(await decide({ path: "write", args: [respelled], target: {} }, SITE)).toMatchObject({
+      action: "ask",
+      questions: [{ kind: "theme-early", release: "1.1.0" }],
+    });
     // Written as bytes, which every backend publishes alike.
     const [record] = changes;
     if (!record) throw new Error("No record");

@@ -36,6 +36,7 @@ import {
   PluginTaskError,
   type PluginTaskRequest,
   parseContentFile,
+  pathKey,
   pluginId,
   readPermissions,
   reservedTaskInputProblem,
@@ -300,7 +301,7 @@ async function refusedChanges(
     }
   }
   if (editor.role !== "owner") {
-    for (const storage of changes.filter((change) => change.path === MEDIA_STORAGE_FILE)) {
+    for (const storage of changes.filter((change) => pathKey(change.path) === MEDIA_STORAGE_FILE)) {
       if (!(await keepsStorageSettings(await read(MEDIA_STORAGE_FILE), storage))) {
         return json(403, { error: "owners-only", paths: [MEDIA_STORAGE_FILE] });
       }

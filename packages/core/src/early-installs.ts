@@ -11,6 +11,7 @@ import {
   type FileChange,
   INSTALLED_PLUGINS_FILE,
   parseInstalledPlugins,
+  pathKey,
   THEME_FILE,
   themeRecordSchema,
 } from "./index.js";
@@ -65,13 +66,15 @@ export async function earlyInstallsIn(
   read: (path: string) => Promise<string | undefined>,
 ): Promise<FoundEarlyInstall[]> {
   const found: FoundEarlyInstall[] = [];
+  // Files are found by `pathKey()`, since one written otherwise can be the same file where the site is checked out.
+  const changesTo = (path: string) => changes.filter((change) => pathKey(change.path) === path);
   // Hosts write the last change to a file, and only one is checked here, so two to one file are refused outright.
   for (const path of [INSTALLED_PLUGINS_FILE, THEME_FILE]) {
-    if (changes.filter((change) => change.path === path).length > 1) {
+    if (changesTo(path).length > 1) {
       throw new Error(`The changes change ${path} twice.`);
     }
   }
-  const plugins = changes.find((change) => change.path === INSTALLED_PLUGINS_FILE);
+  const [plugins] = changesTo(INSTALLED_PLUGINS_FILE);
   const pluginsText = plugins && changeText(plugins);
   if (pluginsText !== undefined) {
     const now = parseInstalledPlugins(pluginsText);
@@ -85,7 +88,7 @@ export async function earlyInstallsIn(
       });
     }
   }
-  const theme = changes.find((change) => change.path === THEME_FILE);
+  const [theme] = changesTo(THEME_FILE);
   const themeText = theme && changeText(theme);
   if (themeText !== undefined) {
     const now = themeRecordSchema.safeParse(parsedJson(themeText));
