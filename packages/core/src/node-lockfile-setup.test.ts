@@ -235,7 +235,7 @@ describe("the starters' workflows", () => {
       for (const job of ["update", "build"]) {
         const setup = steps[job]?.steps.find((step) => step.uses?.startsWith("actions/setup-node@"));
         // The build needs no cache of npm's where it has the packages already.
-        const kept = job === "build" ? `steps.${KEPT_PACKAGES_STEP_ID}.outputs.id == '' && ` : "";
+        const kept = job === "build" ? `steps.${KEPT_PACKAGES_STEP_ID}.outputs.used != 'true' && ` : "";
         expect(setup?.with?.cache, `${site} ${job}`).toBe(`\${{ ${kept}${LOCKFILE_CACHE} }}`);
         // Nor where package.json names npm, which turns setup-node's own caching on.
         expect(setup?.with?.["package-manager-cache"], `${site} ${job}`).toBe(false);

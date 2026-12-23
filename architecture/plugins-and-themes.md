@@ -264,12 +264,13 @@ for repo-wide rules.
 - **Packages kept between builds:** the starters' GitHub Pages `build` unpacks a copy of `node_modules` where it finds
   one, rather than running `npm ci` (`packages-setup.ts`, text a test keeps the same). `packages.yml`
   (`githubPackagesWorkflow()`) makes it as an artifact, with `npm ci --ignore-scripts`, running none of the site's code,
-  and `KEPT_PACKAGES_STEP` takes only one that a successful run of `packages.yml` on the site's branch made, by the hash
-  of `package.json`, the lockfile, and `.npmrc` in its name (`PACKAGES_ARTIFACT`) and the digest GitHub recorded, never
-  a cache, which any workflow on the branch can write to. Anything wrong falls back to `npm ci`, and `keep-packages`
-  then starts `packages.yml` for the next build, since the pushes of the workflows' own token start none. Sites whose
-  `.npmrc` lets install scripts run, or whose lockfile has packages in folders of their own, always run `npm ci`. Never
-  keep anything a job that ran the site's code made, such as the built admin panel, this way.
+  and `KEPT_PACKAGES_STEP` takes only one that a successful run of `packages.yml` made at a commit in the branch it
+  builds (a branch name alone could be a tag's), by the hash of what it was installed from in its name
+  (`PACKAGES_ARTIFACT`) and the digest GitHub recorded, never a cache, which any workflow on the branch can write to.
+  Anything wrong falls back to `npm ci`, and `keep-packages` then starts `packages.yml` for the next build, since the
+  pushes of the workflows' own token start none. Sites whose `.npmrc` lets install scripts run, or whose lockfile has
+  packages in folders of their own, always run `npm ci`. Never keep anything a job that ran the site's code made, such
+  as the built admin panel, this way.
 - **Elsewhere:** the Updates screen warns about releases outside an installed plugin's range (`pluginsOutOfRange()`);
   `planSite({ plugins })` and `create-goodfellow --plugin` (`findPlugin()`, `pluginAsks()`) install them in new sites.
   Tests use `fakePlugins()` and `samplePluginFiles()` from `@goodfellow-cms/core/testing` (npm, jsDelivr, and its file

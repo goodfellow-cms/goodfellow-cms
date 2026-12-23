@@ -14,7 +14,8 @@
 # the site's code, and it writes package-lock.json, installing nothing and
 # running none of their code, publishes it, and builds the site with it.
 # Each job gets only the permissions it needs: the jobs that run the site's
-# code can only read the repository, and the jobs that publish run none of it.
+# code can only read the repository, and in the build its workflow runs too,
+# and the jobs that publish run none of it.
 # It uses the copy packages.yml keeps of the site's packages, where they haven't
 # changed since, and has it keep one where there's none.
 # In the repository's Settings → Pages, set "Source" to "GitHub Actions".
@@ -168,7 +169,7 @@ jobs:
     outputs:
       stale: ${{ steps.lockfile.outputs.stale }}
       # Whether packages.yml should keep a copy of the packages, since there was none to use.
-      keep: ${{ steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.usable == 'true' && steps.unpack.outcome != 'success' }}
+      keep: ${{ steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.usable == 'true' && steps.kept.outputs.used != 'true' }}
       # The commit it checked out, which the lockfile is written for where it's out of date.
       ref: ${{ steps.lockfile.outputs.ref }}
     steps:
@@ -178,32 +179,44 @@ jobs:
           ref: ${{ github.ref }}
           persist-credentials: false
       - id: kept
-        # Finds the copy packages.yml keeps of the packages npm ci would install from these same files. Only one that a
-        # run of packages.yml on this branch made will do: no other workflow, such as a plugin's task, can add to its runs.
-        # Install scripts must be off, since the copy is made without them.
+        # Unpacks the copy packages.yml keeps of the packages npm ci would install from these same files. Only one that a
+        # run of packages.yml made at a commit of this branch will do: no other workflow, such as a plugin's task, can add
+        # to its runs. Install scripts must be off, since the copy is made without them. Where there's none, or anything
+        # is wrong with it, npm ci installs the packages below.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: goodfellow-packages-node22-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
+          NAME: goodfellow-packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', '.github/workflows/packages.yml') }}
         run: |
-          grep -qx "ignore-scripts=true" .npmrc || exit 0
+          set -o pipefail
+          grep -E '^[[:space:]]*ignore-scripts[[:space:]]*(=|$)' .npmrc | tail -n 1 | grep -qE '=[[:space:]]*true[[:space:]]*$' || exit 0
           jq -e '.packages | keys | all(. == "" or startswith("node_modules/"))' package-lock.json > /dev/null || exit 0
+          actions="repos/$GITHUB_REPOSITORY/actions"
+          found=$(gh api "$actions/artifacts?name=$NAME&per_page=30" --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.workflow_run.id) \(.digest)"')
+          copy=""
+          while read -r id run digest; do
+            [ -n "$id" ] || continue
+            made=$(gh api "$actions/runs/$run" --jq '"\(.path) \(.event) \(.conclusion) \(.head_repository.id == .repository.id) \(.head_sha)"')
+            commit=${made##* }
+            [ "$made" = ".github/workflows/packages.yml workflow_dispatch success true $commit" ] || continue
+            # The commit is in this branch where the branch is at it or ahead of it.
+            since=$(gh api "repos/$GITHUB_REPOSITORY/compare/$commit...$(git rev-parse HEAD)?per_page=1" --jq .status) || continue
+            if [ "$since" = identical ] || [ "$since" = ahead ]; then copy=$id; break; fi
+          done <<< "$found"
           echo "usable=true" >> "$GITHUB_OUTPUT"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=30" --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.workflow_run.id) \(.digest)"' |
-            while read -r id run digest; do
-              made=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.path) \(.head_branch) \(.event) \(.conclusion) \(.head_repository.id == .repository.id)"' < /dev/null)
-              if [ "$made" = ".github/workflows/packages.yml $GITHUB_REF_NAME workflow_dispatch success true" ]; then
-                printf 'id=%s\ndigest=%s\n' "$id" "${digest#sha256:}" >> "$GITHUB_OUTPUT"
-                break
-              fi
-            done
+          [ -n "$copy" ] || exit 0
+          gh api "$actions/artifacts/$copy/zip" > "$RUNNER_TEMP/packages.zip"
+          echo "${digest#sha256:}  $RUNNER_TEMP/packages.zip" | sha256sum --check --quiet
+          unzip -p "$RUNNER_TEMP/packages.zip" | zstd -dc | tar -xf - node_modules
+          rm "$RUNNER_TEMP/packages.zip"
+          echo "used=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           check-latest: true
           # Only with a lockfile: setup-node fails without one, before the check could say so, and never
           # because package.json names npm. Nor where the packages needn't be installed.
-          cache: ${{ steps.kept.outputs.id == '' && hashFiles('package-lock.json') != '' && 'npm' || '' }}
+          cache: ${{ steps.kept.outputs.used != 'true' && hashFiles('package-lock.json') != '' && 'npm' || '' }}
           package-manager-cache: false
       - id: lockfile
         # Before any of the site's code: whether package-lock.json has every package package.json names.
@@ -217,21 +230,7 @@ jobs:
       - if: steps.lockfile.outputs.stale != 'true'
         id: pages
         uses: actions/configure-pages@v5
-      - if: steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.id != ''
-        id: unpack
-        # Where it isn't what GitHub recorded, or can't be unpacked, npm ci installs the packages as usual.
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ID: ${{ steps.kept.outputs.id }}
-          DIGEST: ${{ steps.kept.outputs.digest }}
-        run: |
-          set -o pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > "$RUNNER_TEMP/packages.zip"
-          echo "$DIGEST  $RUNNER_TEMP/packages.zip" | sha256sum --check --quiet
-          unzip -p "$RUNNER_TEMP/packages.zip" | zstd -dc | tar -xf - node_modules
-          rm "$RUNNER_TEMP/packages.zip"
-      - if: steps.lockfile.outputs.stale != 'true' && steps.unpack.outcome != 'success'
+      - if: steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.used != 'true'
         run: npm ci
       # What the build keeps for later builds: Next.js's cache, with the smaller copies of the media library's
       # photos, so a publish makes only new photos' copies.
@@ -343,7 +342,7 @@ jobs:
     outputs:
       stale: ${{ steps.lockfile.outputs.stale }}
       # Whether packages.yml should keep a copy of the packages, since there was none to use.
-      keep: ${{ steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.usable == 'true' && steps.unpack.outcome != 'success' }}
+      keep: ${{ steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.usable == 'true' && steps.kept.outputs.used != 'true' }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -351,32 +350,44 @@ jobs:
           ref: ${{ github.ref }}
           persist-credentials: false
       - id: kept
-        # Finds the copy packages.yml keeps of the packages npm ci would install from these same files. Only one that a
-        # run of packages.yml on this branch made will do: no other workflow, such as a plugin's task, can add to its runs.
-        # Install scripts must be off, since the copy is made without them.
+        # Unpacks the copy packages.yml keeps of the packages npm ci would install from these same files. Only one that a
+        # run of packages.yml made at a commit of this branch will do: no other workflow, such as a plugin's task, can add
+        # to its runs. Install scripts must be off, since the copy is made without them. Where there's none, or anything
+        # is wrong with it, npm ci installs the packages below.
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: goodfellow-packages-node22-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
+          NAME: goodfellow-packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', '.github/workflows/packages.yml') }}
         run: |
-          grep -qx "ignore-scripts=true" .npmrc || exit 0
+          set -o pipefail
+          grep -E '^[[:space:]]*ignore-scripts[[:space:]]*(=|$)' .npmrc | tail -n 1 | grep -qE '=[[:space:]]*true[[:space:]]*$' || exit 0
           jq -e '.packages | keys | all(. == "" or startswith("node_modules/"))' package-lock.json > /dev/null || exit 0
+          actions="repos/$GITHUB_REPOSITORY/actions"
+          found=$(gh api "$actions/artifacts?name=$NAME&per_page=30" --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.workflow_run.id) \(.digest)"')
+          copy=""
+          while read -r id run digest; do
+            [ -n "$id" ] || continue
+            made=$(gh api "$actions/runs/$run" --jq '"\(.path) \(.event) \(.conclusion) \(.head_repository.id == .repository.id) \(.head_sha)"')
+            commit=${made##* }
+            [ "$made" = ".github/workflows/packages.yml workflow_dispatch success true $commit" ] || continue
+            # The commit is in this branch where the branch is at it or ahead of it.
+            since=$(gh api "repos/$GITHUB_REPOSITORY/compare/$commit...$(git rev-parse HEAD)?per_page=1" --jq .status) || continue
+            if [ "$since" = identical ] || [ "$since" = ahead ]; then copy=$id; break; fi
+          done <<< "$found"
           echo "usable=true" >> "$GITHUB_OUTPUT"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=30" --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.workflow_run.id) \(.digest)"' |
-            while read -r id run digest; do
-              made=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.path) \(.head_branch) \(.event) \(.conclusion) \(.head_repository.id == .repository.id)"' < /dev/null)
-              if [ "$made" = ".github/workflows/packages.yml $GITHUB_REF_NAME workflow_dispatch success true" ]; then
-                printf 'id=%s\ndigest=%s\n' "$id" "${digest#sha256:}" >> "$GITHUB_OUTPUT"
-                break
-              fi
-            done
+          [ -n "$copy" ] || exit 0
+          gh api "$actions/artifacts/$copy/zip" > "$RUNNER_TEMP/packages.zip"
+          echo "${digest#sha256:}  $RUNNER_TEMP/packages.zip" | sha256sum --check --quiet
+          unzip -p "$RUNNER_TEMP/packages.zip" | zstd -dc | tar -xf - node_modules
+          rm "$RUNNER_TEMP/packages.zip"
+          echo "used=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           check-latest: true
           # Only with a lockfile: setup-node fails without one, before the check could say so, and never
           # because package.json names npm. Nor where the packages needn't be installed.
-          cache: ${{ steps.kept.outputs.id == '' && hashFiles('package-lock.json') != '' && 'npm' || '' }}
+          cache: ${{ steps.kept.outputs.used != 'true' && hashFiles('package-lock.json') != '' && 'npm' || '' }}
           package-manager-cache: false
       - id: lockfile
         # Before any of the site's code: whether package-lock.json has every package package.json names.
@@ -390,21 +401,7 @@ jobs:
       - if: steps.lockfile.outputs.stale != 'true'
         id: pages
         uses: actions/configure-pages@v5
-      - if: steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.id != ''
-        id: unpack
-        # Where it isn't what GitHub recorded, or can't be unpacked, npm ci installs the packages as usual.
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ID: ${{ steps.kept.outputs.id }}
-          DIGEST: ${{ steps.kept.outputs.digest }}
-        run: |
-          set -o pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > "$RUNNER_TEMP/packages.zip"
-          echo "$DIGEST  $RUNNER_TEMP/packages.zip" | sha256sum --check --quiet
-          unzip -p "$RUNNER_TEMP/packages.zip" | zstd -dc | tar -xf - node_modules
-          rm "$RUNNER_TEMP/packages.zip"
-      - if: steps.lockfile.outputs.stale != 'true' && steps.unpack.outcome != 'success'
+      - if: steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.used != 'true'
         run: npm ci
       # What the build keeps for later builds: Next.js's cache, with the smaller copies of the media library's
       # photos, so a publish makes only new photos' copies.

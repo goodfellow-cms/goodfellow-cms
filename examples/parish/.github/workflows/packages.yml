@@ -29,6 +29,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:
+          # The same as in deploy.yml.
           node-version: 22
           check-latest: true
           package-manager-cache: false
@@ -39,7 +40,7 @@ jobs:
           tar -cf - node_modules | zstd -T0 -q -o "$RUNNER_TEMP/packages.tar.zst"
       - uses: actions/upload-artifact@v4
         with:
-          name: goodfellow-packages-node22-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
+          name: goodfellow-packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc', '.github/workflows/packages.yml') }}
           path: ${{ runner.temp }}/packages.tar.zst
           compression-level: 0
           retention-days: 90
@@ -56,7 +57,8 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select((.name | startswith("goodfellow-packages-")) and (.expired | not)) | "\(.id) \(.workflow_run.id)"' |
-            while read -r id run; do
-              [ "$run" = "$GITHUB_RUN_ID" ] || gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" < /dev/null || echo "::warning::An older copy could not be deleted."
-            done
+          # All of them first, since deleting some while still listing would skip others.
+          old=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select((.name | startswith("goodfellow-packages-")) and (.expired | not) and .workflow_run.id != '"$GITHUB_RUN_ID"') | .id')
+          for id in $old; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" || echo "::warning::An older copy could not be deleted."
+          done
