@@ -67,7 +67,8 @@ export const KEPT_PACKAGES_STEP = `      - id: ${KEPT_PACKAGES_STEP_ID}
           [ -n "$copy" ] || exit 0
           gh api "$actions/artifacts/$copy/zip" > "$RUNNER_TEMP/packages.zip"
           echo "\${digest#sha256:}  $RUNNER_TEMP/packages.zip" | sha256sum --check --quiet
-          unzip -p "$RUNNER_TEMP/packages.zip" | zstd -dc | tar -xf - node_modules
+          # tar can stop before the padding at the end, which cat reads so that zstd isn't cut off and seen as failing.
+          unzip -p "$RUNNER_TEMP/packages.zip" | zstd -dc | { tar -xf - node_modules && cat > /dev/null; }
           rm "$RUNNER_TEMP/packages.zip"
           echo "used=true" >> "$GITHUB_OUTPUT"`;
 
