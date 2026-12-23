@@ -11,8 +11,10 @@ import {
   withAdminConfig,
 } from "@goodfellow-cms/core";
 import sharp from "sharp";
+import { build as viteBuild } from "vite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { build, islandsSummary, reactFromEnv } from "./build.js";
+import { writeAfter } from "./editor-bundle.js";
 
 const fixture = resolve(import.meta.dirname, "../test/fixtures/site");
 const starter = resolve(import.meta.dirname, "../../../templates/starter");
@@ -672,6 +674,61 @@ describe("a copy of the site, such as staging", () => {
       await rm(site, { recursive: true, force: true });
     }
   });
+});
+
+describe("bundles made at once", () => {
+  it("hold their files back until the build that empties the folder is done, and write none if it fails", async () => {
+    const root = await mkdtemp(join(tmpdir(), "goodfellow-bundles-"));
+    try {
+      await writeFile(join(root, "entry.js"), "console.log(1);\n");
+      const outDir = join(root, "dist");
+      const bundle = (after: Promise<unknown>) =>
+        viteBuild({
+          root,
+          configFile: false,
+          logLevel: "silent",
+          plugins: [writeAfter(after)],
+          build: { outDir, emptyOutDir: false, rolldownOptions: { input: join(root, "entry.js") } },
+        });
+      const failed = Promise.reject(new Error("The site's bundle failed."));
+      // Vite takes a while to reach it, and the build that waits for it is what's checked.
+      failed.catch(() => {});
+      await expect(bundle(failed)).rejects.toThrow("The site's bundle failed.");
+      const written = async () =>
+        existsSync(outDir) ? (await readdir(outDir, { recursive: true })).filter((file) => file.endsWith(".js")) : [];
+      expect(await written()).toEqual([]);
+
+      let done = () => {};
+      const waiting = bundle(new Promise<void>((resolve) => (done = resolve)));
+      // Long enough for a file this small to be bundled and written, were nothing holding it back.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(await written()).toEqual([]);
+      done();
+      await waiting;
+      expect(await written()).toHaveLength(1);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("leave the last build as it was where the site's own bundle fails", async () => {
+    // Inside the package, so the site's imports find its packages.
+    const site = await mkdtemp(join(import.meta.dirname, "../test/.broken-"));
+    try {
+      await cp(fixture, site, { recursive: true, filter: (path) => !path.includes("node_modules") });
+      const configFile = join(site, "goodfellow.config.tsx");
+      const config = await readFile(configFile, "utf8");
+      await writeFile(configFile, config.replace('base: "/from-config/",', 'base: "/from-config/",\n  demo: true,'));
+      await writeFile(join(site, "src/styles.css"), '@import "./missing.css";\n');
+      const out = join(site, "dist");
+      await mkdir(out);
+      await writeFile(join(out, "index.html"), "The last build");
+      await expect(build({ root: site, outDir: out })).rejects.toThrow(/missing\.css/);
+      expect(await readdir(out)).toEqual(["index.html"]);
+    } finally {
+      await rm(site, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
 
 describe("a site with a plugin", () => {

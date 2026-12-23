@@ -71,7 +71,7 @@ import {
 import { writeSearchIndex } from "@goodfellow-cms/core/search-index";
 import { type Alias, createServer, type InlineConfig, build as viteBuild } from "vite";
 import { ADMIN_ENTRY, adminEntryPlugin, adminHtml } from "./admin-entry.js";
-import { buildEditor } from "./editor-bundle.js";
+import { buildEditor, writeAfter } from "./editor-bundle.js";
 import { sharpResizer } from "./image-sizes.js";
 import { type ClientModules, ISLANDS_ENTRY, needReact } from "./islands.js";
 import { cssFiles, findEntry, type Manifest } from "./manifest.js";
@@ -250,6 +250,8 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
       sources,
     );
     const content = shownContent(loaded, now);
+    // What the live site's last build found on its pages, asked for now so its answer is here once pages are checked.
+    const previousChecks = readChecksRecord(loaded.settings.url);
     const styles = await writeStylesEntries(root, config);
     const withAdmin = Boolean(config.backend || config.demo);
     let adminText: WrittenAdminText | undefined;
@@ -260,14 +262,16 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
     if (withAdmin) Object.assign(input, { preview: styles.preview, admin: ADMIN_ENTRY });
     // With Preact, the islands have a bundle of their own, whose React is Preact, unlike the admin panel's.
     if (runtime === "react") input.islands = ISLANDS_ENTRY;
-    const viteConfig = baseViteConfig(root, configFile, modules);
+    // Each bundle gets plugins of its own, since Tailwind's keep what they've read and the bundles are made at once.
+    const viteConfig = () => baseViteConfig(root, configFile, modules);
+    const siteConfig = viteConfig();
     // A copy of the site, such as a staging site, says so to its admin panel, which stays at the copy's address.
     const copy = siteCopyFrom(process.env);
     const site = adminSiteForCopy(adminSite(), copy);
     const entries = adminEntryPlugin(configFile, { mode: "build", site });
-    await viteBuild({
-      ...viteConfig,
-      plugins: [...(viteConfig.plugins ?? []), entries],
+    const siteBuild = viteBuild({
+      ...siteConfig,
+      plugins: [...(siteConfig.plugins ?? []), entries],
       base,
       build: {
         outDir,
@@ -286,14 +290,18 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
       },
     });
 
-    if (runtime === "preact") {
+    const buildIslands = async () => {
+      if (runtime !== "preact") return;
+      const islandsConfig = viteConfig();
       await viteBuild({
-        ...viteConfig,
-        resolve: { ...viteConfig.resolve, alias: [...aliasList(viteConfig.resolve?.alias), ...preactAliases()] },
+        ...islandsConfig,
+        plugins: [...(islandsConfig.plugins ?? []), writeAfter(siteBuild)],
+        resolve: { ...islandsConfig.resolve, alias: [...aliasList(islandsConfig.resolve?.alias), ...preactAliases()] },
         base,
         build: {
           outDir,
           emptyOutDir: false,
+          copyPublicDir: false,
           manifest: ISLANDS_MANIFEST,
           rolldownOptions: {
             input: { islands: ISLANDS_ENTRY },
@@ -304,7 +312,24 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
           },
         },
       });
-    }
+    };
+    // Each plugin's admin module gets a frame of its own beside the editor's, one at a time.
+    const buildFrames = async () => {
+      for (const plugin of withAdmin ? framedPlugins(config.plugins) : []) {
+        await buildPluginFrame(plugin, { root, base, outDir, after: siteBuild });
+      }
+    };
+    // The bundles don't use each other's files, so they're made at once, and the others write theirs once the site's
+    // is done, which empties the folder first. All of them end before an error stops the build, the site's own first.
+    const bundles = [
+      siteBuild,
+      buildIslands(),
+      withAdmin ? buildEditor(viteConfig(), entries, { base, outDir, after: siteBuild }) : undefined,
+      buildFrames(),
+    ] as const;
+    const failed = (await Promise.allSettled(bundles)).find((bundle) => bundle.status === "rejected");
+    if (failed) throw failed.reason;
+    const editor = await bundles[2];
 
     const manifestPath = join(outDir, "manifest.json");
     const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Manifest;
@@ -324,12 +349,9 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
       ...(base !== "/" && { base }),
     };
 
-    if (withAdmin) {
+    if (editor) {
       const admin = findEntry(manifest, "admin");
       if (!admin) throw new Error("The admin panel's bundle is missing from the build.");
-      const { url } = await buildEditor(viteConfig, entries, { base, outDir });
-      // Each plugin's admin module, in a frame of its own beside the editor's.
-      for (const plugin of framedPlugins(config.plugins)) await buildPluginFrame(plugin, { root, base, outDir });
       const html = adminHtml({
         scripts: [`${base}${admin.file}`],
         stylesheets: cssFiles(manifest, "admin").map((file) => `${base}${file}`),
@@ -337,7 +359,7 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
           previewStylesheets: cssFiles(manifest, "preview").map((file) => `${base}${file}`),
           siteUrl: base,
           site,
-          frames: { url },
+          frames: { url: editor.url },
         },
         ...(content.settings.favicon && { icon: withBase(content.settings.favicon, base) }),
       });
@@ -497,8 +519,7 @@ async function buildSite(options: BuildOptions): Promise<BuildResult> {
     // The site checks, then what checking the built pages finds, such as images without alt text. The site
     // checks check the site as it's written, so links to pages that aren't shown yet aren't errors. Pages whose
     // HTML is as the live site's last build had it keep what that build found, from the record it published.
-    const previousChecks = await readChecksRecord(loaded.settings.url);
-    const pageChecks = await checkBuiltPagesKept(built, previousChecks);
+    const pageChecks = await checkBuiltPagesKept(built, await previousChecks);
     await writeChecksRecord(outDir, pageChecks.record);
     const problems = [...checkSite(loaded, { media, blocks: config.blocks, today }), ...pageChecks.problems];
     const [nextChange] = upcomingChanges(loaded, now);
