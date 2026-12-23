@@ -362,8 +362,11 @@ function tableCells(row: string): string[] {
   return cells;
 }
 
-/** A `<` another program could read as the start of a tag, a comment, or the like: `<https:` can't be one. */
-const TAG_START = /<(?=[a-z][a-z0-9-]*(?:[\s/>]|$)|[!?])/gi;
+/**
+ * A `<` another program could read as the start of a tag, a comment, or the like: `<https:` can't be one. A closing tag
+ * counts, as it can start a block of HTML, in which programs read more as tags than they do elsewhere.
+ */
+const TAG_START = /<(?=[a-z][a-z0-9-]*(?:[\s/>]|$)|[!?/])/gi;
 
 /** Text that isn't HTML as the site reads it, with what another program could read as a tag escaped. */
 const tagsAsText = (text: string) => text.replace(TAG_START, "&lt;");
@@ -420,6 +423,35 @@ function isClosedFence(raw: string): boolean {
   return lines.length > 1 && !first.includes("|") && !!opening && !!closing?.startsWith(opening);
 }
 
+/** What may be before a fence on its line in every program: spaces, quotes' markers, and list items'. */
+const FENCE_LEAD = /^(?: |>|[-*+] |\d{1,9}[.)] )*$/;
+
+/**
+ * Whether each line of the fence at `at`, `count` lines long, is in the quotes and list items its first line is in: with
+ * the same `>`s and at least the same indent. A line that isn't ends the list or the quote in some programs, and the code
+ * with it, while others take it as code all the same.
+ */
+function staysInside(source: string, at: number, count: number): boolean {
+  let start = source.lastIndexOf("\n", at - 1) + 1;
+  const lead = source.slice(start, at);
+  if (!FENCE_LEAD.test(lead)) return false;
+  const inside = lead.replace(/[^>]/g, " ");
+  const quotes = inside.slice(0, inside.lastIndexOf(">") + 1);
+  for (let line = 1; line < count; line++) {
+    start = source.indexOf("\n", start) + 1;
+    if (start === 0) return false;
+    if (source.startsWith(inside, start)) continue;
+    // A blank line needs no indent.
+    const end = source.indexOf("\n", start);
+    const text = source.slice(start, end < 0 ? source.length : end);
+    if (!text.startsWith(quotes) || /[^ \t]/.test(text.slice(quotes.length))) return false;
+  }
+  return true;
+}
+
+/** A line that starts or ends a block of code in a fence, its indent aside. */
+const FENCE_LINE = /^(?:`{3,}[^`]*$|~{3,})/;
+
 /** How many times Markdown is read again, at most, for HTML that only became HTML once other HTML was text. */
 const HTML_PASSES = 8;
 
@@ -428,10 +460,11 @@ const HTML_PASSES = 8;
  * of it too, so a program that shows Markdown's HTML as HTML shows it as text, as `markdownToHtml` does.
  *
  * Code is left as it is only where every program would find the same code. Where they may not, after a backtick with no
- * other, one touching a bare address, in a fence that's never closed, or in code that's only indented, a tag in it is
- * escaped too, though a program that does find code there shows the escape. How much of an indent makes code depends on
- * what's before it, which programs measure differently, so no indented code is taken for certain. Code over more than
- * one line is written on one, as it's shown.
+ * other, one touching a bare address, in a fence that's never closed, in one with a line outside the list or quote it's
+ * in, in one after a line that's a fence only to some programs, or in code that's only indented, a tag in it is escaped
+ * too, though a program that does find code there shows the escape. How much of an indent makes code depends on what's
+ * before it, which programs measure differently, so no indented code is taken for certain. Code over more than one line
+ * is written on one, as it's shown.
  *
  * A block of HTML ends where a paragraph wouldn't, so once one is text, the lines after it can be read as part of it.
  * What's written is read again until no HTML is left in it.
@@ -456,6 +489,11 @@ function withHtmlAsText(markdown: string): string {
   const top = marked.lexer(markdown);
   /** Whether this paragraph has had a backtick that programs may pair with others than its own, or may be a table. */
   let stray = false;
+  /**
+   * Whether a line outside code could be a fence in other programs, such as one the site reads as a definition's
+   * address. They'd pair the fences after it differently, so code in one is outside it there, up to the Markdown's end.
+   */
+  let looseFence = false;
   /** Writes `source` from `from` on, which `tokens` are of: what's before it is only for telling what touches it. */
   const rewrite = (source: string, tokens: Token[], from = 0): string => {
     let written = "";
@@ -473,7 +511,7 @@ function withHtmlAsText(markdown: string): string {
     // line of each token with no tokens inside it is found in turn after the last. Every one is found, text and escapes
     // included, so a piece of HTML is never taken for an earlier copy of its characters, such as an escaped one.
     // With `odd`, a backtick in it is one programs may pair with others, noted once the blank lines before it are passed.
-    const find = (raw: string, write: (piece: string) => string, odd = false) => {
+    const find = (raw: string, write: (piece: string) => string, odd = false, closedFence = false) => {
       for (const line of raw.split("\n")) {
         const piece = line.trim();
         if (!piece) continue;
@@ -482,9 +520,15 @@ function withHtmlAsText(markdown: string): string {
         keep(at);
         written += write(piece);
         cursor = at + piece.length;
+        if (!closedFence && FENCE_LINE.test(piece)) looseFence = true;
         // As text, the line under a table's header starts a table in other programs, whose cells may cut code in two.
         if (odd && (piece.includes("`") || (piece.includes("|") && /^[|:\- \t]+$/.test(piece)))) stray = true;
       }
+    };
+    const isInside = (fence: string) => {
+      const lines = fence.trim().split("\n");
+      const at = source.indexOf(lines[0]?.trim() ?? "", cursor);
+      return at >= 0 && staysInside(source, at, lines.length);
     };
     const walk = (list: Token[]) => {
       for (let index = 0; index < list.length; index++) {
@@ -536,6 +580,7 @@ function withHtmlAsText(markdown: string): string {
             written += lines[line]?.trim() ?? "";
             cursor = at + piece.length;
             if (piece.includes("`")) stray = true;
+            if (FENCE_LINE.test(piece)) looseFence = true;
           }
         } else if (token.type === "link" && token.raw.search(TAG_START) === 0) {
           // An address in `<…>` that another program could read as a comment: `<!--a@example.com>`.
@@ -597,7 +642,8 @@ function withHtmlAsText(markdown: string): string {
           }
         } else if ("tokens" in token && token.tokens && token.type !== "code" && token.type !== "codespan")
           walk(token.tokens);
-        else if (token.type === "code" && isClosedFence(token.raw)) find(token.raw, (piece) => piece);
+        else if (token.type === "code" && !looseFence && isClosedFence(token.raw) && isInside(token.raw))
+          find(token.raw, (piece) => piece, false, true);
         else {
           // Code here may be a paragraph's text in other programs. An escaped backtick is in no pair, unless a bare
           // address before it takes the backslash.

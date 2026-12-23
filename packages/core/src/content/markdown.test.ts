@@ -320,8 +320,20 @@ describe("markdownWithHtmlAsText", () => {
       `> \t\f${image}`,
       `[r]: /y\r    ${image}`,
       `[r]: /y\r\n    ${image}`,
+      // A closing tag starts a block of HTML in other programs, where a name with a `:` is a tag's too.
+      "> \t</div><a:b tabindex=1>",
+      "One\n  </p\n x=1><img src=x><a:b tabindex=1>",
+      // The site reads the first fence as the definition's address, and other programs as a fence.
+      `[r]:\n\`\`\`\n\n\`\`\`\n${image}\n\`\`\``,
+      `[r]:\n~~~\n\n~~~\n${image}\n~~~`,
+      `> [r]:\n> ~~~\n\nOne\n\n~~~\n${image}\n~~~`,
+      // A fence that others pair differently makes the ones after it uncertain too.
+      `~~~ \`\n~~~\`\`\n~~~\n${image}\n  ~~~`,
+      // A line outside the item ends it in other programs, and its fence.
+      `- \n    ~~~\n${image}\n    ~~~`,
+      `- \`\`\`\n\v\n  ${image}\n   \`\`\``,
     ]) {
-      expect(markdownWithHtmlAsText(markdown), markdown).not.toMatch(/<(img|!--)/);
+      expect(markdownWithHtmlAsText(markdown), markdown).not.toMatch(/<(img|!--|\/)/);
     }
     // Everyday code is left as it is, after other code, an address, or an odd backtick in another paragraph.
     for (const markdown of [
@@ -334,6 +346,9 @@ describe("markdownWithHtmlAsText", () => {
       "```html\n<b>x</b>\n```",
       "```md\n| <b> |\n| --- |\n```",
       "- Item\n\n  ~~~\n  <b>x</b>\n  ~~~",
+      "1. One\n\n   ```html\n   <b>x</b>\n\n   <i>y</i>\n   ```\n2. ```\n   <b>\n   ```",
+      "> - ~~~\n>   <b>\n>\n>   <i>\n>   ~~~",
+      "[r]: /x\n\n````md\n```\n<b>\n```\n````\n\n~~~\n<b>x</b>\n~~~",
       "| `<b>` | `<i>` |\n| --- | --- |\n| `<u>` | x |",
       "| https://example.com | `<i>` |\n| --- | --- |\n| www.example.com | `<u>` |",
       "|a|b|\n|-|-|\n|www.example.com|x|\n|c|`<b>`|",
@@ -351,7 +366,17 @@ describe("markdownWithHtmlAsText", () => {
   });
 
   it("reads long text of code and addresses in time that grows with it, not with its square", () => {
-    for (const piece of ["`<b>`", "\\<b ", "a@b.co`<b>` ", "` ", "`\n<b>` ", "    <b>|\n", "    <b>|\n\t\t\t\t"]) {
+    for (const piece of [
+      "`<b>`",
+      "\\<b ",
+      "a@b.co`<b>` ",
+      "` ",
+      "`\n<b>` ",
+      "    <b>|\n",
+      "    <b>|\n\t\t\t\t",
+      "```\n<b>\n```\n",
+      "- ```\n  <b>\n\n  ```\n",
+    ]) {
       const time = (count: number) => {
         const text = piece.repeat(count);
         const start = performance.now();
