@@ -334,7 +334,7 @@ describe("markdownWithHtmlAsText", () => {
   });
 
   it("reads long text of code and addresses in time that grows with it, not with its square", () => {
-    for (const piece of ["`<b>`", "\\<b ", "a@b.co`<b>` ", "` ", "`\n<b>` "]) {
+    for (const piece of ["`<b>`", "\\<b ", "a@b.co`<b>` ", "` ", "`\n<b>` ", "    <b>|\n", "    <b>|\n\t\t\t\t"]) {
       const time = (count: number) => {
         const text = piece.repeat(count);
         const start = performance.now();

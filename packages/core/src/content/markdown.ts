@@ -415,13 +415,14 @@ function followsText(source: string, at: number): boolean {
 /** A line that starts as a list's item does. */
 const LIST_LINE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/m;
 
-/** The rest of a line, then a line that may be the one under a table's header. */
-const TABLE_NEXT = /[ \t]*\n[ \t>]*[|:-][|:\- \t]*(?:\n|$)/y;
-
 /** Whether some programs read the line of code that ends at `end` as a table's header, for the line after it. */
 function isTableHeader(source: string, line: string, end: number): boolean {
-  TABLE_NEXT.lastIndex = end;
-  return line.includes("|") && TABLE_NEXT.test(source);
+  if (!line.includes("|")) return false;
+  const [rest = "", next = ""] = [end, source.indexOf("\n", end) + 1 || source.length].map((start) => {
+    const stop = source.indexOf("\n", start);
+    return source.slice(start, stop < 0 ? source.length : stop);
+  });
+  return !rest.trim() && /[|:-]/.test(next) && /^[|:\- \t>]+$/.test(next);
 }
 
 /**
