@@ -22,6 +22,7 @@ import {
   GITHUB_DEPLOY_CONCURRENCY,
   GITHUB_INSTALL_STEPS,
   GITHUB_NEWEST_REF,
+  GITHUB_PAGES_DEPLOY_STEP,
   githubBuildCacheStep,
   githubScheduledJobs,
   githubUpdateJobs,
@@ -231,7 +232,7 @@ ${GITHUB_DEPLOY_CONCURRENCY}
       url: \${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+${GITHUB_PAGES_DEPLOY_STEP}
 `;
 }
 

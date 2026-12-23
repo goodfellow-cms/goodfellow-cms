@@ -31,6 +31,9 @@ import { itemParts, type ConvertContext as ReadContext } from "./wordpress/conve
 import { blocksIn, type ConvertContext, type PuckBlock, puckBlocks, withoutTitle } from "./wordpress/export.js";
 import { partsMarkdown } from "./wordpress/markdown.js";
 
+/** Markdown made from rich text or blocks, written the way Markdown items are, so every program reads it alike. */
+const readAlike = markdownWithHtmlAsText;
+
 export interface MarkdownExportOptions {
   /** The site's media files (`public/media/…`), which the export copies into `media/`. */
   mediaFiles?: readonly string[];
@@ -202,11 +205,11 @@ export function markdownExport(loaded: SiteContent, options: MarkdownExportOptio
         return [{ ...block, props }];
       });
     const html = puckBlocks(kept(blocks), blockContext(item)).join("\n\n");
-    return html ? partsMarkdown(itemParts({ content: html, rendered: false }, readContext), safe) : "";
+    return html ? readAlike(partsMarkdown(itemParts({ content: html, rendered: false }, readContext), safe)) : "";
   };
   /** Rich text's HTML as Markdown. */
   const htmlMarkdown = (html: string): string =>
-    html.trim() ? partsMarkdown(itemParts({ content: html, rendered: true }, readContext), safe) : "";
+    html.trim() ? readAlike(partsMarkdown(itemParts({ content: html, rendered: true }, readContext), safe)) : "";
 
   /** Whether to export something by its schedule, and what its front matter says of it. */
   const timing = (schedule: Schedule, title: string): Record<string, unknown> | undefined => {

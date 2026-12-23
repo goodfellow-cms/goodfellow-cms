@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { repeatRule } from "./calendar.js";
 import { calendarFile, readCalendar } from "./ics.js";
 
@@ -18,6 +18,25 @@ describe("writing calendar files", () => {
       expect(all).toContain(`TZID:${timeZone ?? "UTC"}`);
       expect(all).not.toContain("BEGIN:VEVENT");
       expect(readCalendar(text, { timeZone: "UTC", from: "2026-10-10", to: "2027-10-10" })).toEqual([]);
+    }
+  });
+
+  it("looks for a time zone's clock changes once, however many calendars need them", () => {
+    const event = { uid: "a", title: "A", event: { start: "2026-10-04T09:00" } };
+    // A zone and years no other test here uses, so nothing has looked for them yet.
+    const options = { name: "A", timeZone: "Australia/Hobart", now: new Date("2031-05-01T00:00:00Z") };
+    const read = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+    try {
+      const first = calendarFile([event], options);
+      const looked = read.mock.calls.length;
+      expect(looked).toBeGreaterThan(1000);
+      expect(calendarFile([event], options)).toBe(first);
+      expect(read.mock.calls.length - looked).toBeLessThan(100);
+      // Another zone's are its own.
+      expect(calendarFile([event], { ...options, timeZone: "Europe/Madrid" })).toContain("TZOFFSETTO:+0200");
+      expect(first).toContain("TZOFFSETTO:+1100");
+    } finally {
+      read.mockRestore();
     }
   });
 
