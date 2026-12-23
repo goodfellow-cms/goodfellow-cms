@@ -1,5 +1,6 @@
 ---
 "@goodfellow-cms/core": patch
+"@goodfellow-cms/github": patch
 "create-goodfellow": patch
 ---
 

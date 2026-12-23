@@ -153,9 +153,10 @@ function readTokenNote(setup: SeparateSetup, repo: string): string {
 /**
  * The content repository's jobs that run the site's code check out the code,
  * with this repository's content in its folder, as on a developer's computer,
- * keeping no credentials.
+ * keeping no credentials. With `newest`, the content is the branch's newest
+ * commit rather than the run's own.
  */
-function CODE_CHECKOUT(setup: SeparateSetup): string {
+function CODE_CHECKOUT(setup: SeparateSetup, { newest = false } = {}): string {
   return `      # The site's code, with this repository's content in ${CONTENT_REPOSITORY_DIR}/, as on a developer's computer.
       - uses: actions/checkout@v5
         with:
@@ -165,7 +166,13 @@ function CODE_CHECKOUT(setup: SeparateSetup): string {
       - uses: actions/checkout@v5
         with:
           path: ${CONTENT_REPOSITORY_DIR}
-          persist-credentials: false`;
+          persist-credentials: false${
+            newest
+              ? `
+          # The content as it is now, never this run's own older commit.
+          ref: ${GITHUB_NEWEST_REF}`
+              : ""
+          }`;
 }
 
 /** GitHub Pages, built from the content repository: its workflow checks out the code, then the content inside it. */
@@ -200,9 +207,7 @@ ${GITHUB_BUILD_CONCURRENCY}
       contents: read
       pages: read
     steps:
-${CODE_CHECKOUT(setup)}
-          # The content as it is now, never this run's own older commit.
-          ref: ${GITHUB_NEWEST_REF}
+${CODE_CHECKOUT(setup, { newest: true })}
 ${GITHUB_INSTALL_STEPS}
 ${githubBuildCacheStep({ next: Boolean(setup.next) })}
       - id: pages

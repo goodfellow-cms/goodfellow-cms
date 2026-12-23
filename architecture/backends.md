@@ -67,8 +67,9 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   cancels a running build, and so does the GitHub Pages workflows' `build` job (`GITHUB_BUILD_CONCURRENCY`), whose
   `deploy` is never stopped, so `deployStatus()` reports the branch head's build, which includes the commit (the fakes'
   `cancelBuild()`). On GitHub only a push's build cancels another, since a run cancelled for the branch's newest commit
-  would look failed, and every build checks out the branch rather than its run's commit, since a nightly run that
-  started before a publish can build after it.
+  would look failed; the others queue (`queue: max`, without which a waiting job is cancelled by the next one). Every
+  build checks out the branch rather than its run's commit, since a nightly run that started before a publish can build
+  after it.
 - **Cloudflare's and Netlify's builds:** Cloudflare Pages, Workers Builds (a check run named `Workers Builds: <name>`
   from the same app, posted only once it's done), and Netlify build every push themselves and report to the git host, so
   `deployStatus()` reads that: GitHub's check runs of Cloudflare's app, or commit statuses (`HOST_BUILDS`, which takes

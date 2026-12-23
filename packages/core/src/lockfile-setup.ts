@@ -83,7 +83,9 @@ export const BUILD_LOCKFILE_JOB = "build-lockfile";
  * `build-lockfile` to build the site with it, so the publishes that don't
  * change the site's packages wait for no job of their own first. It also says
  * the commit the build checked out, the branch's newest, as `ref`, which those
- * jobs check out too.
+ * jobs check out too. `build-lockfile` checks again, since a publish made
+ * while it waited may have changed `package.json`, whose own run then writes
+ * the lockfile and builds the site.
  */
 export const BUILD_LOCKFILE_STEP = `      - id: lockfile
         # Before any of the site's code: whether package-lock.json has every package package.json names.

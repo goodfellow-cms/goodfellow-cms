@@ -107,8 +107,9 @@ describe("planSite with the content in a repository of its own", () => {
     expect(workflow.jobs.build.concurrency).toEqual({
       group: "pages-build",
       "cancel-in-progress": `\${{ github.event_name == 'push' && github.run_attempt == 1 }}`,
+      queue: `\${{ github.event_name == 'push' && github.run_attempt == 1 && 'single' || 'max' }}`,
     });
-    expect(workflow.jobs.deploy.concurrency).toEqual({ group: "pages", "cancel-in-progress": false });
+    expect(workflow.jobs.deploy.concurrency).toEqual({ group: "pages", "cancel-in-progress": false, queue: "max" });
     const checkouts = (workflow.jobs.build.steps as { uses?: string; with?: Record<string, unknown> }[]).filter(
       (step) => step.uses?.startsWith("actions/checkout@"),
     );

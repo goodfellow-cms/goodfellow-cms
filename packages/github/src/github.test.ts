@@ -294,6 +294,14 @@ describe("deploy status", () => {
     expect(await backend.deployStatus(newer)).toMatchObject({ state: "live" });
   });
 
+  it("follows the newer publish's build where this one's run left deploying to it", async () => {
+    const { backend, revision, fake } = await published(0);
+    fake.cancelBuild(revision, "success");
+    expect(await backend.deployStatus(revision)).toMatchObject({ state: "building" });
+    fake.commit([{ path: "content/pages/index.json", content: "{}" }], "Someone else's publish");
+    expect(await backend.deployStatus(revision)).toMatchObject({ state: "live" });
+  });
+
   it.each([
     ["Run npm ci", "build", "install"],
     ["Run actions/configure-pages@v5", "build", "pages"],

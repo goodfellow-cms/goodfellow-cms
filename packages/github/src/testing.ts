@@ -454,13 +454,14 @@ export function fakeGitHub(options: FakeGitHubOptions) {
   /**
    * Simulates the deploy workflow's run for a commit being cancelled, as a
    * newer publish's build stops it or takes its place while it waits: it
-   * never deploys.
+   * never deploys. With `success`, a run that worked but left deploying to a
+   * newer publish's.
    */
-  function cancelBuild(sha: string): FakeRun {
+  function cancelBuild(sha: string, conclusion: "cancelled" | "success" = "cancelled"): FakeRun {
     for (const [index, deployment] of [...deployments.entries()].reverse()) {
       if (deployment.sha === sha) deployments.splice(index, 1);
     }
-    const run: FakeRun = { id: runs.length + 1, sha, status: "completed", conclusion: "cancelled", jobs: [] };
+    const run: FakeRun = { id: runs.length + 1, sha, status: "completed", conclusion, jobs: [] };
     runs.push(run);
     return run;
   }

@@ -709,9 +709,10 @@ export class GitHubBackend implements GitBackend {
       const hosted = await this.hostBuild(revision);
       if (hosted) return hosted;
       const run = await this.workflowRun(revision);
-      if (run?.status === "completed" && run.conclusion === "cancelled") {
+      if (run?.status === "completed" && (run.conclusion === "cancelled" || run.conclusion === "success")) {
         // A newer publish's build stops this one's, or in older setups replaces one still waiting, and builds this
-        // commit with its own.
+        // commit with its own. A run that worked but deployed nothing left it to a newer publish's too, which had
+        // changed the site's packages again.
         const head = await this.head();
         if (head !== revision) return this.deployStatus(head);
       }
