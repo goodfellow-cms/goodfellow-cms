@@ -427,6 +427,15 @@ function isClosedFence(raw: string): boolean {
   return !!closing && closes(closing) && !lines.slice(1, -1).some((line) => closes(line.trim()));
 }
 
+/**
+ * `written`, the text up to `end`, with a `<` at its end as text where one could start a tag with what's after it, which
+ * the site reads on its own: `<` before the picture `![CDATA[]](/x)`.
+ */
+function endAsText(written: string, source: string, end: number): string {
+  if (!written.endsWith("<") || source.slice(end - 1, end + LONGEST_WORD).search(TAG_START) !== 0) return written;
+  return `${written.slice(0, -1)}&lt;`;
+}
+
 /** What may be before a fence on its line in every program: spaces, quotes' markers, and list items'. */
 const FENCE_LEAD = /^(?: |>|[-*+] |\d{1,9}[.)] )*$/;
 
@@ -456,15 +465,19 @@ function staysInside(source: string, at: number, count: number): boolean {
 /** A line that starts or ends a block of code in a fence, its indent aside. */
 const FENCE_LINE = /^(?:`{3,}[^`]*$|~{3,})/;
 
+/** Characters some programs end a line at, and Markdown doesn't. */
+const OTHER_LINE_BREAK = /[\u2028\u2029]/;
+
 /**
- * Whether a line that could be a fence is where a definition's address or title may be: after a `]:` with nothing after
- * it, or with a quote or a parenthesis that may open a title, and no blank line between them. Some programs take it as
- * part of the definition, and others as a fence, so this looks at the lines alone, not at what the site finds.
+ * Whether a line could be a fence in some programs and not in others: one with a line break Markdown doesn't count, or
+ * one where a definition's address or title may be: after a `]:` with nothing after it, or with a quote or a parenthesis
+ * that may open a title, and no blank line between them. This looks at the lines alone, not at what the site finds.
  */
-function hasFenceInDefinition(markdown: string): boolean {
+function hasUncertainFence(markdown: string): boolean {
   let open = false;
   let defines = false;
   for (const line of markdown.split("\n")) {
+    if (OTHER_LINE_BREAK.test(line) && /`{3}|~{3}/.test(line)) return true;
     const text = line.replace(/^[ \t>]+/, "");
     if (!text) defines = open = false;
     else if (open && FENCE_LINE.test(text)) return true;
@@ -482,6 +495,9 @@ function hasFenceInDefinition(markdown: string): boolean {
 
 /** The start of what may be a list item, a quote, or a footnote, after which programs measure indents differently. */
 const CONTAINER_START = /^[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?:\s|$)|\[\^)/m;
+
+/** The line under a table's header, with the spaces and quotes' markers before it. */
+const TABLE_DELIMITER = /^[ \t>]*[|:-][|:\- \t]*$/;
 
 /** How many times Markdown is read again, at most, for HTML that only became HTML once other HTML was text. */
 const HTML_PASSES = 8;
@@ -520,7 +536,7 @@ function withHtmlAsText(markdown: string): string {
    * Whether a line outside code could be a fence in other programs, such as one the site reads as a definition's
    * address. They'd pair the fences after it differently, so code in one is outside it there, up to the Markdown's end.
    */
-  let looseFence = hasFenceInDefinition(markdown);
+  let looseFence = hasUncertainFence(markdown);
   const marked = new Marked({ gfm: true, async: false });
   const top = marked.lexer(markdown);
   /** Whether this paragraph has had a backtick that programs may pair with others than its own, or may be a table. */
@@ -538,8 +554,24 @@ function withHtmlAsText(markdown: string): string {
       const between = source.slice(cursor, to);
       if (/\n[ \t>]*\n/.test(between)) stray = false;
       if (between.includes("`")) stray = true;
-      written += asText(between);
+      written += endAsText(asText(between), source, to);
       cursor = to;
+    };
+    let lineEnd = -1;
+    let header = false;
+    /**
+     * Whether what's at `at`, which is never before the last one asked about, is in a line that may be a table's header
+     * where the site finds none, such as a heading: some programs look for tables first, and a `|` cuts code in two.
+     */
+    const mayBeHeader = (at: number) => {
+      if (at < lineEnd) return header;
+      const start = source.lastIndexOf("\n", at - 1) + 1;
+      const end = source.indexOf("\n", at);
+      lineEnd = end < 0 ? source.length : end;
+      const after = source.indexOf("\n", lineEnd + 1);
+      const next = source.slice(lineEnd + 1, after < 0 ? source.length : after);
+      header = next.includes("|") && TABLE_DELIMITER.test(next) && source.slice(start, lineEnd).includes("|");
+      return header;
     };
     // Tokens don't say where they are, and inside a list or a quote their lines lose their indent and markers, so each
     // line of each token with no tokens inside it is found in turn after the last. Every one is found, text and escapes
@@ -552,9 +584,9 @@ function withHtmlAsText(markdown: string): string {
         const at = source.indexOf(piece, cursor);
         if (at < 0) continue;
         keep(at);
-        const text = write(piece);
-        written += text;
         cursor = at + piece.length;
+        const text = certain ? write(piece) : endAsText(write(piece), source, cursor);
+        written += text;
         // As it's written, since a fence in a block of HTML is escaped.
         if (!certain && FENCE_LINE.test(text)) looseFence = true;
         // As text, the line under a table's header starts a table in other programs, whose cells may cut code in two.
@@ -566,16 +598,26 @@ function withHtmlAsText(markdown: string): string {
       const at = source.indexOf(lines[0]?.trim() ?? "", cursor);
       return at >= 0 && (isPlain(at) || staysInside(source, at, lines.length));
     };
+    /**
+     * Whether this heading or list item ends a paragraph before it in every program, so no backtick is paired across it:
+     * only where its line is indented no more than they all allow. After a quote or a list, one indented further may be
+     * more of the paragraph.
+     */
+    const endsParagraph = (token: Token) => {
+      const first = (token.raw.split("\n", 1)[0] ?? "").trim();
+      if (!(token.type === "heading" ? /^#/ : /^[-*+] +\S/).test(first)) return false;
+      const at = source.indexOf(first, cursor);
+      return at >= 0 && /^ {0,3}$/.test(source.slice(source.lastIndexOf("\n", at - 1) + 1, at));
+    };
     const walk = (list: Token[]) => {
       for (let index = 0; index < list.length; index++) {
         const token = list[index];
         if (!token) continue;
-        // A `#` heading and an item start and end paragraphs in every program, so no backtick is paired across them.
-        const heading = token.type === "heading" && /^ {0,3}#/.test(token.raw);
-        if (heading || (token.type === "list_item" && /^ {0,3}[-*+] /.test(token.raw))) stray = false;
-        if (heading) {
+        const ends = (token.type === "heading" || token.type === "list_item") && endsParagraph(token);
+        if (ends) stray = false;
+        if (token.type === "heading") {
           walk((token as Tokens.Heading).tokens);
-          stray = false;
+          if (ends) stray = false;
           continue;
         }
         if (token.type === "html") {
@@ -592,7 +634,7 @@ function withHtmlAsText(markdown: string): string {
             if (started) written += `${after} ${line.slice(0, line.length - line.trimStart().length)}`;
             else {
               keep(at);
-              if (touchesAddress(source, at)) stray = true;
+              if (touchesAddress(source, at) || mayBeHeader(at)) stray = true;
             }
             started = true;
             written += stray ? tagsAsText(piece) : piece;

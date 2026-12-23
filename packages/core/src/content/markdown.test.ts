@@ -338,6 +338,16 @@ describe("markdownWithHtmlAsText", () => {
       // A line outside the item ends it in other programs, and its fence.
       `- \n    ~~~\n${image}\n    ~~~`,
       `- \`\`\`\n\v\n  ${image}\n   \`\`\``,
+      // An indented item or heading may be more of the paragraph before it, with the backtick in it.
+      `>- \`\n    - \`${image}\``,
+      `>- \`\n    # \`${image}\``,
+      `>- \`\n\t#\n\`${image}\``,
+      // Some programs look for tables before headings and quotes.
+      `# \`${image}\`\`|\`\n-|-`,
+      `>\`|\`\`${image}\`\n-|-`,
+      // A line break only some programs count, in a line that may be a fence.
+      `\`\`\`\u2028\`\n\`\`\`\n${image}\n\`\`\``,
+      `\`\`\`\u2029\`\`\`\n\`\`\`\n${image}\n\`\`\``,
     ]) {
       expect(markdownWithHtmlAsText(markdown), markdown).not.toMatch(/<(img|!--|\/)/);
     }
@@ -348,6 +358,7 @@ describe("markdownWithHtmlAsText", () => {
       "One \\` and `<b>`.",
       "## Press the ` key\nUse `<b>` here",
       "- a `\n- `<b>`",
+      "Press `\n  ## `<b>`\nor `<i>`",
       "One ` alone.\n\nThen `<b>`.",
       "```html\n<b>x</b>\n```",
       "```md\n| <b> |\n| --- |\n```",
@@ -366,6 +377,13 @@ describe("markdownWithHtmlAsText", () => {
     ]) {
       expect(markdownWithHtmlAsText(markdown), markdown).toBe(markdown);
     }
+  });
+
+  it("reads a `<` with what follows it, though the site reads them apart", () => {
+    // The site reads these as a `<` before a picture, and as a line that lost its `<`.
+    expect(markdownWithHtmlAsText("One\n<![CDATA[]](/x)>\n\n`<b>`")).toBe("One\n&lt;![CDATA[]](/x)>\n\n`<b>`");
+    expect(markdownWithHtmlAsText(">-\n|\n>- >\n`\n<pre>\n\n`<b>`")).toBe(">-\n|\n>- >\n`\n&lt;pre>\n\n`<b>`");
+    expect(markdownWithHtmlAsText("1 < 2 and `a <`")).toBe("1 < 2 and `a <`");
   });
 
   it("keeps the code after a block of HTML that holds a fence", () => {
