@@ -364,9 +364,10 @@ function tableCells(row: string): string[] {
 
 /**
  * A `<` another program could read as the start of a tag, a comment, or the like: `<https:` can't be one. A closing tag
- * counts, as it can start a block of HTML, in which programs read more as tags than they do elsewhere.
+ * counts, as it can start a block of HTML, in which programs read more as tags than they do elsewhere, but not an email
+ * address: `</a@example.com>`.
  */
-const TAG_START = /<(?=[a-z][a-z0-9-]*(?:[\s/>]|$)|[!?/])/gi;
+const TAG_START = /<(?=\/?[a-z][a-z0-9-]*(?:[\s/>]|$)|[!?])/gi;
 
 /** Text that isn't HTML as the site reads it, with what another program could read as a tag escaped. */
 const tagsAsText = (text: string) => text.replace(TAG_START, "&lt;");
@@ -412,15 +413,18 @@ function touchesAddress(source: string, at: number): boolean {
 
 /**
  * Whether every program finds a block of code between its fences: not where it has no closing one, which ends in
- * different places, nor where the first may be a table's header.
+ * different places, nor where the first may be a table's header, nor where a line in it is a closing one but for the
+ * spaces or tabs around it, which some programs allow there.
  */
 function isClosedFence(raw: string): boolean {
   const lines = raw.trimEnd().split("\n");
   const [first = ""] = lines;
   const opening = /^\s*(`{3,}|~{3,})/.exec(first)?.[1];
   const closing = /^ {0,3}(`{3,}|~{3,})$/.exec(lines.at(-1) ?? "")?.[1];
+  if (lines.length < 2 || first.includes("|") || !opening) return false;
   // One that starts with the opening one has its character, and at least its length.
-  return lines.length > 1 && !first.includes("|") && !!opening && !!closing?.startsWith(opening);
+  const closes = (line: string) => line.startsWith(opening) && /^(?:`+|~+)$/.test(line);
+  return !!closing && closes(closing) && !lines.slice(1, -1).some((line) => closes(line.trim()));
 }
 
 /** What may be before a fence on its line in every program: spaces, quotes' markers, and list items'. */
@@ -451,6 +455,33 @@ function staysInside(source: string, at: number, count: number): boolean {
 
 /** A line that starts or ends a block of code in a fence, its indent aside. */
 const FENCE_LINE = /^(?:`{3,}[^`]*$|~{3,})/;
+
+/**
+ * Whether a line that could be a fence is where a definition's address or title may be: after a `]:` with nothing after
+ * it, or with a quote or a parenthesis that may open a title, and no blank line between them. Some programs take it as
+ * part of the definition, and others as a fence, so this looks at the lines alone, not at what the site finds.
+ */
+function hasFenceInDefinition(markdown: string): boolean {
+  let open = false;
+  let defines = false;
+  for (const line of markdown.split("\n")) {
+    const text = line.replace(/^[ \t>]+/, "");
+    if (!text) defines = open = false;
+    else if (open && FENCE_LINE.test(text)) return true;
+    else {
+      const at = text.lastIndexOf("]:");
+      if (at >= 0) {
+        defines = true;
+        open = !text.slice(at + 2).trim();
+      }
+      if (defines && /["'(]/.test(text)) open = true;
+    }
+  }
+  return false;
+}
+
+/** The start of what may be a list item, a quote, or a footnote, after which programs measure indents differently. */
+const CONTAINER_START = /^[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?:\s|$)|\[\^)/m;
 
 /** How many times Markdown is read again, at most, for HTML that only became HTML once other HTML was text. */
 const HTML_PASSES = 8;
@@ -485,19 +516,22 @@ export function markdownWithHtmlAsText(markdown: string): string {
 
 /** One reading of `markdownWithHtmlAsText()`. */
 function withHtmlAsText(markdown: string): string {
-  const marked = new Marked({ gfm: true, async: false });
-  const top = marked.lexer(markdown);
-  /** Whether this paragraph has had a backtick that programs may pair with others than its own, or may be a table. */
-  let stray = false;
   /**
    * Whether a line outside code could be a fence in other programs, such as one the site reads as a definition's
    * address. They'd pair the fences after it differently, so code in one is outside it there, up to the Markdown's end.
    */
-  let looseFence = false;
+  let looseFence = hasFenceInDefinition(markdown);
+  const marked = new Marked({ gfm: true, async: false });
+  const top = marked.lexer(markdown);
+  /** Whether this paragraph has had a backtick that programs may pair with others than its own, or may be a table. */
+  let stray = false;
   /** Writes `source` from `from` on, which `tokens` are of: what's before it is only for telling what touches it. */
   const rewrite = (source: string, tokens: Token[], from = 0): string => {
     let written = "";
     let cursor = from;
+    const container = source.search(CONTAINER_START);
+    /** Whether what's at `at` is before any list, quote, or footnote, so every program reads its indent the same way. */
+    const isPlain = (at: number) => container < 0 || at < container;
     /** Writes what's left up to `to`, which is in no token's text: markers, addresses, and definitions given twice. */
     const keep = (to: number, asText = tagsAsText) => {
       if (to <= cursor) return;
@@ -511,16 +545,18 @@ function withHtmlAsText(markdown: string): string {
     // line of each token with no tokens inside it is found in turn after the last. Every one is found, text and escapes
     // included, so a piece of HTML is never taken for an earlier copy of its characters, such as an escaped one.
     // With `odd`, a backtick in it is one programs may pair with others, noted once the blank lines before it are passed.
-    const find = (raw: string, write: (piece: string) => string, odd = false, closedFence = false) => {
+    const find = (raw: string, write: (piece: string) => string, odd = false, certain = false) => {
       for (const line of raw.split("\n")) {
         const piece = line.trim();
         if (!piece) continue;
         const at = source.indexOf(piece, cursor);
         if (at < 0) continue;
         keep(at);
-        written += write(piece);
+        const text = write(piece);
+        written += text;
         cursor = at + piece.length;
-        if (!closedFence && FENCE_LINE.test(piece)) looseFence = true;
+        // As it's written, since a fence in a block of HTML is escaped.
+        if (!certain && FENCE_LINE.test(text)) looseFence = true;
         // As text, the line under a table's header starts a table in other programs, whose cells may cut code in two.
         if (odd && (piece.includes("`") || (piece.includes("|") && /^[|:\- \t]+$/.test(piece)))) stray = true;
       }
@@ -528,7 +564,7 @@ function withHtmlAsText(markdown: string): string {
     const isInside = (fence: string) => {
       const lines = fence.trim().split("\n");
       const at = source.indexOf(lines[0]?.trim() ?? "", cursor);
-      return at >= 0 && staysInside(source, at, lines.length);
+      return at >= 0 && (isPlain(at) || staysInside(source, at, lines.length));
     };
     const walk = (list: Token[]) => {
       for (let index = 0; index < list.length; index++) {
@@ -580,7 +616,6 @@ function withHtmlAsText(markdown: string): string {
             written += lines[line]?.trim() ?? "";
             cursor = at + piece.length;
             if (piece.includes("`")) stray = true;
-            if (FENCE_LINE.test(piece)) looseFence = true;
           }
         } else if (token.type === "link" && token.raw.search(TAG_START) === 0) {
           // An address in `<…>` that another program could read as a comment: `<!--a@example.com>`.
@@ -648,7 +683,9 @@ function withHtmlAsText(markdown: string): string {
           // Code here may be a paragraph's text in other programs. An escaped backtick is in no pair, unless a bare
           // address before it takes the backslash.
           const at = token.type === "escape" ? source.indexOf(token.raw, cursor) : -1;
-          find(token.raw, tagsAsText, at < 0 || touchesAddress(source, at));
+          // A fence in code that's only indented is none in any program, where they all measure its indent the same way.
+          const indented = token.type === "code" && token.codeBlockStyle === "indented" && isPlain(cursor);
+          find(token.raw, tagsAsText, at < 0 || touchesAddress(source, at), indented);
         }
       }
     };

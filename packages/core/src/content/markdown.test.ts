@@ -326,9 +326,15 @@ describe("markdownWithHtmlAsText", () => {
       // The site reads the first fence as the definition's address, and other programs as a fence.
       `[r]:\n\`\`\`\n\n\`\`\`\n${image}\n\`\`\``,
       `[r]:\n~~~\n\n~~~\n${image}\n~~~`,
+      `[r]: /x\n\n[r]: /x 'a\n~~~\n'\n\n~~~\n${image}\n~~~`,
+      `[r]: /x\n\n[r]: /x 'a\n\`\`\`js\n\\''\n\n${image}\n\`\`\``,
+      `[r]: /x\n[r]:\n\`\`\`\n\n\`\`\`\n${image}\n\`\`\``,
       `> [r]:\n> ~~~\n\nOne\n\n~~~\n${image}\n~~~`,
       // A fence that others pair differently makes the ones after it uncertain too.
       `~~~ \`\n~~~\`\`\n~~~\n${image}\n  ~~~`,
+      `> - \n[r]: \n\`\`\`\n${image}\n\`\`\``,
+      // A tab after a closing fence, which some programs allow.
+      `\`\`\`\nOne\n\`\`\`\t\n${image}\n\`\`\``,
       // A line outside the item ends it in other programs, and its fence.
       `- \n    ~~~\n${image}\n    ~~~`,
       `- \`\`\`\n\v\n  ${image}\n   \`\`\``,
@@ -347,6 +353,10 @@ describe("markdownWithHtmlAsText", () => {
       "```md\n| <b> |\n| --- |\n```",
       "- Item\n\n  ~~~\n  <b>x</b>\n  ~~~",
       "1. One\n\n   ```html\n   <b>x</b>\n\n   <i>y</i>\n   ```\n2. ```\n   <b>\n   ```",
+      "  ```html\n<b>x</b>\n  ```\n\n```\n<i>y</i>\n```",
+      "    ```\n    code\n    ```\n\n```html\n<b>x</b>\n```",
+      "[r]: /x\n```html\n<b>x</b>\n```",
+      "Write to </ops@example.com>",
       "> - ~~~\n>   <b>\n>\n>   <i>\n>   ~~~",
       "[r]: /x\n\n````md\n```\n<b>\n```\n````\n\n~~~\n<b>x</b>\n~~~",
       "| `<b>` | `<i>` |\n| --- | --- |\n| `<u>` | x |",
@@ -356,6 +366,11 @@ describe("markdownWithHtmlAsText", () => {
     ]) {
       expect(markdownWithHtmlAsText(markdown), markdown).toBe(markdown);
     }
+  });
+
+  it("keeps the code after a block of HTML that holds a fence", () => {
+    const code = "\n\n```html\n<b>x</b>\n```";
+    expect(markdownWithHtmlAsText(`<div>\n\`\`\`\n</div>${code}`)).toBe(`&lt;div>\n\\\`\\\`\\\`\n&lt;/div>${code}`);
   });
 
   it("reads every kind of line break as one", () => {
@@ -376,6 +391,7 @@ describe("markdownWithHtmlAsText", () => {
       "    <b>|\n\t\t\t\t",
       "```\n<b>\n```\n",
       "- ```\n  <b>\n\n  ```\n",
+      "[r]: 'a\n",
     ]) {
       const time = (count: number) => {
         const text = piece.repeat(count);
