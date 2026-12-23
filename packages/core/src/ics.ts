@@ -182,8 +182,26 @@ interface Transition {
   to: number;
 }
 
+/** The changes found so far, by time zone and year, as every event's own calendar file asks for the same ones. */
+const foundTransitions = new Map<string, readonly Transition[]>();
+
+/** How many are kept: far more than a site's years, while a server of many sites' never grows without end. */
+const MAX_FOUND_TRANSITIONS = 1000;
+
 /** When a time zone's offset changes during a year. */
-function transitions(timeZone: string, year: number): Transition[] {
+function transitions(timeZone: string, year: number): readonly Transition[] {
+  const key = `${year} ${timeZone}`;
+  let found = foundTransitions.get(key);
+  if (!found) {
+    found = findTransitions(timeZone, year);
+    if (foundTransitions.size >= MAX_FOUND_TRANSITIONS) foundTransitions.clear();
+    foundTransitions.set(key, found);
+  }
+  return found;
+}
+
+/** Looks through a year for when a time zone's offset changes, a quarter of a day at a time. */
+function findTransitions(timeZone: string, year: number): Transition[] {
   const found: Transition[] = [];
   const end = Date.UTC(year + 1, 0, 1);
   let previous = Date.UTC(year, 0, 1);
@@ -253,7 +271,7 @@ function observance(transition: Transition, rule?: string): ICAL.Component {
 function timeZoneComponent(timeZone: string, [first, last]: [number, number]): ICAL.Component {
   const zone = new ICAL.Component("vtimezone");
   zone.addPropertyWithValue("tzid", timeZone);
-  const years: Transition[][] = [];
+  const years: Array<readonly Transition[]> = [];
   for (let year = first; year <= last; year++) years.push(transitions(timeZone, year));
   const all = years.flat();
 

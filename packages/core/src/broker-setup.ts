@@ -8,6 +8,7 @@
 import { type BrokerAddress, brokerOrigin } from "./broker.js";
 import type { FileChange } from "./content/store.js";
 import type { HostSource } from "./git.js";
+import { GITHUB_PAGES_DEPLOY_STEP } from "./github-workflows.js";
 
 /** Where a broker is put online. GitHub Pages and GitLab Pages publish it from its repository. */
 export type BrokerHost = "github-pages" | "gitlab-pages" | "cloudflare-pages" | "vercel";
@@ -222,7 +223,7 @@ jobs:
       url: \${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+${GITHUB_PAGES_DEPLOY_STEP}
 `;
 }
 

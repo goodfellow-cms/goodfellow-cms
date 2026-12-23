@@ -283,6 +283,15 @@ export function updateLockfileScript({ writtenFirst = false }: { writtenFirst?: 
 /** `updateLockfileScript()` for jobs whose commits only ever come from a job that ran the site's code. */
 export const UPDATE_LOCKFILE = updateLockfileScript();
 
+/** The step that deploys to GitHub Pages, as the starters' workflows have it too. */
+export const GITHUB_PAGES_DEPLOY_STEP = `        uses: actions/deploy-pages@v4
+        with:
+          # Asks every 2 seconds whether the site is live, rather than every 5, so a publish is said to be
+          # live, and the next one starts, sooner. 15 failed answers, each waited on longer, take about as
+          # long to give up as 10 would every 5 seconds.
+          reporting_interval: 2000
+          error_count: 15`;
+
 /** The steps that set up Node.js and install the site's packages. */
 export const GITHUB_INSTALL_STEPS = `      - uses: actions/setup-node@v5
         with:

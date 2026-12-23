@@ -322,3 +322,9 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          # Asks every 2 seconds whether the site is live, rather than every 5, so a publish is said to be
+          # live, and the next one starts, sooner. 15 failed answers, each waited on longer, take about as
+          # long to give up as 10 would every 5 seconds.
+          reporting_interval: 2000
+          error_count: 15

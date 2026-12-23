@@ -19,6 +19,7 @@ import { CONTENT_REPOSITORY_DIR } from "./content/paths.js";
 import {
   cloudflareRebuildSteps,
   GITHUB_INSTALL_STEPS,
+  GITHUB_PAGES_DEPLOY_STEP,
   githubBuildCacheStep,
   githubScheduledJobs,
   githubUpdateJobs,
@@ -223,7 +224,7 @@ ${build}
       url: \${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+${GITHUB_PAGES_DEPLOY_STEP}
 `;
 }
 

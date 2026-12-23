@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { githubBuildCacheStep, githubUpdateJobs, LOCKFILE_CACHE } from "./github-workflows.js";
+import {
+  GITHUB_PAGES_DEPLOY_STEP,
+  githubBuildCacheStep,
+  githubUpdateJobs,
+  LOCKFILE_CACHE,
+} from "./github-workflows.js";
 import { gitlabPagesPipelineJobs } from "./gitlab-publish.js";
 import {
   BUILD_LOCKFILE_JOB,
@@ -231,6 +236,8 @@ describe("the starters' workflows", () => {
         expect(setup?.with?.["package-manager-cache"], `${site} ${job}`).toBe(false);
       }
       expect(deploy).toContain(BUILD_LOCKFILE_STEP);
+      // Setups planned for new sites, content repositories, and brokers wait for GitHub Pages as this does.
+      expect(deploy).toContain(GITHUB_PAGES_DEPLOY_STEP);
       // Both builds keep what later builds use again, from npm ci on, and only where they run.
       const next = cli === "goodfellow-next";
       expect(deploy).toContain(githubBuildCacheStep({ next, when: "steps.lockfile.outputs.stale != 'true'" }));
