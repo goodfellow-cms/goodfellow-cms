@@ -114,7 +114,9 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   can't hold (`LEFT_OUT`) are left out with a `left-out-block` note, and blocks of the site's own export what's in their
   slots. Markdown items keep their body, with its HTML written as text (`markdownWithHtmlAsText()`), as the site shows
   it, and code left as it is only where every program finds the same code, which indented code never counts as, nor a
-  fence with a line outside its list or quote; rich text becomes Markdown, with `<` in its text escaped. Links keep the
+  fence with a line outside its list or quote; rich text becomes Markdown, which goes through the same function. The
+  programs it's checked against are the CommonMark ones and kramdown, Jekyll's, which pairs backticks and fences by its
+  own rules and reads `{: …}` as attributes. Links keep the
   site's addresses through `pageLink()` (`links: "site"`, the default, which Hugo, Jekyll, Eleventy, and Astro serve the
   files at), or become paths to the exported files (`links: "files"`, for notes apps), through `rewriteMarkdown()`. What
   a schedule hides is left out unless `scheduled`. Media a storage plugin keeps is linked at its storage's address
