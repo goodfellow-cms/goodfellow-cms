@@ -224,10 +224,17 @@ describe("what a plugin's screens may use", () => {
     expect(pluginMayUse(permissions, "public/media/")).toBe(false);
     expect(pluginMayUse({ files: ["content/"] }, "content/code/head.html")).toBe(false);
     // Other spellings that Windows or macOS read as the same folder.
-    for (const path of ["content/CODE/head.html", "content/co\u200cde/head.html", "content/Code"]) {
+    for (const path of [
+      "content/CODE/head.html",
+      "content/co\u200cde/head.html",
+      "content/Code",
+      "content/\u200c/code/head.html",
+    ]) {
       expect(isPluginFile(path), path).toBe(false);
       expect(pluginMayUse({ files: ["content/", path] }, path), path).toBe(false);
     }
+    expect(isPluginFile("content/\u200c/")).toBe(false);
+    expect(isPluginFile("content/codes/")).toBe(true);
     expect(isPluginFile("content/codes/list.json")).toBe(true);
     expect(pluginMayList(permissions, "public/media")).toBe(true);
     expect(pluginMayList(permissions, "content/pages/")).toBe(false);

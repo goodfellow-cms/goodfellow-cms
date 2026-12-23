@@ -697,13 +697,18 @@ function isRelativePath(path: string): boolean {
   );
 }
 
-/** Whether a plugin may declare a file or folder in `files`: never `content/code/`, however it's written (`pathKey()`). */
+/**
+ * Whether a plugin may declare a file or folder in `files`: never `content/code/`, however it's written (`pathKey()`),
+ * nor a path with a part that's nothing once it's read so.
+ */
 export function isPluginFile(path: string): boolean {
+  const key = pathKey(path.replace(/\/$/, ""));
   return (
     isRelativePath(path) &&
     (path.startsWith("content/") || path.startsWith("public/media/")) &&
     path !== "content/" &&
-    !`${pathKey(path)}/`.startsWith("content/code/")
+    key.split("/").every((part) => part !== "") &&
+    !`${key}/`.startsWith("content/code/")
   );
 }
 

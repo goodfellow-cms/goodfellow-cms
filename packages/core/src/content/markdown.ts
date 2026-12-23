@@ -412,6 +412,9 @@ function followsText(source: string, at: number): boolean {
   return end > 0 && /[^ \t>]/.test(source.slice(source.lastIndexOf("\n", end - 1) + 1, end));
 }
 
+/** A line that starts as a list's item does. */
+const LIST_LINE = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/m;
+
 /** The rest of a line, then a line that may be the one under a table's header. */
 const TABLE_NEXT = /[ \t]*\n[ \t>]*[|:-][|:\- \t]*(?:\n|$)/y;
 
@@ -426,9 +429,12 @@ function isTableHeader(source: string, line: string, end: number): boolean {
  * different places, nor where the first may be a table's header.
  */
 function isClosedFence(raw: string): boolean {
-  const lines = raw.trim().split("\n");
-  if (lines[0]?.includes("|")) return false;
-  return lines.length > 1 && /^[\s>]*(`{3,}|~{3,})$/.test(lines.at(-1) ?? "");
+  const lines = raw.trimEnd().split("\n");
+  const [first = ""] = lines;
+  const opening = /^\s*(`{3,}|~{3,})/.exec(first)?.[1];
+  const closing = /^ {0,3}(`{3,}|~{3,})$/.exec(lines.at(-1) ?? "")?.[1];
+  // One that starts with the opening one has its character, and at least its length.
+  return lines.length > 1 && !first.includes("|") && !!opening && !!closing?.startsWith(opening);
 }
 
 /** How many times Markdown is read again, at most, for HTML that only became HTML once other HTML was text. */
@@ -495,6 +501,14 @@ function withHtmlAsText(markdown: string): string {
       for (let index = 0; index < list.length; index++) {
         const token = list[index];
         if (!token) continue;
+        // A `#` heading and an item start and end paragraphs in every program, so no backtick is paired across them.
+        const heading = token.type === "heading" && /^ {0,3}#/.test(token.raw);
+        if (heading || (token.type === "list_item" && /^ {0,3}[-*+] /.test(token.raw))) stray = false;
+        if (heading) {
+          walk((token as Tokens.Heading).tokens);
+          stray = false;
+          continue;
+        }
         if (token.type === "html") {
           const { block } = token as Tokens.HTML;
           find(token.raw, (piece) => escapeHtmlLine(block ? markdownAsText(piece) : piece));
@@ -526,8 +540,10 @@ function withHtmlAsText(markdown: string): string {
         } else if (token.type === "code" && token.codeBlockStyle === "indented" && token.raw.includes("<")) {
           // After a quote's or a list's marker, a tab is as wide as what's left to the next stop, so programs differ on
           // whether it's enough to make code: four spaces are, in all of them. With no blank line before it, though,
-          // some read it as a paragraph's next line, so there its HTML is text too.
-          let unsure: boolean | undefined;
+          // some read it as a paragraph's next line, so there its HTML is text too, as it is after what may be a list:
+          // it's also a list item's paragraph where what's before it, such as a table lined with `- |`, is read as a list.
+          const previous = list[index - 1]?.type === "space" ? list[index - 2] : list[index - 1];
+          let unsure = previous && LIST_LINE.test(previous.raw) ? true : undefined;
           for (const line of token.raw.split("\n")) {
             const piece = line.trim();
             const at = piece ? source.indexOf(piece, cursor) : -1;

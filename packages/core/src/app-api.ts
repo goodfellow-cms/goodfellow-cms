@@ -7,6 +7,7 @@ import {
   HOOKS_DIR,
   INSTALLED_BLOCKS_DIR,
   INSTALLED_PLUGINS_FILE,
+  INSTALLED_PLUGINS_INDEX,
   LIB_DIR,
   MEDIA_STORAGE_FILE,
   PERMISSIONS_FILE,
@@ -97,17 +98,23 @@ export function pathKey(path: string): string {
     .join("/");
 }
 
-/** Records read to decide whether a publish is allowed, or what to ask first, so a publish holds each only once. */
-const CHECKED_RECORDS = new Set([INSTALLED_PLUGINS_FILE, MEDIA_STORAGE_FILE, THEME_FILE]);
+/** Files read to decide whether a publish is allowed, or what to ask first, so a publish holds each only once. */
+const CHECKED_FILES = new Set([
+  INSTALLED_PLUGINS_FILE,
+  INSTALLED_PLUGINS_INDEX,
+  MEDIA_STORAGE_FILE,
+  "package.json",
+  THEME_FILE,
+]);
 
 /**
- * Whether changes hold two to one file, since only one would be kept: the same path twice, or a record that's checked
- * (`CHECKED_RECORDS`) under two spellings (`pathKey()`). Other files may differ in letter case alone, as when renamed.
+ * Whether changes hold two to one file, since only one would be kept: the same path twice, or a file that's checked
+ * (`CHECKED_FILES`) under two spellings (`pathKey()`). Other files may differ in letter case alone, as when renamed.
  */
 export function changesFileTwice(changes: readonly FileChange[]): boolean {
   const files = changes.map(({ path }) => {
     const key = pathKey(path);
-    return CHECKED_RECORDS.has(key) ? key : path;
+    return CHECKED_FILES.has(key) ? key : path;
   });
   return new Set(files).size !== files.length;
 }
