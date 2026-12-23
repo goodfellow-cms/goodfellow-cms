@@ -338,6 +338,39 @@ describe("markdownWithHtmlAsText", () => {
       // A line outside the item ends it in other programs, and its fence.
       `- \n    ~~~\n${image}\n    ~~~`,
       `- \`\`\`\n\v\n  ${image}\n   \`\`\``,
+      // An indented item or heading may be more of the paragraph before it, with the backtick in it.
+      `>- \`\n    - \`${image}\``,
+      `>- \`\n    # \`${image}\``,
+      `>- \`\n\t#\n\`${image}\``,
+      // Some programs look for tables before headings and quotes.
+      `# \`${image}\`\`|\`\n-|-`,
+      `>\`|\`\`${image}\`\n-|-`,
+      // Kramdown looks for a code's backticks in longer runs too, and takes one with a space after it as text.
+      `\`${image}\`\`\`${image}\``,
+      `>\` \u00a0 \`One\`${image}\``,
+      // It takes a fence with a backtick after it as one, and reads math first.
+      `\`\`\` \`\n\`\`\`\n${image}\n\`\`\``,
+      `\`\`\`x\`\`\`\n\n\`\`\`\n${image}\n\`\`\``,
+      `$$\n\n\`\`\`\n$$\n${image}\n\`\`\``,
+      // A line right after a list's is in the list in some programs, up to a blank one.
+      `- One\n\`\`\`\n\n${image}\n\`\`\``,
+      `    One\n\`\`\`\n\n${image}\n\`\`\``,
+      `1. - \`\n- One\n\`${image}\``,
+      `-|-\n\`\`\`\n\n${image}\n\`\`\``,
+      `1. One\n  \`\`\`\n\n  ${image}\n  \`\`\``,
+      `  ## \`\n\`${image}\``,
+      `One \`\n# \n\`${image}\``,
+      `> - One\`\n\t> \n> \`${image}\``,
+      `One\n>\n\`\`\`\n\n${image}\n\`\`\``,
+      // It counts an escaped backtick in a table's row, ends `~~` inside code, and takes no other space after a fence.
+      `One \\\`\`=\`x\`${image}|\``,
+      `~~One \`~~${image}\``,
+      `\`\` ${image}\`\`|`,
+      `One\`a@b.co ${image}\``,
+      `\`\`\`\n${image}\n\`\`\`\u00a0`,
+      // A line break only some programs count, in a line that may be a fence.
+      `\`\`\`\u2028\`\n\`\`\`\n${image}\n\`\`\``,
+      `\`\`\`\u2029\`\`\`\n\`\`\`\n${image}\n\`\`\``,
     ]) {
       expect(markdownWithHtmlAsText(markdown), markdown).not.toMatch(/<(img|!--|\/)/);
     }
@@ -345,9 +378,16 @@ describe("markdownWithHtmlAsText", () => {
     for (const markdown of [
       'Use `<b>` or `<i>`, (`<u>`) and\n``<a href="`">``.',
       "See https://example.com: `<b>`",
+      "Write to `me@example.com <b>`",
+      "Use `` `<b>` `` here",
+      "- One\n- Two\n\nThen:\n```html\n<b>x</b>\n```",
+      "- One\n  ```html\n  <b>x</b>\n  ```",
+      "> It`s\n>\n> `<b>`",
+      "> One\n>\n> ```html\n> <b>x</b>\n> ```",
       "One \\` and `<b>`.",
       "## Press the ` key\nUse `<b>` here",
       "- a `\n- `<b>`",
+      "Press `\n## `<b>`\nor `<i>`",
       "One ` alone.\n\nThen `<b>`.",
       "```html\n<b>x</b>\n```",
       "```md\n| <b> |\n| --- |\n```",
@@ -368,6 +408,31 @@ describe("markdownWithHtmlAsText", () => {
     }
   });
 
+  it("writes what only some programs read as attributes, commands, or tags as text", () => {
+    expect(markdownWithHtmlAsText('One\n{: title="x"}')).toBe('One\n&#123;: title="x"}');
+    expect(markdownWithHtmlAsText("`<b>`{:.x} and {::nomarkdown}")).toBe("`<b>`&#123;:.x} and &#123;::nomarkdown}");
+    expect(markdownWithHtmlAsText("[x](/a{:b})")).toBe("[x](/a%7B:b})");
+    // One that's escaped already is shown the same, without its backslash; an escaped backslash stays.
+    expect(markdownWithHtmlAsText("One \\{: .x} \\\\{: .x} \\{ x")).toBe("One &#123;: .x} \\\\&#123;: .x} \\{ x");
+    expect(markdownWithHtmlAsText('[r]: /x "\\{: .x}"\n\n[r]')).toBe('[r]: /x "&#123;: .x}"\n\n[r]');
+    expect(markdownWithHtmlAsText("One <a:b title=x> <_c d>")).toBe("One &lt;a:b title=x> &lt;_c d>");
+    // Addresses, code, and other braces stay.
+    const kept = "<https://example.com> <me@example.com> `{: .x}` {{ x }} {% y %} {a: 1}\n\n```\n{: .x}\n```";
+    expect(markdownWithHtmlAsText(kept)).toBe(kept);
+  });
+
+  it("keeps only the language after a fence where there are tags", () => {
+    expect(markdownWithHtmlAsText('```js title="a"\n<b>\n```')).toBe("```js\n<b>\n```");
+    expect(markdownWithHtmlAsText('```js title="a"\nb()\n```')).toBe('```js title="a"\nb()\n```');
+  });
+
+  it("reads a `<` with what follows it, though the site reads them apart", () => {
+    // The site reads these as a `<` before a picture, and as a line that lost its `<`.
+    expect(markdownWithHtmlAsText("One\n<![CDATA[]](/x)>\n\n`<b>`")).toBe("One\n&lt;![CDATA[]](/x)>\n\n`<b>`");
+    expect(markdownWithHtmlAsText(">-\n|\n>- >\n`\n<pre>\n\n`<b>`")).toBe(">-\n|\n>- >\n`\n&lt;pre>\n\n`<b>`");
+    expect(markdownWithHtmlAsText("1 < 2 and `a <`")).toBe("1 < 2 and `a <`");
+  });
+
   it("keeps the code after a block of HTML that holds a fence", () => {
     const code = "\n\n```html\n<b>x</b>\n```";
     expect(markdownWithHtmlAsText(`<div>\n\`\`\`\n</div>${code}`)).toBe(`&lt;div>\n\\\`\\\`\\\`\n&lt;/div>${code}`);
@@ -378,6 +443,7 @@ describe("markdownWithHtmlAsText", () => {
     for (const end of ["\r", "\r\n"]) {
       expect(markdownWithHtmlAsText(lines.join(end))).toBe(markdownWithHtmlAsText(lines.join("\n")));
     }
+    expect(markdownWithHtmlAsText("One\r- `<b>`")).toBe("One\n- `<b>`");
   });
 
   it("reads long text of code and addresses in time that grows with it, not with its square", () => {
