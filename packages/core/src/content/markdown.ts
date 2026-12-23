@@ -372,10 +372,19 @@ const TAG_START =
   /<(?:(?=[!?])|(?=\/?[a-z_:\u0080-\uffff])(?!(?:https?|ftps?|mailto):[^\n<>]*>|tel:[^\s<>]*>|[^\s<>@"'=]{1,200}@[^\s<>@"'=]{1,200}>))/gi;
 
 /** The start of attributes or a command in kramdown, Jekyll's Markdown, which are text in the others: `{: .wide}`. */
-const ATTRIBUTES_START = /\{(?=:)/g;
+const ATTRIBUTES_START = /\{(?=:)|\\[\s\S]/g;
+
+/**
+ * `text` with the `{` that could start attributes written as `brace`. A backslash that escapes it goes: before `brace`
+ * it would be shown, or escape that instead.
+ */
+const withoutAttributes = (text: string, brace: string) =>
+  text.replace(ATTRIBUTES_START, (found, at: number) =>
+    found === "{" || (found === "\\{" && text[at + 2] === ":") ? brace : found,
+  );
 
 /** Text that isn't HTML as the site reads it, with what another program could read as a tag or attributes escaped. */
-const tagsAsText = (text: string) => text.replace(TAG_START, "&lt;").replace(ATTRIBUTES_START, "&#123;");
+const tagsAsText = (text: string) => withoutAttributes(text.replace(TAG_START, "&lt;"), "&#123;");
 
 /**
  * A link's, a picture's, or a definition's address and title, with the tags in them as text. An address keeps leading
@@ -394,7 +403,7 @@ const addressAsText = (text: string) =>
                 .replace(/\\.|[()]/g, (found) => (found.length > 1 ? found : `\\${found}`))
                 .replace(/\s/g, encodeURIComponent)
             : address;
-        return before + bare.replace(TAG_START, "%3C").replace(ATTRIBUTES_START, "%7B");
+        return before + withoutAttributes(bare.replace(TAG_START, "%3C"), "%7B");
       },
     ),
   );
@@ -442,19 +451,19 @@ function isClosedFence(raw: string): boolean {
 function endAsText(written: string, source: string, end: number): string {
   const next = source.slice(end - 1, end + LONGEST_WORD);
   if (written.endsWith("<") && next.search(TAG_START) === 0) return `${written.slice(0, -1)}&lt;`;
-  if (written.endsWith("{") && next.startsWith("{:")) return `${written.slice(0, -1)}&#123;`;
+  if (written.endsWith("{") && next.startsWith("{:")) return withoutAttributes(`${written}:`, "&#123;").slice(0, -1);
   return written;
 }
 
 /**
  * Whether some programs end the code in `raw` before its end, or find none: they look for as many backticks as it starts
  * with, also in a longer run of them, may take a single one with a space after it as text, and look for the end of `~~`
- * first.
+ * first. In a table's row (`inRow`), they may read any code as if it had a single one.
  */
-function isCutShort(raw: string): boolean {
+function isCutShort(raw: string, inRow: boolean): boolean {
   const ticks = /^`+/.exec(raw)?.[0] ?? "";
   const inside = raw.slice(ticks.length, -ticks.length);
-  return inside.includes(ticks) || inside.includes("~~") || (ticks.length === 1 && /^\s/.test(inside));
+  return inside.includes(ticks) || inside.includes("~~") || ((inRow || ticks.length === 1) && /^\s/.test(inside));
 }
 
 /** What may be before a fence on its line in every program: spaces, quotes' markers, and list items'. */
@@ -648,7 +657,7 @@ function withHtmlAsText(markdown: string): string {
       readLine(at);
       return header;
     };
-    /** Whether the escaped backtick at `at` may be in a table's row, where some programs read it as any other. */
+    /** Whether what's at `at` may be in a table's row, where some programs read backticks differently, escaped ones too. */
     const mayBeInRow = (at: number) => {
       readLine(at);
       return piped;
@@ -718,7 +727,8 @@ function withHtmlAsText(markdown: string): string {
             if (started) written += `${after} ${line.slice(0, line.length - line.trimStart().length)}`;
             else {
               keep(at);
-              if (math || touchesAddress(source, at) || mayBeHeader(at) || isCutShort(token.raw)) stray = true;
+              if (math || touchesAddress(source, at) || mayBeHeader(at) || isCutShort(token.raw, mayBeInRow(at)))
+                stray = true;
             }
             started = true;
             written += stray ? tagsAsText(piece) : piece;

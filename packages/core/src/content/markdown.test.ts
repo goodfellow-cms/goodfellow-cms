@@ -365,6 +365,7 @@ describe("markdownWithHtmlAsText", () => {
       // It counts an escaped backtick in a table's row, ends `~~` inside code, and takes no other space after a fence.
       `One \\\`\`=\`x\`${image}|\``,
       `~~One \`~~${image}\``,
+      `\`\` ${image}\`\`|`,
       `One\`a@b.co ${image}\``,
       `\`\`\`\n${image}\n\`\`\`\u00a0`,
       // A line break only some programs count, in a line that may be a fence.
@@ -378,6 +379,7 @@ describe("markdownWithHtmlAsText", () => {
       'Use `<b>` or `<i>`, (`<u>`) and\n``<a href="`">``.',
       "See https://example.com: `<b>`",
       "Write to `me@example.com <b>`",
+      "Use `` `<b>` `` here",
       "- One\n- Two\n\nThen:\n```html\n<b>x</b>\n```",
       "- One\n  ```html\n  <b>x</b>\n  ```",
       "> It`s\n>\n> `<b>`",
@@ -410,6 +412,9 @@ describe("markdownWithHtmlAsText", () => {
     expect(markdownWithHtmlAsText('One\n{: title="x"}')).toBe('One\n&#123;: title="x"}');
     expect(markdownWithHtmlAsText("`<b>`{:.x} and {::nomarkdown}")).toBe("`<b>`&#123;:.x} and &#123;::nomarkdown}");
     expect(markdownWithHtmlAsText("[x](/a{:b})")).toBe("[x](/a%7B:b})");
+    // One that's escaped already is shown the same, without its backslash; an escaped backslash stays.
+    expect(markdownWithHtmlAsText("One \\{: .x} \\\\{: .x} \\{ x")).toBe("One &#123;: .x} \\\\&#123;: .x} \\{ x");
+    expect(markdownWithHtmlAsText('[r]: /x "\\{: .x}"\n\n[r]')).toBe('[r]: /x "&#123;: .x}"\n\n[r]');
     expect(markdownWithHtmlAsText("One <a:b title=x> <_c d>")).toBe("One &lt;a:b title=x> &lt;_c d>");
     // Addresses, code, and other braces stay.
     const kept = "<https://example.com> <me@example.com> `{: .x}` {{ x }} {% y %} {a: 1}\n\n```\n{: .x}\n```";
