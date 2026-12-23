@@ -1,73 +1,195 @@
 name: Site
-on: { push: { branches: [claude/kept-packages-prototype] } }
-permissions: { contents: read, actions: read }
-env: { GH_TOKEN: "${{ github.token }}" }
+on:
+  push:
+    branches: [claude/kept-packages-prototype]
+permissions: {}
 jobs:
-  cold:
-    # Fills npm's cache, and waits for the copy and the decoy.
+  first:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      # Whether packages.yml should keep a copy of the packages, since there was none to use.
+      keep: ${{ steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.usable == 'true' && steps.unpack.outcome != 'success' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22, check-latest: true, cache: npm, cache-dependency-path: bench/package-lock.json }
-      - run: s=$(date +%s%3N); npm ci; echo "RESULT cold npm-ci $(($(date +%s%3N)-s))"
-        working-directory: bench
-      - run: |
-          name=$(bash key.sh)
-          until [ -n "$(bash find.sh "$name")" ] && [ -n "$(bash find.sh "$name-plain")" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" --jq .total_count)" -ge 2 ]; do sleep 5; done
-  now:
-    needs: cold
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6] } }
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22, check-latest: true, cache: npm, cache-dependency-path: bench/package-lock.json }
-      - run: s=$(date +%s%3N); npm ci; echo "RESULT now npm-ci $(($(date +%s%3N)-s))"
-        working-directory: bench
-  kept:
-    needs: cold
-    strategy: { fail-fast: false, matrix: { n: [1, 2, 3, 4, 5, 6], form: [zst, plain] } }
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22, check-latest: true, package-manager-cache: false }
-      - name: Fetch the kept packages
-        env: { FORM: "${{ matrix.form }}" }
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: kept
+        # Finds the copy packages.yml keeps of the packages npm ci would install from these same files. Only one that a
+        # run of packages.yml on this branch made will do: no other workflow, such as a plugin's task, can add to its runs.
+        # Install scripts must be off, since the copy is made without them.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: goodfellow-packages-node22-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
         run: |
-          set -euo pipefail
-          t() { date +%s%3N; }
-          a=$(t); name=$(bash key.sh); [ "$FORM" = plain ] && name=$name-plain
-          read -r id digest < <(bash find.sh "$name"); b=$(t)
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > kept.zip; c=$(t)
-          echo "$digest  kept.zip" | sha256sum -c --quiet; d=$(t)
-          if [ "$FORM" = plain ]; then unzip -p kept.zip | tar -xf - -C bench; else unzip -p kept.zip | zstd -dcq | tar -xf - -C bench; fi; e=$(t)
-          [ ! -e bench/node_modules/tampered ]
-          echo "RESULT kept-$FORM find $((b-a)) download $((c-b)) hash $((d-c)) unpack $((e-d)) total $((e-a)) MB $(($(stat -c %s kept.zip)/1048576))"
-  same:
-    # Whether the copy is what npm ci installs, scripts included, and builds the same site.
-    needs: cold
+          grep -qx "ignore-scripts=true" .npmrc || exit 0
+          jq -e '.packages | keys | all(. == "" or startswith("node_modules/"))' package-lock.json > /dev/null || exit 0
+          echo "usable=true" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=30" --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.workflow_run.id) \(.digest)"' |
+            while read -r id run digest; do
+              made=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.path) \(.head_branch) \(.event) \(.conclusion) \(.head_repository.id == .repository.id)"' < /dev/null)
+              if [ "$made" = ".github/workflows/packages.yml $GITHUB_REF_NAME push success true" ]; then
+                printf 'id=%s\ndigest=%s\n' "$id" "${digest#sha256:}" >> "$GITHUB_OUTPUT"
+                break
+              fi
+            done
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          check-latest: true
+          cache: ${{ steps.kept.outputs.id == '' && hashFiles('package-lock.json') != '' && 'npm' || '' }}
+          package-manager-cache: false
+      - id: lockfile
+        run: 'true'
+      - if: steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.id != ''
+        id: unpack
+        # Where it isn't what GitHub recorded, or can't be unpacked, npm ci installs the packages as usual.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.kept.outputs.id }}
+          DIGEST: ${{ steps.kept.outputs.digest }}
+        run: |
+          set -o pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > "$RUNNER_TEMP/packages.zip"
+          echo "$DIGEST  $RUNNER_TEMP/packages.zip" | sha256sum --check --quiet
+          unzip -p "$RUNNER_TEMP/packages.zip" | zstd -dc | tar -xf - node_modules
+          rm "$RUNNER_TEMP/packages.zip"
+      - if: steps.lockfile.outputs.stale != 'true' && steps.unpack.outcome != 'success'
+        run: npm ci
+      - run: |
+          [ ! -e node_modules/tampered ]
+          echo "RESULT first id=${{ steps.kept.outputs.id }} unpack=${{ steps.unpack.outcome }} keep=${{ steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.usable == 'true' && steps.unpack.outcome != 'success' }}"
+          npx goodfellow build
+
+  wait:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22, check-latest: true, cache: npm, cache-dependency-path: bench/package-lock.json }
+      - run: sleep 110
+
+  kept:
+    needs: wait
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      # Whether packages.yml should keep a copy of the packages, since there was none to use.
+      keep: ${{ steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.usable == 'true' && steps.unpack.outcome != 'success' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: kept
+        # Finds the copy packages.yml keeps of the packages npm ci would install from these same files. Only one that a
+        # run of packages.yml on this branch made will do: no other workflow, such as a plugin's task, can add to its runs.
+        # Install scripts must be off, since the copy is made without them.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: goodfellow-packages-node22-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
+        run: |
+          grep -qx "ignore-scripts=true" .npmrc || exit 0
+          jq -e '.packages | keys | all(. == "" or startswith("node_modules/"))' package-lock.json > /dev/null || exit 0
+          echo "usable=true" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=30" --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.workflow_run.id) \(.digest)"' |
+            while read -r id run digest; do
+              made=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.path) \(.head_branch) \(.event) \(.conclusion) \(.head_repository.id == .repository.id)"' < /dev/null)
+              if [ "$made" = ".github/workflows/packages.yml $GITHUB_REF_NAME push success true" ]; then
+                printf 'id=%s\ndigest=%s\n' "$id" "${digest#sha256:}" >> "$GITHUB_OUTPUT"
+                break
+              fi
+            done
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          check-latest: true
+          cache: ${{ steps.kept.outputs.id == '' && hashFiles('package-lock.json') != '' && 'npm' || '' }}
+          package-manager-cache: false
+      - id: lockfile
+        run: 'true'
+      - if: steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.id != ''
+        id: unpack
+        # Where it isn't what GitHub recorded, or can't be unpacked, npm ci installs the packages as usual.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.kept.outputs.id }}
+          DIGEST: ${{ steps.kept.outputs.digest }}
+        run: |
+          set -o pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > "$RUNNER_TEMP/packages.zip"
+          echo "$DIGEST  $RUNNER_TEMP/packages.zip" | sha256sum --check --quiet
+          unzip -p "$RUNNER_TEMP/packages.zip" | zstd -dc | tar -xf - node_modules
+          rm "$RUNNER_TEMP/packages.zip"
+      - if: steps.lockfile.outputs.stale != 'true' && steps.unpack.outcome != 'success'
+        run: npm ci
       - run: |
-          set -euo pipefail
-          tree() { (cd "$1"; find . -type f -printf '%m %p ' -exec sha256sum {} \; | sort; find . -type l -printf '%p -> %l\n' | sort); }
-          (cd bench; npm ci --no-audit --no-fund; npx goodfellow build; mv dist ../dist-ci; rm -rf node_modules/.vite* node_modules/.cache)
-          tree bench/node_modules > ci.txt; rm -rf bench/node_modules
-          read -r id digest < <(bash find.sh "$(bash key.sh)")
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > kept.zip; echo "$digest  kept.zip" | sha256sum -c
-          # A changed byte must be refused.
-          cp kept.zip bad.zip; printf x | dd of=bad.zip bs=1 seek=5000000 conv=notrunc status=none; if echo "$digest  bad.zip" | sha256sum -c --quiet 2>/dev/null; then echo "RESULT changed copy ACCEPTED"; exit 1; else echo "RESULT changed copy refused"; fi
-          unzip -p kept.zip | zstd -dcq | tar -xf - -C bench; tree bench/node_modules > kept.txt
-          echo "RESULT files $(wc -l < ci.txt) differing $(diff ci.txt kept.txt | grep -c '^[<>]' || true)"; diff ci.txt kept.txt | head -20 || true
-          (cd bench; npx goodfellow build; mv dist ../dist-kept)
-          echo "RESULT built files differing $(diff -rq dist-ci dist-kept | wc -l)"; diff -rq dist-ci dist-kept | head || true
+          [ ! -e node_modules/tampered ]
+          echo "RESULT kept id=${{ steps.kept.outputs.id }} unpack=${{ steps.unpack.outcome }} keep=${{ steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.usable == 'true' && steps.unpack.outcome != 'success' }}"
+          npx goodfellow build
+
+  changed:
+    needs: wait
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      # Whether packages.yml should keep a copy of the packages, since there was none to use.
+      keep: ${{ steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.usable == 'true' && steps.unpack.outcome != 'success' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - id: kept
+        # Finds the copy packages.yml keeps of the packages npm ci would install from these same files. Only one that a
+        # run of packages.yml on this branch made will do: no other workflow, such as a plugin's task, can add to its runs.
+        # Install scripts must be off, since the copy is made without them.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: goodfellow-packages-node22-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
+        run: |
+          grep -qx "ignore-scripts=true" .npmrc || exit 0
+          jq -e '.packages | keys | all(. == "" or startswith("node_modules/"))' package-lock.json > /dev/null || exit 0
+          echo "usable=true" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=30" --jq '.artifacts[] | select(.expired | not) | "\(.id) \(.workflow_run.id) \(.digest)"' |
+            while read -r id run digest; do
+              made=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '"\(.path) \(.head_branch) \(.event) \(.conclusion) \(.head_repository.id == .repository.id)"' < /dev/null)
+              if [ "$made" = ".github/workflows/packages.yml $GITHUB_REF_NAME push success true" ]; then
+                printf 'id=%s\ndigest=%s\n' "$id" "${digest#sha256:}" >> "$GITHUB_OUTPUT"
+                break
+              fi
+            done
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          check-latest: true
+          cache: ${{ steps.kept.outputs.id == '' && hashFiles('package-lock.json') != '' && 'npm' || '' }}
+          package-manager-cache: false
+      - id: lockfile
+        run: 'true'
+      - if: steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.id != ''
+        id: unpack
+        # Where it isn't what GitHub recorded, or can't be unpacked, npm ci installs the packages as usual.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.kept.outputs.id }}
+          DIGEST: '0000000000000000000000000000000000000000000000000000000000000000'
+        run: |
+          set -o pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID/zip" > "$RUNNER_TEMP/packages.zip"
+          echo "$DIGEST  $RUNNER_TEMP/packages.zip" | sha256sum --check --quiet
+          unzip -p "$RUNNER_TEMP/packages.zip" | zstd -dc | tar -xf - node_modules
+          rm "$RUNNER_TEMP/packages.zip"
+      - if: steps.lockfile.outputs.stale != 'true' && steps.unpack.outcome != 'success'
+        run: npm ci
+      - run: |
+          [ ! -e node_modules/tampered ]
+          echo "RESULT changed id=${{ steps.kept.outputs.id }} unpack=${{ steps.unpack.outcome }} keep=${{ steps.lockfile.outputs.stale != 'true' && steps.kept.outputs.usable == 'true' && steps.unpack.outcome != 'success' }}"
+          npx goodfellow build
