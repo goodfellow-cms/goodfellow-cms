@@ -84,7 +84,7 @@ Each host's free plan has its own rules about business use. If the site is for a
 **GitHub Pages** (free for public repositories; not for online businesses or shops)
 
 1. In the repository on GitHub, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-2. Push. `.github/workflows/deploy.yml` builds and publishes the site on every change, and each night when something has changed or there are fixes to install, and `.github/workflows/scheduled.yml` starts it within the hour when a scheduled page or item comes due. If your main branch isn't called `main`, change it in `deploy.yml`.
+2. Push. `.github/workflows/deploy.yml` builds and publishes the site on every change, and each night when something has changed or there are fixes to install, and `.github/workflows/scheduled.yml` starts it within the hour when a scheduled page or item comes due. `.github/workflows/packages.yml` keeps a copy of the site's installed packages for up to 90 days, so a publish that changes none of them doesn't install them again. On a private repository the copy, about 125 MB for a new site, counts towards its storage for GitHub Actions; to go without it, delete that file and the `keep-packages` job in `deploy.yml`. If your main branch isn't called `main`, change it in `deploy.yml`.
 
 **GitLab Pages** (free, including for private projects; no rule against business sites that we know of)
 

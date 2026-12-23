@@ -11,6 +11,7 @@ function cloudflareFiles(git: "github" | "gitlab", workers = false): Record<stri
   for (const path of [
     ".github/workflows/deploy.yml",
     ".github/workflows/scheduled.yml",
+    ".github/workflows/packages.yml",
     ".gitlab-ci.yml",
     "vercel.ts",
   ]) {

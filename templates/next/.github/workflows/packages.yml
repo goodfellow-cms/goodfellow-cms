@@ -1,0 +1,62 @@
+# Keeps a copy of the site's installed packages, so publishing a change that
+# leaves them alone doesn't install them again. "Deploy to GitHub Pages"
+# (deploy.yml) starts it when it found no copy to use: after a change to
+# package.json, package-lock.json, or .npmrc, or once GitHub deletes the copy,
+# after 90 days at most. The copy is made without running any of the site's
+# code or its packages' install scripts, and deploy.yml takes no other. It
+# counts towards a private repository's storage for GitHub Actions. Delete this
+# file, and the keep-packages job in deploy.yml, to install them every time.
+# See README.md.
+name: Keep packages
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keep-packages
+  cancel-in-progress: false
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          check-latest: true
+          package-manager-cache: false
+      # From npm itself, never GitHub's cache, which other workflows can write to.
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: |
+          set -o pipefail
+          tar -cf - node_modules | zstd -T0 -q -o "$RUNNER_TEMP/packages.tar.zst"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goodfellow-packages-node22-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'package-lock.json', '.npmrc') }}
+          path: ${{ runner.temp }}/packages.tar.zst
+          compression-level: 0
+          retention-days: 90
+          # Where this run is started again.
+          overwrite: true
+
+  tidy:
+    # Deletes the older copies, without running any of the site's code.
+    needs: keep
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select((.name | startswith("goodfellow-packages-")) and (.expired | not)) | "\(.id) \(.workflow_run.id)"' |
+            while read -r id run; do
+              [ "$run" = "$GITHUB_RUN_ID" ] || gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" < /dev/null || echo "::warning::An older copy could not be deleted."
+            done

@@ -23,6 +23,7 @@ import {
   LOCKFILE_REGISTRY_CHECK,
   PUBLISH_LOCKFILE_JOB,
 } from "./lockfile-setup.js";
+import { KEPT_PACKAGES_STEP_ID } from "./packages-setup.js";
 
 const ROOT = join(import.meta.dirname, "../../..");
 
@@ -233,7 +234,9 @@ describe("the starters' workflows", () => {
       >;
       for (const job of ["update", "build"]) {
         const setup = steps[job]?.steps.find((step) => step.uses?.startsWith("actions/setup-node@"));
-        expect(setup?.with?.cache, `${site} ${job}`).toBe(`\${{ ${LOCKFILE_CACHE} }}`);
+        // The build needs no cache of npm's where it has the packages already.
+        const kept = job === "build" ? `steps.${KEPT_PACKAGES_STEP_ID}.outputs.id == '' && ` : "";
+        expect(setup?.with?.cache, `${site} ${job}`).toBe(`\${{ ${kept}${LOCKFILE_CACHE} }}`);
         // Nor where package.json names npm, which turns setup-node's own caching on.
         expect(setup?.with?.["package-manager-cache"], `${site} ${job}`).toBe(false);
       }
@@ -249,11 +252,13 @@ describe("the starters' workflows", () => {
       // The build checks the lockfile first, before any of the site's code, and does nothing else where it's stale.
       const build = jobs.build?.steps ?? [];
       const at = build.findIndex((step) => step.id === "lockfile");
-      expect(build.slice(0, at).map((step) => step.uses?.split("@")[0])).toEqual([
+      expect(build.slice(0, at).map((step) => step.uses?.split("@")[0] ?? step.id)).toEqual([
         "actions/checkout",
+        KEPT_PACKAGES_STEP_ID,
         "actions/setup-node",
       ]);
-      for (const step of build.slice(at + 1)) expect(step.if).toBe("steps.lockfile.outputs.stale != 'true'");
+      for (const step of build.slice(at + 1))
+        expect(step.if).toMatch(/^steps\.lockfile\.outputs\.stale != 'true'( && [^|]+)?$/);
       expect(jobs.build?.outputs?.stale).toBe(`\${{ steps.lockfile.outputs.stale }}`);
       expect(jobs.build?.needs).not.toContain("lockfile");
       // The lockfile is written for the commit the build found it out of date at, an update's where one was

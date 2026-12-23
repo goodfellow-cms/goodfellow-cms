@@ -28,6 +28,7 @@ import {
   PUBLISH_UPDATE_JOB,
 } from "./github-workflows.js";
 import { gitlabPrepareJob, gitlabPublishJob, PUBLISH_JOB } from "./gitlab-publish.js";
+import { GITHUB_PACKAGES_WORKFLOW } from "./packages-setup.js";
 import type { Host } from "./site-setup.js";
 
 /** Which repository the host builds the site from. */
@@ -100,6 +101,7 @@ const VERCEL_CONFIG = "vercel.ts";
 /** The files the template's own setup has, which a site with separate content replaces. */
 export const SINGLE_REPOSITORY_SETUP_FILES = [
   GITHUB_PAGES_WORKFLOW,
+  GITHUB_PACKAGES_WORKFLOW,
   GITHUB_SCHEDULED_WORKFLOW,
   GITLAB_CI,
   VERCEL_CONFIG,

@@ -840,6 +840,7 @@ describe("parish example", () => {
     for (const file of [
       ".github/workflows/deploy.yml",
       ".github/workflows/scheduled.yml",
+      ".github/workflows/packages.yml",
       ".gitlab-ci.yml",
       "vercel.ts",
       ".gitignore",

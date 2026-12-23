@@ -255,12 +255,21 @@ for repo-wide rules.
   packages only from `UPDATE_REGISTRY` (GitLab's step runs it too); the starters' GitHub Pages setups check it first in
   `build` itself (`BUILD_LOCKFILE_STEP`, before any of the site's code), which does nothing else where it's out of date,
   and only then run the two (`githubLockfileJobs({ afterBuild: true })`) and `build-lockfile` (`BUILD_LOCKFILE_JOB`)
-  with the commit published, so a publish that changes no packages waits for no job before the build, while hosts that
-  build every push themselves run them first; `githubUpdateJobs({ lockfile })` checks it before installing anything and
-  waits for the next night where it's out of date (`LOCKFILE_WAIT_STEP`, a step the GitHub backend's `lastRun()` takes
-  for no update)) and `.gitlab-ci.yml` (`gitlabLockfileScript()`, `GITLAB_LOCKFILE_VARIABLES`), and Cloudflare Pages'
-  generated setups. A test keeps the starters' text the same as these. Vercel sites have no workflow, so they get no
-  installs yet.
+  with the newest commit, whose lockfile it checks too, so a publish that changes no packages waits for no job before
+  the build, while hosts that build every push themselves run them first; `githubUpdateJobs({ lockfile })` checks it
+  before installing anything and waits for the next night where it's out of date (`LOCKFILE_WAIT_STEP`, a step the
+  GitHub backend's `lastRun()` takes for no update)) and `.gitlab-ci.yml` (`gitlabLockfileScript()`,
+  `GITLAB_LOCKFILE_VARIABLES`), and Cloudflare Pages' generated setups. A test keeps the starters' text the same as
+  these. Vercel sites have no workflow, so they get no installs yet.
+- **Packages kept between builds:** the starters' GitHub Pages `build` unpacks a copy of `node_modules` where it finds
+  one, rather than running `npm ci` (`packages-setup.ts`, text a test keeps the same). `packages.yml`
+  (`githubPackagesWorkflow()`) makes it as an artifact, with `npm ci --ignore-scripts`, running none of the site's code,
+  and `KEPT_PACKAGES_STEP` takes only one that a successful run of `packages.yml` on the site's branch made, by the hash
+  of `package.json`, the lockfile, and `.npmrc` in its name (`PACKAGES_ARTIFACT`) and the digest GitHub recorded, never
+  a cache, which any workflow on the branch can write to. Anything wrong falls back to `npm ci`, and `keep-packages`
+  then starts `packages.yml` for the next build, since the pushes of the workflows' own token start none. Sites whose
+  `.npmrc` lets install scripts run, or whose lockfile has packages in folders of their own, always run `npm ci`. Never
+  keep anything a job that ran the site's code made, such as the built admin panel, this way.
 - **Elsewhere:** the Updates screen warns about releases outside an installed plugin's range (`pluginsOutOfRange()`);
   `planSite({ plugins })` and `create-goodfellow --plugin` (`findPlugin()`, `pluginAsks()`) install them in new sites.
   Tests use `fakePlugins()` and `samplePluginFiles()` from `@goodfellow-cms/core/testing` (npm, jsDelivr, and its file

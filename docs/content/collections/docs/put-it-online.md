@@ -46,7 +46,7 @@ These five have setup files ready. A site can be hosted anywhere else too, such 
 **GitHub Pages**, free for public repositories:
 
 1. In the repository on GitHub, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-2. Push. `.github/workflows/deploy.yml` builds and publishes the site on every change, and each night when something has changed or there are [fixes](/docs/updates) to install, and `.github/workflows/scheduled.yml` starts it when a [scheduled](/docs/scheduling) page or item comes due. If your main branch isn't called `main`, change it in `deploy.yml`.
+2. Push. `.github/workflows/deploy.yml` builds and publishes the site on every change, and each night when something has changed or there are [fixes](/docs/updates) to install, and `.github/workflows/scheduled.yml` starts it when a [scheduled](/docs/scheduling) page or item comes due. `.github/workflows/packages.yml` keeps a copy of the site's installed packages for up to 90 days, so a publish that changes none of them doesn't install them again. On a private repository the copy, about 125 MB for a new site, counts towards its storage for GitHub Actions; to go without it, delete that file and the `keep-packages` job in `deploy.yml`. If your main branch isn't called `main`, change it in `deploy.yml`.
 3. If a run fails with "Branch … is not allowed to deploy to github-pages due to environment protection rules", GitHub Pages expects another branch. Under **Settings → Environments → github-pages → Deployment branches and tags**, add the branch the site is built from, then run **Deploy to GitHub Pages** again under **Actions**.
 
 **GitLab Pages**, free for public and private projects:

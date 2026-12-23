@@ -24,6 +24,7 @@ import {
   separateSetupFiles,
 } from "./content-repository-setup.js";
 import { netlifySetupFiles } from "./netlify-setup.js";
+import { GITHUB_PACKAGES_WORKFLOW } from "./packages-setup.js";
 import { CONFIG_FILE, type PluginPackage, planPluginInstall } from "./plugin-packages.js";
 import {
   availableBlocks,
@@ -69,7 +70,7 @@ export const GITHUB_TASK_WORKFLOW = ".github/workflows/plugin-task.yml";
 export const HOSTS = {
   "github-pages": {
     label: "GitHub Pages",
-    files: [".github/workflows/deploy.yml", ".github/workflows/scheduled.yml"],
+    files: [".github/workflows/deploy.yml", ".github/workflows/scheduled.yml", GITHUB_PACKAGES_WORKFLOW],
     note: "Free for public repositories. Not allowed for online businesses or shops.",
   },
   "gitlab-pages": {
