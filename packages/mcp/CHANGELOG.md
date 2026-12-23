@@ -1,5 +1,16 @@
 # @goodfellow-cms/mcp
 
+## 0.18.1
+
+### Patch Changes
+
+- Updated dependencies [64d39c5]
+  - @goodfellow-cms/core@0.18.1
+  - @goodfellow-cms/gitlab@0.18.1
+  - @goodfellow-cms/ai@0.18.1
+  - @goodfellow-cms/bitbucket@0.18.1
+  - @goodfellow-cms/github@0.18.1
+
 ## 0.18.0
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @goodfellow-cms/blocks
 
+## 0.18.1
+
+### Patch Changes
+
+- Updated dependencies [64d39c5]
+  - @goodfellow-cms/core@0.18.1
+  - @goodfellow-cms/expo@0.18.1
+  - @goodfellow-cms/react@0.18.1
+
 ## 0.18.0
 
 ### Minor Changes
