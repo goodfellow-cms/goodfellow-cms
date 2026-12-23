@@ -290,6 +290,8 @@ describe("markdownWithHtmlAsText", () => {
       `https://example.com\\\`x \`${image}\``,
       `me@example.com\`x\` \`${image}\``,
       `\v|a|b|\n|-|-|\nwww.example.com|\`${image}\`|`,
+      `\v|a|b|\n|-|-|\nwww.example.com|\\${image}|`,
+      "\u3000\n <!--a@example.com>",
       `https://example.com\ufeff\`${image}\``,
       `https://example.com![p](\\${image}`,
       `One \` and\n\n===\n\`\n\`${image}\``,
@@ -334,6 +336,8 @@ describe("markdownWithHtmlAsText", () => {
       "- Item\n\n  ~~~\n  <b>x</b>\n  ~~~",
       "| `<b>` | `<i>` |\n| --- | --- |\n| `<u>` | x |",
       "| https://example.com | `<i>` |\n| --- | --- |\n| www.example.com | `<u>` |",
+      "|a|b|\n|-|-|\n|www.example.com|x|\n|c|`<b>`|",
+      "One\r\n`<b>`\r\n",
     ]) {
       expect(markdownWithHtmlAsText(markdown), markdown).toBe(markdown);
     }

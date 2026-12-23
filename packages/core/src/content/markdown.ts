@@ -438,10 +438,12 @@ const HTML_PASSES = 8;
  */
 export function markdownWithHtmlAsText(markdown: string): string {
   // Every line break as the one looked for here, as Markdown reads a carriage return as one too.
-  let text = markdown.replace(/\r\n?/g, "\n");
+  const lines = markdown.replace(/\r\n?/g, "\n");
+  let text = lines;
   for (let pass = 0; pass < HTML_PASSES; pass++) {
     const written = withHtmlAsText(text);
-    if (written === text) return text;
+    // With nothing to write as text, it keeps its own line breaks.
+    if (written === text) return text === lines ? markdown : text;
     text = written;
   }
   // Only text made to do so gets here. Every `<` that could open a tag goes, in code too.
@@ -454,9 +456,10 @@ function withHtmlAsText(markdown: string): string {
   const top = marked.lexer(markdown);
   /** Whether this paragraph has had a backtick that programs may pair with others than its own, or may be a table. */
   let stray = false;
-  const rewrite = (source: string, tokens: Token[]): string => {
+  /** Writes `source` from `from` on, which `tokens` are of: what's before it is only for telling what touches it. */
+  const rewrite = (source: string, tokens: Token[], from = 0): string => {
     let written = "";
-    let cursor = 0;
+    let cursor = from;
     /** Writes what's left up to `to`, which is in no token's text: markers, addresses, and definitions given twice. */
     const keep = (to: number, asText = tagsAsText) => {
       if (to <= cursor) return;
@@ -534,6 +537,9 @@ function withHtmlAsText(markdown: string): string {
             cursor = at + piece.length;
             if (piece.includes("`")) stray = true;
           }
+        } else if (token.type === "link" && token.raw.search(TAG_START) === 0) {
+          // An address in `<…>` that another program could read as a comment: `<!--a@example.com>`.
+          find(token.raw, tagsAsText);
         } else if (token.type === "link" || token.type === "image") {
           // A bare autolink touching HTML (`<code>https://example.com</code>`) would swallow the escaped `&lt;` as
           // part of its address once the tag is written as text, so write it as an explicit link instead.
@@ -577,12 +583,14 @@ function withHtmlAsText(markdown: string): string {
               .map((cell) => {
                 const before = /^\s*/.exec(cell)?.[0] ?? "";
                 const body = cell.slice(before.length);
-                // Where a program finds no table, an address takes in the `|` after it, and what touches that.
-                if (body && touchesAddress(source, start + before.length)) stray = true;
+                // Where a program finds no table, an address takes in the `|` after it, and what touches that, so a
+                // cell is read with what's before it.
+                const bodyStart = start + before.length;
+                const lead = source.slice(Math.max(0, bodyStart - LONGEST_WORD), bodyStart);
                 start += cell.length + 1;
                 const cellLexer = new marked.Lexer({ gfm: true });
                 cellLexer.tokens.links = top.links;
-                return before + rewrite(body, cellLexer.inlineTokens(body));
+                return before + rewrite(lead + body, cellLexer.inlineTokens(body), lead.length);
               })
               .join("|");
             cursor = at + row.length;
