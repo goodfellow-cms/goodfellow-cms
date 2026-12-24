@@ -1,5 +1,26 @@
 # @goodfellow-cms/core
 
+## 0.18.1
+
+### Patch Changes
+
+- 08d0a1c: Publishing is faster. `goodfellow build` makes the site's, the editor's, and plugins' bundles at once rather than one after another, and looks for each time zone's clock changes once rather than for every event. GitHub Pages workflows for new sites notice sooner that a publish is live. Existing sites can copy the `reporting_interval` and `error_count` lines at the end of the starter's `.github/workflows/deploy.yml`.
+- a7b83de: Fixes to Markdown export.
+- a06cd2b: Fixes to Markdown export.
+- edae184: Fixes to Markdown export.
+- ae2d60a: Claude can publish a draft in which it moved a page to an address the site already had, such as a new About page in place of the old one. Moving a page without a redirect from its old address also takes away a redirect from its new one.
+  
+  On GitHub, a site whose own workflow uploads it to another host shows as up to date once the workflow has run, and the admin panel stops asking about a rebuild that hasn't finished after 20 minutes.
+  
+  The token broker asks its questions one at a time.
+- de65697: On GitHub Pages, publishing again while the last publish is still being built no longer waits for it: the newer build, which includes both, takes its place. This comes with new sites' setup files. For an existing site, a developer can copy the starter's `.github/workflows/deploy.yml`.
+- d6173e8: Fixes to Markdown export and to the checks before publishing.
+- bfb617d: Fixes to Markdown export, to which files plugins may list, and to the checks before publishing.
+- 64d39c5: Fixes to Markdown export and import, to what the token broker asks about before publishing, and to turning on updates on GitLab, which now says when another protected branch or tag needs its settings changed first.
+  
+  Updating a site moves domutils, which Goodfellow reads HTML with, to its fixed release.
+- 05193c5: The Markdown export writes template tags in text, such as `{{ name }}`, as text, so tools that read the files show them.
+
 ## 0.18.0
 
 ### Minor Changes
