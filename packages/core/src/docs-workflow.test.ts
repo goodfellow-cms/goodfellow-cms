@@ -10,6 +10,9 @@ import { parse } from "yaml";
 
 const ROOT = join(import.meta.dirname, "../../..");
 
+/** What the `unzip` in `addUnzip()` reads a zip with. */
+const FFLATE = createRequire(import.meta.url).resolve("fflate");
+
 type Step = {
   id?: string;
   name?: string;
@@ -32,19 +35,23 @@ async function workflow(name: string): Promise<Workflow> {
 }
 
 /**
- * `unzip -q <file> -d <folder>`, which GitHub's runners have and Playwright's image, where CI runs these tests,
- * doesn't.
+ * `unzip -q <file> -d <folder>`, where this computer has none, as Playwright's image, where CI runs these tests,
+ * doesn't (GitHub's runners do). Like unzip with nobody to ask, it fails rather than replace a file, and it writes
+ * nothing outside the folder.
  */
 async function addUnzip(bin: string): Promise<void> {
+  if (spawnSync("unzip", ["-v"]).status === 0) return;
   const script = `#!/usr/bin/env node
 const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
-const { dirname, join } = require("node:path");
-const { unzipSync } = require(${JSON.stringify(createRequire(import.meta.url).resolve("fflate"))});
+const { dirname, join, resolve, sep } = require("node:path");
+const { unzipSync } = require(process.env.FFLATE);
 const [quiet, file, into, folder] = process.argv.slice(2);
 if (quiet !== "-q" || into !== "-d" || !folder) throw new Error("unzip: " + process.argv.slice(2).join(" "));
 for (const [path, bytes] of Object.entries(unzipSync(readFileSync(file)))) {
-  mkdirSync(dirname(join(folder, path)), { recursive: true });
-  writeFileSync(join(folder, path), bytes);
+  const target = join(resolve(folder), path);
+  if (!target.startsWith(resolve(folder) + sep)) throw new Error("unzip: outside the folder: " + path);
+  mkdirSync(path.endsWith("/") ? target : dirname(target), { recursive: true });
+  if (!path.endsWith("/")) writeFileSync(target, bytes, { flag: "wx" });
 }
 `;
   await writeFile(join(bin, "unzip"), script, { mode: 0o755 });
@@ -217,6 +224,7 @@ describe("the docs workflow", () => {
             ...process.env,
             PATH: `${join(folder, "bin")}:${process.env.PATH}`,
             ARTIFACTS: folder,
+            FFLATE,
             RUNNER_TEMP: runner,
             GITHUB_REPOSITORY: "goodfellow-cms/goodfellow-cms",
             ARTIFACT: artifact,
@@ -444,6 +452,7 @@ jq -r "$4" "$ANSWERS/$file"
             ...process.env,
             PATH: `${bin}:${process.env.PATH}`,
             ANSWERS: answers,
+            FFLATE,
             RUNNER_TEMP: answers,
             GITHUB_OUTPUT: join(answers, "output"),
             GITHUB_REPOSITORY: "goodfellow-cms/goodfellow-cms",
