@@ -51,9 +51,11 @@ export interface FakeRun {
   inputs?: Record<string, string>;
   createdAt?: string;
   status: "queued" | "in_progress" | "completed";
-  conclusion: "success" | "failure" | "startup_failure" | "cancelled" | null;
+  conclusion: "success" | "failure" | "startup_failure" | "cancelled" | "skipped" | null;
   /** The workflow's file, `.github/workflows/deploy.yml` by default. */
   path?: string;
+  /** The workflow's name, by default the one its file has in a site's setup. */
+  name?: string;
   jobs: Array<{ name: string; conclusion: string | null; steps: Array<{ name: string; conclusion: string | null }> }>;
 }
 
@@ -1753,7 +1755,7 @@ export function fakeGitHub(options: FakeGitHubOptions) {
             head_sha: run.sha,
             status: run.status,
             conclusion: run.conclusion,
-            name: run.path ? "Rebuild on Vercel" : "Deploy to GitHub Pages",
+            name: run.name ?? (run.path ? "Rebuild on Vercel" : "Deploy to GitHub Pages"),
             path: run.path ?? ".github/workflows/deploy.yml",
             html_url: htmlUrl(run),
           })),

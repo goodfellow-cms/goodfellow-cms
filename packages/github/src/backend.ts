@@ -54,6 +54,11 @@ interface WorkflowRun {
   html_url?: string;
 }
 
+/** Whether a run is of the workflow that deploys the site, by its file and name. */
+function deploysSite(run: WorkflowRun): boolean {
+  return /deploy|pages/i.test(`${run.path ?? ""} ${run.name ?? ""}`);
+}
+
 /** A check run, such as the one Cloudflare Pages' GitHub App adds for its build. */
 interface CheckRun {
   name: string;
@@ -675,8 +680,9 @@ export class GitHubBackend implements GitBackend {
   /**
    * Reads the deployment GitHub Pages, Vercel, or Netlify created for a commit,
    * or what Cloudflare Pages or Netlify reports on it, and for GitHub Actions, the workflow run
-   * that builds it: a build that fails never creates a deployment. Before any
-   * exists, the site counts as building if it has ever been deployed, or if
+   * that builds it: a build that fails never creates a deployment, nor does one
+   * that uploads the site to another host, which is live once it's done. Before
+   * any exists, the site counts as building if it has ever been deployed, or if
    * Cloudflare reported on the commit before.
    */
   async deployStatus(revision: string): Promise<DeployStatus> {
@@ -716,15 +722,21 @@ export class GitHubBackend implements GitBackend {
         const head = await this.head();
         if (head !== revision) return this.deployStatus(head);
       }
-      if (run?.status === "completed" && run.conclusion !== "success" && run.conclusion !== "skipped") {
+      if (run?.status === "completed" && run.conclusion !== "success") {
         return { state: "failed", detailsUrl: run.html_url, problem: await this.runProblem(run) };
       }
-      if (run) return { state: "building", detailsUrl: run.html_url };
-      const any = await githubJson<unknown[]>(this.api, `/repos/${this.repo}/deployments?per_page=1`);
-      if (any.length > 0) return { state: "building" };
+      if (run && run.status !== "completed") return { state: "building", detailsUrl: run.html_url };
+      // Any other workflow that worked, such as one that only checks the site, says nothing about where it's up to.
+      const deployed = run && deploysSite(run) ? run : undefined;
+      if (!deployed) {
+        const any = await githubJson<unknown[]>(this.api, `/repos/${this.repo}/deployments?per_page=1`);
+        if (any.length > 0) return { state: "building" };
+      }
       // Cloudflare and Netlify report a build a little after the commit, so one reported on the commit before is coming.
       const parent = await this.parentOf(revision);
-      return { state: parent && (await this.hostBuild(parent)) ? "building" : "unknown" };
+      if (parent && (await this.hostBuild(parent))) return { state: "building" };
+      // The site's own workflow has uploaded it, to a host that reports nothing here.
+      return deployed ? { state: "live", detailsUrl: deployed.html_url } : { state: "unknown" };
     } catch (error) {
       // Tokens without the Deployments permission can still publish; they just can't see deploys.
       if (error instanceof GitApiError) return { state: "unknown" };
@@ -785,9 +797,13 @@ export class GitHubBackend implements GitBackend {
     if (!response.ok) return undefined;
     const { workflow_runs: runs = [] } = (await response.json()) as { workflow_runs?: WorkflowRun[] };
     // The workflow that deploys the site, rather than other checks the repository runs. One that only asks
-    // another host to rebuild the site, where the content is kept apart from the code, says nothing about it.
-    const builds = runs.filter((run) => !run.path?.endsWith(`/${REBUILD_JOB}.yml`));
-    return builds.find((run) => /deploy|pages/i.test(`${run.path ?? ""} ${run.name ?? ""}`)) ?? builds[0];
+    // another host to rebuild the site, where the content is kept apart from the code, says nothing about it, nor
+    // does one that ran nothing.
+    const builds = runs.filter((run) => !run.path?.endsWith(`/${REBUILD_JOB}.yml`) && run.conclusion !== "skipped");
+    const deploys = builds.filter(deploysSite);
+    // Newest first, but one still running, such as a publish's that a quick nightly check overtook, isn't done.
+    const candidates = deploys.length > 0 ? deploys : builds;
+    return candidates.find((run) => run.status !== "completed") ?? candidates[0];
   }
 
   /** Which step of a failed run failed. */

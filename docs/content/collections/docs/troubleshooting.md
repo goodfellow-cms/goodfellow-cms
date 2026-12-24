@@ -10,7 +10,7 @@ Find what you're seeing below. Each answer says what usually causes it and what 
 
 ## I published, but the site didn't change
 
-- **The site is still rebuilding.** Every publish rebuilds the site, which takes a minute or two, longer on Bitbucket and Vercel. The top of the admin panel says **Updating the live site…** until it's done, then **The live site is up to date**. Reload the page you're looking at then; your browser may also show its own copy for a little while.
+- **The site is still rebuilding.** Every publish rebuilds the site, which takes a minute or two, longer on Bitbucket and Vercel. The top of the admin panel says **Updating the live site…** until it's done, then **The live site is up to date**. Reload the page you're looking at then; your browser may also show its own copy for a little while. If the host still hasn't said so after 20 minutes, the admin panel stops asking and shows neither.
 - **The rebuild failed.** The top of the admin panel says **The live site couldn't be updated**. Your change is still published; **What went wrong?** says why, and [If the live site isn't updated](/docs/publishing#if-the-live-site-isnt-updated) says what to do about each reason.
 - **The change went into a draft.** If a bar at the top of the screen says you're working in a draft, your change is kept there until the draft is published. Choose **Publish all** in the bar, or submit it for review ([Drafts](/docs/publishing#drafts)).
 - **It was submitted for review.** An owner may have [limited what you can change](/docs/sign-in#limiting-what-editors-can-change); changes outside that are submitted for review instead of published, and go live once a reviewer publishes them.
