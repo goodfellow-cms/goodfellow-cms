@@ -118,10 +118,11 @@ sites. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   programs it's checked against are the CommonMark ones and kramdown, Jekyll's, which pairs backticks and fences by its
   own rules and reads `{: …}` as attributes. Every body then goes through `markdownWithTemplatesAsText()`, code too:
   Jekyll and Eleventy run Liquid, and Hugo its shortcodes, before they read the Markdown, and Jekyll 3 has no setting in
-  front matter to turn that off. Links keep the site's addresses through `pageLink()` (`links: "site"`, the default,
-  which Hugo, Jekyll, Eleventy, and Astro serve the files at), or become paths to the exported files (`links: "files"`,
-  for notes apps), through `rewriteMarkdown()`. What a schedule hides is left out unless `scheduled`. Media a storage
-  plugin keeps is linked at its storage's address (`withStoredMedia()`), not copied.
+  front matter to turn that off. Only blank lines are taken off a body's start, never its first line's indent. Links
+  keep the site's addresses through `pageLink()` (`links: "site"`, the default, which Hugo, Jekyll, Eleventy, and Astro
+  serve the files at), or become paths to the exported files (`links: "files"`, for notes apps), through
+  `rewriteMarkdown()`. What a schedule hides is left out unless `scheduled`. Media a storage plugin keeps is linked at
+  its storage's address (`withStoredMedia()`), not copied.
 - **Where:** the Import / Export tab's `MarkdownExportSection` (`markdown-export.tsx`) zips it with `siteArchive()`, in
   one folder named by `markdownExportName()`; `exportMarkdown()` and `formatMarkdownExport()` in
   `@goodfellow-cms/core/node` (`node-wordpress.ts`) write it into an empty folder (`MarkdownExportError` otherwise) for

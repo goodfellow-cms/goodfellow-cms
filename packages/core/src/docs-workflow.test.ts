@@ -1,17 +1,30 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 const ROOT = join(import.meta.dirname, "../../..");
 
-type Step = { name?: string; uses?: string; run?: string; with?: Record<string, unknown> };
-type Workflow = {
-  permissions?: Record<string, string>;
-  jobs: Record<string, { secrets?: unknown; uses?: string; steps?: Step[]; permissions?: Record<string, string> }>;
+type Step = {
+  id?: string;
+  name?: string;
+  uses?: string;
+  run?: string;
+  with?: Record<string, unknown>;
+  env?: Record<string, string>;
 };
+type Job = {
+  secrets?: unknown;
+  uses?: string;
+  steps?: Step[];
+  permissions?: Record<string, string>;
+  outputs?: Record<string, string>;
+};
+type Workflow = { permissions?: Record<string, string>; jobs: Record<string, Job> };
 
 async function workflow(name: string): Promise<Workflow> {
   return parse(await readFile(join(ROOT, ".github/workflows", name), "utf8")) as Workflow;
@@ -128,6 +141,170 @@ describe("the docs workflow", () => {
       // Only one of the two folders: the other is made, so the artifact's root stays dist/.
       expect(await made(["dist/demo/index.html"])).toEqual({ ok: true, output: "demo=true\n", folders: [true, true] });
       expect(await made(["dist/demo/index.html"], true)).toMatchObject({ ok: false });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("deploys the docs the build job uploaded, by their number and digest", async () => {
+    const { jobs } = await workflow("docs.yml");
+    const upload = jobs.build?.steps?.find((step) => step.with?.name === "docs");
+    expect(upload?.uses).toMatch(/^actions\/upload-artifact@/);
+    expect(jobs.build?.outputs).toEqual({
+      docs: `\${{ steps.${upload?.id}.outputs.artifact-id }}`,
+      digest: `\${{ steps.${upload?.id}.outputs.artifact-digest }}`,
+    });
+    const step = jobs.deploy?.steps?.find((step) => step.name === "Download what the build job built");
+    expect(step?.env).toMatchObject({
+      ARTIFACT: expect.stringContaining("needs.build.outputs.docs "),
+      DIGEST: expect.stringContaining("needs.build.outputs.digest "),
+    });
+    const folder = await mkdtemp(join(tmpdir(), "docs-download-"));
+    try {
+      // gh as the step uses it: each artifact by its number alone, as a zip.
+      await mkdir(join(folder, "bin"));
+      await writeFile(
+        join(folder, "bin/gh"),
+        '#!/usr/bin/env bash\n[ "$1" = api ] || exit 1\ncat "$ARTIFACTS/$(basename "$(dirname "$2")").zip"\n',
+        { mode: 0o755 },
+      );
+      const zip = (text: string) => Buffer.from(zipSync({ "goodfellow.mcpb": Buffer.from(text) }));
+      const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+      const [built, other] = [zip("the extension"), zip("another")];
+      await writeFile(join(folder, "7.zip"), built);
+      await writeFile(join(folder, "8.zip"), other);
+      const download = async (artifact: string, expected: string) => {
+        const runner = await mkdtemp(join(folder, "runner-"));
+        const run = spawnSync("bash", ["-eo", "pipefail", "-c", step?.run ?? ""], {
+          env: {
+            ...process.env,
+            PATH: `${join(folder, "bin")}:${process.env.PATH}`,
+            ARTIFACTS: folder,
+            RUNNER_TEMP: runner,
+            GITHUB_REPOSITORY: "goodfellow-cms/goodfellow-cms",
+            ARTIFACT: artifact,
+            DIGEST: expected,
+          },
+          encoding: "utf8",
+        });
+        return {
+          ok: run.status === 0,
+          mcpb: await readFile(join(runner, "docs/goodfellow.mcpb"), "utf8").catch(() => null),
+        };
+      };
+      expect(await download("7", digest(built))).toEqual({ ok: true, mcpb: "the extension" });
+      // Other docs than the digest's, docs that are gone, and a build job that said nothing.
+      expect(await download("8", digest(built))).toEqual({ ok: false, mcpb: null });
+      expect(await download("9", digest(built))).toEqual({ ok: false, mcpb: null });
+      expect(await download("", "")).toEqual({ ok: false, mcpb: null });
+      expect(await download("7", "")).toEqual({ ok: false, mcpb: null });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("reuses only docs an earlier run uploaded before its demo job started", async () => {
+    const step = (await workflow("docs.yml")).jobs.check?.steps?.find((step) => step.id === "reuse");
+    const folder = await mkdtemp(join(tmpdir(), "docs-reuse-"));
+    try {
+      const bin = join(folder, "bin");
+      await mkdir(bin);
+      // Answers from files, through jq as gh's own --jq does.
+      await writeFile(
+        join(bin, "gh"),
+        `#!/usr/bin/env bash
+case "$2" in
+  */zip) exec cat "$ANSWERS/$(basename "$(dirname "$2")").zip" ;;
+  */artifacts?*) exec cat "$ANSWERS/artifacts.json" ;;
+  */jobs?*) file=jobs-$(basename "$(dirname "$2")").json ;;
+  *) file=run.json ;;
+esac
+jq -r "$4" "$ANSWERS/$file"
+`,
+        { mode: 0o755 },
+      );
+      await writeFile(join(bin, "npm"), "#!/usr/bin/env bash\necho 1.0.0\n", { mode: 0o755 });
+      // The version at the commit, and every commit on master.
+      await writeFile(
+        join(bin, "git"),
+        `#!/usr/bin/env bash\nif [ "$1" = show ]; then echo '{"version":"1.0.0"}'; fi\n`,
+        { mode: 0o755 },
+      );
+      type Made = { id: number; run: number; at: string };
+      type Demo = { name?: string; at: string; conclusion?: string };
+      const reuse = async (made: Made[], demos: Record<number, Demo[]>) => {
+        const answers = await mkdtemp(join(folder, "answers-"));
+        const answer = (name: string, value: unknown) => writeFile(join(answers, name), JSON.stringify(value));
+        await answer("artifacts.json", {
+          artifacts: made.map(({ id, run, at }) => ({
+            id,
+            created_at: at,
+            expired: false,
+            workflow_run: { id: run },
+          })),
+        });
+        for (const { id } of made) {
+          const files = { "goodfellow-build.json": Buffer.from("{}"), "docs.txt": Buffer.from(String(id)) };
+          await writeFile(join(answers, `${id}.zip`), zipSync(files));
+        }
+        for (const [run, jobs] of Object.entries(demos)) {
+          await answer(`jobs-${run}.json`, {
+            jobs: [
+              { name: "build", conclusion: "success", started_at: "2026-01-01T00:00:00Z" },
+              ...jobs.map(({ name = "demo", at, conclusion = "success" }) => ({ name, conclusion, started_at: at })),
+            ],
+          });
+        }
+        await answer("run.json", {
+          head_branch: "master",
+          conclusion: "success",
+          path: ".github/workflows/docs.yml",
+          event: "schedule",
+          head_repository: { full_name: "goodfellow-cms/goodfellow-cms" },
+          head_sha: "a".repeat(40),
+        });
+        const run = spawnSync("bash", ["-eo", "pipefail", "-c", step?.run ?? ""], {
+          env: {
+            ...process.env,
+            PATH: `${bin}:${process.env.PATH}`,
+            ANSWERS: answers,
+            RUNNER_TEMP: answers,
+            GITHUB_OUTPUT: join(answers, "output"),
+            GITHUB_REPOSITORY: "goodfellow-cms/goodfellow-cms",
+            SITE: "docs-site",
+            COMMIT: "a".repeat(40),
+          },
+          encoding: "utf8",
+        });
+        expect(run.status, run.stderr).toBe(0);
+        const output = await readFile(join(answers, "output"), "utf8").catch(() => "");
+        return output.includes("reused=true") ? readFile(join(answers, "site/docs.txt"), "utf8") : undefined;
+      };
+      const [before, demo, after] = ["2026-01-02T10:00:00Z", "2026-01-02T10:01:00Z", "2026-01-02T10:02:00Z"];
+      expect(await reuse([{ id: 7, run: 1, at: before }], { 1: [{ at: demo }] })).toBe("7");
+      // As the release workflow's runs name the job.
+      expect(await reuse([{ id: 7, run: 1, at: before }], { 1: [{ name: "docs / demo", at: demo }] })).toBe("7");
+      // Uploaded once the demo job had started, or in a second attempt after the first one's.
+      expect(await reuse([{ id: 7, run: 1, at: after }], { 1: [{ at: demo }] })).toBeUndefined();
+      expect(await reuse([{ id: 7, run: 1, at: demo }], { 1: [{ at: demo }] })).toBeUndefined();
+      expect(await reuse([{ id: 7, run: 1, at: after }], { 1: [{ at: demo }, { at: "2026-01-02T10:03:00Z" }] })).toBe(
+        undefined,
+      );
+      // A run with no demo job of its own, or whose demo didn't run, says nothing of when.
+      expect(await reuse([{ id: 7, run: 1, at: before }], { 1: [] })).toBeUndefined();
+      expect(
+        await reuse([{ id: 7, run: 1, at: before }], { 1: [{ at: demo, conclusion: "skipped" }] }),
+      ).toBeUndefined();
+      // An older run's, where the newest can't be used.
+      expect(
+        await reuse(
+          [
+            { id: 7, run: 1, at: before },
+            { id: 8, run: 2, at: after },
+          ],
+          { 1: [{ at: demo }], 2: [{ at: demo }] },
+        ),
+      ).toBe("7");
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

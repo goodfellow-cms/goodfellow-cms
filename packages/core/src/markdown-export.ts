@@ -137,7 +137,8 @@ function relativePath(from: string, to: string): string {
 
 function frontMatter(front: Record<string, unknown>, body: string): string {
   const yaml = stringifyYaml(front, { lineWidth: 0 });
-  const markdown = body.trim();
+  // Blank lines go, but not the first line's indent, which may be what makes it code.
+  const markdown = body.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
   return markdown ? `---\n${yaml}---\n\n${markdown}\n` : `---\n${yaml}---\n`;
 }
 
