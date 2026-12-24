@@ -200,6 +200,9 @@ export async function startBroker({ root, config, hosts }: StartOptions): Promis
   keepRoute();
   window.addEventListener("hashchange", keepRoute);
 
+  /** The last question asked, which the next one waits for. */
+  let lastDialog: Promise<unknown> = Promise.resolve();
+
   show(element("p", { class: "broker-note" }, t("loading")));
   let backend: GitBackend | null = null;
   let failure: unknown;
@@ -428,12 +431,22 @@ export async function startBroker({ root, config, hosts }: StartOptions): Promis
     };
   }
 
-  /** Shows a dialog in the broker's own part of the page, resolving with what the editor chose. */
-  function dialog(
+  /**
+   * Shows a dialog in the broker's own part of the page, resolving with what the editor chose. One at a time: the
+   * admin panel can make several calls at once, and each question opens only once the one before it is answered, so
+   * none waits under another and each holds its own answers from when it's seen.
+   */
+  function dialog(...question: Parameters<typeof openDialog>): Promise<boolean> {
+    const answer = lastDialog.then(() => openDialog(...question));
+    lastDialog = answer.catch(() => false);
+    return answer;
+  }
+
+  function openDialog(
     title: string,
     body: (Node | string)[],
     actions: { label: string; value: boolean; primary?: boolean }[],
-  ) {
+  ): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       const box = element("dialog", { class: "broker-dialog" }, element("h2", {}, title), ...body);
       const buttons = element("div", { class: "broker-actions" });

@@ -59,7 +59,9 @@ for package invariants.
   moderates only ids its `threads()` listed, so nothing in another repository can be hidden or locked. Owner tokens are
   asked for in the broker's own dialog (`ownerAccess.requestToken`, which it offers instead of `applyToken()`), so the
   admin panel never holds one. A question's answering buttons work only `ANSWER_DELAY_MS` after it opens, and again
-  after the window comes back (`holdAnswers()` in `hold.ts`), so a click the frame timed for it does nothing.
+  after the window comes back (`holdAnswers()` in `hold.ts`), so a click the frame timed for it does nothing. Dialogs
+  open one at a time (`dialog()` in `broker.ts`), each once the one before is answered, however many calls come at once
+  (`broker.test.ts`).
 - **The admin panel:** with the config's `broker` (`BrokerAddress`, written by Site Settings' Security tab,
   `security-screen.tsx`, with `withBrokerConfig()`), `Admin` uses `BrokerGate` (`broker-gate.tsx`) in place of signing
   in: it waits for the broker, says where to sign in when it's opened anywhere else, and forgets any sign-in and AI keys

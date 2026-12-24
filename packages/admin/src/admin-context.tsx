@@ -58,6 +58,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { ChecksDialog } from "./checks-dialog.js";
 import { browserDraftKeeper, draftAndLive, draftKey, rememberDraft, restoreDraft } from "./drafts.js";
 import { useEditorText } from "./editor-text.js";
+import { followDeploy } from "./follow-deploy.js";
 import {
   type FrameClient,
   type FrameServices,
@@ -331,9 +332,6 @@ export const AdminContext = createContext<AdminContextValue | null>(null);
 
 /** How long a publish waits for the frame running the site's code before checking without it. */
 const CODE_TIMEOUT = 20_000;
-
-const DEPLOY_CHECK_INTERVAL = 5_000;
-const DEPLOY_CHECK_LIMIT = 20 * 60_000;
 
 async function load(
   store: ContentStore,
@@ -905,23 +903,9 @@ export function AdminProvider({
   // Follows the latest publish until it's live (or fails), so editors know when visitors will see it.
   useEffect(() => {
     if (deploy?.state !== "building" || !isGitBackend(store)) return;
-    const started = Date.now();
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
-    const check = async () => {
-      const status = await store.deployStatus(deploy.revision).catch((): DeployStatus => ({ state: "unknown" }));
-      if (cancelled) return;
-      if (status.state === "building" && Date.now() - started < DEPLOY_CHECK_LIMIT) {
-        timer = setTimeout(check, DEPLOY_CHECK_INTERVAL);
-      } else {
-        setDeploy({ revision: deploy.revision, previous: deploy.previous, ...status });
-      }
-    };
-    timer = setTimeout(check, DEPLOY_CHECK_INTERVAL);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
+    return followDeploy(store, deploy.revision, (status) =>
+      setDeploy({ revision: deploy.revision, previous: deploy.previous, ...status }),
+    );
   }, [deploy, store]);
 
   const followBuild = useCallback(() => {

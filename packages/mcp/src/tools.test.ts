@@ -668,6 +668,20 @@ describe("changing a site", () => {
     });
   });
 
+  it("publishes a page it moved to an address the site had", async () => {
+    const files = { ...starterFiles(), "public/media/placeholder.svg": "<svg xmlns='http://www.w3.org/2000/svg'/>" };
+    const { call, fake } = await connect({ files });
+    // A new page is made, then takes the place of one the draft deletes.
+    const { draft } = (
+      await call("save_page", { address: "/new-about", title: "About", blocks: [heading("New")] })
+    ).json();
+    await call("delete_page", { address: "/about", draft });
+    expect((await call("move_page", { address: "/new-about", to: "/about", draft })).isError).toBe(false);
+    const published = await call("publish", { draft, message: "Replace About" });
+    expect(published.isError, published.text).toBe(false);
+    expect(String(fake.repo.files().get("content/pages/about.json"))).toContain("New");
+  });
+
   it("refuses to publish what someone saved to a draft without its checks", async () => {
     const { call, fake } = await connect();
     const { draft } = (await call("save_page", { address: "/about", blocks: [heading("Mine")] })).json();

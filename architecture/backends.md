@@ -70,6 +70,13 @@ Detailed reference for git backends, hosting, and Goodfellow Cloud. See
   would look failed; the others queue (`queue: max`, without which a waiting job is cancelled by the next one). Every
   build checks out the branch rather than its run's commit, since a nightly run that started before a publish can build
   after it.
+- **Sites uploaded to another host from GitHub Actions:** their workflow makes no deployment, so `deployStatus()` says
+  live once the run of the workflow that deploys (its file or name says `deploy`, `runNames()`) has worked for the
+  branch's newest commit, unless the commit before has a deployment, or Cloudflare or Netlify built it: this one's is
+  coming then. Other workflows that worked, and runs that ran nothing, count as no run. A run that worked for a commit
+  that's no longer the newest is never taken as live, since the starters' leaves deploying to a newer publish's that
+  way. The admin panel asks through `followDeploy()` (`packages/admin/src/follow-deploy.ts`), which gives up after
+  `DEPLOY_CHECK_LIMIT` with `unknown`.
 - **Cloudflare's and Netlify's builds:** Cloudflare Pages, Workers Builds (a check run named `Workers Builds: <name>`
   from the same app, posted only once it's done), and Netlify build every push themselves and report to the git host, so
   `deployStatus()` reads that: GitHub's check runs of Cloudflare's app, or commit statuses (`HOST_BUILDS`, which takes

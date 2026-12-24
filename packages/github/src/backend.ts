@@ -54,6 +54,11 @@ interface WorkflowRun {
   html_url?: string;
 }
 
+/** Whether a run is of a workflow whose file or name has a word: `deploy` for the one that deploys the site. */
+function runNames(run: WorkflowRun, word: "deploy" | "pages"): boolean {
+  return `${run.path ?? ""} ${run.name ?? ""}`.toLowerCase().includes(word);
+}
+
 /** A check run, such as the one Cloudflare Pages' GitHub App adds for its build. */
 interface CheckRun {
   name: string;
@@ -675,8 +680,9 @@ export class GitHubBackend implements GitBackend {
   /**
    * Reads the deployment GitHub Pages, Vercel, or Netlify created for a commit,
    * or what Cloudflare Pages or Netlify reports on it, and for GitHub Actions, the workflow run
-   * that builds it: a build that fails never creates a deployment. Before any
-   * exists, the site counts as building if it has ever been deployed, or if
+   * that builds it: a build that fails never creates a deployment, nor does one
+   * that uploads the site to another host, which is live once it's done. Before
+   * any exists, the site counts as building if it has ever been deployed, or if
    * Cloudflare reported on the commit before.
    */
   async deployStatus(revision: string): Promise<DeployStatus> {
@@ -716,15 +722,26 @@ export class GitHubBackend implements GitBackend {
         const head = await this.head();
         if (head !== revision) return this.deployStatus(head);
       }
-      if (run?.status === "completed" && run.conclusion !== "success" && run.conclusion !== "skipped") {
+      if (run?.status === "completed" && run.conclusion !== "success") {
         return { state: "failed", detailsUrl: run.html_url, problem: await this.runProblem(run) };
       }
-      if (run) return { state: "building", detailsUrl: run.html_url };
-      const any = await githubJson<unknown[]>(this.api, `/repos/${this.repo}/deployments?per_page=1`);
-      if (any.length > 0) return { state: "building" };
-      // Cloudflare and Netlify report a build a little after the commit, so one reported on the commit before is coming.
+      if (run && run.status !== "completed") return { state: "building", detailsUrl: run.html_url };
+      // Any other workflow that worked, such as one that only checks the site, says nothing about where it's up to.
+      const deployed = run && runNames(run, "deploy") ? run : undefined;
+      if (!deployed) {
+        const any = await githubJson<unknown[]>(this.api, `/repos/${this.repo}/deployments?per_page=1`);
+        if (any.length > 0) return { state: "building" };
+      }
+      // Cloudflare and Netlify report a build a little after the commit, so one reported on the commit before is
+      // coming, as a deployment is where the commit before has one.
       const parent = await this.parentOf(revision);
-      return { state: parent && (await this.hostBuild(parent)) ? "building" : "unknown" };
+      if (parent && ((await this.hostBuild(parent)) || (deployed && (await this.hasDeployment(parent))))) {
+        return { state: "building" };
+      }
+      // The site's own workflow has uploaded it, to a host that reports nothing here. One that worked but skipped its
+      // upload counts too: its jobs can have any names, and some of the starters' are skipped in every run, so they
+      // can't say, and a nightly check skips it only where the live site is the newest already.
+      return deployed ? { state: "live", detailsUrl: deployed.html_url } : { state: "unknown" };
     } catch (error) {
       // Tokens without the Deployments permission can still publish; they just can't see deploys.
       if (error instanceof GitApiError) return { state: "unknown" };
@@ -766,6 +783,12 @@ export class GitHubBackend implements GitBackend {
     return { state: "failed", detailsUrl, problem: { step: "build", detail: status.description ?? undefined } };
   }
 
+  /** Whether GitHub has a deployment for a commit. */
+  private async hasDeployment(revision: string): Promise<boolean> {
+    const found = await githubJson<unknown[]>(this.api, `/repos/${this.repo}/deployments?sha=${revision}&per_page=1`);
+    return found.length > 0;
+  }
+
   /** The commit a commit was made on top of, if the token can see it. */
   private async parentOf(revision: string): Promise<string | undefined> {
     const response = await githubRequest(this.api, `/repos/${this.repo}/commits/${revision}`, {
@@ -785,9 +808,17 @@ export class GitHubBackend implements GitBackend {
     if (!response.ok) return undefined;
     const { workflow_runs: runs = [] } = (await response.json()) as { workflow_runs?: WorkflowRun[] };
     // The workflow that deploys the site, rather than other checks the repository runs. One that only asks
-    // another host to rebuild the site, where the content is kept apart from the code, says nothing about it.
-    const builds = runs.filter((run) => !run.path?.endsWith(`/${REBUILD_JOB}.yml`));
-    return builds.find((run) => /deploy|pages/i.test(`${run.path ?? ""} ${run.name ?? ""}`)) ?? builds[0];
+    // another host to rebuild the site, where the content is kept apart from the code, says nothing about it, nor
+    // does one that ran nothing.
+    const builds = runs.filter((run) => !run.path?.endsWith(`/${REBUILD_JOB}.yml`) && run.conclusion !== "skipped");
+    const deploys = builds.filter((run) => runNames(run, "deploy"));
+    // Newest first, but one still running, such as a publish's that a quick nightly check overtook, isn't done.
+    return (
+      deploys.find((run) => run.status !== "completed") ??
+      deploys[0] ??
+      builds.find((run) => runNames(run, "pages")) ??
+      builds[0]
+    );
   }
 
   /** Which step of a failed run failed. */

@@ -297,9 +297,73 @@ describe("deploy status", () => {
   it("follows the newer publish's build where this one's run left deploying to it", async () => {
     const { backend, revision, fake } = await published(0);
     fake.cancelBuild(revision, "success");
+    const newer = fake.commit([{ path: "content/pages/index.json", content: "{}" }], "Someone else's publish");
+    fake.failBuild(newer, "Run npm ci");
+    for (const [index, deployment] of [...fake.deployments.entries()].reverse()) {
+      if (deployment.sha === newer) fake.deployments.splice(index, 1);
+    }
+    expect(await backend.deployStatus(revision)).toMatchObject({ state: "failed", problem: { step: "install" } });
+  });
+
+  it("says a site its own workflow uploads to another host is live once the workflow has run", async () => {
+    const { backend, revision, fake } = await published();
+    const run = fake.cancelBuild(revision, "success");
+    run.status = "in_progress";
+    run.conclusion = null;
+    const detailsUrl = "https://github.com/parish/site/actions/runs/1";
+    expect(await backend.deployStatus(revision)).toEqual({ state: "building", detailsUrl });
+    run.status = "completed";
+    run.conclusion = "success";
+    expect(await backend.deployStatus(revision)).toEqual({ state: "live", detailsUrl });
+  });
+
+  it("waits for a run still going, though a newer one for the same commit is done", async () => {
+    const { backend, revision, fake } = await published();
+    // Newest first, as GitHub lists them: a nightly check that found nothing to do, then the publish's own.
+    fake.cancelBuild(revision, "success").event = "schedule";
+    const own = fake.cancelBuild(revision, "success");
+    own.status = "in_progress";
+    own.conclusion = null;
     expect(await backend.deployStatus(revision)).toMatchObject({ state: "building" });
-    fake.commit([{ path: "content/pages/index.json", content: "{}" }], "Someone else's publish");
+    own.status = "completed";
+    own.conclusion = "success";
     expect(await backend.deployStatus(revision)).toMatchObject({ state: "live" });
+  });
+
+  it("waits for a deployment where the commit before has one, though the workflow has run", async () => {
+    const { backend, revision, fake } = await published(0);
+    const next = fake.commit([{ path: "content/pages/index.json", content: "{}" }], "Another publish");
+    fake.cancelBuild(next, "success");
+    expect(await backend.deployStatus(next)).toEqual({ state: "building" });
+    // Once the site has moved to a host that makes none, the commit before has none either.
+    for (const [index, deployment] of [...fake.deployments.entries()].reverse()) {
+      if (deployment.sha === revision) fake.deployments.splice(index, 1);
+    }
+    expect(await backend.deployStatus(next)).toMatchObject({ state: "live" });
+  });
+
+  it("doesn't take another workflow's run for the site's, once it's done", async () => {
+    const { backend, revision, fake } = await published();
+    const run = fake.cancelBuild(revision, "success");
+    run.path = ".github/workflows/checks.yml";
+    run.name = "Checks";
+    expect(await backend.deployStatus(revision)).toEqual({ state: "unknown" });
+    // Nor one still going, where a newer one of a workflow that says as little is done.
+    const slow = fake.cancelBuild(revision, "success");
+    slow.path = ".github/workflows/scan.yml";
+    slow.name = "Scan";
+    slow.status = "in_progress";
+    slow.conclusion = null;
+    expect(await backend.deployStatus(revision)).toEqual({ state: "unknown" });
+    fake.runs.splice(fake.runs.indexOf(slow), 1);
+    // Nor one whose name only mentions pages.
+    run.path = ".github/workflows/links.yml";
+    run.name = "Check pages for broken links";
+    expect(await backend.deployStatus(revision)).toEqual({ state: "unknown" });
+    // Nor the site's own where it ran nothing.
+    run.path = ".github/workflows/deploy.yml";
+    run.conclusion = "skipped";
+    expect(await backend.deployStatus(revision)).toEqual({ state: "unknown" });
   });
 
   it.each([
@@ -372,6 +436,9 @@ describe("deploy status", () => {
     const revision = await write();
     // Cloudflare hasn't started this one yet.
     fake.cloudflareBuilds.delete(revision);
+    expect(await backend.deployStatus(revision)).toEqual({ state: "building" });
+    // Nor does the workflow that keeps the site's packages up to date, whose file is deploy.yml too, build it.
+    fake.cancelBuild(revision, "success").name = "Update and rebuild on Cloudflare Pages";
     expect(await backend.deployStatus(revision)).toEqual({ state: "building" });
   });
 
