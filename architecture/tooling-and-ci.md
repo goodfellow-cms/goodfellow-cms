@@ -91,7 +91,7 @@ CodeRabbit, and Claude's review workflow. See [AGENTS.md](../AGENTS.md) for the 
   requests, which change only versions and changelogs from changesets it has already reviewed. GitHub starts no workflow
   when a thread is resolved, so a schedule checks open pull requests every ten minutes, setting a status only when it
   changes. A pull request's own events only ask for a run (its `ask` job, which starts one on the default branch with
-  `workflow_dispatch`, trying three times and never failing, since the schedule's next run sets the statuses anyway),
+  `workflow_dispatch`, trying three times and never failing, since a later scheduled run sets the statuses anyway),
   since GitHub cancels all but the newest run waiting in the status job's group, and a cancelled run of a pull request's
   event would stay failing among its checks, as on Dependabot's, which it opens and labels at once. That costs a second
   runner for a few seconds on each event, an accepted trade, since a burst asks for runs GitHub mostly drops. It reads
@@ -168,8 +168,13 @@ CodeRabbit, and Claude's review workflow. See [AGENTS.md](../AGENTS.md) for the 
   pending until the first review, and passing drafts, Dependabot's and other bots' pull requests until one is reviewed
   (Claude Code's action doesn't run for a bot, so CI's review skips a run a bot started, and `/claude-review` still
   asks, after which its result counts as any other's), forks' and ones labelled `no-claude-review`; it reads each open
-  pull request once, from the list, and stops after ten minutes rather than holding its group. It isn't a required
-  check. Its findings are claims to check, like CodeRabbit's.
+  pull request once, from the list, and stops after ten minutes rather than holding its group. Each run of that workflow
+  picks at most `MAX_PULL_REQUESTS` open pull requests: those its event names (the `ask` job, and Claude's review once
+  it ends, pass their pull request's number on), then branches here, then forks, for which it always keeps up to a
+  quarter of the places. Where there are more than fit, it takes them from a starting point drawn anew every ten minutes
+  from a hash of the time, so an unnamed one has no set time by which it's checked. Any other at the same head commit as
+  one it picked is checked too, since they share a status. "Claude reviewed" isn't a required check. Its findings are
+  claims to check, like CodeRabbit's.
 
 ## Review rounds
 
