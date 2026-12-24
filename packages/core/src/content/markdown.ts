@@ -586,7 +586,10 @@ const ADDRESS =
  * address it's `%7B`, which leads to the same place.
  */
 export function markdownWithTemplatesAsText(markdown: string): string {
-  const text = markdown.replace(ADDRESS, (address) => address.replace(/\\?\{(?=[{%])/g, "%7B"));
+  const text = markdown.replace(ADDRESS, (address) =>
+    // A backslash is part of a bare address, where in a link's it escapes the brace.
+    address.replace(address.startsWith("]") ? /\\?\{(?=[{%])/g : /\{(?=[{%])/g, "%7B"),
+  );
   return text.replace(TEMPLATE_START, (found, at: number) =>
     // A brace's own backslash goes, as it would escape the entity instead.
     found === "{" || (found === "\\{" && /[{%]/.test(text[at + 2] ?? "")) ? "&#123;" : found,

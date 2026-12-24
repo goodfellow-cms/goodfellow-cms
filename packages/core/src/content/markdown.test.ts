@@ -206,6 +206,14 @@ describe("markdownWithTemplatesAsText", () => {
     expect(markdownWithTemplatesAsText(text)).toBe(written);
   });
 
+  it("keeps a bare address's backslash, which is part of it", () => {
+    const href = (text: string) => /href="([^"]*)"/.exec(markdownToHtml(text))?.[1]?.replace(/%7B|\{/g, "{");
+    for (const text of ["https://e.com/\\{{x}}", "<https://e.com/\\{{x}}>", "[a](https://e.com/\\{{x}})"]) {
+      expect(href(text)).toBeDefined();
+      expect(href(markdownWithTemplatesAsText(text))).toBe(href(text));
+    }
+  });
+
   it("reads what's after a link as text", () => {
     expect(markdownWithTemplatesAsText("[a](/x/){{b}} [c](/d(e){{f}}){{g}} [h](</i j{{k}}>){{l}}")).toBe(
       "[a](/x/)&#123;{b}} [c](/d(e)%7B{f}})&#123;{g}} [h](</i j%7B{k}}>)&#123;{l}}",
