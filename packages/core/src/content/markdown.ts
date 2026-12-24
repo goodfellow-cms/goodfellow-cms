@@ -576,12 +576,12 @@ const HTML_PASSES = 8;
 const TEMPLATE_START = /\{(?=[{%])|\\[\s\S]/g;
 
 /**
- * An address in Markdown: a link's or a picture's, up to its `)`, a definition's, or a bare one, up to the end of the
- * link's text it's in, if any.
+ * An address in Markdown: a link's or a picture's, a definition's, or a bare one, up to the end of the link's text it's
+ * in, if any. A link's without angle brackets is only its start, as `addressEnd` finds where it ends.
  */
 const ADDRESS = new RegExp(
   [
-    /\]\(\s*(?:<(?:\\.|[^\\<>\n])*|(?:\\\S|[^\\\s<>()])*(?:\((?:\\\S|[^\\\s<>()])*\)(?:\\\S|[^\\\s<>()])*)*)/,
+    /\]\(\s*(?:<(?:\\.|[^\\<>\n])*)?/,
     /\]:[ \t]*(?:\n[ \t]*)?(?:<(?:\\.|[^\\<>\n])*|[^\s<>]*)/,
     /(?:https?:\/\/|www\.)(?:(?!\][([:])[^\s<>])*/,
   ]
@@ -589,6 +589,19 @@ const ADDRESS = new RegExp(
     .join("|"),
   "gi",
 );
+
+/** Where a link's address that starts at `at` ends: at a space, an angle bracket, or a `)` with no `(` of its own. */
+function addressEnd(markdown: string, at: number): number {
+  let open = 0;
+  let end = at;
+  for (; end < markdown.length && !/[\s<>]/.test(markdown.charAt(end)); end++) {
+    const char = markdown.charAt(end);
+    if (char === "\\" && /\S/.test(markdown.charAt(end + 1))) end++;
+    else if (char === "(") open++;
+    else if (char === ")" && open-- === 0) break;
+  }
+  return end;
+}
 
 /**
  * Markdown with the first brace of `{{` and `{%` written as `&#123;`, which shows the same: Jekyll and Eleventy run them
@@ -602,10 +615,19 @@ export function markdownWithTemplatesAsText(markdown: string): string {
       // A brace's own backslash goes, as it would escape what's written instead.
       found === "{" || (found === "\\{" && /[{%]/.test(text[at + 2] ?? "")) ? brace : found,
     );
-  const addressed = markdown.replace(ADDRESS, (address) =>
+  const addresses = new RegExp(ADDRESS);
+  let addressed = "";
+  let done = 0;
+  for (let found = addresses.exec(markdown); found; found = addresses.exec(markdown)) {
+    const start = found[0];
+    if (start.startsWith("](") && !start.includes("<")) addresses.lastIndex = addressEnd(markdown, addresses.lastIndex);
+    const address = markdown.slice(found.index, addresses.lastIndex);
+    addressed += markdown.slice(done, found.index);
     // A backslash is part of a bare address, where in a link's it escapes what's after it.
-    address.startsWith("]") ? write(address, "%7B") : address.replace(/\{(?=[{%])/g, "%7B"),
-  );
+    addressed += address.startsWith("]") ? write(address, "%7B") : address.replace(/\{(?=[{%])/g, "%7B");
+    done = addresses.lastIndex;
+  }
+  addressed += markdown.slice(done);
   return write(addressed, "&#123;");
 }
 

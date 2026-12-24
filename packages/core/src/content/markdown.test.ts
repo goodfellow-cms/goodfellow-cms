@@ -227,6 +227,9 @@ describe("markdownWithTemplatesAsText", () => {
     expect(markdownWithTemplatesAsText("[a](/x/){{b}} [c](/d(e){{f}}){{g}} [h](</i j{{k}}>){{l}}")).toBe(
       "[a](/x/)&#123;{b}} [c](/d(e)%7B{f}})&#123;{g}} [h](</i j%7B{k}}>)&#123;{l}}",
     );
+    expect(markdownWithTemplatesAsText("[a](/x(a(b){{x}})){{y}} ![c](/((d))\\){{x}}){{y}}")).toBe(
+      "[a](/x(a(b)%7B{x}}))&#123;{y}} ![c](/((d))\\)%7B{x}})&#123;{y}}",
+    );
     const text = "[a](/x/)[{{b}}]\n\n[{{b}}]: /c";
     expect(markdownWithTemplatesAsText(text)).toBe("[a](/x/)[&#123;{b}}]\n\n[&#123;{b}}]: /c");
   });
