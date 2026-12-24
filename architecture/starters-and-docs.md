@@ -35,8 +35,9 @@ Detailed reference for `docs/`, `templates/*`, `examples/*`, `create-goodfellow`
   alone), which pages show as `/screenshots/<name>.png`; its home page and the README link to it. The demo and the
   screenshots are built in a `demo` job of their own, since the demo's site installs from npm with no lockfile, and the
   deploy job adds only its `demo/` folder and `screenshots/*.png` (checked to be pictures) to the docs and the Claude
-  Desktop extension the `build` job made. The demo job uploads no links, and a release that has a demo stops rather than
-  going live without it.
+  Desktop extension the `build` job made, which it takes by the artifact's number and digest, the build job's outputs. A
+  scheduled build reuses only docs uploaded before their run's demo job started. The demo job uploads no links, and a
+  release that has a demo stops rather than going live without it.
 - **Sites:** `templates/starter` is the default site, `templates/next` the same site as a Next.js app, and
   `examples/parish` a complete example. `create-goodfellow` copies any of them, leaving out build output and
   `turbo.json`. Both are workspace packages, so they run against the workspace's packages, and their `package.json`

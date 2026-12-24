@@ -184,6 +184,36 @@ describe("markdownExport", () => {
     expect(markdownToHtml(block)).not.toMatch(/<(h1|li|em|a)\b/);
   });
 
+  it("keeps the first line's indent in a Markdown item, without the blank lines before it", async () => {
+    const written = async (text: string) => {
+      const content = await loadSiteContent(
+        memorySource({
+          ...FILES,
+          "content/collections/notes/_collection.json": json({
+            version: 1,
+            name: "Notes",
+            entryName: "Note",
+            path: "/notes/{slug}",
+            markdown: { body: "body" },
+            fields: [
+              { name: "title", label: "Title", type: "text" },
+              { name: "body", label: "Text", type: "richtext" },
+            ],
+          }),
+          "content/collections/notes/hello.md": `---\nversion: 1\ntitle: Hello\n---\n\n${text}`,
+        }),
+      );
+      const { files } = markdownExport(content, { now: NOW });
+      const found = files.find((file) => file.path === "notes/hello.md")?.content ?? "";
+      return found.slice(found.indexOf("\n---\n") + "\n---\n".length);
+    };
+    // Indented code first, then a fence: without the indent, its first line would pair with the fence's.
+    const code = "    ```\n\n```\n<b>code</b>\n```";
+    expect(await written(`${code}\n`)).toBe(`\n${code}\n`);
+    expect(await written(`\n  \n\t\n${code}\n\n \n`)).toBe(`\n${code}\n`);
+    expect(await written("\n  \n \t")).toBe("");
+  });
+
   it("writes each page and item at its address, with its details as front matter", async () => {
     const { result, file } = await exported();
     expect(result.files.map((found) => found.path)).toEqual([

@@ -186,6 +186,7 @@ jobs:
             exit 0
           fi
           run=""
+          artifact=""
           # Newest first, since a commit has a new one each time its docs are built again, and another each time a
           # run reuses them (the step after this uploads them again, as the build job's), so an hourly schedule can
           # leave more than a page of them in the 7 days they're kept. Every page is read, at most 10 of 100, since
@@ -200,11 +201,12 @@ jobs:
               listed=""
               break
             fi
-            listed+=$(jq -r '.artifacts[]? | select(.expired | not) | [.created_at, .workflow_run.id] | @tsv' \
+            listed+=$(jq -r '.artifacts[]? | select(.expired | not) | [.created_at, .workflow_run.id, .id] | @tsv' \
               <<< "$json" || true)$'\n'
             [ "$(jq '.artifacts | length' <<< "$json" 2> /dev/null || echo 0)" -lt 100 ] && break
           done
-          for id in $(sort -r <<< "$listed" | cut -f2 | awk 'NF'); do
+          while IFS=$'\t' read -r made id number; do
+            [ -n "$number" ] || continue
             fields='[.head_branch, .conclusion, .path, .event, .head_repository.full_name, .head_sha] | @tsv'
             if ! info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq "$fields"); then
               echo "::warning::Run $id couldn't be read, so the whole site is built."
@@ -215,16 +217,28 @@ jobs:
             case "$path" in .github/workflows/docs.yml | .github/workflows/release.yml) ;; *) continue ;; esac
             if [ "$branch" = master ] && [ "$conclusion" = success ] && [ "$repository" = "$GITHUB_REPOSITORY" ] &&
               [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$sha" origin/master 2>/dev/null; then
+              # Only docs uploaded before the run's demo job started, in any of its attempts, as the build and check
+              # jobs' are. In the release workflow's runs, its name has the calling job's before it: `docs / demo`.
+              started='[.jobs[] | select(.name | test("(^|/ )demo$")) | select(.conclusion != "skipped") | .started_at]'
+              if ! demo=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=all&per_page=100" \
+                --jq "$started | min // empty"); then
+                echo "::warning::Run $id's jobs couldn't be read, so the whole site is built."
+                break
+              fi
+              if [ -z "$demo" ] || [[ ! "$made" < "$demo" ]]; then continue; fi
               run=$id
+              artifact=$number
               break
             fi
-          done
+          done <<< "$(sort -r <<< "$listed")"
           if [ -z "$run" ]; then
             echo "No run on master has built $SITE, so the whole site is built."
             exit 0
           fi
           # It can expire or be deleted since it was listed: then the whole site is built, as with none.
-          if ! gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$SITE" --dir "$RUNNER_TEMP/site"; then
+          # By its number, so it's the one found above.
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/site.zip" ||
+            ! unzip -q "$RUNNER_TEMP/site.zip" -d "$RUNNER_TEMP/site"; then
             rm -rf "$RUNNER_TEMP/site"
             echo "::warning::What run $run built couldn't be downloaded, so the whole site is built."
             exit 0
@@ -259,6 +273,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      # The docs it uploaded, by their number and digest, which the deploy job takes them by.
+      docs: ${{ steps.docs.outputs.artifact-id }}
+      digest: ${{ steps.docs.outputs.artifact-digest }}
     # This job runs the released code and the packages it installs, so it must never name a secret
     # (release.yml passes every secret on with `secrets: inherit`); packages/core/src/docs-workflow.test.ts checks.
     env:
@@ -325,7 +343,8 @@ jobs:
         with:
           name: ${{ needs.check.outputs.site }}
           path: docs/dist/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: docs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs
           path: docs/dist/
@@ -461,10 +480,23 @@ jobs:
               > "$RUNNER_TEMP/wrangler.log" 2>&1 || status=$?
             echo "$status" > "$RUNNER_TEMP/wrangler.status"
           ) < /dev/null > /dev/null 2>&1 &
+      # By the number the build job gave, and checked against its digest, as the plugins' releases are.
       - name: Download what the build job built
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name docs --dir "$RUNNER_TEMP/docs"
+          ARTIFACT: ${{ needs.build.outputs.docs }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          if [[ ! "$ARTIFACT" =~ ^[0-9]+$ ]] || [[ ! "$DIGEST" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::The build job didn't say which docs it uploaded."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/docs.zip"
+          if [ "$(sha256sum "$RUNNER_TEMP/docs.zip" | cut -d' ' -f1)" != "$DIGEST" ]; then
+            echo "::error::The docs downloaded aren't the ones the build job uploaded."
+            exit 1
+          fi
+          unzip -q "$RUNNER_TEMP/docs.zip" -d "$RUNNER_TEMP/docs"
       # The demo job installed packages from npm with no lockfile, so only its demo folder and its screenshots, as
       # pictures, go live, never anything else it left: the docs and the Claude extension are the build job's.
       # The demo job checked that it left no links, which the artifact would have stored as the files they lead to.
