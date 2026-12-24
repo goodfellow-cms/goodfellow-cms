@@ -1,5 +1,32 @@
 # @goodfellow-cms/admin
 
+## 0.18.1
+
+### Patch Changes
+
+- ae2d60a: Claude can publish a draft in which it moved a page to an address the site already had, such as a new About page in place of the old one. Moving a page without a redirect from its old address also takes away a redirect from its new one.
+  
+  On GitHub, a site whose own workflow uploads it to another host shows as up to date once the workflow has run, and the admin panel stops asking about a rebuild that hasn't finished after 20 minutes.
+  
+  The token broker asks its questions one at a time.
+- 64d39c5: Fixes to Markdown export and import, to what the token broker asks about before publishing, and to turning on updates on GitLab, which now says when another protected branch or tag needs its settings changed first.
+  
+  Updating a site moves domutils, which Goodfellow reads HTML with, to its fixed release.
+- Updated dependencies [08d0a1c]
+- Updated dependencies [a7b83de]
+- Updated dependencies [a06cd2b]
+- Updated dependencies [edae184]
+- Updated dependencies [ae2d60a]
+- Updated dependencies [de65697]
+- Updated dependencies [d6173e8]
+- Updated dependencies [bfb617d]
+- Updated dependencies [64d39c5]
+- Updated dependencies [05193c5]
+  - @goodfellow-cms/core@0.18.1
+  - @goodfellow-cms/ai@0.18.1
+  - @goodfellow-cms/react@0.18.1
+  - @goodfellow-cms/registry@0.18.1
+
 ## 0.18.0
 
 ### Minor Changes

@@ -1,5 +1,19 @@
 # @goodfellow-cms/broker
 
+## 0.18.1
+
+### Patch Changes
+
+- ae2d60a: Claude can publish a draft in which it moved a page to an address the site already had, such as a new About page in place of the old one. Moving a page without a redirect from its old address also takes away a redirect from its new one.
+  
+  On GitHub, a site whose own workflow uploads it to another host shows as up to date once the workflow has run, and the admin panel stops asking about a rebuild that hasn't finished after 20 minutes.
+  
+  The token broker asks its questions one at a time.
+- bfb617d: Fixes to Markdown export, to which files plugins may list, and to the checks before publishing.
+- 64d39c5: Fixes to Markdown export and import, to what the token broker asks about before publishing, and to turning on updates on GitLab, which now says when another protected branch or tag needs its settings changed first.
+  
+  Updating a site moves domutils, which Goodfellow reads HTML with, to its fixed release.
+
 ## 0.18.0
 
 ### Patch Changes

@@ -1,5 +1,24 @@
 # @goodfellow-cms/next
 
+## 0.18.1
+
+### Patch Changes
+
+- Updated dependencies [08d0a1c]
+- Updated dependencies [a7b83de]
+- Updated dependencies [a06cd2b]
+- Updated dependencies [edae184]
+- Updated dependencies [ae2d60a]
+- Updated dependencies [de65697]
+- Updated dependencies [d6173e8]
+- Updated dependencies [bfb617d]
+- Updated dependencies [64d39c5]
+- Updated dependencies [05193c5]
+  - @goodfellow-cms/core@0.18.1
+  - @goodfellow-cms/admin@0.18.1
+  - @goodfellow-cms/ai@0.18.1
+  - @goodfellow-cms/react@0.18.1
+
 ## 0.18.0
 
 ### Minor Changes

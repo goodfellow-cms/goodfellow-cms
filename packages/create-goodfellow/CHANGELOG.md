@@ -1,5 +1,26 @@
 # create-goodfellow
 
+## 0.18.1
+
+### Patch Changes
+
+- 08d0a1c: Publishing is faster. `goodfellow build` makes the site's, the editor's, and plugins' bundles at once rather than one after another, and looks for each time zone's clock changes once rather than for every event. GitHub Pages workflows for new sites notice sooner that a publish is live. Existing sites can copy the `reporting_interval` and `error_count` lines at the end of the starter's `.github/workflows/deploy.yml`.
+- f2f5f9f: New full-stack sites, which start from the company example, ask readers for their name when they choose their password rather than when they sign up, and let each account go to Stripe's pages, and come back from them, 10 times each in ten minutes.
+  
+  The sign-in Worker's rate limit counts one connection's IPv6 addresses as one.
+- de65697: On GitHub Pages, publishing again while the last publish is still being built no longer waits for it: the newer build, which includes both, takes its place. This comes with new sites' setup files. For an existing site, a developer can copy the starter's `.github/workflows/deploy.yml`.
+- Updated dependencies [08d0a1c]
+- Updated dependencies [a7b83de]
+- Updated dependencies [a06cd2b]
+- Updated dependencies [edae184]
+- Updated dependencies [ae2d60a]
+- Updated dependencies [de65697]
+- Updated dependencies [d6173e8]
+- Updated dependencies [bfb617d]
+- Updated dependencies [64d39c5]
+- Updated dependencies [05193c5]
+  - @goodfellow-cms/core@0.18.1
+
 ## 0.18.0
 
 ### Patch Changes

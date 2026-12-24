@@ -1,5 +1,24 @@
 # goodfellow
 
+## 0.18.1
+
+### Patch Changes
+
+- 08d0a1c: Publishing is faster. `goodfellow build` makes the site's, the editor's, and plugins' bundles at once rather than one after another, and looks for each time zone's clock changes once rather than for every event. GitHub Pages workflows for new sites notice sooner that a publish is live. Existing sites can copy the `reporting_interval` and `error_count` lines at the end of the starter's `.github/workflows/deploy.yml`.
+- Updated dependencies [08d0a1c]
+- Updated dependencies [a7b83de]
+- Updated dependencies [a06cd2b]
+- Updated dependencies [edae184]
+- Updated dependencies [ae2d60a]
+- Updated dependencies [de65697]
+- Updated dependencies [d6173e8]
+- Updated dependencies [bfb617d]
+- Updated dependencies [64d39c5]
+- Updated dependencies [05193c5]
+  - @goodfellow-cms/core@0.18.1
+  - @goodfellow-cms/admin@0.18.1
+  - @goodfellow-cms/react@0.18.1
+
 ## 0.18.0
 
 ### Minor Changes
