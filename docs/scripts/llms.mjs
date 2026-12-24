@@ -74,7 +74,7 @@ const index = [
   "## Optional",
   "",
   `- [Every page in one file](${base}/llms-full.txt)`,
-  `- [The demo](${base}/demo/admin/): the admin panel with a made-up parish's site, saved only in the browser`,
+  "- [The demo](https://demo.goodfellowcms.com/admin/): the admin panel with a made-up parish's site, saved only in the browser",
   "",
 ].join("\n");
 writeFileSync(join(public_, "llms.txt"), index);

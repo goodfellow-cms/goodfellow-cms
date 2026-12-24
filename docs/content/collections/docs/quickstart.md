@@ -6,7 +6,7 @@ section: start
 order: 1.5
 ---
 
-Pick the path that fits you best. To try the editor first without creating anything, open [the demo](https://goodfellowcms.com/demo/admin/).
+Pick the path that fits you best. To try the editor first without creating anything, open [the demo](https://demo.goodfellowcms.com/admin/).
 
 ## In your browser
 

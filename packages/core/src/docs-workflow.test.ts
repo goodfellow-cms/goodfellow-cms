@@ -25,7 +25,7 @@ type Job = {
   permissions?: Record<string, string>;
   outputs?: Record<string, string>;
 };
-type Workflow = { permissions?: Record<string, string>; jobs: Record<string, Job> };
+type Workflow = { permissions?: Record<string, string>; env?: Record<string, string>; jobs: Record<string, Job> };
 
 async function workflow(name: string): Promise<Workflow> {
   return parse(await readFile(join(ROOT, ".github/workflows", name), "utf8")) as Workflow;
@@ -71,8 +71,9 @@ describe("the docs workflow", () => {
     const runs = (name: string) => (jobs[name]?.steps ?? []).map((step) => step.run ?? "").join("\n");
     expect(runs("build")).not.toMatch(/demo\.mjs|screenshots\.mjs/);
     expect(runs("demo")).toMatch(/scripts\/demo\.mjs/);
-    // The deploy job adds only the demo's folder and the screenshots, as pictures, from what the demo job left.
-    const add = (jobs.deploy?.steps ?? []).find((step) => step.name === "Add the demo and the screenshots")?.run ?? "";
+    // The deploy job adds only the screenshots, as pictures, to the docs from what the demo job left, never the demo.
+    const name = "Check the demo and add the screenshots";
+    const add = (jobs.deploy?.steps ?? []).find((step) => step.name === name)?.run ?? "";
     expect(add).toContain("--name docs-demo");
     const folder = await mkdtemp(join(tmpdir(), "docs-demo-"));
     try {
@@ -103,15 +104,30 @@ describe("the docs workflow", () => {
           encoding: "utf8",
         });
         const read = (path: string) => readFile(join(folder, "runner/docs", path), "utf8").catch(() => null);
-        return { ok: run.status === 0, demo: await read("demo/index.html"), mcpb: await read("goodfellow.mcpb") };
+        const exists = async (path: string) => Boolean(await stat(join(folder, "runner/docs", path)).catch(() => null));
+        return {
+          ok: run.status === 0,
+          demo: await exists("demo"),
+          picture: await exists("screenshots/admin.png"),
+          mcpb: await read("goodfellow.mcpb"),
+        };
       };
       const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
       expect(await deploy({ "demo/index.html": "demo", "screenshots/admin.png": png })).toEqual({
         ok: true,
-        demo: "demo",
+        demo: false,
+        picture: true,
         mcpb: "the extension",
       });
-      for (const extra of ["goodfellow.mcpb", "index.html", "screenshots/page.html", "screenshots/x/a.png"]) {
+      // Cloudflare Pages would run the last two, rather than serve them.
+      for (const extra of [
+        "goodfellow.mcpb",
+        "index.html",
+        "screenshots/page.html",
+        "screenshots/x/a.png",
+        "demo/_worker.js",
+        "demo/_worker.js/index.js",
+      ]) {
         const checked = await deploy({ "demo/index.html": "demo", [extra]: "changed" });
         expect(checked, extra).toMatchObject({ ok: false, mcpb: "the extension" });
       }
@@ -120,7 +136,7 @@ describe("the docs workflow", () => {
         ok: false,
       });
       // A release with no demo adds none; one with a demo that can't be downloaded stops rather than deploying without.
-      expect(await deploy({}, "")).toEqual({ ok: true, demo: null, mcpb: "the extension" });
+      expect(await deploy({}, "")).toEqual({ ok: true, demo: false, picture: false, mcpb: "the extension" });
       expect(await deploy({}, "true", false)).toMatchObject({ ok: false });
     } finally {
       await rm(folder, { recursive: true, force: true });
@@ -219,6 +235,144 @@ describe("the docs workflow", () => {
       expect(await download("9", digest(built))).toEqual({ ok: false, mcpb: null });
       expect(await download("", "")).toEqual({ ok: false, mcpb: null });
       expect(await download("7", "")).toEqual({ ok: false, mcpb: null });
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("sends the demo's old addresses to its new one, before the docs' own redirects", async () => {
+    const { env, jobs } = await workflow("docs.yml");
+    const send = jobs.deploy?.steps?.find((step) => step.name === "Send the demo's old addresses to its new one");
+    const folder = await mkdtemp(join(tmpdir(), "docs-redirects-"));
+    try {
+      await mkdir(join(folder, "docs"));
+      const redirects = async () => {
+        const run = spawnSync("bash", ["-eo", "pipefail", "-c", send?.run ?? ""], {
+          env: { ...process.env, RUNNER_TEMP: folder, DEMO_URL: env?.DEMO_URL },
+          encoding: "utf8",
+        });
+        expect(run.status, run.stderr).toBe(0);
+        return (await readFile(join(folder, "docs/_redirects"), "utf8")).split("\n").filter(Boolean);
+      };
+      // Each names a query and an anchor, so Pages and the browser don't carry over the old address's.
+      const demo = [
+        "/demo https://demo.goodfellowcms.com/?from=docs#/ 302",
+        "/demo/* https://demo.goodfellowcms.com/:splat?from=docs#/ 302",
+      ];
+      expect(await redirects()).toEqual(demo);
+      await writeFile(join(folder, "docs/_redirects"), "/old /new/ 301\n");
+      expect(await redirects()).toEqual([...demo, "/old /new/ 301"]);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("uploads the demo to a project of its own, before the docs, which don't wait for it", async () => {
+    const { jobs } = await workflow("docs.yml");
+    const upload = jobs.deploy?.steps?.find((step) => step.name === "Upload to Cloudflare Pages");
+    expect(upload?.env).toMatchObject({
+      PROJECT: expect.stringContaining("'goodfellowcms'"),
+      DEMO_PROJECT: expect.stringContaining("'goodfellowcms-demo'"),
+    });
+    const folder = await mkdtemp(join(tmpdir(), "docs-upload-"));
+    try {
+      const runner = join(folder, "runner");
+      const wrangler = join(runner, "wrangler/node_modules/.bin");
+      await mkdir(wrangler, { recursive: true });
+      await mkdir(join(folder, "bin"));
+      await writeFile(join(runner, "wrangler.log"), "");
+      await writeFile(join(runner, "wrangler.status"), "0\n");
+      // Says what it was asked to upload, and fails for the project that isn't there.
+      await writeFile(
+        join(wrangler, "wrangler"),
+        '#!/usr/bin/env bash\necho "uploaded $(basename "$3") to $5"\n[ "$5" != "$GONE" ]\n',
+        { mode: 0o755 },
+      );
+      await writeFile(join(folder, "bin/curl"), '#!/usr/bin/env bash\n[ "$ANSWERS" = true ]\n', { mode: 0o755 });
+      const [commit, other] = ["a".repeat(40), "b".repeat(40)];
+      const deploy = (given: { live?: string; gone?: string; answers?: boolean; demo?: string }) => {
+        const run = spawnSync("bash", ["-eo", "pipefail", "-c", upload?.run ?? ""], {
+          env: {
+            ...process.env,
+            PATH: `${join(folder, "bin")}:${process.env.PATH}`,
+            RUNNER_TEMP: runner,
+            CLOUDFLARE_API_TOKEN: "x",
+            CLOUDFLARE_ACCOUNT_ID: "x",
+            PROJECT: "docs-project",
+            DEMO_PROJECT: "demo-project",
+            DEMO_URL: "https://demo.example.org",
+            COMMIT: commit,
+            LIVE: given.live ?? "",
+            DEMO: given.demo ?? "true",
+            GONE: given.gone ?? "",
+            ANSWERS: String(given.answers ?? true),
+          },
+          encoding: "utf8",
+        });
+        return { ok: run.status === 0, uploaded: run.stdout.match(/(?<=^uploaded ).*/gm) ?? [] };
+      };
+      const [demo, docs] = ["demo to demo-project", "docs to docs-project"];
+      expect(deploy({})).toEqual({ ok: true, uploaded: [demo, docs] });
+      // A release from before the demo has none to upload, nor an address to wait for.
+      expect(deploy({ demo: "", answers: false })).toEqual({ ok: true, uploaded: [docs] });
+      // With no project or address for the demo yet, live docs from the same commit stay, and any others are replaced.
+      for (const missing of [{ gone: "demo-project" }, { answers: false }]) {
+        expect(deploy({ ...missing, live: commit })).toEqual({ ok: false, uploaded: [demo] });
+        expect(deploy({ ...missing, live: other })).toEqual({ ok: false, uploaded: [demo, docs] });
+        expect(deploy(missing)).toEqual({ ok: false, uploaded: [demo, docs] });
+      }
+      expect(deploy({ gone: "docs-project" }).ok).toBe(false);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  it("builds the demo for the root of its address, and older releases' screenshots of one at /demo/", async () => {
+    const { env, jobs } = await workflow("docs.yml");
+    const steps = jobs.demo?.steps ?? [];
+    const build = steps.find((step) => step.run?.startsWith("node scripts/demo.mjs"));
+    expect(build?.run).toBe("node scripts/demo.mjs / dist/demo");
+    expect(build?.env?.GOODFELLOW_SITE_URL).toMatch(/^\$\{\{ env\.DEMO_URL \}\}$/);
+    expect(env?.DEMO_URL).toBe("https://demo.goodfellowcms.com");
+    const take = steps.find((step) => step.run?.includes("node scripts/screenshots.mjs"))?.run ?? "";
+    const folder = await mkdtemp(join(tmpdir(), "docs-screenshots-"));
+    try {
+      await mkdir(join(folder, "bin"));
+      await mkdir(join(folder, "scripts"));
+      // In place of the scripts: says what it was run with, and builds the demo as a file that says where it's for.
+      await writeFile(
+        join(folder, "bin/node"),
+        '#!/usr/bin/env bash\necho "$*"\nif [ "$1" = scripts/demo.mjs ]; then mkdir -p "$3"; echo "$2" > "$3/index.html"; fi\n',
+        { mode: 0o755 },
+      );
+      const run = async (screenshots: string) => {
+        await rm(join(folder, "dist"), { recursive: true, force: true });
+        await rm(join(folder, "runner"), { recursive: true, force: true });
+        await mkdir(join(folder, "dist/demo"), { recursive: true });
+        await mkdir(join(folder, "runner"));
+        await writeFile(join(folder, "dist/demo/index.html"), "/\n");
+        await writeFile(join(folder, "scripts/screenshots.mjs"), screenshots);
+        const { status, stdout, stderr } = spawnSync("bash", ["-eo", "pipefail", "-c", take], {
+          cwd: folder,
+          env: {
+            ...process.env,
+            PATH: `${join(folder, "bin")}:${process.env.PATH}`,
+            RUNNER_TEMP: join(folder, "runner"),
+          },
+          encoding: "utf8",
+        });
+        expect(status, stderr).toBe(0);
+        // Whichever was used for the screenshots, the one left to upload is the one for the root.
+        expect(await readFile(join(folder, "dist/demo/index.html"), "utf8")).toBe("/\n");
+        return stdout.replaceAll(folder, "").split("\n").filter(Boolean);
+      };
+      expect(await run(await readFile(join(ROOT, "docs/scripts/screenshots.mjs"), "utf8"))).toEqual([
+        "scripts/screenshots.mjs dist  /runner/sign-in-preview dist/demo",
+      ]);
+      expect(await run("// Takes the screenshots of the docs, with the demo at /demo/.\n")).toEqual([
+        "scripts/demo.mjs /demo/ dist/demo",
+        "scripts/screenshots.mjs dist  /runner/sign-in-preview",
+      ]);
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

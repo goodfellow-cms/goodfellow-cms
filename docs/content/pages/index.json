@@ -55,7 +55,7 @@
                     "props": {
                       "id": "Button-demo",
                       "className": "",
-                      "href": "https://goodfellowcms.com/demo/admin/",
+                      "href": "https://demo.goodfellowcms.com/admin/",
                       "label": "Try the demo",
                       "newTab": false,
                       "size": "md",
