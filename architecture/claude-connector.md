@@ -56,7 +56,8 @@ first.
   `delete_page` and `delete_item` unlink translations as the admin panel does and name menus still linking to the page;
   `publish` refuses a draft that changes what the tools never write, whoever put it there (`notClaudesToPublish()`:
   code, owners' settings beyond `CLAUDE_SETTINGS`, owners-only block settings, who can see a page, and redirects other
-  than the ones the draft's page moves write, `redirectsFollowMoves()`), and `delete_page` and `move_page` refuse
+  than the ones the draft's page moves write, `redirectsFollowMoves()`, which takes any page file the draft writes for
+  one a page may have moved to, since a page can take another's address), and `delete_page` and `move_page` refuse
   members' pages; `move_page` uses `movePageChanges()` with a redirect, reading the whole site, since links anywhere can
   point to it; `save_page` and `save_item` take `showFrom` and `hideAfter` (an empty string clears one, leaving both out
   keeps the file's); `list_drafts` lists `drafts.list()` with `reviews()`; `update_settings` changes only

@@ -188,8 +188,10 @@ export function storedRedirects(redirects: readonly Redirect[]): Redirect[] {
  * A page's move adds one from its old address to its new one, and a page moved more than once leaves one from each
  * address it had, all to where it is now; a redirect that went to a moved page's old address goes to its new one,
  * keeping what came after the address; and one from an address a page now takes goes. Nothing else in the file
- * changes, and the file isn't deleted. `before` and `after` are the file's text, `undefined` where there's none;
- * `changes` are the draft's, and `published` says whether the published site has a file.
+ * changes. A draft holds only where its files ended up, so a page file it writes may be a page moved to where another
+ * was, as when one page replaces another or two swap addresses, and counts as an address a page left and one a page
+ * took. `before` and `after` are the file's text, `undefined` where there's none; `changes` are the draft's, and
+ * `published` says whether the published site has a file.
  */
 export async function redirectsFollowMoves(
   before: string | undefined,
@@ -197,7 +199,6 @@ export async function redirectsFollowMoves(
   changes: readonly FileChange[],
   published: (file: string) => Promise<boolean>,
 ): Promise<boolean> {
-  if (after === undefined) return before === undefined;
   // Each redirect by the old address, spelled one way, or nothing where the file can't be read that way.
   const read = (text: string | undefined) => {
     const redirects = new Map<string, string>();
@@ -221,18 +222,9 @@ export async function redirectsFollowMoves(
   const now = read(after);
   if (!was || !now || was.message !== now.message) return false;
 
-  const fileOf = (path: string) => {
-    try {
-      return pagePathToFile(path);
-    } catch {
-      return undefined;
-    }
-  };
-  // The draft's pages: the addresses it leaves, those it keeps a page at, and of those, the ones the site didn't have.
+  // The draft's pages: the addresses it deletes a page at, and those it writes one at.
   const left = new Set<string>();
-  const kept = new Set<string>();
-  const took = new Set<string>();
-  const written: Array<{ path: string; file: string }> = [];
+  const written = new Set<string>();
   for (const change of changes) {
     if (!change.path.startsWith(`${PAGES_DIR}/`) || !change.path.endsWith(".json")) continue;
     let path: string;
@@ -241,17 +233,19 @@ export async function redirectsFollowMoves(
     } catch {
       return false;
     }
-    if ("delete" in change) left.add(path);
-    else {
-      kept.add(path);
-      written.push({ path, file: change.path });
-    }
+    ("delete" in change ? left : written).add(path);
   }
-  // Looked up together, since a move can change many pages' links, and each is a read from the git host.
-  const onSite = await Promise.all(written.map(({ file }) => published(file)));
-  written.forEach(({ path }, at) => {
-    if (!onSite[at]) took.add(path);
-  });
+  /** Whether the published site has a page at an address, as a file or a folder's page, or nothing where it's none. */
+  const onSite = async (path: string) => {
+    let file: string;
+    try {
+      file = pagePathToFile(path);
+      if (pageFileToPath(file) !== path) return undefined;
+    } catch {
+      return undefined;
+    }
+    return (await published(file)) || (path !== "/" && (await published(file.replace(/\.json$/, "/index.json"))));
+  };
 
   // Each moved page's addresses, by where it is now: the one it had on the site, if it was there, and any it had only
   // in the draft, as a page the draft made has.
@@ -263,49 +257,51 @@ export async function redirectsFollowMoves(
       repointed.push([from, to]);
       continue;
     }
-    if (!took.has(to)) return false;
     const move = moves.get(to) ?? { from: [], had: [] };
     moves.set(to, move);
     if (left.has(from)) {
+      if (!written.has(to)) return false;
       move.from.push(from);
       continue;
     }
-    // An address a page had only in the draft: no page there on the site, as a file or a folder's page, or now.
-    const file = fileOf(from);
-    if (!file || kept.has(from) || (await published(file))) return false;
-    if (from !== "/" && (await published(file.replace(/\.json$/, "/index.json")))) return false;
+    // An address a page had only in the draft: no page there on the site, or now.
+    if (written.has(from) || (await onSite(from)) !== false) return false;
+    // A page moved there and back is where the site has it, so the draft may not write it.
+    if (!written.has(to) && (left.has(to) || !(await onSite(to)))) return false;
     move.had.push(from);
   }
   const movedTo = new Map<string, string>();
+  // The addresses whose page is known to come from another on the site.
+  const pairedTo = new Set<string>();
   for (const [to, move] of moves) {
     if (move.from.length > 1) return false;
+    if (move.from.length > 0) pairedTo.add(to);
     for (const from of [...move.from, ...move.had]) movedTo.set(from, to);
   }
 
-  // A redirect to a moved page's old address goes to its new one. Where the move wrote no redirect, each address the
-  // draft left goes with one it took, the same for every redirect.
+  // A redirect to a moved page's old address goes to its new one. Where the move left no redirect, each address a
+  // page may have left goes with one a page may have taken, the same for every redirect.
   const paired = new Map<string, string>();
-  const pairedTo = new Set<string>(moves.keys());
   for (const [from, to] of repointed) {
     const old = was.redirects.get(from) ?? "";
     const oldCut = old.search(/[?#]/);
     const cut = to.search(/[?#]/);
     const oldPath = targetPath(old);
     const path = cut === -1 ? to : to.slice(0, cut);
-    if (!oldPath || !took.has(path) || took.has(from)) return false;
+    if (!oldPath || !written.has(path)) return false;
     if ((oldCut === -1 ? "" : old.slice(oldCut)) !== (cut === -1 ? "" : to.slice(cut))) return false;
     const moved = movedTo.get(oldPath) ?? paired.get(oldPath);
     if (moved !== undefined) {
       if (moved !== path) return false;
       continue;
     }
-    if (!left.has(oldPath) || pairedTo.has(path)) return false;
+    if (!(left.has(oldPath) || written.has(oldPath)) || pairedTo.has(path)) return false;
     paired.set(oldPath, path);
     pairedTo.add(path);
   }
 
   // One goes only where a page now takes its address.
-  return [...was.redirects.keys()].every((from) => now.redirects.has(from) || took.has(from));
+  return [...was.redirects.keys()].every((from) => now.redirects.has(from) || written.has(from));
 }
 
 /** The file a build writes for an old address: `/about-us` → `about-us/index.html`, `/news.html` → `news.html`. */

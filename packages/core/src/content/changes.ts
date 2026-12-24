@@ -224,18 +224,20 @@ export function withoutMediaDetails(
   });
 }
 
+/** Whether a redirect sends visitors on from an address, however it writes it. */
+function isRedirectFrom(redirect: Redirect, path: string): boolean {
+  const own = redirectFrom(redirect.from);
+  return own.ok && own.path === path;
+}
+
 /**
  * The redirects once a page moves from `from` to `to`, with one from its old
  * address: redirects to the old address go to the new one, so visitors don't
  * go through two, and one from the new address goes, since the page has it now.
  */
 export function movedPageRedirects(redirects: readonly Redirect[], from: string, to: string): Redirect[] {
-  const at = (redirect: Redirect, path: string) => {
-    const own = redirectFrom(redirect.from);
-    return own.ok && own.path === path;
-  };
   const kept = redirects
-    .filter((redirect) => !at(redirect, to) && !at(redirect, from))
+    .filter((redirect) => !isRedirectFrom(redirect, to) && !isRedirectFrom(redirect, from))
     // However the redirect writes the old address: /old/, /old?x or /old#top, keeping what's after it.
     .map((redirect) => {
       if (!redirect.to.startsWith("/")) return redirect;
@@ -321,14 +323,15 @@ export function movePageChanges(
     { path: pagePathToFile(to), content: serializeContent({ ...moved.content, version: CURRENT_VERSION.page }) },
   ];
   const skip = [page.file];
-  if (redirect && page.path !== "/") {
+  const redirects = relinked.content.redirects ?? [];
+  const leavesOne = redirect && page.path !== "/";
+  // Even without one from the old address, one from the new address goes, since the page has it now.
+  const after = leavesOne
+    ? movedPageRedirects(redirects, page.path, to)
+    : redirects.filter((candidate) => !isRedirectFrom(candidate, to));
+  if (leavesOne || after.length < redirects.length) {
     skip.push(REDIRECTS_FILE);
-    changes.push(
-      redirectsFileChange({
-        redirects: movedPageRedirects(relinked.content.redirects ?? [], page.path, to),
-        message: content.redirectMessage,
-      }),
-    );
+    changes.push(redirectsFileChange({ redirects: after, message: content.redirectMessage }));
   }
   return [...changes, ...relinkedChanges(relinked, skip)];
 }
