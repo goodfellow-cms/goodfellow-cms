@@ -18,10 +18,13 @@ Detailed reference for `docs/`, `templates/*`, `examples/*`, `create-goodfellow`
   package with its integrity hash). The site was at `goodfellow-cms.github.io/goodfellow-cms`, so the same workflow, run
   by hand with `old_address`, publishes two pages to GitHub Pages there, the home page and the `404.html` GitHub Pages
   serves for every other address there, whose script sends people to the same page at the new address. It also builds
-  the demo at `/demo/` (`docs/scripts/demo.mjs`: the parish example as the release's create-goodfellow makes it, with
-  the recommended blocks and the Gutenberg plugin, in demo mode, from npm, built without a plugin that can't be
-  installed yet, with a warning). Its schedule runs hourly, since GitHub starts scheduled runs hours late or not at all,
-  and its `check` job builds only when the live site's records are unreadable, name another commit, or have passed their
+  the demo, which it publishes at https://demo.goodfellowcms.com as a Pages project of its own (`DEMO_URL`,
+  `DEMO_PAGES_PROJECT`), sending its old addresses, `/demo/` beside the docs, on from there with `_redirects` lines the
+  deploy job adds to every version of the docs, each with a query and an anchor of its own, so the old address's aren't
+  carried over (`docs/scripts/demo.mjs`: the parish example as the release's create-goodfellow makes it, with the
+  recommended blocks and the Gutenberg plugin, in demo mode, from npm, built without a plugin that can't be installed
+  yet, with a warning). Its schedule runs hourly, since GitHub starts scheduled runs hours late or not at all, and its
+  `check` job builds only when the live site's records are unreadable, name another commit, or have passed their
   `currentUntil`, keeping a commit on `master` newer than the release (a fix published by hand); a scheduled build
   reuses the docs an earlier run on `master` built from the same commit and Sponsors list (the newest
   `docs-site-<commit>-<sponsors>` artifact, handed on by the check job so the build job holds no token, unless its own
@@ -34,10 +37,14 @@ Detailed reference for `docs/`, `templates/*`, `examples/*`, `create-goodfellow`
   the sign-in screen of the same site stored on GitHub (`GOODFELLOW_SIGN_IN_PREVIEW`, which `demo.mjs` builds for it
   alone), which pages show as `/screenshots/<name>.png`; its home page and the README link to it. The demo and the
   screenshots are built in a `demo` job of their own, since the demo's site installs from npm with no lockfile, and the
-  deploy job adds only its `demo/` folder and `screenshots/*.png` (checked to be pictures) to the docs and the Claude
-  Desktop extension the `build` job made, which it takes by the artifact's number and digest, the build job's outputs. A
-  scheduled build reuses only docs uploaded before their run's demo job started. The demo job uploads no links, and a
-  release that has a demo stops rather than going live without it.
+  deploy job uploads only its `demo/` folder, to the demo's project (refusing a `_worker.js`, which Pages would run),
+  and adds only its `screenshots/*.png` (checked to be pictures) to the docs and the Claude Desktop extension the
+  `build` job made, which it takes by the artifact's number and digest, the build job's outputs. A scheduled build
+  reuses only docs uploaded before their run's demo job started. The demo job uploads no links, and a release whose demo
+  job left no demo stops. The demo is uploaded first, since the docs link to it: where it can't be, or its address
+  doesn't answer, a scheduled run leaves live docs from the same commit as they are, any other run uploads the docs all
+  the same, and both end in an error. Releases from before the demo moved take their screenshots of a second build of it
+  at `/demo/`, which is never uploaded.
 - **Sites:** `templates/starter` is the default site, `templates/next` the same site as a Next.js app, and
   `examples/parish` a complete example. `create-goodfellow` copies any of them, leaving out build output and
   `turbo.json`. Both are workspace packages, so they run against the workspace's packages, and their `package.json`

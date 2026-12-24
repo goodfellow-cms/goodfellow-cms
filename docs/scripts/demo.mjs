@@ -1,9 +1,9 @@
-// Builds Goodfellow's demo (/demo/admin/ on the docs site): the parish example as
+// Builds Goodfellow's demo (https://demo.goodfellowcms.com/admin/): the parish example as
 // `npm create goodfellow` makes it, with the recommended blocks and the Gutenberg
 // plugin, in demo mode. .github/workflows/docs.yml runs it after building the docs,
 // from the same release, so the demo always has the release the docs describe.
 //
-//   node scripts/demo.mjs <base path, such as /goodfellow-cms/demo/> <folder to write it to>
+//   node scripts/demo.mjs <base path, / for an address of its own> <folder to write it to>
 //
 // The site's packages come from npm, so the release must be published first.
 // GOODFELLOW_SITE_URL, if set, is the demo's address, for its feeds and sitemap.

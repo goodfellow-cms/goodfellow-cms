@@ -2,20 +2,21 @@
 // (dist/screenshots/), so they're never kept in the repository and always show the release
 // the docs describe. .github/workflows/docs.yml runs it after building the docs and the demo:
 //
-//   node scripts/screenshots.mjs <the built docs> <the base path they were built with> <sign-in preview>
+//   node scripts/screenshots.mjs <the built docs> <the base path they were built with> <sign-in preview> <the built demo>
 //
 // The sign-in preview is the demo's site stored on GitHub, which scripts/demo.mjs builds when
-// GOODFELLOW_SIGN_IN_PREVIEW names a folder. The browser is Chrome, as GitHub's runners have
-// it, or the one CHROME_PATH names.
+// GOODFELLOW_SIGN_IN_PREVIEW names a folder. The demo is built for the root of an address of
+// its own (/), as it's published. The browser is Chrome, as GitHub's runners have it, or the
+// one CHROME_PATH names.
 import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { servedPath } from "./script-helpers.mjs";
 
-const [dist, basePath = "", signInPreview] = process.argv.slice(2);
-if (!dist || !signInPreview) {
-  console.error("Usage: node scripts/screenshots.mjs <built docs> <base path> <sign-in preview>");
+const [dist, basePath = "", signInPreview, builtDemo] = process.argv.slice(2);
+if (!dist || !signInPreview || !builtDemo) {
+  console.error("Usage: node scripts/screenshots.mjs <built docs> <base path> <sign-in preview> <built demo>");
   process.exit(1);
 }
 const base = basePath.replace(/\/+$/, "");
@@ -56,6 +57,7 @@ async function serve(root, prefix) {
 
 const docs = await serve(resolve(dist), base);
 const preview = await serve(resolve(signInPreview), "");
+const demo = await serve(resolve(builtDemo), "");
 const out = join(resolve(dist), "screenshots");
 mkdirSync(out, { recursive: true });
 
@@ -97,11 +99,11 @@ try {
   await shot("sign-in");
 
   // The demo's Pages screen, then the editor with its home page.
-  await page.goto(`${docs.url}/demo/admin/#/pages`);
+  await page.goto(`${demo.url}/admin/#/pages`);
   await page.getByRole("button", { name: "New page" }).waitFor();
   await shot("pages");
 
-  await page.goto(`${docs.url}/demo/admin/#/pages/edit?path=%2F`);
+  await page.goto(`${demo.url}/admin/#/pages/edit?path=%2F`);
   const canvas = page.frameLocator("iframe.gfa-editor-frame").locator(".gf-canvas").first();
   await canvas.locator("[data-puck-component]").first().waitFor();
   // Fonts and pictures settle before the picture is taken.
@@ -120,4 +122,5 @@ try {
   await browser.close();
   docs.server.close();
   preview.server.close();
+  demo.server.close();
 }
