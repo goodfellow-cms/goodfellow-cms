@@ -136,6 +136,35 @@ test("asks in its own part of the page before publishing the site's code", async
   await expect.poll(() => fake.repo.files().get("goodfellow.config.tsx")).not.toContain("broker:");
 });
 
+test("asks one question at a time, and a double click answers only the one it's on", async ({ page }) => {
+  await setup(page);
+  const admin = await signIn(page);
+  await expect(admin.getByRole("link", { name: "About us", exact: true }).first()).toBeVisible();
+  // Connects again as the admin panel does, and makes two calls at once that the broker asks about.
+  const frame = page.frames().find((candidate) => candidate.url().startsWith(`${site}/admin/`));
+  await frame?.evaluate(() => {
+    window.addEventListener("message", (event) => {
+      if ((event.data as { type?: unknown } | null)?.type !== "goodfellow:broker-connect") return;
+      const [port] = event.ports;
+      for (const [id, who] of ["sam", "alex"].entries()) {
+        port?.postMessage({ type: "call", id, handle: 0, path: ["editors", "invite"], args: [who, "editor"] });
+      }
+    });
+    window.parent.postMessage({ type: "goodfellow:broker-ready" }, "*");
+  });
+  const ask = page.locator("dialog.broker-dialog");
+  await expect(ask).toHaveCount(1);
+  await expect(ask).toContainText("sam");
+  const allow = ask.getByRole("button", { name: "Allow" });
+  await expect(allow).toBeEnabled();
+  await allow.dblclick();
+  await expect(ask).toHaveCount(1);
+  await expect(ask).toContainText("alex");
+  await expect(allow).toBeEnabled();
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toHaveCount(0);
+});
+
 test("the admin panel doesn't sign in at its own address, and says where to", async ({ page }) => {
   await setup(page);
   await page.goto(`${site}/admin/`);
