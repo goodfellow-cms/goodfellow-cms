@@ -330,11 +330,35 @@ describe("deploy status", () => {
     expect(await backend.deployStatus(revision)).toMatchObject({ state: "live" });
   });
 
+  it("waits for a deployment where the commit before has one, though the workflow has run", async () => {
+    const { backend, revision, fake } = await published(0);
+    const next = fake.commit([{ path: "content/pages/index.json", content: "{}" }], "Another publish");
+    fake.cancelBuild(next, "success");
+    expect(await backend.deployStatus(next)).toEqual({ state: "building" });
+    // Once the site has moved to a host that makes none, the commit before has none either.
+    for (const [index, deployment] of [...fake.deployments.entries()].reverse()) {
+      if (deployment.sha === revision) fake.deployments.splice(index, 1);
+    }
+    expect(await backend.deployStatus(next)).toMatchObject({ state: "live" });
+  });
+
   it("doesn't take another workflow's run for the site's, once it's done", async () => {
     const { backend, revision, fake } = await published();
     const run = fake.cancelBuild(revision, "success");
     run.path = ".github/workflows/checks.yml";
     run.name = "Checks";
+    expect(await backend.deployStatus(revision)).toEqual({ state: "unknown" });
+    // Nor one still going, where a newer one of a workflow that says as little is done.
+    const slow = fake.cancelBuild(revision, "success");
+    slow.path = ".github/workflows/scan.yml";
+    slow.name = "Scan";
+    slow.status = "in_progress";
+    slow.conclusion = null;
+    expect(await backend.deployStatus(revision)).toEqual({ state: "unknown" });
+    fake.runs.splice(fake.runs.indexOf(slow), 1);
+    // Nor one whose name only mentions pages.
+    run.path = ".github/workflows/links.yml";
+    run.name = "Check pages for broken links";
     expect(await backend.deployStatus(revision)).toEqual({ state: "unknown" });
     // Nor the site's own where it ran nothing.
     run.path = ".github/workflows/deploy.yml";
@@ -413,8 +437,8 @@ describe("deploy status", () => {
     // Cloudflare hasn't started this one yet.
     fake.cloudflareBuilds.delete(revision);
     expect(await backend.deployStatus(revision)).toEqual({ state: "building" });
-    // Nor does the workflow that only keeps the site's packages up to date, though it has run, build it.
-    fake.cancelBuild(revision, "success");
+    // Nor does the workflow that keeps the site's packages up to date, whose file is deploy.yml too, build it.
+    fake.cancelBuild(revision, "success").name = "Update and rebuild on Cloudflare Pages";
     expect(await backend.deployStatus(revision)).toEqual({ state: "building" });
   });
 

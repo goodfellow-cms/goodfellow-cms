@@ -56,7 +56,7 @@ Next.js sites use `goodfellow-next` in place of `goodfellow`.
 
 ## The admin panel
 
-The admin panel is part of the build, at `/admin`, so it works wherever the site is. Editors sign in with a token, or with a [sign-in service](/docs/sign-in-service) or [token broker](/docs/token-broker) of your own. Where your build runs on GitHub Actions or GitLab CI/CD, the admin panel shows whether the site is rebuilding after a publish, and what went wrong if it failed. On GitHub Actions, it goes by the workflow whose file or name says `deploy`, as `deploy.yml` does, so keep that word in yours.
+The admin panel is part of the build, at `/admin`, so it works wherever the site is. Editors sign in with a token, or with a [sign-in service](/docs/sign-in-service) or [token broker](/docs/token-broker) of your own. Where your build runs on GitHub Actions or GitLab CI/CD, the admin panel shows whether the site is rebuilding after a publish, and what went wrong if it failed. On GitHub Actions, the site counts as live once the workflow whose file or name says `deploy`, as `deploy.yml` does, has run, so keep that word in yours.
 
 To give the admin panel an [address of its own](/docs/custom-domains#an-admin-address) on a host of your choosing, run `npx goodfellow admin add admin.example.org`, connect that address to the same files at the host, and have the host send `Content-Security-Policy: sandbox` with every page there but the admin panel, as `_headers` lists. Once the site has rebuilt, `npx goodfellow admin check` checks it and starts the admin panel only there.
 

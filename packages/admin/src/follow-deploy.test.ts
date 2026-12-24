@@ -1,6 +1,6 @@
 import type { DeployStatus } from "@goodfellow-cms/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEPLOY_CHECK_INTERVAL, DEPLOY_CHECK_LIMIT, followDeploy } from "./follow-deploy.js";
+import { DEPLOY_ANSWER_LIMIT, DEPLOY_CHECK_INTERVAL, DEPLOY_CHECK_LIMIT, followDeploy } from "./follow-deploy.js";
 
 describe("followDeploy", () => {
   beforeEach(() => {
@@ -38,6 +38,21 @@ describe("followDeploy", () => {
     await vi.advanceTimersByTimeAsync(DEPLOY_CHECK_LIMIT);
     expect(backend.deployStatus).toHaveBeenCalledTimes(asked);
     expect(settled).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again where a check never answers, and still stops after the limit", async () => {
+    const never = () => new Promise<DeployStatus>(() => {});
+    const once = { deployStatus: vi.fn(never) };
+    once.deployStatus.mockImplementationOnce(never).mockResolvedValueOnce({ state: "live" });
+    const settled = vi.fn();
+    followDeploy(once, "abc", settled);
+    await vi.advanceTimersByTimeAsync(DEPLOY_ANSWER_LIMIT + 2 * DEPLOY_CHECK_INTERVAL);
+    expect(settled.mock.calls).toEqual([[{ state: "live" }]]);
+
+    settled.mockClear();
+    followDeploy({ deployStatus: never }, "abc", settled);
+    await vi.advanceTimersByTimeAsync(DEPLOY_CHECK_LIMIT + DEPLOY_ANSWER_LIMIT);
+    expect(settled.mock.calls).toEqual([[{ state: "unknown" }]]);
   });
 
   it("says nothing once it's stopped, even with an answer on its way, and takes a failed check as unknown", async () => {
