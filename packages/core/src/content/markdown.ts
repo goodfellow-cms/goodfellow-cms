@@ -575,8 +575,9 @@ const HTML_PASSES = 8;
 /** What starts a template tag in Jekyll, Eleventy, or Hugo, or an escaped character, whose backslash may be for a brace. */
 const TEMPLATE_START = /\{(?=[{%])|\\[\s\S]/g;
 
-/** An address in Markdown: a bare one, or a link's, a picture's, or a definition's. */
-const ADDRESS = /(?:https?:\/\/|www\.|\]\([ \t]*<?|\]:[ \t]*<?)[^\s<>]*/gi;
+/** An address in Markdown: a link's or a picture's, up to its `)`, a definition's, or a bare one. */
+const ADDRESS =
+  /\]\([ \t]*(?:<[^<>\n]*|[^\s<>()]*(?:\([^\s<>()]*\)[^\s<>()]*)*)|\]:[ \t]*(?:<[^<>\n]*|[^\s<>]*)|(?:https?:\/\/|www\.)[^\s<>]*/gi;
 
 /**
  * Markdown with the first brace of `{{` and `{%` written as `&#123;`, which shows the same: Jekyll and Eleventy run them

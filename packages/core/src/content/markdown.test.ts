@@ -206,6 +206,14 @@ describe("markdownWithTemplatesAsText", () => {
     expect(markdownWithTemplatesAsText(text)).toBe(written);
   });
 
+  it("reads what's after a link as text", () => {
+    expect(markdownWithTemplatesAsText("[a](/x/){{b}} [c](/d(e){{f}}){{g}} [h](</i j{{k}}>){{l}}")).toBe(
+      "[a](/x/)&#123;{b}} [c](/d(e)%7B{f}})&#123;{g}} [h](</i j%7B{k}}>)&#123;{l}}",
+    );
+    const text = "[a](/x/)[{{b}}]\n\n[{{b}}]: /c";
+    expect(markdownWithTemplatesAsText(text)).toBe("[a](/x/)[&#123;{b}}]\n\n[&#123;{b}}]: /c");
+  });
+
   it("leaves other braces and escapes alone", () => {
     const kept = "{ a: 1 } {b} \\{c} \\{\\{ d }} \\\\ `{e}` }} %}";
     expect(markdownWithTemplatesAsText(kept)).toBe(kept);
@@ -213,15 +221,18 @@ describe("markdownWithTemplatesAsText", () => {
 });
 
 describe("markdownWithHtmlAsText", () => {
-  /** The shortest of three times to write `text`: a busy computer's pauses only make one longer. */
-  const fastest = (text: string) => {
-    const times = [1, 2, 3].map(() => {
-      const start = performance.now();
-      markdownWithHtmlAsText(text);
-      return performance.now() - start;
-    });
-    return Math.min(...times);
+  /**
+   * The processor time to write `text`, in milliseconds. Time on the clock also has what other programs took meanwhile,
+   * on a busy computer: nothing for a short text, and several times its own for a long one.
+   */
+  const timeToWrite = (text: string) => {
+    const start = process.cpuUsage();
+    markdownWithHtmlAsText(text);
+    const { user, system } = process.cpuUsage(start);
+    return (user + system) / 1000;
   };
+  /** The least of five, for a short text, which the engine's own work, such as compiling, can take as long as. */
+  const leastTimeToWrite = (text: string) => Math.min(...Array.from({ length: 5 }, () => timeToWrite(text)));
 
   it("makes no links of addresses in a block of HTML, which the site shows as text", () => {
     const written = markdownWithHtmlAsText("<div>\nhttps://example.com and www.example.org\nme@example.com\n</div>\n");
@@ -496,17 +507,15 @@ describe("markdownWithHtmlAsText", () => {
       "- ```\n  <b>\n\n  ```\n",
       "[r]: 'a\n",
     ]) {
-      const time = (count: number) => fastest(piece.repeat(count));
-      time(200);
-      expect(time(8_000), piece).toBeLessThan(Math.max(time(1_000), 5) * 32);
+      const small = leastTimeToWrite(piece.repeat(1_000));
+      expect(timeToWrite(piece.repeat(8_000)), piece).toBeLessThan(Math.max(small, 5) * 32);
     }
   });
 
   it("reads a long table in time that grows with it, not with its square", () => {
     const rows = (count: number) => `| a | b |\n| - | - |\n${"| `x\\|` | <b>y</b> |\n".repeat(count)}`;
-    fastest(rows(200));
-    const small = fastest(rows(1_000));
-    const large = fastest(rows(16_000));
+    const small = leastTimeToWrite(rows(1_000));
+    const large = timeToWrite(rows(16_000));
     expect(large).toBeLessThan(Math.max(small, 5) * 64);
   });
 });
