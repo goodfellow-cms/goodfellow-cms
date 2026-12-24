@@ -575,9 +575,20 @@ const HTML_PASSES = 8;
 /** What starts a template tag in Jekyll, Eleventy, or Hugo, or an escaped character, whose backslash may be for a brace. */
 const TEMPLATE_START = /\{(?=[{%])|\\[\s\S]/g;
 
-/** An address in Markdown: a link's or a picture's, up to its `)`, a definition's, or a bare one. */
-const ADDRESS =
-  /\]\([ \t]*(?:<[^<>\n]*|[^\s<>()]*(?:\([^\s<>()]*\)[^\s<>()]*)*)|\]:[ \t]*(?:<[^<>\n]*|[^\s<>]*)|(?:https?:\/\/|www\.)[^\s<>]*/gi;
+/**
+ * An address in Markdown: a link's or a picture's, up to its `)`, a definition's, or a bare one, up to the end of the
+ * link's text it's in, if any.
+ */
+const ADDRESS = new RegExp(
+  [
+    /\]\(\s*(?:<(?:\\.|[^\\<>\n])*|(?:\\\S|[^\\\s<>()])*(?:\((?:\\\S|[^\\\s<>()])*\)(?:\\\S|[^\\\s<>()])*)*)/,
+    /\]:[ \t]*(?:\n[ \t]*)?(?:<(?:\\.|[^\\<>\n])*|[^\s<>]*)/,
+    /(?:https?:\/\/|www\.)(?:(?!\][([:])[^\s<>])*/,
+  ]
+    .map((part) => part.source)
+    .join("|"),
+  "gi",
+);
 
 /**
  * Markdown with the first brace of `{{` and `{%` written as `&#123;`, which shows the same: Jekyll and Eleventy run them
@@ -586,14 +597,16 @@ const ADDRESS =
  * address it's `%7B`, which leads to the same place.
  */
 export function markdownWithTemplatesAsText(markdown: string): string {
-  const text = markdown.replace(ADDRESS, (address) =>
-    // A backslash is part of a bare address, where in a link's it escapes the brace.
-    address.replace(address.startsWith("]") ? /\\?\{(?=[{%])/g : /\{(?=[{%])/g, "%7B"),
+  const write = (text: string, brace: string) =>
+    text.replace(TEMPLATE_START, (found, at: number) =>
+      // A brace's own backslash goes, as it would escape what's written instead.
+      found === "{" || (found === "\\{" && /[{%]/.test(text[at + 2] ?? "")) ? brace : found,
+    );
+  const addressed = markdown.replace(ADDRESS, (address) =>
+    // A backslash is part of a bare address, where in a link's it escapes what's after it.
+    address.startsWith("]") ? write(address, "%7B") : address.replace(/\{(?=[{%])/g, "%7B"),
   );
-  return text.replace(TEMPLATE_START, (found, at: number) =>
-    // A brace's own backslash goes, as it would escape the entity instead.
-    found === "{" || (found === "\\{" && /[{%]/.test(text[at + 2] ?? "")) ? "&#123;" : found,
-  );
+  return write(addressed, "&#123;");
 }
 
 /**

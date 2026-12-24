@@ -214,6 +214,15 @@ describe("markdownWithTemplatesAsText", () => {
     }
   });
 
+  it("tells a link's own address from an address in its text", () => {
+    const t = markdownWithTemplatesAsText;
+    expect(t("[a](/\\\\{{x}}) [b](/\\)\\{{x}})")).toBe("[a](/\\\\%7B{x}}) [b](/\\)%7B{x}})");
+    expect(t("[https://a.com](https://b.com/\\{{x}})")).toBe("[https://a.com](https://b.com/%7B{x}})");
+    expect(t("[https://a.com][{{b}}]\n\n[{{b}}]: /c")).toBe("[https://a.com][&#123;{b}}]\n\n[&#123;{b}}]: /c");
+    expect(t("[https://a.com]\n\n[https://a.com]: /\\{{x}}")).toBe("[https://a.com]\n\n[https://a.com]: /%7B{x}}");
+    expect(t("[a](\n/\\{{x}}) [r]\n\n[r]:\n/\\{{y}}")).toBe("[a](\n/%7B{x}}) [r]\n\n[r]:\n/%7B{y}}");
+  });
+
   it("reads what's after a link as text", () => {
     expect(markdownWithTemplatesAsText("[a](/x/){{b}} [c](/d(e){{f}}){{g}} [h](</i j{{k}}>){{l}}")).toBe(
       "[a](/x/)&#123;{b}} [c](/d(e)%7B{f}})&#123;{g}} [h](</i j%7B{k}}>)&#123;{l}}",
