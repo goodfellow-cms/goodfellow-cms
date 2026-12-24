@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zipSync } from "fflate";
@@ -28,6 +29,25 @@ type Workflow = { permissions?: Record<string, string>; jobs: Record<string, Job
 
 async function workflow(name: string): Promise<Workflow> {
   return parse(await readFile(join(ROOT, ".github/workflows", name), "utf8")) as Workflow;
+}
+
+/**
+ * `unzip -q <file> -d <folder>`, which GitHub's runners have and Playwright's image, where CI runs these tests,
+ * doesn't.
+ */
+async function addUnzip(bin: string): Promise<void> {
+  const script = `#!/usr/bin/env node
+const { mkdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { dirname, join } = require("node:path");
+const { unzipSync } = require(${JSON.stringify(createRequire(import.meta.url).resolve("fflate"))});
+const [quiet, file, into, folder] = process.argv.slice(2);
+if (quiet !== "-q" || into !== "-d" || !folder) throw new Error("unzip: " + process.argv.slice(2).join(" "));
+for (const [path, bytes] of Object.entries(unzipSync(readFileSync(file)))) {
+  mkdirSync(dirname(join(folder, path)), { recursive: true });
+  writeFileSync(join(folder, path), bytes);
+}
+`;
+  await writeFile(join(bin, "unzip"), script, { mode: 0o755 });
 }
 
 /**
@@ -168,6 +188,7 @@ describe("the docs workflow", () => {
         '#!/usr/bin/env bash\n[ "$1" = api ] || exit 1\ncat "$ARTIFACTS/$(basename "$(dirname "$2")").zip"\n',
         { mode: 0o755 },
       );
+      await addUnzip(join(folder, "bin"));
       const zip = (text: string) => Buffer.from(zipSync({ "goodfellow.mcpb": Buffer.from(text) }));
       const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
       const [built, other] = [zip("the extension"), zip("another")];
@@ -223,6 +244,7 @@ jq -r "$4" "$ANSWERS/$file"
 `,
         { mode: 0o755 },
       );
+      await addUnzip(bin);
       await writeFile(join(bin, "npm"), "#!/usr/bin/env bash\necho 1.0.0\n", { mode: 0o755 });
       // The version at the commit, and every commit on master.
       await writeFile(
