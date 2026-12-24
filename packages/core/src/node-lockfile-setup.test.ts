@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
+  GITHUB_BUILD_CONCURRENCY,
+  GITHUB_DEPLOY_CONCURRENCY,
+  GITHUB_NEWEST_REF,
   GITHUB_PAGES_DEPLOY_STEP,
   githubBuildCacheStep,
   githubUpdateJobs,
@@ -241,7 +244,6 @@ describe("the starters' workflows", () => {
       // Both builds keep what later builds use again, from npm ci on, and only where they run.
       const next = cli === "goodfellow-next";
       expect(deploy).toContain(githubBuildCacheStep({ next, when: "steps.lockfile.outputs.stale != 'true'" }));
-      expect(deploy).toContain(githubBuildCacheStep({ next }));
       type Step = { id?: string; if?: string; uses?: string; run?: string; with?: Record<string, string> };
       const jobs = parse(deploy).jobs as Record<
         string,
@@ -261,16 +263,41 @@ describe("the starters' workflows", () => {
       // published, and published on top of it.
       const checkedOut = (job: string) =>
         jobs[job]?.steps.find((step) => step.uses?.startsWith("actions/checkout@"))?.with?.ref;
-      expect(jobs.build?.outputs?.ref).toBe(checkedOut("build"));
+      expect(jobs.build?.outputs?.ref).toBe(`\${{ steps.lockfile.outputs.ref }}`);
+      expect(build[at]?.run).toContain('echo "ref=$(git rev-parse HEAD)"');
+      // Every build takes the branch's newest commit, so whichever builds last never deploys older content, and only
+      // a publish's stops another. The others queue, and no deploy is stopped.
+      expect(checkedOut("build")).toBe(GITHUB_NEWEST_REF);
+      expect(checkedOut(BUILD_LOCKFILE_JOB)).toBe(GITHUB_NEWEST_REF);
+      expect(deploy).toContain(GITHUB_BUILD_CONCURRENCY);
+      expect(deploy).toContain(GITHUB_DEPLOY_CONCURRENCY);
+      // Publishes wait for no other run, and the runs that can publish an update take turns.
+      expect(parse(deploy).concurrency).toEqual({
+        group: `\${{ github.event_name == 'push' && format('publish-{0}', github.run_id) || 'pages-other' }}`,
+        "cancel-in-progress": false,
+      });
+      const turns = Object.entries(parse(deploy).jobs as Record<string, { concurrency?: Record<string, unknown> }>);
+      expect(
+        Object.fromEntries(turns.flatMap(([job, { concurrency }]) => (concurrency ? [[job, concurrency]] : []))),
+      ).toEqual({
+        build: {
+          group: "pages-build",
+          "cancel-in-progress": `\${{ github.event_name == 'push' && github.run_attempt == 1 }}`,
+          queue: `\${{ github.event_name == 'push' && github.run_attempt == 1 && 'single' || 'max' }}`,
+        },
+        [BUILD_LOCKFILE_JOB]: { group: "pages-build", "cancel-in-progress": false, queue: "max" },
+        deploy: { group: "pages", "cancel-in-progress": false, queue: "max" },
+      });
       expect(checkedOut(LOCKFILE_JOB)).toBe(`\${{ needs.build.outputs.ref }}`);
       expect(jobs[LOCKFILE_JOB]?.outputs?.ref).toBe(`\${{ needs.build.outputs.ref }}`);
       expect(checkedOut(PUBLISH_LOCKFILE_JOB)).toBe(`\${{ needs.${LOCKFILE_JOB}.outputs.ref }}`);
-      // build-lockfile is the same build, with the lockfile publish-lockfile published.
-      const again = jobs[BUILD_LOCKFILE_JOB]?.steps ?? [];
-      const unchecked = (steps: Step[]) =>
-        steps.map(({ if: _, ...step }) => ({ ...step, with: { ...step.with, ref: undefined } }));
-      expect(unchecked(again)).toEqual(unchecked(build.filter((step) => step.id !== "lockfile")));
-      expect(again[0]?.with?.ref).toBe(`\${{ needs.publish-lockfile.outputs.sha }}`);
+      // build-lockfile is the same build, with the lockfile publish-lockfile published, checked again since a newer
+      // publish may have changed package.json: then nothing is deployed, and that publish's own run builds the site.
+      expect(jobs[BUILD_LOCKFILE_JOB]?.steps).toEqual(build);
+      expect(jobs[BUILD_LOCKFILE_JOB]?.outputs?.stale).toBe(jobs.build?.outputs?.stale);
+      expect(jobs.deploy?.if).toBe(
+        `\${{ !cancelled() && ((needs.build.result == 'success' && needs.build.outputs.stale != 'true') || (needs.build-lockfile.result == 'success' && needs.build-lockfile.outputs.stale != 'true')) }}`,
+      );
       expect(jobs.deploy?.needs).toEqual(["build", BUILD_LOCKFILE_JOB]);
       expect(deploy).toContain(
         githubUpdateJobs({ update: `npx ${cli} update`, nightly: `npx ${cli} nightly`, lockfile: true }),

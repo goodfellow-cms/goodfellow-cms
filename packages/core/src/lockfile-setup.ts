@@ -81,9 +81,11 @@ export const BUILD_LOCKFILE_JOB = "build-lockfile";
  * Where it doesn't, the build's other steps don't run and it says `stale`, for
  * `githubLockfileJobs({ afterBuild: true })` to write the lockfile and
  * `build-lockfile` to build the site with it, so the publishes that don't
- * change the site's packages wait for no job of their own first. The build
- * job also gives the commit it checked out as `ref`, which those jobs check
- * out too.
+ * change the site's packages wait for no job of their own first. It also says
+ * the commit the build checked out, the branch's newest, as `ref`, which those
+ * jobs check out too. `build-lockfile` checks again, since a publish made
+ * while it waited may have changed `package.json`, whose own run then writes
+ * the lockfile and builds the site.
  */
 export const BUILD_LOCKFILE_STEP = `      - id: lockfile
         # Before any of the site's code: whether package-lock.json has every package package.json names.
@@ -91,7 +93,9 @@ export const BUILD_LOCKFILE_STEP = `      - id: lockfile
         # site with it.
         env:
           CHECK: '${LOCKFILE_CHECK}'
-        run: node -e "$CHECK" || echo "stale=true" >> "$GITHUB_OUTPUT"`;
+        run: |
+          echo "ref=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          node -e "$CHECK" || echo "stale=true" >> "$GITHUB_OUTPUT"`;
 
 /**
  * The GitHub jobs: `lockfile` writes it, with a token that can only read,
