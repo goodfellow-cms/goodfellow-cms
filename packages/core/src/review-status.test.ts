@@ -179,6 +179,12 @@ describe("the Review status workflow's jobs", () => {
     expect(jobs.ask?.steps[0]?.run).toContain('-f pull_request="$NUMBER"');
     expect(jobs.ask?.steps[0]?.run).toMatch(/for try in 1 2 3/);
     expect(jobs.ask?.steps[0]?.["continue-on-error"]).toBe(true);
+    // So does Claude's review, once it ends, whose run no event of the pull request's starts.
+    const claudeReview = readFileSync(
+      join(import.meta.dirname, "../../../.github/workflows/claude-review.yml"),
+      "utf8",
+    );
+    expect(claudeReview).toContain('gh workflow run review-status.yml --ref "$DEFAULT_BRANCH" -f pull_request="$PR"');
     // The run it asks for, and every other, checks the pull requests one at a time.
     expect(jobs.status?.if).toBe(
       "github.event_name != 'pull_request' && (github.event_name != 'check_run' || github.event.check_run.app.slug == 'coderabbitai')",
@@ -261,24 +267,39 @@ describe.skipIf(process.platform === "win32")("the Review status workflow", () =
     expect(checked(open, { MAX_PULL_REQUESTS: "4" })).toHaveLength(4);
     // Named with a limit of one, so the turn a run falls on can't pass this by having had them all.
     for (const number of [1, 5, 9]) {
-      const named = checked(open, { EVENT_PULL_REQUESTS: `${number} `, MAX_PULL_REQUESTS: "1" });
+      const named = checked(open, { EVENT_PULL_REQUEST: String(number), MAX_PULL_REQUESTS: "1" });
       expect(named).toEqual([number]);
       expect(checked(open, { EVENT_SHA: commit(number), MAX_PULL_REQUESTS: "1" })).toEqual([number]);
     }
   });
 
+  it("checks branches here before forks, keeping up to a quarter of the places for forks", () => {
+    const here = (count: number) => Array.from({ length: count }, (_, i) => pull(i + 1, commit(i + 1)));
+    const forks = (count: number) => Array.from({ length: count }, (_, i) => pull(i + 21, commit(i + 21), "someone/r"));
+    // However many forks' are open, every branch here is checked while there's room.
+    const flooded = checked([...here(3), ...forks(12)], { MAX_PULL_REQUESTS: "4" });
+    expect(flooded.slice(0, 3)).toEqual([1, 2, 3]);
+    expect(flooded).toHaveLength(4);
+    // However many branches are here, a fork's is still checked.
+    const busy = checked([...here(9), ...forks(2)], { MAX_PULL_REQUESTS: "4" });
+    expect(busy.filter((number) => number > 20)).toHaveLength(1);
+    expect(busy).toHaveLength(4);
+    // With no forks' open, nothing is kept for them.
+    expect(checked(here(9), { MAX_PULL_REQUESTS: "4" })).toHaveLength(4);
+  });
+
   it("takes from the event only numbers and a whole commit hash", () => {
     const open = pulls(3);
-    expect(checked(open, { EVENT_PULL_REQUESTS: '2" x 2;3', EVENT_SHA: "main", MAX_PULL_REQUESTS: "3" })).toEqual([
+    expect(checked(open, { EVENT_PULL_REQUEST: '2" x 2;3', EVENT_SHA: "main", MAX_PULL_REQUESTS: "3" })).toEqual([
       1, 2, 3,
     ]);
     // One that isn't open is passed over.
-    expect(checked(open, { EVENT_PULL_REQUESTS: "99", MAX_PULL_REQUESTS: "1" })).toHaveLength(1);
+    expect(checked(open, { EVENT_PULL_REQUEST: "99", MAX_PULL_REQUESTS: "1" })).toHaveLength(1);
   });
 
   it("checks every pull request at a head it checks, so their shared status says what the furthest needs", () => {
     const shared = [pull(1, commit(1)), pull(2, commit(1)), pull(3, commit(1))];
-    const result = checked(shared, { EVENT_PULL_REQUESTS: "3", MAX_PULL_REQUESTS: "1" });
+    const result = checked(shared, { EVENT_PULL_REQUEST: "3", MAX_PULL_REQUESTS: "1" });
     // One status for the commit the three share.
     expect(result).toEqual([1]);
   });
