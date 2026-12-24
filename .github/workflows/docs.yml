@@ -608,7 +608,7 @@ jobs:
           # The Cloudflare Pages project, made for Direct Upload, with goodfellowcms.com as its custom domain.
           PROJECT: ${{ vars.DOCS_PAGES_PROJECT || 'goodfellowcms' }}
           # The demo's own, with demo.goodfellowcms.com as its custom domain.
-          DEMO_PROJECT: ${{ vars.DEMO_PAGES_PROJECT || 'goodfellowcms-demo' }}
+          DEMO_PROJECT: ${{ vars.DEMO_PAGES_PROJECT || 'goodfellow-demo' }}
           DEMO: ${{ needs.demo.outputs.demo }}
           LIVE: ${{ needs.check.outputs.live }}
           COMMIT: ${{ needs.check.outputs.commit }}

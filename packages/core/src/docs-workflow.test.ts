@@ -272,7 +272,7 @@ describe("the docs workflow", () => {
     const upload = jobs.deploy?.steps?.find((step) => step.name === "Upload to Cloudflare Pages");
     expect(upload?.env).toMatchObject({
       PROJECT: expect.stringContaining("'goodfellowcms'"),
-      DEMO_PROJECT: expect.stringContaining("'goodfellowcms-demo'"),
+      DEMO_PROJECT: expect.stringContaining("'goodfellow-demo'"),
     });
     const folder = await mkdtemp(join(tmpdir(), "docs-upload-"));
     try {
