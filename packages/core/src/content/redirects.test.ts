@@ -434,6 +434,23 @@ describe("redirectsFollowMoves", () => {
     const other = (to: string) => file([{ from: "/old", to: `${to}#team` }], "Moved to {page}.");
     expect(await follows(site, other("/contact"), [contact])).toBe(false);
     expect(await follows(site, other("/contact"), [about])).toBe(false);
+    // One that leads back to itself, or two that lead to each other, at addresses that have pages too.
+    const old: FileChange = { path: "content/pages/old.json", content: page };
+    expect(await follows(site, other("/old"), [old, about])).toBe(false);
+    const two = {
+      ...site,
+      [REDIRECTS_FILE]: file([
+        { from: "/old", to: "/about" },
+        { from: "/older", to: "/news" },
+      ]),
+    };
+    const older: FileChange = { path: "content/pages/older.json", content: page };
+    const each = [old, older, about, { path: news.path, content: page }];
+    const crossed = file([
+      { from: "/old", to: "/older" },
+      { from: "/older", to: "/old" },
+    ]);
+    expect(await follows(two, crossed, each)).toBe(false);
     // A page file whose name is no page's address, beside a move.
     const moved = await moving(site, [["/about", "/about-us"]]);
     const named = [...moved, { path: "content/pages/Draft Notes.json", content: page }];

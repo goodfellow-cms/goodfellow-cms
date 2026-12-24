@@ -300,6 +300,9 @@ export async function redirectsFollowMoves(
     pairedTo.add(path);
   }
 
+  // A move never leaves redirects that lead back to themselves, which the site wouldn't load with.
+  if (redirectProblems([...now.redirects].map(([from, to]) => ({ from, to }))).includes("loop")) return false;
+
   // One goes only where a page now takes its address.
   return [...was.redirects.keys()].every((from) => now.redirects.has(from) || written.has(from));
 }

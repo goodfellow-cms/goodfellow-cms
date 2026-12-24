@@ -735,7 +735,9 @@ export class GitHubBackend implements GitBackend {
       // Cloudflare and Netlify report a build a little after the commit, so one reported on the commit before is coming.
       const parent = await this.parentOf(revision);
       if (parent && (await this.hostBuild(parent))) return { state: "building" };
-      // The site's own workflow has uploaded it, to a host that reports nothing here.
+      // The site's own workflow has uploaded it, to a host that reports nothing here. One that worked but skipped its
+      // upload counts too: its jobs can have any names, and some of the starters' are skipped in every run, so they
+      // can't say, and a nightly check skips it only where the live site is the newest already.
       return deployed ? { state: "live", detailsUrl: deployed.html_url } : { state: "unknown" };
     } catch (error) {
       // Tokens without the Deployments permission can still publish; they just can't see deploys.
