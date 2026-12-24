@@ -17,7 +17,7 @@ import { type Collection, type Entry, entryTitle } from "./content/collections.j
 import { dateField } from "./content/entry-details.js";
 import { mainLanguage, pathLanguage } from "./content/languages.js";
 import type { Page, SiteContent } from "./content/load.js";
-import { isSafeUrl, markdownWithHtmlAsText } from "./content/markdown.js";
+import { isSafeUrl, markdownWithHtmlAsText, markdownWithTemplatesAsText } from "./content/markdown.js";
 import { mediaKind } from "./content/media-files.js";
 import { withStoredMedia } from "./content/media-storage.js";
 import { linkTarget, pageAddressPath, pageLink } from "./content/page-address.js";
@@ -387,7 +387,7 @@ export function markdownExport(loaded: SiteContent, options: MarkdownExportOptio
     const body = doc.body();
     return {
       path: doc.file,
-      content: frontMatter(doc.front, rewriteMarkdown(body, link, link)),
+      content: frontMatter(doc.front, markdownWithTemplatesAsText(rewriteMarkdown(body, link, link))),
     };
   });
   files.sort((a, b) => a.path.localeCompare(b.path));

@@ -572,6 +572,65 @@ const TABLE_DELIMITER = /^[ \t>]*[|:-][|:\- \t]*$/;
 /** How many times Markdown is read again, at most, for HTML that only became HTML once other HTML was text. */
 const HTML_PASSES = 8;
 
+/** What starts a template tag in Jekyll, Eleventy, or Hugo, or an escaped character, whose backslash may be for a brace. */
+const TEMPLATE_START = /\{(?=[{%])|\\[\s\S]/g;
+
+/**
+ * An address in Markdown: a link's or a picture's, a definition's, or a bare one, up to the end of the link's text it's
+ * in, if any. A link's without angle brackets is only its start, as `addressEnd` finds where it ends.
+ */
+const ADDRESS = new RegExp(
+  [
+    /\]\(\s*(?:<(?:\\.|[^\\<>\n])*)?/,
+    /\]:[ \t]*(?:\n[ \t]*)?(?:<(?:\\.|[^\\<>\n])*|[^\s<>]*)/,
+    /(?:https?:\/\/|www\.)(?:(?!\][([:])[^\s<>])*/,
+  ]
+    .map((part) => part.source)
+    .join("|"),
+  "gi",
+);
+
+/** Where a link's address that starts at `at` ends: at a space, an angle bracket, or a `)` with no `(` of its own. */
+function addressEnd(markdown: string, at: number): number {
+  let open = 0;
+  let end = at;
+  for (; end < markdown.length && !/[\s<>]/.test(markdown.charAt(end)); end++) {
+    const char = markdown.charAt(end);
+    if (char === "\\" && /\S/.test(markdown.charAt(end + 1))) end++;
+    else if (char === "(") open++;
+    else if (char === ")" && open-- === 0) break;
+  }
+  return end;
+}
+
+/**
+ * Markdown with the first brace of `{{` and `{%` written as `&#123;`, which shows the same: Jekyll and Eleventy run them
+ * as template tags, and Hugo runs `{{<` and `{{%`, before reading the Markdown, so what they make of an item's text
+ * could be anything, or stop the site's build. That's so in code too, where the entity shows as it's written. In an
+ * address it's `%7B`, which leads to the same place.
+ */
+export function markdownWithTemplatesAsText(markdown: string): string {
+  const write = (text: string, brace: string) =>
+    text.replace(TEMPLATE_START, (found, at: number) =>
+      // A brace's own backslash goes, as it would escape what's written instead.
+      found === "{" || (found === "\\{" && /[{%]/.test(text[at + 2] ?? "")) ? brace : found,
+    );
+  const addresses = new RegExp(ADDRESS);
+  let addressed = "";
+  let done = 0;
+  for (let found = addresses.exec(markdown); found; found = addresses.exec(markdown)) {
+    const start = found[0];
+    if (start.startsWith("](") && !start.includes("<")) addresses.lastIndex = addressEnd(markdown, addresses.lastIndex);
+    const address = markdown.slice(found.index, addresses.lastIndex);
+    addressed += markdown.slice(done, found.index);
+    // A backslash is part of a bare address, where in a link's it escapes what's after it.
+    addressed += address.startsWith("]") ? write(address, "%7B") : address.replace(/\{(?=[{%])/g, "%7B");
+    done = addresses.lastIndex;
+  }
+  addressed += markdown.slice(done);
+  return write(addressed, "&#123;");
+}
+
 /**
  * Markdown with the HTML in it written as text: each piece of HTML is escaped (`&` and `<`), and the Markdown in a block
  * of it too, so a program that shows Markdown's HTML as HTML shows it as text, as `markdownToHtml` does.

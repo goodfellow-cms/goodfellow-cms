@@ -8,6 +8,7 @@ import {
   markdownText,
   markdownToHtml,
   markdownWithHtmlAsText,
+  markdownWithTemplatesAsText,
   parseMarkdownEntry,
   serializeMarkdownEntry,
 } from "./markdown.js";
@@ -185,7 +186,74 @@ describe("markdownParts", () => {
   });
 });
 
+describe("markdownWithTemplatesAsText", () => {
+  it("writes what starts a template tag as text", () => {
+    const text = markdownWithTemplatesAsText("a {{ x }} {% if %} {{{y}}} {{< z >}} `{{ b }}`");
+    expect(text).toBe("a &#123;{ x }} &#123;% if %} &#123;&#123;{y}}} &#123;{< z >}} `&#123;{ b }}`");
+    expect(markdownWithTemplatesAsText(text)).toBe(text);
+    // The tools don't read a backslash as Markdown does, so an escaped brace starts a tag too.
+    expect(markdownWithTemplatesAsText("\\{{ x }} \\\\{{ y }}")).toBe("&#123;{ x }} \\\\&#123;{ y }}");
+  });
+
+  it("shows text as it was", () => {
+    for (const text of ["a {{ x }} {% if %}", "\\{{ x }}", "\\\\{{ x }}", "\\{\\{ x }}", "{ a: 1 } %}"])
+      expect(markdownToHtml(markdownWithTemplatesAsText(text))).toBe(markdownToHtml(text));
+  });
+
+  it("keeps where addresses lead", () => {
+    const text = '[a](/b{{c}} "{%d%}") https://e.com/{{x}} [r]\n\n[r]: /\\{{y}}';
+    const written = '[a](/b%7B{c}} "&#123;%d%}") https://e.com/%7B{x}} [r]\n\n[r]: /%7B{y}}';
+    expect(markdownWithTemplatesAsText(text)).toBe(written);
+  });
+
+  it("keeps a bare address's backslash, which is part of it", () => {
+    const href = (text: string) => /href="([^"]*)"/.exec(markdownToHtml(text))?.[1]?.replace(/%7B|\{/g, "{");
+    for (const text of ["https://e.com/\\{{x}}", "<https://e.com/\\{{x}}>", "[a](https://e.com/\\{{x}})"]) {
+      expect(href(text)).toBeDefined();
+      expect(href(markdownWithTemplatesAsText(text))).toBe(href(text));
+    }
+  });
+
+  it("tells a link's own address from an address in its text", () => {
+    const t = markdownWithTemplatesAsText;
+    expect(t("[a](/\\\\{{x}}) [b](/\\)\\{{x}})")).toBe("[a](/\\\\%7B{x}}) [b](/\\)%7B{x}})");
+    expect(t("[https://a.com](https://b.com/\\{{x}})")).toBe("[https://a.com](https://b.com/%7B{x}})");
+    expect(t("[https://a.com][{{b}}]\n\n[{{b}}]: /c")).toBe("[https://a.com][&#123;{b}}]\n\n[&#123;{b}}]: /c");
+    expect(t("[https://a.com]\n\n[https://a.com]: /\\{{x}}")).toBe("[https://a.com]\n\n[https://a.com]: /%7B{x}}");
+    expect(t("[a](\n/\\{{x}}) [r]\n\n[r]:\n/\\{{y}}")).toBe("[a](\n/%7B{x}}) [r]\n\n[r]:\n/%7B{y}}");
+  });
+
+  it("reads what's after a link as text", () => {
+    expect(markdownWithTemplatesAsText("[a](/x/){{b}} [c](/d(e){{f}}){{g}} [h](</i j{{k}}>){{l}}")).toBe(
+      "[a](/x/)&#123;{b}} [c](/d(e)%7B{f}})&#123;{g}} [h](</i j%7B{k}}>)&#123;{l}}",
+    );
+    expect(markdownWithTemplatesAsText("[a](/x(a(b){{x}})){{y}} ![c](/((d))\\){{x}}){{y}}")).toBe(
+      "[a](/x(a(b)%7B{x}}))&#123;{y}} ![c](/((d))\\)%7B{x}})&#123;{y}}",
+    );
+    const text = "[a](/x/)[{{b}}]\n\n[{{b}}]: /c";
+    expect(markdownWithTemplatesAsText(text)).toBe("[a](/x/)[&#123;{b}}]\n\n[&#123;{b}}]: /c");
+  });
+
+  it("leaves other braces and escapes alone", () => {
+    const kept = "{ a: 1 } {b} \\{c} \\{\\{ d }} \\\\ `{e}` }} %}";
+    expect(markdownWithTemplatesAsText(kept)).toBe(kept);
+  });
+});
+
 describe("markdownWithHtmlAsText", () => {
+  /**
+   * The processor time to write `text`, in milliseconds. Time on the clock also has what other programs took meanwhile,
+   * on a busy computer: nothing for a short text, and several times its own for a long one.
+   */
+  const timeToWrite = (text: string) => {
+    const start = process.cpuUsage();
+    markdownWithHtmlAsText(text);
+    const { user, system } = process.cpuUsage(start);
+    return (user + system) / 1000;
+  };
+  /** The least of five, for a short text, which the engine's own work, such as compiling, can take as long as. */
+  const leastTimeToWrite = (text: string) => Math.min(...Array.from({ length: 5 }, () => timeToWrite(text)));
+
   it("makes no links of addresses in a block of HTML, which the site shows as text", () => {
     const written = markdownWithHtmlAsText("<div>\nhttps://example.com and www.example.org\nme@example.com\n</div>\n");
     expect(markdownToHtml(written)).not.toContain("<a");
@@ -459,27 +527,15 @@ describe("markdownWithHtmlAsText", () => {
       "- ```\n  <b>\n\n  ```\n",
       "[r]: 'a\n",
     ]) {
-      const time = (count: number) => {
-        const text = piece.repeat(count);
-        const start = performance.now();
-        markdownWithHtmlAsText(text);
-        return performance.now() - start;
-      };
-      time(200);
-      expect(time(8_000), piece).toBeLessThan(Math.max(time(1_000), 5) * 32);
+      const small = leastTimeToWrite(piece.repeat(1_000));
+      expect(timeToWrite(piece.repeat(8_000)), piece).toBeLessThan(Math.max(small, 5) * 32);
     }
   });
 
   it("reads a long table in time that grows with it, not with its square", () => {
     const rows = (count: number) => `| a | b |\n| - | - |\n${"| `x\\|` | <b>y</b> |\n".repeat(count)}`;
-    const time = (text: string) => {
-      const start = performance.now();
-      markdownWithHtmlAsText(text);
-      return performance.now() - start;
-    };
-    time(rows(200));
-    const small = time(rows(1_000));
-    const large = time(rows(16_000));
+    const small = leastTimeToWrite(rows(1_000));
+    const large = timeToWrite(rows(16_000));
     expect(large).toBeLessThan(Math.max(small, 5) * 64);
   });
 });
