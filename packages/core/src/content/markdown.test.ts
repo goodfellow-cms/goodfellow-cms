@@ -213,6 +213,16 @@ describe("markdownWithTemplatesAsText", () => {
 });
 
 describe("markdownWithHtmlAsText", () => {
+  /** The shortest of three times to write `text`: a busy computer's pauses only make one longer. */
+  const fastest = (text: string) => {
+    const times = [1, 2, 3].map(() => {
+      const start = performance.now();
+      markdownWithHtmlAsText(text);
+      return performance.now() - start;
+    });
+    return Math.min(...times);
+  };
+
   it("makes no links of addresses in a block of HTML, which the site shows as text", () => {
     const written = markdownWithHtmlAsText("<div>\nhttps://example.com and www.example.org\nme@example.com\n</div>\n");
     expect(markdownToHtml(written)).not.toContain("<a");
@@ -486,12 +496,7 @@ describe("markdownWithHtmlAsText", () => {
       "- ```\n  <b>\n\n  ```\n",
       "[r]: 'a\n",
     ]) {
-      const time = (count: number) => {
-        const text = piece.repeat(count);
-        const start = performance.now();
-        markdownWithHtmlAsText(text);
-        return performance.now() - start;
-      };
+      const time = (count: number) => fastest(piece.repeat(count));
       time(200);
       expect(time(8_000), piece).toBeLessThan(Math.max(time(1_000), 5) * 32);
     }
@@ -499,14 +504,9 @@ describe("markdownWithHtmlAsText", () => {
 
   it("reads a long table in time that grows with it, not with its square", () => {
     const rows = (count: number) => `| a | b |\n| - | - |\n${"| `x\\|` | <b>y</b> |\n".repeat(count)}`;
-    const time = (text: string) => {
-      const start = performance.now();
-      markdownWithHtmlAsText(text);
-      return performance.now() - start;
-    };
-    time(rows(200));
-    const small = time(rows(1_000));
-    const large = time(rows(16_000));
+    fastest(rows(200));
+    const small = fastest(rows(1_000));
+    const large = fastest(rows(16_000));
     expect(large).toBeLessThan(Math.max(small, 5) * 64);
   });
 });
