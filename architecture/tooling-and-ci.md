@@ -168,8 +168,11 @@ CodeRabbit, and Claude's review workflow. See [AGENTS.md](../AGENTS.md) for the 
   pending until the first review, and passing drafts, Dependabot's and other bots' pull requests until one is reviewed
   (Claude Code's action doesn't run for a bot, so CI's review skips a run a bot started, and `/claude-review` still
   asks, after which its result counts as any other's), forks' and ones labelled `no-claude-review`; it reads each open
-  pull request once, from the list, and stops after ten minutes rather than holding its group. It isn't a required
-  check. Its findings are claims to check, like CodeRabbit's.
+  pull request once, from the list, and stops after ten minutes rather than holding its group. Each run of that workflow
+  picks at most `MAX_PULL_REQUESTS` open pull requests: those its event names (the `ask` job passes its pull request's
+  number on), then the rest in turn, from a starting point that moves every ten minutes. Any other at the same head
+  commit as one it picked is checked too, since they share a status. "Claude reviewed" isn't a required check. Its
+  findings are claims to check, like CodeRabbit's.
 
 ## Review rounds
 

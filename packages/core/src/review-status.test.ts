@@ -9,7 +9,12 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 const workflow = join(import.meta.dirname, "../../../.github/workflows/review-status.yml");
-const script = (parse(readFileSync(workflow, "utf8")).jobs.status.steps as { run?: string }[])[0]?.run ?? "";
+const step = (
+  parse(readFileSync(workflow, "utf8")).jobs.status.steps as { run?: string; env: { [name: string]: string } }[]
+)[0];
+const script = step?.run ?? "";
+/** How many open pull requests the workflow has one run check. */
+const MAX = Number(step?.env.MAX_PULL_REQUESTS);
 
 const HEAD = "a".repeat(40);
 const REVIEW = "https://github.com/o/r/pull/7#pullrequestreview-1";
@@ -57,8 +62,18 @@ beforeAll(() => {
 /** The fixture's file name for an address, as the stand-in reads it. */
 const fixture = (address: string) => `${address.replace(/[/?&=]/g, "_")}.json`;
 
-/** Runs the workflow's script for one open pull request whose CodeRabbit check passed, with CodeRabbit's reviews. */
-function run(reviews: unknown[], threads: unknown[] = []) {
+/** An open pull request, as GitHub lists it. */
+const pull = (number: number, sha: string, repository = "o/r") => ({
+  number,
+  head: { sha, repo: { full_name: repository } },
+  html_url: `https://github.com/o/r/pull/${number}`,
+  labels: [],
+  draft: false,
+  user: { login: "someone", type: "User" },
+});
+
+/** Runs the workflow's script for the open pull requests given, against GitHub's answers by address. */
+function runFor(pulls: ReturnType<typeof pull>[], answers: Record<string, unknown>, env: Record<string, string> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "review-status-"));
   dirs.push(dir);
   const bin = join(dir, "bin");
@@ -67,17 +82,34 @@ function run(reviews: unknown[], threads: unknown[] = []) {
   mkdirSync(fixtures);
   writeFileSync(join(bin, "gh"), FAKE_GH);
   chmodSync(join(bin, "gh"), 0o755);
-  const files: Record<string, unknown> = {
-    "repos/o/r/pulls?state=open&per_page=100": [
-      {
-        number: 7,
-        head: { sha: HEAD, repo: { full_name: "o/r" } },
-        html_url: "https://github.com/o/r/pull/7",
-        labels: [],
-        draft: false,
-        user: { login: "someone", type: "User" },
-      },
-    ],
+  const files = { "repos/o/r/pulls?state=open&per_page=100": pulls, ...answers };
+  for (const [address, body] of Object.entries(files))
+    writeFileSync(join(fixtures, fixture(address)), JSON.stringify(body));
+  const result = spawnSync("bash", ["-eo", "pipefail", "-c", script], {
+    encoding: "utf8",
+    env: {
+      PATH: `${bin}:${process.env.PATH}`,
+      STATE: dir,
+      FIXTURES: fixtures,
+      REPO: "o/r",
+      GH_TOKEN: "x",
+      CLAUDE_REVIEWS: "false",
+      MAX_PULL_REQUESTS: String(MAX),
+      ...env,
+    },
+  });
+  let statuses = "";
+  try {
+    statuses = readFileSync(join(dir, "statuses"), "utf8");
+  } catch {
+    statuses = "";
+  }
+  return { ...result, statuses };
+}
+
+/** Runs the workflow's script for one open pull request whose CodeRabbit check passed, with CodeRabbit's reviews. */
+function run(reviews: unknown[], threads: unknown[] = []) {
+  return runFor([pull(7, HEAD)], {
     [`repos/o/r/commits/${HEAD}/status?per_page=100`]: { statuses: [] },
     [`repos/o/r/commits/${HEAD}/check-runs?check_name=CodeRabbit&filter=latest`]: {
       check_runs: [
@@ -95,27 +127,24 @@ function run(reviews: unknown[], threads: unknown[] = []) {
     graphql: {
       data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false }, nodes: threads } } } },
     },
-  };
-  for (const [address, body] of Object.entries(files))
-    writeFileSync(join(fixtures, fixture(address)), JSON.stringify(body));
-  const result = spawnSync("bash", ["-eo", "pipefail", "-c", script], {
-    encoding: "utf8",
-    env: {
-      PATH: `${bin}:${process.env.PATH}`,
-      STATE: dir,
-      FIXTURES: fixtures,
-      REPO: "o/r",
-      GH_TOKEN: "x",
-      CLAUDE_REVIEWS: "false",
-    },
   });
-  let statuses = "";
-  try {
-    statuses = readFileSync(join(dir, "statuses"), "utf8");
-  } catch {
-    statuses = "";
+}
+
+/** A commit's hash made from a number. */
+const commit = (number: number) => number.toString(16).padStart(40, "0");
+
+/** The numbers of the pull requests a run set a status for, of those given, none of which CodeRabbit has checked. */
+function checked(pulls: ReturnType<typeof pull>[], env: Record<string, string> = {}) {
+  const answers: Record<string, unknown> = {};
+  for (const { head } of pulls) {
+    answers[`repos/o/r/commits/${head.sha}/status?per_page=100`] = { statuses: [] };
+    answers[`repos/o/r/commits/${head.sha}/check-runs?check_name=CodeRabbit&filter=latest`] = { check_runs: [] };
   }
-  return { ...result, statuses };
+  const result = runFor(pulls, answers, env);
+  expect(result.status, result.stderr).toBe(0);
+  return [...result.statuses.matchAll(/repos\/o\/r\/statuses\/([0-9a-f]{40}) /g)]
+    .map(([, sha]) => Number.parseInt(sha ?? "", 16))
+    .sort((a, b) => a - b);
 }
 
 const review = (body: string, commit = HEAD) => ({
@@ -147,6 +176,7 @@ describe("the Review status workflow's jobs", () => {
     expect(jobs.ask?.steps[0]?.run).toContain(
       'gh workflow run review-status.yml --repo "$REPO" --ref "$DEFAULT_BRANCH"',
     );
+    expect(jobs.ask?.steps[0]?.run).toContain('-f pull_request="$NUMBER"');
     expect(jobs.ask?.steps[0]?.run).toMatch(/for try in 1 2 3/);
     expect(jobs.ask?.steps[0]?.["continue-on-error"]).toBe(true);
     // The run it asks for, and every other, checks the pull requests one at a time.
@@ -212,5 +242,44 @@ describe.skipIf(process.platform === "win32")("the Review status workflow", () =
       ],
     );
     expect(result.statuses).toContain("1 of CodeRabbit's comments is open");
+  });
+
+  // Pull requests numbered from 1, each at a commit of its own made from its number.
+  const pulls = (count: number, from = 1) =>
+    Array.from({ length: count }, (_, i) => pull(from + i, commit(from + i), i % 2 ? "someone/r" : "o/r"));
+
+  it("checks every open pull request while there are no more than the limit, and none where none is open", () => {
+    expect(checked(pulls(5))).toEqual([1, 2, 3, 4, 5]);
+    expect(checked([])).toEqual([]);
+  });
+
+  it("checks no more than the limit in one run, always with those its event names", () => {
+    // The workflow's own limit, few enough for a run to check within its ten minutes, at five requests or so each.
+    expect(MAX).toBeGreaterThan(0);
+    expect(MAX).toBeLessThanOrEqual(100);
+    const open = pulls(9);
+    expect(checked(open, { MAX_PULL_REQUESTS: "4" })).toHaveLength(4);
+    // Named with a limit of one, so the turn a run falls on can't pass this by having had them all.
+    for (const number of [1, 5, 9]) {
+      const named = checked(open, { EVENT_PULL_REQUESTS: `${number} `, MAX_PULL_REQUESTS: "1" });
+      expect(named).toEqual([number]);
+      expect(checked(open, { EVENT_SHA: commit(number), MAX_PULL_REQUESTS: "1" })).toEqual([number]);
+    }
+  });
+
+  it("takes from the event only numbers and a whole commit hash", () => {
+    const open = pulls(3);
+    expect(checked(open, { EVENT_PULL_REQUESTS: '2" x 2;3', EVENT_SHA: "main", MAX_PULL_REQUESTS: "3" })).toEqual([
+      1, 2, 3,
+    ]);
+    // One that isn't open is passed over.
+    expect(checked(open, { EVENT_PULL_REQUESTS: "99", MAX_PULL_REQUESTS: "1" })).toHaveLength(1);
+  });
+
+  it("checks every pull request at a head it checks, so their shared status says what the furthest needs", () => {
+    const shared = [pull(1, commit(1)), pull(2, commit(1)), pull(3, commit(1))];
+    const result = checked(shared, { EVENT_PULL_REQUESTS: "3", MAX_PULL_REQUESTS: "1" });
+    // One status for the commit the three share.
+    expect(result).toEqual([1]);
   });
 });
