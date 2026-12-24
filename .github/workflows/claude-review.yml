@@ -713,7 +713,8 @@ jobs:
           gh api --method PATCH "repos/$GH_REPO/issues/comments/$COMMENT" -f body="$body" > /dev/null
 
       # The status follows the comment just written; a run started by this job's token is the one kind GitHub allows.
-      # It names the pull request, which that run then always checks.
+      # It names the pull request, so that run checks it however many are open. Where GitHub drops that run for a newer
+      # one, or refuses it, a later run checks the pull request.
       - name: Refresh the status
         if: always()
         continue-on-error: true

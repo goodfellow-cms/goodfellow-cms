@@ -298,9 +298,20 @@ describe.skipIf(process.platform === "win32")("the Review status workflow", () =
   });
 
   it("checks every pull request at a head it checks, so their shared status says what the furthest needs", () => {
-    const shared = [pull(1, commit(1)), pull(2, commit(1)), pull(3, commit(1))];
-    const result = checked(shared, { EVENT_PULL_REQUEST: "3", MAX_PULL_REQUESTS: "1" });
+    // The one named passes, as a draft; another at its commit still waits for CodeRabbit.
+    const shared = [pull(1, HEAD), { ...pull(2, HEAD), draft: true }, { ...pull(3, HEAD), draft: true }];
+    const result = runFor(
+      shared,
+      {
+        [`repos/o/r/commits/${HEAD}/status?per_page=100`]: { statuses: [] },
+        [`repos/o/r/commits/${HEAD}/check-runs?check_name=CodeRabbit&filter=latest`]: { check_runs: [] },
+      },
+      { EVENT_PULL_REQUEST: "3", MAX_PULL_REQUESTS: "1" },
+    );
+    expect(result.status, result.stderr).toBe(0);
     // One status for the commit the three share.
-    expect(result).toEqual([1]);
+    expect(result.statuses.trim().split("\n")).toHaveLength(1);
+    expect(result.statuses).toContain("state=pending");
+    expect(result.statuses).toContain("#1: Waiting for CodeRabbit");
   });
 });
