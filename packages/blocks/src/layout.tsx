@@ -92,7 +92,7 @@ const focusClasses: Record<Focus, string> = {
  * the theme's for every Section. A picture that isn't a CSS background can't follow them.
  */
 const PLACES_BACKGROUND =
-  /^bg-(((fixed|local|scroll|auto|cover|contain|(no-)?repeat(-\w+)?|center|(top|bottom|left|right)(-\w+)*)!?$)|(size|position|clip|origin|blend)-)/;
+  /^bg-(((fixed|local|scroll|auto|cover|contain|(no-)?repeat(-\w+)?|center|(top|bottom|left|right)(-\w+)*)!?$)|(size|position|clip|origin|blend)-|\[(length|size|percentage|position):)/;
 
 /** Whether any of some classes places a CSS background, after its variants, such as `md:`, or `!`. */
 function placesBackground(classes: string): boolean {

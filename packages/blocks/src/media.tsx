@@ -14,6 +14,7 @@ import {
   SiteLink,
   useParts,
   useSite,
+  withLeadImage,
   withParts,
 } from "@goodfellow-cms/react";
 import type { ComponentConfig, Slot, SlotComponent } from "@puckeditor/core";
@@ -306,40 +307,43 @@ function MediaTextView({
 }
 
 /** A picture or video beside text and other blocks, as WordPress's Media & Text block has. */
-export const MediaText: ComponentConfig<MediaTextProps> = withParts(
-  {
-    label: "Media and text",
-    fields: {
-      media: mediaField("Picture or video", "file"),
-      alt: { type: "text", label: "Description for screen readers" },
-      position: { type: "radio", label: "Picture's side", options: options({ left: "Left", right: "Right" }) },
-      width: {
-        type: "select",
-        label: "Picture's width",
-        options: options({ third: "A third", half: "Half", "two-thirds": "Two thirds" }),
+export const MediaText: ComponentConfig<MediaTextProps> = withLeadImage(
+  withParts(
+    {
+      label: "Media and text",
+      fields: {
+        media: mediaField("Picture or video", "file"),
+        alt: { type: "text", label: "Description for screen readers" },
+        position: { type: "radio", label: "Picture's side", options: options({ left: "Left", right: "Right" }) },
+        width: {
+          type: "select",
+          label: "Picture's width",
+          options: options({ third: "A third", half: "Half", "two-thirds": "Two thirds" }),
+        },
+        align: {
+          type: "radio",
+          label: "Line up the text with the picture's",
+          options: options({ top: "Top", center: "Middle", bottom: "Bottom" }),
+        },
+        rounded: { type: "radio", label: "Rounded corners", options: yesNo },
+        content: { type: "slot" },
+        className: classNameField,
       },
-      align: {
-        type: "radio",
-        label: "Line up the text with the picture's",
-        options: options({ top: "Top", center: "Middle", bottom: "Bottom" }),
+      defaultProps: {
+        media: "",
+        alt: "",
+        position: "left",
+        width: "half",
+        align: "center",
+        rounded: true,
+        content: [],
+        className: "",
       },
-      rounded: { type: "radio", label: "Rounded corners", options: yesNo },
-      content: { type: "slot" },
-      className: classNameField,
+      render: (props) => <MediaTextView {...props} isEditing={props.puck?.isEditing === true} />,
     },
-    defaultProps: {
-      media: "",
-      alt: "",
-      position: "left",
-      width: "half",
-      align: "center",
-      rounded: true,
-      content: [],
-      className: "",
-    },
-    render: (props) => <MediaTextView {...props} isEditing={props.puck?.isEditing === true} />,
-  },
-  MEDIA_TEXT_PARTS,
+    MEDIA_TEXT_PARTS,
+  ),
+  ({ media }) => (typeof media === "string" && mediaKind(media) === "image" ? media : undefined),
 );
 
 type GalleryColumns = "2" | "3" | "4";
