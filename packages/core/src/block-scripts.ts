@@ -1,9 +1,9 @@
 /**
  * What makes the built-in blocks that do something in the browser work: the
- * Code block's copy button, the Dark mode switch, the Search box, the
- * Gallery's lightbox, the Announcement bar's close button, and the Form's
- * questions that need one of several boxes ticked. Each is
- * a small script of its own rather than a React component, so a page that
+ * Code block's copy button, the Dark mode switch, the Search box, a menu's
+ * submenus, the Gallery's lightbox, videos that play on their own, the
+ * Announcement bar's close button, and the Form's questions that need one of
+ * several boxes ticked. Each is a small script of its own rather than a React component, so a page that
  * uses them loads no React. The blocks render plain HTML marked with these
  * attributes, and `goodfellow build` adds a script only to the pages with
  * its attribute (`blockScriptsFor()`); Next.js sites, whose layout can't know
@@ -51,6 +51,16 @@ export const DARK_MODE_READY_ATTRIBUTE = "data-gf-ready";
 export const SEARCH_BOX_ATTRIBUTE = "data-gf-search-box";
 
 /**
+ * On the arrow beside a menu's link that has a submenu, whose list comes right
+ * after it with `SUBMENU_ATTRIBUTE`. `aria-expanded` says whether it's open,
+ * and the list shows by it (the blocks' styles.css).
+ */
+export const SUBMENU_BUTTON_ATTRIBUTE = "data-gf-submenu-button";
+
+/** On a menu's submenu, across the page, which is hidden until it's opened. */
+export const SUBMENU_ATTRIBUTE = "data-gf-submenu";
+
+/**
  * On a Gallery whose pictures open larger: each picture is a link to its file
  * (`LIGHTBOX_ITEM_ATTRIBUTE`), which opens without JavaScript too, and the
  * Gallery draws a `<dialog>` (`LIGHTBOX_DIALOG_ATTRIBUTE`) holding the
@@ -65,6 +75,9 @@ export const LIGHTBOX_ITEM_ATTRIBUTE = "data-gf-lightbox-item";
 
 /** On the Gallery's `<dialog>` that shows a picture larger. */
 export const LIGHTBOX_DIALOG_ATTRIBUTE = "data-gf-lightbox-dialog";
+
+/** On a video that plays on its own, which it doesn't for visitors who ask for less motion. */
+export const AUTOPLAY_ATTRIBUTE = "data-gf-autoplay";
 
 /**
  * On an Announcement bar visitors can close, with what it says as a hash, so
@@ -156,15 +169,40 @@ function show(s,open){part(s,"results").hidden=!(open&&s.querySelector("input").
 function status(s,t){var a=part(s,"status");if(a&&a.textContent!==t)a.textContent=t}
 function count(s,c,id){var t=(s.getAttribute("data-gf-found")||"").replace("{count}",String(c));setTimeout(function(){if(id===s.__gfSearch)status(s,t)},0)}
 function say(s,t){part(s,"list").replaceChildren();var m=part(s,"message");m.textContent=t;m.hidden=false}
-function search(s){var q=s.querySelector("input").value.trim(),n=s.__gfSearch=(s.__gfSearch||0)+1;show(s,true);status(s,"");if(!q)return;
-load(module(s)).then(function(f){return f.debouncedSearch(q)}).then(function(r){return r&&n===s.__gfSearch?Promise.all(r.results.slice(0,8).map(function(x){return x.data()})):null}).then(function(found){if(!found||n!==s.__gfSearch)return;if(!found.length)return count(s,0,n),say(s,(s.getAttribute("data-gf-no-results")||"").replace("{query}",q));
-var u=part(s,"list"),at=base(s).slice(0,-1);part(s,"message").hidden=true;count(s,found.length,n);u.replaceChildren.apply(u,found.map(function(x){var li=d.createElement("li"),a=d.createElement("a"),t=d.createElement("span"),e=d.createElement("span");a.className=u.getAttribute("data-gf-link-class")||"";a.href=at+x.url;t.className=u.getAttribute("data-gf-title-class")||"";t.textContent=x.meta&&x.meta.title||x.url;e.className=u.getAttribute("data-gf-excerpt-class")||"";e.innerHTML=marks(x.excerpt);a.append(t,e);li.append(a);return li}))},function(){if(n===s.__gfSearch){status(s,"");say(s,s.getAttribute("data-gf-unavailable")||"")}})}
+function search(s){var q=s.querySelector("input").value.trim(),n=s.__gfSearch=(s.__gfSearch||0)+1;show(s,true);status(s,"");if(!q)return;var all=0;
+load(module(s)).then(function(f){return f.debouncedSearch(q)}).then(function(r){if(!r||n!==s.__gfSearch)return null;all=r.results.length;return Promise.all(r.results.slice(0,8).map(function(x){return x.data()}))}).then(function(found){if(!found||n!==s.__gfSearch)return;if(!found.length)return count(s,0,n),say(s,(s.getAttribute("data-gf-no-results")||"").replace("{query}",q));
+var u=part(s,"list"),at=base(s).slice(0,-1);part(s,"message").hidden=true;count(s,all,n);u.replaceChildren.apply(u,found.map(function(x){var li=d.createElement("li"),a=d.createElement("a"),t=d.createElement("span"),e=d.createElement("span");a.className=u.getAttribute("data-gf-link-class")||"";a.href=at+x.url;t.className=u.getAttribute("data-gf-title-class")||"";t.textContent=x.meta&&x.meta.title||x.url;e.className=u.getAttribute("data-gf-excerpt-class")||"";e.innerHTML=marks(x.excerpt);a.append(t,e);li.append(a);return li}))},function(){if(n===s.__gfSearch){status(s,"");say(s,s.getAttribute("data-gf-unavailable")||"")}})}
 d.addEventListener("input",function(e){var s=box(e.target);if(s&&e.target.tagName==="INPUT")search(s)});
 d.addEventListener("focusin",function(e){var s=box(e.target);if(s&&e.target.tagName==="INPUT")show(s,true)});
-d.addEventListener("pointerdown",function(e){d.querySelectorAll("["+B+"]").forEach(function(s){if(!s.contains(e.target))show(s,false)})});
+function leave(e){d.querySelectorAll("["+B+"]").forEach(function(s){if(!s.contains(e.target))show(s,false)})}
+d.addEventListener("pointerdown",leave);d.addEventListener("focusin",leave);
 d.addEventListener("keydown",function(e){if(e.key==="Escape")d.querySelectorAll("["+B+"]").forEach(function(s){show(s,false)})});
 d.addEventListener("click",function(e){var a=e.target&&e.target.closest?e.target.closest("["+B+"] a"):null;if(a)show(box(a),false)});
 d.querySelectorAll("["+B+"] input").forEach(function(i){if(i.value)search(box(i))})})();`;
+}
+
+/**
+ * A menu's submenus: the arrow beside a link opens its submenu and closes it
+ * again, for touch screens, which can't point without pressing, and the
+ * keyboard. One closes as another opens, as focus or a press goes elsewhere,
+ * once a link in it is followed, and on Escape, which gives focus back to its
+ * arrow. Escape and the arrow also hide one that's open because the pointer
+ * is over it, or was, as a tap leaves it, until the pointer comes back.
+ * Escape in a dialog is the dialog's. One that would open past the screen's
+ * edge is moved to fit, and again as the screen changes size.
+ */
+export function menuScript(): string {
+  return `(function(){if(window.__gfMenu)return;window.__gfMenu=1;var d=document,B=${q(SUBMENU_BUTTON_ATTRIBUTE)},M=${q(SUBMENU_ATTRIBUTE)},X="data-gf-dismissed";d.documentElement.setAttribute("data-gf-menus","");
+function near(t,a){return t&&t.closest?t.closest("["+a+"]"):null}
+function fit(u){u.style.translate="";var r=u.getBoundingClientRect(),w=d.documentElement.clientWidth,x=Math.min(0,w-8-r.right);x=Math.max(x,8-r.left);if(x&&r.width)u.style.translate=x+"px"}
+function set(b,o){b.setAttribute("aria-expanded",o?"true":"false");var u=b.nextElementSibling;if(u){if(o)fit(u);else u.style.translate=""}}
+function close(keep){d.querySelectorAll("["+B+"][aria-expanded=true]").forEach(function(b){if(!keep||!b.parentNode.contains(keep))set(b,false)})}
+d.addEventListener("click",function(e){var b=near(e.target,B);if(b){var o=b.getAttribute("aria-expanded")!=="true";close(b);set(b,o);if(o)b.parentNode.removeAttribute(X);else b.parentNode.setAttribute(X,"")}else close(near(e.target,M)&&e.target.closest("a")?null:e.target)});
+d.addEventListener("focusin",function(e){close(e.target)});
+d.addEventListener("keydown",function(e){var f=d.activeElement;if(e.key!=="Escape"||e.defaultPrevented||f&&f.closest&&f.closest("dialog"))return;var b=near(f,B),u=near(f,M);if(!b||b.getAttribute("aria-expanded")!=="true")b=u&&u.previousElementSibling;if(b&&b.hasAttribute(B)){set(b,false);b.focus()}else close();d.querySelectorAll("li:hover").forEach(function(l){if(l.querySelector("["+M+"]"))l.setAttribute(X,"")})});
+function crossed(e){var t=e.target,l=t&&t.closest?t.closest("li"):null;while(l&&!l.contains(e.relatedTarget)){l.removeAttribute(X);var u=l.querySelector(":scope>["+M+"]");if(u&&e.type==="pointerover")fit(u);l=l.parentNode.closest("li")}}
+d.addEventListener("pointerover",crossed);d.addEventListener("pointerout",crossed);
+addEventListener("resize",function(){d.querySelectorAll("["+B+"][aria-expanded=true]").forEach(function(b){set(b,true)})})})();`;
 }
 
 /**
@@ -172,21 +210,39 @@ d.querySelectorAll("["+B+"] input").forEach(function(i){if(i.value)search(box(i)
  * `<dialog>`, with its caption, where the arrow keys, the buttons and
  * swiping move between the Gallery's pictures, and Escape, Close, or a click
  * outside the picture closes it, giving the keyboard's focus back to the
- * picture. A click with a key held, to open the picture's file elsewhere,
+ * picture. Swiping leaves up and down, pinching, and a picture zoomed in on
+ * to the browser, and the click a swipe can end in does nothing. A click with a key held, to open the picture's file elsewhere,
  * is left to the browser.
  */
 export function lightboxScript(): string {
-  return `(function(){if(window.__gfLightbox)return;window.__gfLightbox=1;var d=document,G=${q(LIGHTBOX_ATTRIBUTE)},I=${q(LIGHTBOX_ITEM_ATTRIBUTE)},D=${q(LIGHTBOX_DIALOG_ATTRIBUTE)},open=null;
+  return `(function(){if(window.__gfLightbox)return;window.__gfLightbox=1;var d=document,G=${q(LIGHTBOX_ATTRIBUTE)},I=${q(LIGHTBOX_ITEM_ATTRIBUTE)},D=${q(LIGHTBOX_DIALOG_ATTRIBUTE)},open=null,swiped=false;
 function items(g){return Array.prototype.slice.call(g.querySelectorAll("["+I+"]"))}
 function part(dl,n){return dl.querySelector("[data-gf-lightbox-"+n+"]")}
 function show(o,i){var l=items(o.g);if(!l.length)return;o.i=(i+l.length)%l.length;var a=l[o.i],im=a.querySelector("img"),f=a.closest("figure"),c=f&&f.querySelector("figcaption"),pi=part(o.dl,"image"),pc=part(o.dl,"caption");pi.src=a.href;pi.alt=im?im.alt:"";pi.removeAttribute("aria-hidden");var nm=pi.alt||(c?c.textContent:"");if(nm)o.dl.setAttribute("aria-label",nm);if(pc){pc.textContent=c?c.textContent:"";pc.hidden=!c}var p=part(o.dl,"previous"),n=part(o.dl,"next");if(p)p.hidden=l.length<2;if(n)n.hidden=l.length<2}
 function start(a){var g=a.closest("["+G+"]"),dl=g&&g.querySelector("dialog["+D+"]");if(!dl||!dl.showModal)return false;open={g:g,dl:dl,from:a,i:0};show(open,items(g).indexOf(a));if(!dl.open)dl.showModal();return true}
-d.addEventListener("click",function(e){var t=e.target;if(!t||!t.closest)return;var a=t.closest("["+I+"]");if(a&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){if(start(a))e.preventDefault();return}
+d.addEventListener("click",function(e){var t=e.target;if(swiped||!t||!t.closest)return;var a=t.closest("["+I+"]");if(a&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){if(start(a))e.preventDefault();return}
 if(!open)return;if(t.closest("[data-gf-lightbox-close]")||t===open.dl)open.dl.close();else if(t.closest("[data-gf-lightbox-previous]"))show(open,open.i-1);else if(t.closest("[data-gf-lightbox-next]"))show(open,open.i+1)});
 d.addEventListener("keydown",function(e){if(!open||!open.dl.open)return;if(e.key==="ArrowLeft")show(open,open.i-1);else if(e.key==="ArrowRight")show(open,open.i+1)});
 d.addEventListener("close",function(e){if(open&&e.target===open.dl){var f=open.from;open=null;if(f&&f.focus)f.focus()}},true);
-var x=null;d.addEventListener("pointerdown",function(e){x=open&&open.dl.contains(e.target)?e.clientX:null});
-d.addEventListener("pointerup",function(e){if(x===null||!open)return;var dx=e.clientX-x;x=null;if(Math.abs(dx)>50)show(open,open.i+(dx<0?1:-1))})})();`;
+var x=null,y=0,v=window.visualViewport;function drop(){x=null}
+// Zoomed in, a finger moves around the picture any way it likes.
+if(v)v.addEventListener("resize",function(){if(open)open.dl.style.touchAction=v.scale>1.01?"auto":""});
+d.addEventListener("pointerdown",function(e){x=e.isPrimary!==false&&open&&open.dl.contains(e.target)&&!(v&&v.scale>1.01)?e.clientX:null;y=e.clientY});
+d.addEventListener("pointercancel",drop);
+d.addEventListener("pointerup",function(e){if(x===null||!open)return;var dx=e.clientX-x,dy=e.clientY-y;x=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){swiped=true;setTimeout(function(){swiped=false},50);show(open,open.i+(dx<0?1:-1))}})})();`;
+}
+
+/**
+ * Videos that play on their own: for visitors who ask for less motion, they
+ * wait to be played instead. HTML can't say that itself. `loadstart` comes
+ * before a video plays, so ones Next.js's navigations add never start, and
+ * the videos already on the page when this runs are stopped where they are.
+ */
+export function autoplayScript(): string {
+  return `(function(){if(window.__gfAutoplay)return;window.__gfAutoplay=1;var A=${q(AUTOPLAY_ATTRIBUTE)},m=matchMedia("(prefers-reduced-motion: reduce)");
+function hold(v){if(m.matches&&v&&v.autoplay&&v.hasAttribute(A)){v.autoplay=false;v.pause()}}
+document.addEventListener("loadstart",function(e){hold(e.target)},true);
+document.querySelectorAll("video["+A+"]").forEach(hold)})();`;
 }
 
 /**
@@ -228,7 +284,9 @@ export const BLOCK_SCRIPTS: readonly { attribute: string; script: () => string }
   { attribute: COPY_ATTRIBUTE, script: copyScript },
   { attribute: DARK_MODE_ATTRIBUTE, script: darkModeScript },
   { attribute: SEARCH_BOX_ATTRIBUTE, script: searchScript },
+  { attribute: SUBMENU_BUTTON_ATTRIBUTE, script: menuScript },
   { attribute: LIGHTBOX_ATTRIBUTE, script: lightboxScript },
+  { attribute: AUTOPLAY_ATTRIBUTE, script: autoplayScript },
   { attribute: ANNOUNCEMENT_CLOSE_ATTRIBUTE, script: announcementScript },
   { attribute: ONE_OF_ATTRIBUTE, script: oneOfScript },
 ];

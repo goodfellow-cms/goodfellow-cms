@@ -116,6 +116,9 @@ const People: ComponentConfig<PeopleProps> = withParts(
                     src={person.photo}
                     alt=""
                     aria-hidden="true"
+                    loading="lazy"
+                    // It's shown 8rem wide and tall, so a photo that's half as wide again as it's tall is 12rem, cut.
+                    sizes="12rem"
                     className={part("gf-people-photo", [
                       "mb-2 size-32 object-cover",
                       photoClasses[photos] ?? photoClasses.round,

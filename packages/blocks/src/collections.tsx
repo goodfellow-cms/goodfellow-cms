@@ -34,6 +34,7 @@ import {
   templateOnly,
   useParts,
   useSite,
+  withLeadImage,
   withParts,
 } from "@goodfellow-cms/react";
 import type { ComponentConfig, Fields, RichText } from "@puckeditor/core";
@@ -227,6 +228,7 @@ function EntryFieldView({
         <SiteImage
           src={String(raw)}
           alt={entryTitle(entry)}
+          loading="lazy"
           className={part("gf-entry-field", "w-full rounded-lg", className)}
         />
       );
@@ -265,6 +267,8 @@ function EntryFieldView({
               key={src}
               src={src}
               alt=""
+              loading="lazy"
+              sizes="(min-width: 40rem) 33vw, 50vw"
               className={part("gf-entry-field-image", "aspect-square w-full rounded-lg object-cover")}
             />
           ))}
@@ -355,7 +359,14 @@ function GroupRows({ fields, value, className }: { fields: GroupField[]; value: 
             if (isEmptyValue(item)) return null;
             if (sub.type === "image") {
               return (
-                <SiteImage key={sub.name} src={String(item)} alt="" className="h-12 w-12 rounded-md object-cover" />
+                <SiteImage
+                  key={sub.name}
+                  src={String(item)}
+                  alt=""
+                  loading="lazy"
+                  sizes="3rem"
+                  className="h-12 w-12 rounded-md object-cover"
+                />
               );
             }
             if (sub.type === "link") {
@@ -445,7 +456,20 @@ const entryField: ComponentConfig<EntryFieldProps> = {
 };
 
 /** Shows one field of the entry whose page is being built. Only offered in collection templates. */
-export const EntryField = templateOnly(withParts(entryField, ENTRY_FIELD_PARTS));
+export const EntryField = withLeadImage(templateOnly(withParts(entryField, ENTRY_FIELD_PARTS)), (props, site) => {
+  const { collection, entry } = site;
+  const field = collection?.settings.fields.find((candidate) => candidate.name === props.field);
+  const value = entry && field && entry.content.fields[field.name];
+  if (field?.type === "images") return imagesOf(value)[0];
+  // Shown as the field's own value, or as Markdown made from it, rather than from this block's `value`.
+  if (
+    typeof value === "string" &&
+    (field?.type === "textarea" || collection?.settings.markdown?.body === field?.name)
+  ) {
+    return { text: value };
+  }
+  return field?.type === "image" && !isEmptyValue(value) ? String(value) : undefined;
+});
 
 type Layout = "list" | "cards";
 type Columns = "2" | "3" | "4";
@@ -467,6 +491,13 @@ const columnClasses: Record<Columns, string> = {
   "2": "sm:grid-cols-2",
   "3": "sm:grid-cols-2 lg:grid-cols-3",
   "4": "sm:grid-cols-2 lg:grid-cols-4",
+};
+
+/** How wide a card is in the window, for each number of columns, as `columnClasses` lays them out. */
+const cardSizes: Record<Columns, string> = {
+  "2": "(min-width: 40rem) 50vw, 100vw",
+  "3": "(min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw",
+  "4": "(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw",
 };
 
 /** The entries a list shows, in order. `now` is today's date: pages are rebuilt nightly to keep it current. */
@@ -589,6 +620,8 @@ function CollectionListView({
                     // Each item's title says what it is; its picture adds nothing for people who can't see it.
                     aria-hidden
                     loading="lazy"
+                    // A row's picture is `w-32`; a card's, its column's share of the window.
+                    sizes={cards ? cardSizes[columns] : "8rem"}
                     className={part(
                       names.image,
                       cards ? "aspect-video w-full object-cover" : "aspect-video w-32 shrink-0 rounded-md object-cover",
@@ -697,4 +730,14 @@ const collectionList: ComponentConfig<CollectionListProps> = {
  * on several pages, and a choice field can give each of its choices a page
  * (see `withPages`).
  */
-export const CollectionList = withPages(withParts(collectionList, COLLECTION_LIST_PARTS), listingPages);
+export const CollectionList = withLeadImage(
+  withPages(withParts(collectionList, COLLECTION_LIST_PARTS), listingPages),
+  (props, site) => {
+    // A row's picture is small, so only cards' are waited for.
+    if (props.layout !== "cards" || typeof props.imageField !== "string" || !props.imageField) return undefined;
+    const { imageField } = props;
+    const { entries = [] } = currentListing(props as Partial<ListingProps> & { id?: string }, site) ?? {};
+    const first = entries.find((entry) => !isEmptyValue(entry.content.fields[imageField]));
+    return first && String(first.content.fields[imageField]);
+  },
+);

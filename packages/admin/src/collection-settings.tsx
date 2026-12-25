@@ -22,10 +22,11 @@ import {
   TITLE_FIELD,
   VISIBILITY_PROP,
 } from "@goodfellow-cms/core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAdmin, useCollectionSource, useSiteContent } from "./admin-context.js";
 import { collectionSettingsChanges, deleteCollectionChanges, slugify, uniqueName } from "./changes.js";
 import { CollectionLayout } from "./collection-screen.js";
+import { useKeptFocus } from "./kept-focus.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { leave, useUnsavedChanges } from "./router.js";
 import { type StringKey, useStrings } from "./strings.js";
@@ -277,8 +278,16 @@ function FieldEditor({
 }) {
   const t = useStrings();
   const isTitle = field.name === TITLE_FIELD;
+  const root = useRef<HTMLDivElement>(null);
+  const follow = useKeptFocus(root);
+  const name = field.label.trim() || t("rows.number", { number: String(index + 1) });
+  /** Focus stays with the field as it moves, on the other button where that's as far as it goes. */
+  const moveBy = (by: -1 | 1) => {
+    follow(`[data-move="${by}"]:not(:disabled)`, "[data-move]:not(:disabled)");
+    onMove(by);
+  };
   return (
-    <div className="gfa-menu-item gfa-field-editor">
+    <div ref={root} className="gfa-menu-item gfa-field-editor">
       <div className="gfa-field-editor-row">
         <TextField
           label={t("fields.label")}
@@ -317,24 +326,26 @@ function FieldEditor({
         <div className="gfa-link-row-actions">
           <Button
             variant="ghost"
-            aria-label={t("menus.moveUp")}
+            data-move="-1"
+            aria-label={t("rows.moveUp", { name })}
             title={t("menus.moveUp")}
             disabled={index === 0}
-            onClick={() => onMove(-1)}
+            onClick={() => moveBy(-1)}
           >
             ↑
           </Button>
           <Button
             variant="ghost"
-            aria-label={t("menus.moveDown")}
+            data-move="1"
+            aria-label={t("rows.moveDown", { name })}
             title={t("menus.moveDown")}
             disabled={index === count - 1}
-            onClick={() => onMove(1)}
+            onClick={() => moveBy(1)}
           >
             ↓
           </Button>
           {!isTitle && (
-            <Button variant="ghost" onClick={onRemove}>
+            <Button variant="ghost" aria-label={`${t("fields.remove")}: ${name}`} onClick={onRemove}>
               {t("fields.remove")}
             </Button>
           )}
@@ -360,6 +371,9 @@ function FieldEditor({
               />
               <Button
                 variant="ghost"
+                aria-label={t("rows.remove", {
+                  name: option.label.trim() || t("rows.number", { number: String(optionIndex + 1) }),
+                })}
                 onClick={() => onChange({ ...field, options: field.options.filter((_, i) => i !== optionIndex) })}
               >
                 {t("menus.remove")}
@@ -432,6 +446,9 @@ function FieldEditor({
                 </Field>
                 <Button
                   variant="ghost"
+                  aria-label={t("rows.remove", {
+                    name: sub.label.trim() || t("rows.number", { number: String(subIndex + 1) }),
+                  })}
                   disabled={field.subFields.length === 1}
                   onClick={() => onChange({ ...field, subFields: field.subFields.filter((_, i) => i !== subIndex) })}
                 >
@@ -679,6 +696,8 @@ export function CollectionSettingsScreen({ collection }: { collection: Collectio
   // Without a server that reads the items, as on a static site, the admin panel never knows their pages.
   const elsewhere = Boolean(source) && !account?.sourcedItems;
   const [draft, setDraft] = useState(() => toDraft(collection.settings));
+  const fieldList = useRef<HTMLDivElement>(null);
+  useKeptFocus(fieldList);
   const [showErrors, setShowErrors] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [status, setStatus] = useState<
@@ -896,7 +915,7 @@ export function CollectionSettingsScreen({ collection }: { collection: Collectio
 
           <h2 className="gfa-section-title">{t("fields.title")}</h2>
           <p className="gfa-hint">{t("fields.intro")}</p>
-          <div className="gfa-menu">
+          <div ref={fieldList} className="gfa-menu">
             {draft.fields.map((field, index) => (
               <FieldEditor
                 key={field.key}

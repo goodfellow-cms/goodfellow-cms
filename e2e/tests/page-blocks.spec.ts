@@ -167,3 +167,92 @@ test("keeps the theme's muted text in a Search box and on the copy button inside
     );
   }
 });
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 800 } });
+
+  test("opens a menu's submenus with their arrows, on the screen", async ({ page }) => {
+    writeSiteFile(
+      "content/menus.json",
+      `${JSON.stringify(
+        {
+          version: 1,
+          menus: {
+            ...JSON.parse(readSiteFile("content/menus.json")).menus,
+            visit: [
+              { label: "Welcome", href: "/" },
+              { label: "Times and directions", href: "/visit", children: [{ label: "Our people", href: "/about" }] },
+            ],
+          },
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    writeSiteFile(
+      "content/pages/visit.json",
+      file({
+        root: { props: { title: "Visit" } },
+        content: [block("Menu", "links", { menu: "visit", orientation: "horizontal" })],
+      }),
+    );
+    await page.goto("/visit");
+    const menu = page.getByRole("navigation", { name: "visit" });
+    const arrow = menu.getByRole("button", { name: "Times and directions" });
+    const link = menu.getByRole("link", { name: "Our people" });
+    await expect(link).toBeHidden();
+    await arrow.tap();
+    await expect(arrow).toHaveAttribute("aria-expanded", "true");
+    await expect(link).toBeVisible();
+    const box = await link.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
+    await arrow.tap();
+    await expect(link).toBeHidden();
+    await arrow.tap();
+    await link.tap();
+    await expect(page.getByRole("heading", { name: "About us", level: 1 })).toBeVisible();
+  });
+
+  test("swipes between a Gallery's larger pictures", async ({ page }) => {
+    const picture = readSiteFile("public/media/placeholder.svg");
+    writeSiteFile("public/media/church.svg", picture);
+    writeSiteFile("public/media/hall.svg", picture);
+    writeSiteFile(
+      "content/pages/visit.json",
+      file({
+        root: { props: { title: "Visit" } },
+        content: [
+          block("Gallery", "pictures", {
+            images: [
+              { src: "/media/church.svg", alt: "The church", caption: "" },
+              { src: "/media/hall.svg", alt: "The hall", caption: "" },
+            ],
+            columns: "2",
+            lightbox: true,
+          }),
+        ],
+      }),
+    );
+    await page.goto("/visit");
+    await page.getByRole("link", { name: "The church" }).tap();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("img", { name: "The church" })).toBeVisible();
+
+    // A finger's own events, which the browser takes over for scrolling unless the page says it's the page's.
+    const touch = await page.context().newCDPSession(page);
+    const swipe = async (from: number, to: number) => {
+      const at = (x: number) => [{ x, y: 400 }];
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
+      for (let step = 1; step <= 10; step += 1) {
+        const x = from + ((to - from) * step) / 10;
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x) });
+      }
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    await swipe(300, 90);
+    await expect(dialog.getByRole("img", { name: "The hall" })).toBeVisible();
+    await swipe(90, 300);
+    await expect(dialog.getByRole("img", { name: "The church" })).toBeVisible();
+  });
+});

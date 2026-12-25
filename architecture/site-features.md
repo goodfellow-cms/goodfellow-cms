@@ -424,9 +424,9 @@ checks, and media. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   `SiteContent.focus` and `mediaTags`; read all of the file with `mediaDetailsOf()` before writing it with
   `mediaFileChange()`, so a change to one part keeps the rest. `preparePage()` and `prepareLayout()` give
   `useSite().focus` the positions of the images a page uses (`pageFocus()`, `focusPosition()`), which `SiteImage` puts
-  in `object-position` unless the block sets its own, and Section in `background-position` where its own Keep in view is
-  left in the middle; the content API's `site.json` carries them too, which apps don't use yet. Replacing a file keeps
-  its tags (`withoutMediaDetails()`'s `keepTags`).
+  in `object-position` unless the block sets its own, as Section does where its own Keep in view isn't left in the
+  middle (one that keeps a CSS background puts it in `background-position`); the content API's `site.json` carries them
+  too, which apps don't use yet. Replacing a file keeps its tags (`withoutMediaDetails()`'s `keepTags`).
 - **The Details dialog** (`MediaDetailsDialog` in `media-details.tsx`) publishes a file's focal point (`FocusPicker`, a
   button whose clicks and arrow keys place it), description and tags at once; `TagFilesDialog` tags several files, and
   `TagFilter` narrows the Media screen and the picker by tag, which the search (`matchesMedia()`) reads too, with

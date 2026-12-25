@@ -68,7 +68,7 @@ The Video block shows a video from one of four places, chosen in **Video from**:
 - **Vimeo**: paste the video's address, including an unlisted video's, or its embed code. It plays with Vimeo's "do not track" on.
 - **Another site's player**: paste the player's embed address, or the whole embed code the other site gives. It's shown in a sandbox, with only what players need, and only from a secure (`https://`) address on another site.
 
-Give every video a description for screen readers. It can also have a caption below it, a shape (the video's own, wide, landscape, square, or tall for videos made on phones), and play on its own without sound, start with the sound off, or play again when it ends. Players load only when they're scrolled near, so they don't slow down the top of the page.
+Give every video a description for screen readers. It can also have a caption below it, a shape (the video's own, wide, landscape, square, or tall for videos made on phones), and play on its own without sound, start with the sound off, or play again when it ends. An uploaded video that plays on its own waits to be played for visitors whose device asks for less motion. Players load only when they're scrolled near, so they don't slow down the top of the page.
 
 ## Social posts
 
@@ -128,7 +128,7 @@ The Code block highlights code when the site is built, so visitors' browsers don
 
 ## Menus on phones
 
-A menu across the page opens its submenus when the pointer is over them, which phones and tablets don't have, and a long menu runs onto several lines on a narrow screen. **Show the links behind a menu button (☰)** shows a button there instead, which opens every link in a panel, each submenu's links indented under it, with the pages under them where **Show the pages under each submenu link** is on:
+A menu across the page opens a submenu when the pointer is over its link, or with the arrow beside it, which works on phones and tablets and from the keyboard. A long menu still runs onto several lines on a narrow screen. **Show the links behind a menu button (☰)** shows a button there instead, which opens every link in a panel, each submenu's links indented under it, with the pages under them where **Show the pages under each submenu link** is on:
 
 - **On phones:** screens narrower than 640 pixels.
 - **On phones and small tablets:** narrower than 768 pixels, which suits most headers.
@@ -136,7 +136,7 @@ A menu across the page opens its submenus when the pointer is over them, which p
 - **Always**, at every width.
 - **Never**, for menus that fit on a phone as they are, such as a footer's menu down the page.
 
-A menu across the page that has submenus and never shows the button says so in the editor, since its submenus' links can't be reached on phones. **Menu button's name, for screen readers** is what screen readers call the button; translate it on a site in [several languages](/docs/languages). The button needs no JavaScript, so it works for visitors without it too. In apps made with [Expo](/docs/apps) the menu follows the same choice, except that a menu with submenus has the button on phones whatever it's set to, since an app can't open them otherwise.
+**Menu button's name, for screen readers** is what screen readers call the button; and **Name for screen readers of the arrow that opens a submenu** is what they call the arrow, with `{label}` where its link's name goes; translate both on a site in [several languages](/docs/languages). The button needs no JavaScript, so it works for visitors without it too. In apps made with [Expo](/docs/apps) the menu follows the same choice, except that a menu with submenus has the button on phones whatever it's set to, since an app can't open them otherwise.
 
 ## Dark mode switch
 
@@ -204,7 +204,7 @@ Every part of a built-in block has a name, which is on the part as a class, and 
 - **Image:** `gf-image` (Image and caption), `gf-image-picture` (Picture), `gf-image-caption` (Caption).
 - **Language switch:** `gf-language-switch` (Language switch), `gf-language-list` (Languages), `gf-language-link` (Language), `gf-language-current` (Current language).
 - **Media and text:** `gf-media-text` (Media and text), `gf-media-text-media` (Picture), `gf-media-text-content` (Text beside it).
-- **Menu:** `gf-menu` (Menu), `gf-menu-list` (Menu's links), `gf-menu-item` (Menu item), `gf-menu-link` (Menu link), `gf-menu-submenu` (Submenu), `gf-menu-toggle` (Menu button and its links), `gf-menu-button` (Menu button), `gf-menu-panel` (Links under the menu button).
+- **Menu:** `gf-menu` (Menu), `gf-menu-list` (Menu's links), `gf-menu-item` (Menu item), `gf-menu-link` (Menu link), `gf-menu-submenu` (Submenu), `gf-menu-submenu-button` (Arrow that opens a submenu), `gf-menu-toggle` (Menu button and its links), `gf-menu-button` (Menu button), `gf-menu-panel` (Links under the menu button).
 - **On this page:** `gf-on-this-page` (On this page), `gf-on-this-page-heading` (Heading), `gf-on-this-page-links` (Links), `gf-on-this-page-link` (Link).
 - **Page list:** `gf-page-list` (Page list), `gf-page-list-item` (Page), `gf-page-list-link` (Page's link), `gf-page-list-children` (Pages under it).
 - **Preformatted text:** `gf-preformatted` (Preformatted text).
@@ -212,7 +212,7 @@ Every part of a built-in block has a name, which is on the part as a class, and 
 - **Pullquote:** `gf-pullquote` (Pullquote), `gf-pullquote-quote` (Quote), `gf-pullquote-citation` (Who said it).
 - **Row:** `gf-row` (Row).
 - **Search:** `gf-search` (Search), `gf-search-box` (Search box), `gf-search-input` (Search field), `gf-search-results` (Results), `gf-search-result` (Result), `gf-search-result-title` (Result's title), `gf-search-result-excerpt` (Result's excerpt), `gf-search-message` (Search message).
-- **Section:** `gf-section` (Section), `gf-section-content` (Section's content), `gf-section-overlay` (Section's overlay).
+- **Section:** `gf-section` (Section), `gf-section-content` (Section's content), `gf-section-overlay` (Section's overlay), `gf-section-image` (Section's background image).
 - **Separator:** `gf-separator` (Separator).
 - **Site name and logo:** `gf-site-brand` (Site name and logo), `gf-site-brand-logo` (Logo), `gf-site-brand-name` (Site name), `gf-site-brand-text` (Name and tagline), `gf-site-brand-tagline` (Tagline).
 - **Space:** `gf-space` (Space).

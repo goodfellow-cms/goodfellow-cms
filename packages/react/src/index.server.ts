@@ -47,6 +47,7 @@ export {
   blockHeading,
   blockIcon,
   blockKeywords,
+  blockLeadImage,
   blockParts,
   blockStructuredData,
   classNameField,
@@ -68,6 +69,7 @@ export {
   withHeading,
   withIcon,
   withKeywords,
+  withLeadImage,
   withParts,
   withStructuredData,
 } from "./puck-config.js";

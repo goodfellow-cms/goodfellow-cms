@@ -14,6 +14,15 @@ export function screenHeading(main: ParentNode): HTMLElement | null {
   return main.querySelector<HTMLElement>("h1");
 }
 
+/** Moves focus to the heading of the screen that's showing, for when what had it is gone. */
+export function focusScreenHeading(main: ParentNode | null = document.querySelector("main")): boolean {
+  const heading = main && screenHeading(main);
+  if (!heading) return false;
+  if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+  heading.focus();
+  return true;
+}
+
 /** A heading's words, without the addresses or other code drawn beside them, on one line. */
 export function headingText(heading: HTMLElement): string {
   const copy = heading.cloneNode(true) as HTMLElement;
@@ -71,13 +80,8 @@ export function useScreenTitle(
       if (timer) clearTimeout(timer);
     };
     const focus = (): boolean => {
-      const heading = screenHeading(element);
-      if (!heading) return false;
-      if (!element.contains(document.activeElement)) {
-        if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
-        heading.focus();
-      }
-      return true;
+      if (!screenHeading(element)) return false;
+      return element.contains(document.activeElement) || focusScreenHeading(element);
     };
     if (focus()) return;
     observer = new MutationObserver(() => {

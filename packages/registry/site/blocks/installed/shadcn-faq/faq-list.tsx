@@ -18,7 +18,12 @@ export function FaqList({
   classes: { question: string; trigger: string; answer: string };
 }) {
   return (
-    <Accordion type="single" collapsible className="w-full">
+    <Accordion
+      type="single"
+      collapsible
+      // Answers open and arrows turn at once for visitors who ask for less motion.
+      className="w-full motion-reduce:**:data-[slot=accordion-content]:animate-none! motion-reduce:**:[svg]:transition-none!"
+    >
       {questions.map((item, index) => (
         <AccordionItem
           // biome-ignore lint/suspicious/noArrayIndexKey: questions have no ids of their own

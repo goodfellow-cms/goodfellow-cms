@@ -77,8 +77,10 @@ export {
   ANNOUNCEMENT_ATTRIBUTE,
   ANNOUNCEMENT_CLOSE_ATTRIBUTE,
   ANNOUNCEMENT_STORAGE_KEY,
+  AUTOPLAY_ATTRIBUTE,
   announcementHideScript,
   announcementScript,
+  autoplayScript,
   BLOCK_SCRIPTS,
   blockScriptsFor,
   COPIED_ATTRIBUTE,
@@ -93,9 +95,12 @@ export {
   LIGHTBOX_DIALOG_ATTRIBUTE,
   LIGHTBOX_ITEM_ATTRIBUTE,
   lightboxScript,
+  menuScript,
   ONE_OF_ATTRIBUTE,
   oneOfScript,
   SEARCH_BOX_ATTRIBUTE,
+  SUBMENU_ATTRIBUTE,
+  SUBMENU_BUTTON_ATTRIBUTE,
   searchScript,
 } from "./block-scripts.js";
 export {

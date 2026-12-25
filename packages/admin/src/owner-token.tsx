@@ -1,6 +1,7 @@
 import { EditorsError, type RedirectOptions } from "@goodfellow-cms/core";
 import { type ReactNode, useState } from "react";
 import { useAdmin } from "./admin-context.js";
+import { isComposing } from "./composing.js";
 import { SignInProblem } from "./sign-in.js";
 import { useStrings } from "./strings.js";
 import { Button, ErrorMessage, TextField } from "./ui.js";
@@ -98,7 +99,7 @@ function OwnerTokenFields({ onReady, heading = true }: { onReady: () => void; he
           value={token}
           onChange={setToken}
           onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
+            if (event.key !== "Enter" || isComposing(event)) return;
             event.preventDefault();
             if (token.trim()) void use();
           }}

@@ -84,7 +84,7 @@ export function ColorSchemeControl({
         <span
           className={part(
             "gf-dark-mode-switch-thumb",
-            "inline-flex h-5 w-5 items-center justify-center rounded-full bg-background text-foreground shadow-sm transition-transform",
+            "inline-flex h-5 w-5 items-center justify-center rounded-full bg-background text-foreground shadow-sm transition-transform motion-reduce:transition-none",
             "translate-x-0.5 dark:translate-x-5",
           )}
         >

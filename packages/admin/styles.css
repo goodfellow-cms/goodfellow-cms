@@ -6,6 +6,12 @@
  * the computer's setting unless the admin panel's color menu chose (data-gfa-theme). */
 :root:not(.gfa-frame-render) {
   color-scheme: light dark;
+  /*
+   * The browser's own text size, which every rem here is measured from. CSS a block imports is in the editor's frame
+   * too, unlike the site's own, which stays in the canvas, and mustn't change it.
+   */
+  /* biome-ignore lint/complexity/noImportantStyles: another rule for the root, in CSS that comes later, would win. */
+  font-size: 100% !important;
 }
 
 :root {
@@ -84,7 +90,7 @@ body,
   background: var(--gfa-bg);
   color: var(--gfa-text);
   font:
-    14px / 1.5 ui-sans-serif,
+    0.875rem / 1.5 ui-sans-serif,
     system-ui,
     -apple-system,
     "Segoe UI",
@@ -124,7 +130,7 @@ body,
   background: var(--gfa-demo-bg);
   border-bottom: 1px solid var(--gfa-demo-border);
   color: var(--gfa-demo-text);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .gfa-draft-banner {
@@ -138,7 +144,7 @@ body,
   background: var(--gfa-draft-bg);
   border-bottom: 1px solid var(--gfa-draft-border);
   color: var(--gfa-draft-text);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .gfa-draft-banner .gfa-draft-count {
@@ -154,7 +160,7 @@ body,
   background: var(--gfa-surface);
   color: var(--gfa-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .gfa-draft-banner a {
@@ -208,9 +214,21 @@ body,
   font-weight: 600;
 }
 
+/* A line under the selected tab, for where the browser replaces the colors that mark it. */
+.gfa-tab[aria-selected="true"] {
+  position: relative;
+}
+
+.gfa-tab[aria-selected="true"]::after {
+  position: absolute;
+  inset: auto 10px 2px;
+  border-bottom: 2px solid var(--gfa-accent);
+  content: "";
+}
+
 .gfa-topbar-link {
   color: var(--gfa-text-secondary);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
@@ -271,7 +289,7 @@ body,
   background: var(--gfa-surface-inset);
   color: var(--gfa-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   transition: border-color 140ms var(--gfa-ease-out);
 }
 
@@ -445,7 +463,7 @@ body,
   flex-shrink: 0;
   margin: 12px 10px 4px;
   color: var(--gfa-muted);
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -511,7 +529,7 @@ body,
   background: none;
   color: var(--gfa-muted);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 500;
   text-align: left;
   text-decoration: none;
@@ -561,7 +579,7 @@ body,
   border-radius: var(--gfa-radius);
   background: var(--gfa-tooltip-bg);
   color: var(--gfa-tooltip-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   box-shadow: var(--gfa-shadow-overlay);
   pointer-events: none;
@@ -660,7 +678,7 @@ body,
 .gfa-screen-header h1,
 .gfa-screen > h1 {
   margin: 0;
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.25;
@@ -673,7 +691,7 @@ body,
 
 .gfa-section-title {
   margin: 20px 0 0;
-  font-size: 16px;
+  font-size: 1rem;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -820,7 +838,7 @@ body,
 .gfa-table th {
   background: var(--gfa-surface-inset);
   border-bottom-color: var(--gfa-border);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--gfa-muted);
 }
@@ -850,7 +868,7 @@ body,
 }
 
 .gfa-table :where(td code) {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--gfa-text-secondary);
 }
 
@@ -915,7 +933,7 @@ body,
   background: transparent;
   color: var(--gfa-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 500;
   text-align: left;
   white-space: nowrap;
@@ -978,21 +996,21 @@ body,
 
 .gfa-label {
   font-weight: 600;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--gfa-text);
 }
 
 .gfa-hint {
   margin: 0;
   color: var(--gfa-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-wrap: pretty;
 }
 
 .gfa-error-text {
   margin: 0;
   color: var(--gfa-error-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .gfa-input {
@@ -1023,7 +1041,7 @@ body,
 
 .gfa-code {
   font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.6;
   resize: vertical;
 }
@@ -1114,7 +1132,7 @@ body,
   display: block;
   margin-top: 2px;
   color: var(--gfa-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .gfa-coming-up {
@@ -1153,7 +1171,7 @@ body,
 
 .gfa-details pre {
   white-space: pre-wrap;
-  font-size: 12px;
+  font-size: 0.75rem;
   margin: 0 0 8px;
 }
 
@@ -1165,7 +1183,7 @@ body,
   background: var(--gfa-surface-raised);
   color: var(--gfa-text);
   font:
-    14px / 1.5 ui-sans-serif,
+    0.875rem / 1.5 ui-sans-serif,
     system-ui,
     -apple-system,
     "Segoe UI",
@@ -1188,13 +1206,24 @@ body,
   }
 }
 
+/* The page behind a dialog stays where it is as the dialog, or what's around it, is scrolled. */
+.gfa-dialog:modal {
+  overscroll-behavior: contain;
+}
+
 .gfa-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
   background: rgb(17 17 16 / 0.48);
+}
+
+.gfa-dialog-asking {
+  margin: 16px 0 0;
 }
 
 .gfa-dialog-title {
   margin: 0 0 16px;
-  font-size: 18px;
+  font-size: 1.125rem;
   font-weight: 600;
   letter-spacing: -0.015em;
 }
@@ -1263,7 +1292,7 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .gfa-inline-field > .gfa-input {
@@ -1315,7 +1344,7 @@ body,
   background: var(--gfa-surface);
   color: var(--gfa-text);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.4;
   cursor: pointer;
@@ -1438,7 +1467,7 @@ body,
   border-radius: var(--gfa-radius-lg);
   color: var(--gfa-text);
   font:
-    14px / 1.5 ui-sans-serif,
+    0.875rem / 1.5 ui-sans-serif,
     system-ui,
     -apple-system,
     "Segoe UI",
@@ -1449,7 +1478,7 @@ body,
 
 .gfa-sign-in h1 {
   margin: 0 0 8px;
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 650;
   letter-spacing: -0.02em;
   text-wrap: balance;
@@ -1527,7 +1556,7 @@ body,
 }
 
 .gfa-deploy {
-  font-size: 13px;
+  font-size: 0.8125rem;
   padding: 4px 10px;
   border-radius: 999px;
   white-space: nowrap;
@@ -1584,7 +1613,7 @@ body,
   background: var(--gfa-surface-inset);
   color: var(--gfa-text);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .gfa-block-search-input:focus-visible {
@@ -1600,7 +1629,7 @@ body,
   margin: 0;
   padding: 12px 16px;
   color: var(--gfa-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 /* The editor's header, outside the frame that runs the site's code. */
@@ -1619,14 +1648,14 @@ body,
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-size: 15px;
+  font-size: 0.9375rem;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .gfa-editor-title code {
   color: var(--gfa-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 400;
 }
 
@@ -1643,7 +1672,7 @@ body,
 
 /* Which editor to edit with, where the site has editor plugins. */
 .gfa-editor-choice {
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--gfa-muted);
 }
 
@@ -1751,7 +1780,7 @@ body,
   padding: 8px 16px;
   background: var(--gfa-surface);
   border-bottom: 1px solid var(--gfa-border);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .gfa-template-help p {
@@ -1810,17 +1839,17 @@ body,
   box-sizing: border-box;
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--puck-color-grey-09, #dcdcdc);
+  border: 1px solid var(--gfa-input-border);
   border-radius: 4px;
   background: var(--puck-color-white, #fff);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .gfa-puck-hint {
   margin: 6px 0 0;
   color: var(--gfa-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .gfa-ai {
@@ -1829,7 +1858,7 @@ body,
   gap: 12px;
   padding: 16px;
   font:
-    14px / 1.5 ui-sans-serif,
+    0.875rem / 1.5 ui-sans-serif,
     system-ui,
     -apple-system,
     "Segoe UI",
@@ -1843,7 +1872,7 @@ body,
 
 .gfa-ai-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .gfa-ai textarea {
@@ -1999,14 +2028,14 @@ body,
 
 .gfa-media-name {
   overflow: hidden;
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .gfa-media-credit {
   overflow: hidden;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--gfa-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2030,7 +2059,7 @@ body,
 .gfa-media-description {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 0.75rem;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
@@ -2072,7 +2101,7 @@ body,
 
 .gfa-media-tags {
   overflow: hidden;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--gfa-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2137,7 +2166,7 @@ body,
   align-items: center;
   gap: 4px;
   padding: 2px 4px 2px 10px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   background: var(--gfa-bg);
   border: 1px solid var(--gfa-border);
   border-radius: 999px;
@@ -2247,7 +2276,7 @@ body,
   margin-top: 0;
   padding: 0 16px 16px;
   font:
-    14px / 1.5 ui-sans-serif,
+    0.875rem / 1.5 ui-sans-serif,
     system-ui,
     sans-serif;
 }
@@ -2256,7 +2285,7 @@ body,
 .gfa-locked-field {
   padding: 0 16px 16px;
   font:
-    14px / 1.5 ui-sans-serif,
+    0.875rem / 1.5 ui-sans-serif,
     system-ui,
     sans-serif;
 }
@@ -2276,14 +2305,14 @@ body,
 .gfa-locked-field-note {
   margin: 6px 0 0;
   color: var(--gfa-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* A table's cells, in the editor's fields. */
 .gfa-table-field {
   padding: 0 16px 16px;
   font:
-    14px / 1.5 ui-sans-serif,
+    0.875rem / 1.5 ui-sans-serif,
     system-ui,
     sans-serif;
 }
@@ -2373,7 +2402,7 @@ body,
   gap: 14px;
   padding: 0 16px 16px;
   font:
-    14px / 1.5 ui-sans-serif,
+    0.875rem / 1.5 ui-sans-serif,
     system-ui,
     sans-serif;
 }
@@ -2399,7 +2428,7 @@ body,
 .gfa-style-label {
   padding: 0;
   color: var(--gfa-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
@@ -2416,7 +2445,7 @@ body,
   background: var(--gfa-surface);
   color: var(--gfa-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   cursor: pointer;
 }
 
@@ -2489,7 +2518,7 @@ body,
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .gfa-style-warning {
@@ -2503,7 +2532,7 @@ body,
 .gfa-media-chooser .gfa-button {
   min-height: 30px;
   padding: 0 10px;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .gfa-font-picker {
@@ -2534,12 +2563,15 @@ body,
   gap: 12px;
   padding: 8px 10px;
   border-radius: 4px;
-  font-size: 17px;
+  font-size: 1.0625rem;
   cursor: pointer;
 }
 
+/* An outline too, since the background alone is too faint to tell which one Enter chooses. */
 .gfa-font-option-active {
   background: var(--gfa-bg);
+  outline: 2px solid var(--gfa-accent);
+  outline-offset: -2px;
 }
 
 .gfa-font-option[aria-selected="true"] {
@@ -2549,7 +2581,7 @@ body,
 .gfa-font-category,
 .gfa-font-empty {
   color: var(--gfa-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 400;
 }
 
@@ -2620,7 +2652,7 @@ body,
   align-items: center;
   gap: 8px;
   margin: 0 0 4px;
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .gfa-badge {
@@ -2628,13 +2660,13 @@ body,
   border-radius: 999px;
   background: var(--gfa-success-bg);
   color: var(--gfa-success-text);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
 .gfa-block-added {
   color: var(--gfa-muted);
-  font-size: 14px;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -2648,7 +2680,7 @@ body,
   width: 100%;
   min-height: 24rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
   resize: vertical;
 }
@@ -3063,7 +3095,7 @@ body,
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--gfa-muted);
 }
 
@@ -3166,7 +3198,7 @@ body,
   margin: 0;
   padding: 0;
   border: 0;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .gfa-event-days legend {
@@ -3230,19 +3262,19 @@ body,
   display: grid;
   place-items: center;
   color: var(--gfa-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .gfa-share-text {
   display: grid;
   gap: 2px;
   padding: 8px 12px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .gfa-share-host {
   color: var(--gfa-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 .gfa-share-description {
@@ -3309,7 +3341,7 @@ body,
   align-items: center;
   gap: 4px 12px;
   margin-top: 4px;
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .gfa-translation {
@@ -3401,7 +3433,7 @@ body,
   min-height: 32px;
   padding: 4px 10px;
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--gfa-text);
   cursor: pointer;
   background: var(--gfa-surface);
@@ -3458,7 +3490,7 @@ body,
   background: var(--gfa-accent);
   color: var(--gfa-accent-text);
   font:
-    13px / 1.4 ui-sans-serif,
+    0.8125rem / 1.4 ui-sans-serif,
     system-ui,
     sans-serif;
 }
@@ -3475,7 +3507,7 @@ body,
   color: var(--gfa-text);
   background: var(--gfa-surface);
   font:
-    14px / 1.5 ui-sans-serif,
+    0.875rem / 1.5 ui-sans-serif,
     system-ui,
     sans-serif;
 }
@@ -3523,7 +3555,7 @@ body,
   border-radius: var(--gfa-radius);
   background: var(--gfa-tooltip-bg);
   color: var(--gfa-tooltip-text);
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 400;
   line-height: 1.4;
   box-shadow: var(--gfa-shadow-overlay);
@@ -3586,7 +3618,7 @@ body,
 
 .gfa-own-font-name {
   flex: 1;
-  font-size: 18px;
+  font-size: 1.125rem;
 }
 
 .gfa-font-files {
@@ -3605,13 +3637,13 @@ body,
 .gfa-font-files th {
   font-weight: 500;
   color: var(--gfa-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .gfa-font-group {
   padding: 6px 10px 2px;
   color: var(--gfa-muted);
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -3628,7 +3660,7 @@ body,
   width: 100%;
   padding: 8px 10px;
   font: inherit;
-  border: 1px solid var(--gfa-border);
+  border: 1px solid var(--gfa-input-border);
   border-radius: var(--gfa-radius);
   background: var(--gfa-surface);
   color: inherit;
@@ -3649,8 +3681,11 @@ body,
   cursor: pointer;
 }
 
+/* An outline too, since the background alone is too faint to tell which one Enter chooses. */
 .gfa-goto-option[aria-selected="true"] {
   background: var(--gfa-bg);
+  outline: 2px solid var(--gfa-accent);
+  outline-offset: -2px;
 }
 
 .gfa-goto-label {
@@ -3674,7 +3709,7 @@ body,
   min-width: 1.6em;
   padding: 1px 6px;
   font: inherit;
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-align: center;
   border: 1px solid var(--gfa-border);
   border-radius: 4px;

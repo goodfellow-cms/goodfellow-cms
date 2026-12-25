@@ -10,7 +10,9 @@ import {
   imageVariantPath,
   imageWidths,
   MEDIA_DIR,
+  mediaKind,
 } from "./index.js";
+import { videoSize } from "./video-size.js";
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|svg)$/i;
 
@@ -30,18 +32,35 @@ async function readHeader(file: string, length: number): Promise<Uint8Array> {
   }
 }
 
+async function sizeOfVideo(file: string): Promise<ImageSize | undefined> {
+  const handle = await open(file, "r");
+  try {
+    return await videoSize(async (start, length) => {
+      const buffer = new Uint8Array(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, start);
+      return buffer.subarray(0, bytesRead);
+    });
+  } finally {
+    await handle.close();
+  }
+}
+
+async function sizeOfImage(file: string, bytes: number): Promise<ImageSize | undefined> {
+  const size = imageSize(await readHeader(file, HEADER_BYTES));
+  return !size && bytes > HEADER_BYTES ? imageSize(await readHeader(file, bytes)) : size;
+}
+
 async function sizeOf(file: string): Promise<ImageSize | undefined> {
   const { mtimeMs, size: bytes } = await stat(file);
   const cached = cache.get(file);
   if (cached?.modified === mtimeMs) return cached.size;
-  let size = imageSize(await readHeader(file, HEADER_BYTES));
-  if (!size && bytes > HEADER_BYTES) size = imageSize(await readHeader(file, bytes));
+  const size = await (mediaKind(file) === "video" ? sizeOfVideo(file) : sizeOfImage(file, bytes));
   cache.set(file, { modified: mtimeMs, size });
   return size;
 }
 
 /**
- * The sizes of the images in a site's `public/media/`, by address
+ * The sizes of the images and videos in a site's `public/media/`, by address
  * (`/media/photo.jpg`). Files are only read again once they've changed.
  */
 export async function readMediaSizes(root: string): Promise<Record<string, ImageSize>> {
@@ -49,7 +68,7 @@ export async function readMediaSizes(root: string): Promise<Record<string, Image
   let files: string[];
   try {
     files = (await readdir(dir, { recursive: true, withFileTypes: true }))
-      .filter((entry) => entry.isFile() && IMAGE_EXTENSIONS.test(entry.name))
+      .filter((entry) => entry.isFile() && (IMAGE_EXTENSIONS.test(entry.name) || mediaKind(entry.name) === "video"))
       .map((entry) => join(entry.parentPath, entry.name));
   } catch {
     return {};

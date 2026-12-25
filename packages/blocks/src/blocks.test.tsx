@@ -158,19 +158,22 @@ describe("built-in blocks", () => {
   });
 
   it("writes a section's background as CSS reads it back, and leaves out one with a control character", async () => {
-    const section = (backgroundImage: string) => ({
+    const section = (backgroundImage: string, className = "") => ({
       type: "Section",
-      props: { id: "s", width: "wide", padding: "md", background: "none", backgroundImage, className: "", content: [] },
+      props: { id: "s", width: "wide", padding: "md", background: "none", backgroundImage, className, content: [] },
     });
-    const html = await render([section('/media/a"b\\c.jpg')]);
+    const html = await render([section('/media/a"b\\c.jpg', "bg-fixed")]);
     // A quote and a backslash escaped as CSS reads them, which React writes into the attribute as &quot;.
     expect(html).toContain("background-image:url(&quot;/media/a\\&quot;b\\\\c.jpg&quot;)");
     // CSS reads JSON's \r as the letter r, and \b and \f as hexadecimal numbers, and the URL parser drops tabs and
     // line breaks, so an address holding one shows no picture rather than another than the one it names.
     for (const address of ["https://fonts.gst\ratic.com/p.png", "https://x\ba.tracker.example/p", "/media/a\tb.jpg"]) {
-      const shown = await render([section(address)]);
-      expect(shown, JSON.stringify(address)).not.toContain("background-image");
-      expect(shown).not.toContain("bg-cover");
+      for (const className of ["", "bg-fixed"]) {
+        const shown = await render([section(address, className)]);
+        expect(shown, JSON.stringify(address)).not.toContain("background-image");
+        expect(shown).not.toContain("bg-cover");
+        expect(shown).not.toContain("<img");
+      }
     }
   });
 
@@ -240,6 +243,8 @@ describe("built-in blocks", () => {
       const always = await render([{ type: "Menu", props: { ...props, menuButton: "always" } }]);
       expect(always).toMatch(/<details class="gf-menu-toggle group\/menu relative">/);
       expect(always).toContain('<span class="sr-only">Menu</span>');
+      // A long panel scrolls, since a header that stays in view leaves what's below the screen out of reach.
+      expect(always).toMatch(/class="gf-menu-panel [^"]*max-h-\[calc\(100dvh-7rem\)\] overflow-y-auto/);
       expect(always).not.toContain("max-md:hidden");
       expect(always.match(/class="gf-menu-list/g)).toHaveLength(1);
     } finally {
@@ -247,27 +252,38 @@ describe("built-in blocks", () => {
     }
   });
 
-  it("tells editors when phones can't reach a menu's submenus", () => {
-    const settings = siteSettingsSchema.parse({ version: 1, title: "Test" });
-    const shown = (props: Record<string, unknown>, isEditing = true) =>
-      renderToStaticMarkup(
-        <SiteProvider value={{ settings, menus: content.menus, path: "/", collections: [] }}>
-          {blocks.Menu.render({
-            id: "m",
-            menu: "main",
-            orientation: "horizontal",
-            className: "",
-            ...props,
-            puck: { isEditing, renderDropZone: () => null, dragRef: null, metadata: {} },
-            editMode: false,
-          } as never)}
-        </SiteProvider>,
+  it("opens submenus with an arrow beside their link too, for touch screens and the keyboard", async () => {
+    const saved = content.pages;
+    const page = (path: string, title: string) =>
+      ({ path, file: "", content: { version: 1, data: { root: { props: { title } }, content: [] } } }) as Page;
+    content.pages = [page("/about/staff", "Staff"), page("/about/staff/pastor", "Our pastor")];
+    try {
+      const props = { id: "m", menu: "main", orientation: "horizontal", subpages: true, className: "" };
+      const html = await render([{ type: "Menu", props }]);
+      // Named by its link, and closed until it's pressed, with what it opens right after it, as styles.css needs.
+      expect(html).toMatch(
+        /<a href="\/about\/"[^>]*>About<\/a><button type="button" aria-label="About" aria-expanded="false" class="gf-menu-submenu-button [^"]*" data-gf-submenu-button=""><svg .*?<\/svg><\/button><ul data-gf-submenu="" class="gf-menu-submenu /,
       );
-    expect(shown({ menuButton: "never" })).toContain("Choose when to show the menu button");
-    expect(shown({})).toContain("Choose when to show the menu button");
-    expect(shown({ menuButton: "never" }, false)).not.toContain("Choose when");
-    expect(shown({ menuButton: "md" })).not.toContain("Choose when");
-    expect(shown({ menuButton: "never", orientation: "vertical" })).not.toContain("Choose when");
+      expect(html).toMatch(/<button type="button" aria-label="Staff"[^>]*>.*?<\/button><ul data-gf-submenu=""/);
+      expect(html.match(/<button/g)).toHaveLength(2);
+      // Its menu's words say what it's for, around its link's name, whatever that has in it.
+      const named = await render([{ type: "Menu", props: { ...props, submenuLabel: "Más de {label}" } }]);
+      expect(named).toContain('aria-label="Más de About"');
+      expect(named).toContain('aria-label="Más de Staff"');
+      const nameless = await render([{ type: "Menu", props: { ...props, submenuLabel: "More" } }]);
+      expect(nameless).toContain('aria-label="About"');
+      // The script comes with it, and with no menu that has nothing to open.
+      const whole = await renderPage(content, {
+        ...page("/", "Home"),
+        content: { version: 1, data: { root: { props: {} }, content: [{ type: "Menu", props }] } },
+      } as Page);
+      expect(whole).toContain("__gfMenu");
+      const down = await render([{ type: "Menu", props: { ...props, orientation: "vertical" } }]);
+      expect(down).toContain("Our pastor");
+      expect(down).not.toMatch(/<button|data-gf-submenu/);
+    } finally {
+      content.pages = saved;
+    }
   });
 
   it("renders nothing for a menu that doesn't exist", async () => {
@@ -512,10 +528,8 @@ describe("built-in blocks", () => {
         className: "",
       },
     });
-    expect(await render([image(false)])).toContain('<img src="/media/border.svg" alt="A border" loading="lazy"');
-    expect(await render([image(true)])).toContain(
-      '<img src="/media/border.svg" alt="" aria-hidden="true" loading="lazy"',
-    );
+    expect(await render([image(false)])).toContain('<img src="/media/border.svg" alt="A border"');
+    expect(await render([image(true)])).toContain('<img src="/media/border.svg" alt="" aria-hidden="true"');
   });
 
   it("lists a collection's entries as cards linking to their pages", async () => {
@@ -542,7 +556,7 @@ describe("built-in blocks", () => {
     expect(html.indexOf("Parish picnic")).toBeLessThan(html.indexOf("Fish fry"));
     expect(html).not.toContain("Undated");
     expect(html).toContain(
-      '<img src="/media/picnic.jpg" alt="" aria-hidden="true" loading="lazy" class="gf-card-image aspect-video w-full object-cover"/>',
+      '<img src="/media/picnic.jpg" alt="" aria-hidden="true" class="gf-card-image aspect-video w-full object-cover" fetchPriority="high"/>',
     );
     expect(html).toContain(
       '<time dateTime="2026-07-12" class="gf-card-date text-sm text-muted-foreground">July 12, 2026</time>',
@@ -631,7 +645,7 @@ describe("built-in blocks", () => {
     expect(main).toContain("Join us");
     expect(main).not.toContain("<script");
     expect(main).toContain(
-      '<img src="/media/picnic.jpg" alt="Parish picnic" class="gf-entry-field w-full rounded-lg"/>',
+      '<img src="/media/picnic.jpg" alt="Parish picnic" class="gf-entry-field w-full rounded-lg" fetchPriority="high"/>',
     );
   });
 
