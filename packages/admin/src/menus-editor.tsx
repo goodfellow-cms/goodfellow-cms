@@ -1,7 +1,8 @@
 import { hasLanguages, type MenuItem, type Menus, type SiteSettings, siteLanguages } from "@goodfellow-cms/core";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useKeptFocus } from "./kept-focus.js";
 import { useStrings } from "./strings.js";
-import { Button, Field, TextField } from "./ui.js";
+import { Button, Field, Tabs, TextField } from "./ui.js";
 
 const MENU_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -17,21 +18,26 @@ interface LinkRowProps {
   link: { label: string; href: string };
   index: number;
   count: number;
+  /** Which row it is among all the menu's, such as `2.0`, for focus to follow it as it moves. */
+  row: string;
+  /** What screen readers call it, in its buttons' names. */
+  name: string;
   onChange: (link: { label: string; href: string }) => void;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
 }
 
-function LinkRow({ link, index, count, onChange, onMove, onRemove }: LinkRowProps) {
+function LinkRow({ link, index, count, row, name, onChange, onMove, onRemove }: LinkRowProps) {
   const t = useStrings();
   return (
-    <div className="gfa-link-row">
+    <div className="gfa-link-row" data-row={row}>
       <TextField label={t("menus.label")} value={link.label} onChange={(label) => onChange({ ...link, label })} />
       <TextField label={t("menus.href")} value={link.href} onChange={(href) => onChange({ ...link, href })} />
       <div className="gfa-link-row-actions">
         <Button
           variant="ghost"
-          aria-label={t("menus.moveUp")}
+          data-move="-1"
+          aria-label={t("rows.moveUp", { name })}
           title={t("menus.moveUp")}
           disabled={index === 0}
           onClick={() => onMove(-1)}
@@ -40,14 +46,15 @@ function LinkRow({ link, index, count, onChange, onMove, onRemove }: LinkRowProp
         </Button>
         <Button
           variant="ghost"
-          aria-label={t("menus.moveDown")}
+          data-move="1"
+          aria-label={t("rows.moveDown", { name })}
           title={t("menus.moveDown")}
           disabled={index === count - 1}
           onClick={() => onMove(1)}
         >
           ↓
         </Button>
-        <Button variant="ghost" onClick={onRemove}>
+        <Button variant="ghost" aria-label={t("rows.remove", { name })} onClick={onRemove}>
           {t("menus.remove")}
         </Button>
       </div>
@@ -66,34 +73,28 @@ export function MenusEditor({ menus, onChange }: { menus: Menus; onChange: (menu
   const newNameValid = MENU_NAME.test(newName) && !(newName in menus);
 
   const setItems = (next: MenuItem[]) => onChange({ ...menus, [current]: next });
+  const root = useRef<HTMLDivElement>(null);
+  const follow = useKeptFocus(root);
+  /** Keeps focus on the button that moved a row, in its new place, or on the other one where that's as far as it goes. */
+  const followRow = (row: string, by: -1 | 1) =>
+    follow(`[data-row="${row}"] [data-move="${by}"]:not(:disabled)`, `[data-row="${row}"] [data-move]:not(:disabled)`);
+  const nameOf = (link: { label: string; href: string }, index: number) =>
+    link.label.trim() || link.href.trim() || t("rows.number", { number: String(index + 1) });
   const updateItem = (index: number, item: MenuItem) =>
     setItems(items.map((existing, i) => (i === index ? item : existing)));
 
   return (
-    <div className="gfa-menus">
+    <div ref={root} className="gfa-menus">
       <p className="gfa-hint">{t("menus.intro")}</p>
 
       {names.length > 0 ? (
-        <div className="gfa-tabs" role="tablist">
-          {names.map((name) => (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              aria-selected={name === current}
-              className="gfa-tab"
-              onClick={() => setSelected(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-      ) : (
-        <p>{t("menus.empty")}</p>
-      )}
-
-      {current && (
-        <div className="gfa-menu" role="tabpanel">
+        <Tabs
+          label={t("menus.tabs")}
+          tabs={names.map((name) => ({ name, label: name }))}
+          selected={current}
+          onSelect={setSelected}
+          panelClassName="gfa-menu"
+        >
           {items.map((item, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: links have no ids, and content-based keys would change (and steal focus) on every keystroke
             <div key={index} className="gfa-menu-item">
@@ -101,8 +102,13 @@ export function MenusEditor({ menus, onChange }: { menus: Menus; onChange: (menu
                 link={item}
                 index={index}
                 count={items.length}
+                row={String(index)}
+                name={nameOf(item, index)}
                 onChange={(link) => updateItem(index, { ...item, ...link })}
-                onMove={(by) => setItems(move(items, index, by))}
+                onMove={(by) => {
+                  followRow(String(index + by), by);
+                  setItems(move(items, index, by));
+                }}
                 onRemove={() => setItems(items.filter((_, i) => i !== index))}
               />
               <div className="gfa-menu-children">
@@ -113,13 +119,18 @@ export function MenusEditor({ menus, onChange }: { menus: Menus; onChange: (menu
                     link={child}
                     index={childIndex}
                     count={item.children?.length ?? 0}
+                    row={`${index}.${childIndex}`}
+                    name={nameOf(child, childIndex)}
                     onChange={(link) =>
                       updateItem(index, {
                         ...item,
                         children: item.children?.map((c, i) => (i === childIndex ? link : c)),
                       })
                     }
-                    onMove={(by) => updateItem(index, { ...item, children: move(item.children ?? [], childIndex, by) })}
+                    onMove={(by) => {
+                      followRow(`${index}.${childIndex + by}`, by);
+                      updateItem(index, { ...item, children: move(item.children ?? [], childIndex, by) });
+                    }}
                     onRemove={() => {
                       const children = item.children?.filter((_, i) => i !== childIndex) ?? [];
                       const { children: _removed, ...rest } = item;
@@ -129,6 +140,7 @@ export function MenusEditor({ menus, onChange }: { menus: Menus; onChange: (menu
                 ))}
                 <Button
                   variant="ghost"
+                  aria-label={`${t("menus.addSublink")}: ${nameOf(item, index)}`}
                   onClick={() =>
                     updateItem(index, {
                       ...item,
@@ -155,7 +167,9 @@ export function MenusEditor({ menus, onChange }: { menus: Menus; onChange: (menu
               {t("menus.deleteMenu")}
             </Button>
           </div>
-        </div>
+        </Tabs>
+      ) : (
+        <p>{t("menus.empty")}</p>
       )}
 
       <div className="gfa-inline-form">

@@ -195,9 +195,9 @@ test("opens a page's other actions from the keyboard", async ({ page }) => {
   const row = page.getByRole("row", { name: /About us/ });
   await row.getByRole("button", { name: "More actions" }).focus();
   await page.keyboard.press("Enter");
-  await expect(row.getByRole("menu")).toBeVisible();
+  await expect(row.getByRole("menuitem", { name: "Change address" })).toBeFocused();
 
-  // Up from the button goes to the last action, as menus do.
+  // Up from the first action goes to the last, as menus do.
   await page.keyboard.press("ArrowUp");
   await expect(row.getByRole("menuitem", { name: "Delete" })).toBeFocused();
   await page.keyboard.press("Home");
@@ -216,6 +216,13 @@ test("opens a page's other actions from the keyboard", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(button).toBeFocused();
+
+  // So does one of the dialog's own buttons.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   await expect(button).toBeFocused();
 });

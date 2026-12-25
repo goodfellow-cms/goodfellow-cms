@@ -9,6 +9,7 @@ import { escapeCellText, isSafeUrl, tableCellHtml } from "@goodfellow-cms/core";
 import { isTableField, type TableCells, tableCells } from "@goodfellow-cms/react";
 import type { Config, CustomField, Field, Fields } from "@puckeditor/core";
 import { type FormEvent, useLayoutEffect, useRef, useState } from "react";
+import { isComposing } from "../composing.js";
 import { useStrings } from "../strings.js";
 
 const MAX_ROWS = 100;
@@ -53,6 +54,7 @@ function RichCell({
       onInput={changed}
       onFocus={() => ref.current && onFocus(ref.current)}
       onKeyDown={(event) => {
+        if (isComposing(event)) return;
         // A cell is one paragraph, so Enter starts a new line in it.
         if (event.key === "Enter") {
           event.preventDefault();

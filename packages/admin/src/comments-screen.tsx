@@ -36,6 +36,7 @@ import { siteRepoName } from "./add-broker.js";
 import { useAdmin, useSiteContent } from "./admin-context.js";
 import { StatusMessage } from "./announce.js";
 import { siteSettingsFileChange } from "./changes.js";
+import { isComposing } from "./composing.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { Button, Dialog, ErrorMessage, TextField } from "./ui.js";
@@ -170,7 +171,7 @@ function CommentsTokenForm({ onReady }: { onReady: () => void }) {
           value={token}
           onChange={setToken}
           onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
+            if (event.key !== "Enter" || isComposing(event)) return;
             event.preventDefault();
             if (token.trim()) void use();
           }}
