@@ -78,6 +78,12 @@ checks, and media. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   explain; a form with a problem isn't shown on the site. `formRedirect()` makes the thank-you page's full address from
   the Site address, as services need. Formspree sets its thank-you page in its own settings, on paid plans, so it gets
   no `_next`.
+- **At least one of several choices:** HTML can't require one of several checkboxes, so a "checkboxes" question that
+  must be answered carries `ONE_OF_ATTRIBUTE`, with what it says (`pickText`), and `oneOfScript()` makes its first box a
+  required one while none is ticked, just before the browser checks the form. The words are under the question too,
+  since a group of checkboxes has no way to tell screen readers it's required.
+- **Text at least 1rem on touch screens** (`TOUCH_TEXT` in `inputs.ts`), in every built-in field, since iPhones zoom in
+  on smaller fields and stay zoomed. `packages/admin/styles.css` does the same for the admin panel's.
 - **Answers' names** are their questions' wording (`answerNames()`), with the first email address as `email`, which
   services reply to, and never a name a service reads itself. Each of "Any of several choices" is its own answer, since
   services show repeated names differently.

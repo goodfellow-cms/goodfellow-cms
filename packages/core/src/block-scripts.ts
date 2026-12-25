@@ -1,7 +1,8 @@
 /**
  * What makes the built-in blocks that do something in the browser work: the
  * Code block's copy button, the Dark mode switch, the Search box, the
- * Gallery's lightbox and the Announcement bar's close button. Each is
+ * Gallery's lightbox, the Announcement bar's close button, and the Form's
+ * questions that need one of several boxes ticked. Each is
  * a small script of its own rather than a React component, so a page that
  * uses them loads no React. The blocks render plain HTML marked with these
  * attributes, and `goodfellow build` adds a script only to the pages with
@@ -74,6 +75,12 @@ export const ANNOUNCEMENT_ATTRIBUTE = "data-gf-announcement";
 
 /** On an Announcement bar's close button. */
 export const ANNOUNCEMENT_CLOSE_ATTRIBUTE = "data-gf-announcement-close";
+
+/**
+ * On a Form question's `<fieldset>` of checkboxes, at least one of which must be ticked, with what the browser says
+ * when none is, or nothing, for the browser's own words.
+ */
+export const ONE_OF_ATTRIBUTE = "data-gf-one-of";
 
 /** Where the Announcement bars a visitor closed are kept, as their hashes. */
 export const ANNOUNCEMENT_STORAGE_KEY = "goodfellow-closed-announcements";
@@ -203,6 +210,19 @@ export function announcementHideScript(): string {
   return `(function(){if(window.__gfAnnouncementHidden)return;window.__gfAnnouncementHidden=1;try{var l=JSON.parse(localStorage.getItem(${q(ANNOUNCEMENT_STORAGE_KEY)})||"[]");if(!Array.isArray(l))return;var r=l.filter(function(h){return typeof h==="string"&&/^[0-9a-f]{1,32}$/.test(h)}).map(function(h){return "["+${q(ANNOUNCEMENT_ATTRIBUTE)}+"='"+h+"']{display:none!important}"}).join("");if(!r)return;var s=document.createElement("style");s.textContent=r;document.head.appendChild(s)}catch(e){}})();`;
 }
 
+/**
+ * The Form's questions that need at least one of several boxes ticked, which HTML has no way to ask for: while none
+ * is, the first box is a required one, so the browser stops the form, moves to the question, and says why, as it does
+ * for the form's other questions. It's worked out as the Send button is pressed (which Enter does too), before the
+ * browser checks the form, and again as boxes change.
+ */
+export function oneOfScript(): string {
+  return `(function(){if(window.__gfOneOf)return;window.__gfOneOf=1;var d=document,A=${q(ONE_OF_ATTRIBUTE)};
+function check(g){var b=g.querySelectorAll("input[type=checkbox]"),f=b[0],n=!g.querySelector("input[type=checkbox]:checked");if(f){f.required=n;f.setCustomValidity(n?g.getAttribute(A)||"":"")}}
+d.addEventListener("click",function(e){var b=e.target&&e.target.closest?e.target.closest("button,input"):null,f=b&&b.type==="submit"&&b.form;if(f)f.querySelectorAll("["+A+"]").forEach(check)},true);
+d.addEventListener("change",function(e){var g=e.target&&e.target.closest?e.target.closest("["+A+"]"):null;if(g)check(g)})})();`;
+}
+
 /** Each built-in block's script, by the attribute that says a page needs it. */
 export const BLOCK_SCRIPTS: readonly { attribute: string; script: () => string }[] = [
   { attribute: COPY_ATTRIBUTE, script: copyScript },
@@ -210,6 +230,7 @@ export const BLOCK_SCRIPTS: readonly { attribute: string; script: () => string }
   { attribute: SEARCH_BOX_ATTRIBUTE, script: searchScript },
   { attribute: LIGHTBOX_ATTRIBUTE, script: lightboxScript },
   { attribute: ANNOUNCEMENT_CLOSE_ATTRIBUTE, script: announcementScript },
+  { attribute: ONE_OF_ATTRIBUTE, script: oneOfScript },
 ];
 
 /** The scripts a page's HTML needs: one for each kind of block it has that does something in the browser. */

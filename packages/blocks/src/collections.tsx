@@ -52,7 +52,7 @@ import {
   resolveListingFields,
   selectedEntries,
 } from "./listing.js";
-import { madeHere, wasMadeHere } from "./made-html.js";
+import { escapedHtml, madeHere, wasMadeHere } from "./made-html.js";
 import { options } from "./options.js";
 import { COLLECTION_LIST_PARTS, ENTRY_FIELD_PARTS } from "./parts.js";
 
@@ -88,7 +88,25 @@ export interface EntryFieldProps {
   copiedLabel?: string;
   /** What screen readers call a code block in Markdown, which has no title. */
   codeLabel?: string;
+  /** What screen readers call a table in Markdown. "Table" where it's missing. */
+  tableLabel?: string;
   className: string;
+}
+
+/**
+ * Markdown's HTML with what scrolls sideways where it's wide, its tables and the code in its lists and quotes, able to
+ * be focused, since keyboard users can only scroll it then, and named for screen readers, as `CodeView` does for the
+ * rest of its code. HTML in the Markdown is text by now, so every tag here is one it made.
+ */
+function withFocusableScrolling(html: string, codeLabel: string, tableLabel: string): string {
+  const group = (label: string) => `tabindex="0" role="group" aria-label="${escapedHtml(label)}"`;
+  return html
+    .replace(/<pre\b([^<>]*)>/g, (_tag, attributes: string) => {
+      const others = attributes.replace(/ tabindex="[^"]*"/, "");
+      return `<pre${others} ${group(codeLabel)}>`;
+    })
+    .replaceAll("<table>", `<div data-gf-scroll="" ${group(tableLabel)}><table>`)
+    .replaceAll("</table>", "</table></div>");
 }
 
 /** Markdown rendered by `markdownParts()`, which escapes HTML and leaves out unsafe addresses. */
@@ -97,12 +115,14 @@ function MarkdownBody({
   copyLabel,
   copiedLabel,
   codeLabel,
+  tableLabel,
   className,
 }: {
   parts: MarkdownPart[];
   copyLabel: string;
   copiedLabel?: string;
   codeLabel?: string;
+  tableLabel?: string;
   className: string;
 }) {
   const part = useParts();
@@ -124,7 +144,9 @@ function MarkdownBody({
             key={index}
             className="contents"
             // biome-ignore lint/security/noDangerouslySetInnerHtml: markdownParts() escapes HTML and leaves out unsafe addresses, and only what it made here is used
-            dangerouslySetInnerHTML={{ __html: piece.html }}
+            dangerouslySetInnerHTML={{
+              __html: withFocusableScrolling(piece.html, codeLabel || "Code", tableLabel || "Table"),
+            }}
           />
         ),
       )}
@@ -150,6 +172,7 @@ function EntryFieldView({
   copyLabel,
   copiedLabel,
   codeLabel,
+  tableLabel,
   className,
 }: EntryFieldProps) {
   const { collection, entry, settings, base } = useSite();
@@ -191,6 +214,7 @@ function EntryFieldView({
         copyLabel={copyLabel}
         copiedLabel={copiedLabel}
         codeLabel={codeLabel}
+        tableLabel={tableLabel}
         className={className}
       />
     );
@@ -377,6 +401,7 @@ const entryField: ComponentConfig<EntryFieldProps> = {
     copyLabel: { type: "text", label: "Copy button's label, for code in Markdown (leave empty for none)" },
     copiedLabel: { type: "text", label: "What screen readers hear once code in Markdown is copied" },
     codeLabel: { type: "text", label: "The name for screen readers of code in Markdown" },
+    tableLabel: { type: "text", label: "The name for screen readers of tables in Markdown" },
     className: classNameField,
   },
   defaultProps: {
@@ -385,6 +410,7 @@ const entryField: ComponentConfig<EntryFieldProps> = {
     copyLabel: "Copy code",
     copiedLabel: "Copied",
     codeLabel: "Code",
+    tableLabel: "Table",
     className: "",
   },
   resolveFields: (_data, { fields, metadata }) => {

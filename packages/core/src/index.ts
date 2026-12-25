@@ -93,6 +93,8 @@ export {
   LIGHTBOX_DIALOG_ATTRIBUTE,
   LIGHTBOX_ITEM_ATTRIBUTE,
   lightboxScript,
+  ONE_OF_ATTRIBUTE,
+  oneOfScript,
   SEARCH_BOX_ATTRIBUTE,
   searchScript,
 } from "./block-scripts.js";

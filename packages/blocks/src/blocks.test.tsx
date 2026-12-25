@@ -750,6 +750,7 @@ describe("built-in blocks", () => {
                 copyLabel: "Copy",
                 copiedLabel: "Copied to the clipboard",
                 codeLabel: "Shell command",
+                tableLabel: "Prices & hosts",
                 className: "",
               },
             },
@@ -766,7 +767,7 @@ describe("built-in blocks", () => {
             version: 1,
             fields: {
               title: "Install",
-              body: "## Install it\n\nSee [the guide](/docs/install).\n\n```sh\nnpm i goodfellow\n```\n\n| Host | Free |\n|---|---|\n| GitLab | Yes |\n\n<script>alert(1)</script> [x](javascript:alert(1))",
+              body: "## Install it\n\nSee [the guide](/docs/install).\n\n```sh\nnpm i goodfellow\n```\n\n| Host | Free |\n|---|---|\n| GitLab | Yes |\n\n<script>alert(1)</script> [x](javascript:alert(1))\n\n- Then:\n\n  ```sh\n  npm start\n  ```\n",
             },
           },
         },
@@ -794,6 +795,12 @@ describe("built-in blocks", () => {
     // Its code says what it is and that it was copied in the words given, as the Code block's does.
     expect(main).toContain('data-gf-copied-label="Copied to the clipboard"');
     expect(main).toContain('aria-label="Shell command"');
+    // What scrolls sideways can be focused, to scroll with the keyboard, and has a name: tables, and code in lists.
+    expect(main).toContain('<div data-gf-scroll="" tabindex="0" role="group" aria-label="Prices &#38; hosts"><table>');
+    expect(main).toContain("</table></div>");
+    const inList = main.slice(main.indexOf("<li>"));
+    expect(inList).toMatch(/<pre class="shiki[^>]* tabindex="0" role="group" aria-label="Shell command">/);
+    expect(inList.match(/<pre[^>]*>/)?.[0].match(/tabindex/g)).toHaveLength(1);
     expect(main).not.toMatch(/<script|href="javascript/);
   });
 

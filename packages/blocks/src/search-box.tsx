@@ -6,6 +6,7 @@ import {
   withBase,
 } from "@goodfellow-cms/core";
 import { useParts, useSite } from "@goodfellow-cms/react";
+import { TOUCH_TEXT } from "./inputs.js";
 
 export interface SearchBoxProps {
   label: string;
@@ -54,7 +55,7 @@ export function SearchBox({
         placeholder={placeholder}
         className={part(
           "gf-search-input",
-          "w-full rounded-md border border-field bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary",
+          `w-full rounded-md border border-field bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${TOUCH_TEXT}`,
         )}
       />
       <p className="sr-only" aria-live="polite" data-gf-search-status="" />

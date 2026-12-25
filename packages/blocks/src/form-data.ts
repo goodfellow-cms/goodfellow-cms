@@ -5,6 +5,7 @@ export type FormSource = "fields" | "google";
 export type FormFieldType =
   | "text"
   | "textarea"
+  | "name"
   | "email"
   | "phone"
   | "number"
@@ -46,6 +47,11 @@ export interface FormProps {
    */
   requiredText?: string;
   chooseText?: string;
+  /**
+   * What "Any of several choices" says under a question that must be answered, and when it's sent with none chosen.
+   * Stored forms may predate it: browsers then use their own words.
+   */
+  pickText?: string;
   /** A Google form's embed code or address. */
   google: string;
   /** A Google form's height in pixels, when its embed code doesn't say. */

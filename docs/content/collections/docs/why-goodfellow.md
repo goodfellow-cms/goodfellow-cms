@@ -20,6 +20,7 @@ It isn't only for small organizations, though. The same design suits a company w
 - **Made for people who've never used git.** The admin panel says "Publish", not "commit", and explains problems in plain words. Sign-in is a button or a token link with the right permissions already chosen.
 - **Editors can do more without a developer.** Owners create collections and choose their fields, design the page every item shares, upload media, and add blocks from block registries, all from the admin panel.
 - **AI help at no extra cost.** The AI assistant is built into the editor, for anyone who wants it. Editors can use a free AI service, or their own account with Claude or another service, and nothing goes through Goodfellow.
+- **Built the way the web works today.** Goodfellow sites follow Google's [Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance) on speed, accessibility, forms, and layout: every change to how the built-in blocks, the themes, or the admin panel look or work in the browser is checked against it. That covers what Goodfellow makes. Blocks and custom code that a site adds are up to whoever adds them, and Google hasn't reviewed or endorsed Goodfellow.
 - **Built for developers to extend.** Any React component can become a block, sites can be part of a Next.js app, and the content format is documented.
 
 ## For larger organizations

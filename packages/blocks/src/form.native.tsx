@@ -15,6 +15,7 @@ function Question({
   answers,
   set,
   unanswered,
+  pick,
 }: {
   field: FormField;
   name: string;
@@ -22,6 +23,8 @@ function Question({
   set: (name: string, value: string) => void;
   /** Whether it needs an answer it hasn't got, after trying to send. */
   unanswered: boolean;
+  /** What a question that must have at least one of its choices chosen says, if anything. */
+  pick: string;
 }) {
   const { colors, radius } = useNativeSite().theme;
   const label = `${(field.label ?? "").trim() || name}${field.required ? " *" : ""}`;
@@ -73,6 +76,11 @@ function Question({
       <View accessibilityRole={many ? undefined : "radiogroup"} accessibilityLabel={label} style={{ gap: 4 }}>
         <SiteText style={{ fontWeight: unanswered ? "700" : "500" }}>{label}</SiteText>
         {hint}
+        {many && field.required && pick ? (
+          <SiteText muted style={{ fontSize: TEXT.sm }}>
+            {pick}
+          </SiteText>
+        ) : null}
         {choicesOf(field).map((item) => {
           // Each of "Any of several choices" is its own answer, as on the web.
           const key = many ? `${name}: ${item}` : name;
@@ -94,6 +102,7 @@ function Question({
         numberOfLines={field.type === "textarea" ? 5 : 1}
         {...(field.type === "date" && { placeholder: "YYYY-MM-DD" })}
         {...(field.type in KEYBOARDS && { keyboardType: KEYBOARDS[field.type as keyof typeof KEYBOARDS] })}
+        {...(field.type === "name" && { autoComplete: "name" as const, autoCapitalize: "words" as const })}
         {...(field.type === "email" && { autoComplete: "email" as const, autoCapitalize: "none" as const })}
         {...(field.type === "phone" && { autoComplete: "tel" as const })}
         style={{
@@ -146,7 +155,10 @@ export function Form(props: FormProps) {
     const missing = new Set(
       names.filter((name, index) => {
         const field = fields[index];
-        return field?.required && field.type !== "checkboxes" && !(answers[name] ?? "").trim();
+        if (!field?.required) return false;
+        if (field.type !== "checkboxes") return !(answers[name] ?? "").trim();
+        const choices = choicesOf(field);
+        return choices.length > 0 && !choices.some((choice) => answers[`${name}: ${choice}`]);
       }),
     );
     setUnanswered(missing);
@@ -179,6 +191,7 @@ export function Form(props: FormProps) {
           name={names[index] ?? ""}
           answers={answers}
           unanswered={unanswered.has(names[index] ?? "")}
+          pick={(props.pickText ?? "").trim()}
           set={(name, value) => setAnswers((current) => ({ ...current, [name]: value }))}
         />
       ))}

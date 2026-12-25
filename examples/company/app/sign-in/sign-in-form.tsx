@@ -56,7 +56,7 @@ export function SignInForm() {
     }
   }
 
-  const fieldClass = "rounded-md border border-input bg-background px-3 py-2 text-foreground";
+  const fieldClass = "rounded-md border border-input bg-background px-3 py-2 text-foreground pointer-coarse:text-base";
   const submitClass =
     "rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50";
   // Words in the page's own color, since red text falls back to one too faint to read here; the red edge marks it.
@@ -104,7 +104,7 @@ export function SignInForm() {
     <form onSubmit={signIn} className="grid gap-4">
       <label className="grid gap-1 text-sm font-medium">
         Email address
-        <input name="email" type="email" autoComplete="email" required className={fieldClass} />
+        <input name="email" type="email" autoComplete="username" required className={fieldClass} />
       </label>
       <label className="grid gap-1 text-sm font-medium">
         Password

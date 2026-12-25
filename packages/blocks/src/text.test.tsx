@@ -64,6 +64,8 @@ describe("WordPress's text blocks", () => {
       { type: "Verse", props: { id: "v", text: "Roses are red,\n  violets blue", className: "" } },
     ]);
     expect(html).toContain(">a  &lt;b&gt;\n  c</pre>");
+    // Wide text scrolls, so it can be focused, and has a name.
+    expect(html).toMatch(/<pre class="gf-preformatted [^"]*" tabindex="0" role="group" aria-label="Text">/i);
     expect(html).toMatch(
       /<pre class="gf-verse \[font-family:inherit\] whitespace-pre-wrap">Roses are red,\n {2}violets blue<\/pre>/,
     );

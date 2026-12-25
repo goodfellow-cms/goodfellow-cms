@@ -25,13 +25,14 @@ Each question has its wording, the kind of answer, whether it must be answered, 
 | Kind | Shown as |
 |---|---|
 | Short answer, Long answer | A line or a box for text |
+| A person's name | A line that browsers offer to fill in with the visitor's name |
 | Email address, Phone number, Number, Date | Fields that phones show the right keyboard for, and browsers check |
 | A list to choose one from | A drop-down list |
 | One of several choices | Choices with round buttons |
 | Any of several choices | Choices with tick boxes |
 | A box to tick | One tick box, such as "I agree to be contacted" |
 
-For lists and choices, write each choice on a line of its own. New forms mark questions that must be answered with `*` and say so above the questions, and start drop-down lists on **Choose one**, so nothing is picked by mistake; both are in the block's settings, to put in the page's language or leave empty. Forms made before these settings stay as they were. Browsers check that questions that must be answered are, and that email addresses look right, before anything is sent, with no JavaScript.
+For lists and choices, write each choice on a line of its own. New forms mark questions that must be answered with `*` and say so above the questions, and start drop-down lists on **Choose one**, so nothing is picked by mistake; both are in the block's settings, to put in the page's language or leave empty. Forms made before these settings stay as they were. Browsers check that questions that must be answered are, and that email addresses look right, before anything is sent, with no JavaScript. **Any of several choices** is the exception: HTML can't ask for at least one of several boxes, so a small script checks that, and without JavaScript the form is sent as it is. New forms say **Choose at least one** under such a question, which the block's settings can change.
 
 The emails show each answer under its question's wording. The first email address question is the one the service replies to, so replying to the email answers the person who sent it.
 

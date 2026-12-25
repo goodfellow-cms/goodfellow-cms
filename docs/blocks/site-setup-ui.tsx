@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useState } from "react";
 export const button =
   "inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50";
 export const input =
-  "w-full rounded-md border border-input bg-background px-3 py-2 placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
+  "w-full rounded-md border border-input bg-background px-3 py-2 placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary pointer-coarse:text-base";
 export const link = "underline underline-offset-2";
 
 export function Choice<T extends string>({

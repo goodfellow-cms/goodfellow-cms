@@ -1,5 +1,6 @@
 import { DARK_MODE_ATTRIBUTE } from "@goodfellow-cms/core";
 import { useParts } from "@goodfellow-cms/react";
+import { TOUCH_TEXT } from "./inputs.js";
 
 export interface ColorSchemeControlProps {
   display: "switch" | "menu";
@@ -41,7 +42,7 @@ export function ColorSchemeControl({
         aria-label={label}
         className={part(
           "gf-dark-mode-switch",
-          "rounded-md border border-field bg-background px-3 py-1.5 text-sm text-foreground",
+          `rounded-md border border-field bg-background px-3 py-1.5 text-sm text-foreground ${TOUCH_TEXT}`,
           // A menu can't be set by CSS, so where the visitor has chosen light or dark it's hidden until its
           // script shows their choice, rather than showing "Follow my computer" first.
           interactive && "[[data-gf-color-scheme]_&:not([data-gf-ready])]:invisible",

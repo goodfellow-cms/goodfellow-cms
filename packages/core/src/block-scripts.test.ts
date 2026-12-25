@@ -16,6 +16,8 @@ import {
   LIGHTBOX_DIALOG_ATTRIBUTE,
   LIGHTBOX_ITEM_ATTRIBUTE,
   lightboxScript,
+  ONE_OF_ATTRIBUTE,
+  oneOfScript,
   SEARCH_BOX_ATTRIBUTE,
   searchScript,
 } from "./block-scripts.js";
@@ -263,6 +265,32 @@ describe("the built-in blocks' scripts", () => {
     // A click with a key held, to open the file elsewhere, is the browser's.
     links[1]?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }));
     expect(dialog.open).toBe(false);
+  });
+
+  it("stop a Form whose question needs one of several boxes ticked while none is, and let it go once one is", () => {
+    const question = (name: string, words: string) =>
+      `<fieldset ${ONE_OF_ATTRIBUTE}="${words}"><input type="checkbox" name="${name}-a"><input type="checkbox" name="${name}-b"></fieldset>`;
+    const { find } = open(
+      `<form>${question("help", "Choose at least one")}${question("days", "")}<button type="submit"><b>Send</b></button></form>`,
+      [oneOfScript()],
+    );
+    const box = (name: string) => find<HTMLInputElement>(`[name="${name}"]`);
+    // Nothing is wrong until it's sent.
+    expect(box("help-a").required).toBe(false);
+    find("b").click();
+    expect(box("help-a").required).toBe(true);
+    expect(box("help-a").validationMessage).toBe("Choose at least one");
+    expect(box("help-a").checkValidity()).toBe(false);
+    // The rest of the choices are never each required.
+    expect(box("help-b").required).toBe(false);
+    // Without words of its own, the browser says it.
+    expect(box("days-a").required).toBe(true);
+    expect(box("days-a").validity.customError).toBe(false);
+    box("help-b").click();
+    expect(box("help-a").required).toBe(false);
+    expect(box("help-a").checkValidity()).toBe(true);
+    box("help-b").click();
+    expect(box("help-a").checkValidity()).toBe(false);
   });
 
   it("close an Announcement bar and keep it closed on the next page, until its message changes", async () => {

@@ -191,6 +191,52 @@ describe("the Search block in apps", () => {
   });
 });
 
+describe("the Form block in apps", () => {
+  it("sends nothing until one of several choices that must be answered is chosen", async () => {
+    const fetcher = await starterApi();
+    const sent: string[] = [];
+    const withForm = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const address = String(input);
+      if (init?.method === "POST") {
+        sent.push(String(init.body));
+        return new Response("{}");
+      }
+      const response = await fetcher(input);
+      if (address.endsWith("/api/manifest.json") || address.endsWith("/api/site.json")) {
+        const settings = await response.json();
+        const forms = { service: "formspree", address: "https://formspree.io/f/xyzabcde" };
+        if (settings.settings) settings.settings.forms = forms;
+        else settings.forms = forms;
+        return new Response(JSON.stringify(settings));
+      }
+      if (!address.endsWith("/api/pages/index.json")) return response;
+      const page = await response.json();
+      const fields = [{ label: "Help with", type: "checkboxes", required: true, choices: "Set-up\nTidying", hint: "" }];
+      const props = { id: "Form-1", ...blocks.Form.defaultProps, fields };
+      page.data.content = [{ type: "Form", props }];
+      return new Response(JSON.stringify(page));
+    }) as typeof fetch;
+    vi.stubGlobal("fetch", withForm);
+    try {
+      const page = await shown("/", withForm);
+      expect(page.textContent).toContain("Choose at least one");
+      const press = (text: string) =>
+        act(async () => {
+          const found = [...page.querySelectorAll<HTMLElement>('[role="checkbox"], [role="button"], button, a')];
+          found.find((element) => element.textContent === text)?.click();
+        });
+      await press("Send");
+      expect(sent).toEqual([]);
+      await press("Tidying");
+      await press("Send");
+      expect(sent).toHaveLength(1);
+      expect(new URLSearchParams(sent[0]).get("Help with: Tidying")).toBe("Yes");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe("blocks' Style in apps", () => {
   const settings = { theme: { colors: { primary: "#1d4ed8" }, fonts: {}, radius: "0.5rem", darkMode: true } };
 
