@@ -16,7 +16,10 @@ import {
   LIGHTBOX_DIALOG_ATTRIBUTE,
   LIGHTBOX_ITEM_ATTRIBUTE,
   lightboxScript,
+  menuScript,
   SEARCH_BOX_ATTRIBUTE,
+  SUBMENU_ATTRIBUTE,
+  SUBMENU_BUTTON_ATTRIBUTE,
   searchScript,
 } from "./block-scripts.js";
 import { COLOR_SCHEME_ATTRIBUTE, COLOR_SCHEME_STORAGE_KEY } from "./color-scheme.js";
@@ -164,6 +167,11 @@ describe("the built-in blocks' scripts", () => {
     expect(results.hidden).toBe(false);
     document.body.dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true }));
     expect(results.hidden).toBe(true);
+    // Tabbing on past them closes them too, so they don't cover what has focus.
+    input.dispatchEvent(new window.FocusEvent("focusin", { bubbles: true }));
+    expect(results.hidden).toBe(false);
+    document.body.dispatchEvent(new window.FocusEvent("focusin", { bubbles: true }));
+    expect(results.hidden).toBe(true);
 
     // A new search clears the last count, so the same count is said again once it's found.
     const status = find("[data-gf-search-status]");
@@ -231,6 +239,162 @@ describe("the built-in blocks' scripts", () => {
     await tick();
     await tick();
     expect(status.textContent).toBe("");
+  });
+
+  it("says how many pages a search found, though it shows the first few", async () => {
+    const { window, document, find } = open(
+      `<search ${SEARCH_BOX_ATTRIBUTE}="" data-gf-base="/" data-gf-no-results="" data-gf-unavailable="" data-gf-found="Pages found: {count}">
+<input type="search"><p aria-live="polite" data-gf-search-status=""></p><div hidden data-gf-search-results=""><p hidden data-gf-search-message=""></p><ul data-gf-search-list=""></ul></div></search>`,
+      [],
+    );
+    const result = { data: () => Promise.resolve({ url: "/a", meta: { title: "A" }, excerpt: "a" }) };
+    const engine = {
+      options: () => Promise.resolve(),
+      debouncedSearch: () => Promise.resolve({ results: Array.from({ length: 30 }, () => result) }),
+    };
+    (window as unknown as { __gfImport: () => Promise<typeof engine> }).__gfImport = () => Promise.resolve(engine);
+    window.eval(searchScript().replaceAll("import(", "window.__gfImport("));
+    const input = find<HTMLInputElement>("input");
+    input.value = "mass";
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    await expect.poll(() => find("[data-gf-search-status]").textContent).toBe("Pages found: 30");
+    expect(document.querySelectorAll("[data-gf-search-list] li")).toHaveLength(8);
+  });
+
+  describe("open a menu's submenus with the arrow beside their link", () => {
+    const item = (name: string, inside = "") =>
+      `<li id="${name}"><a href="#${name}">${name}</a>${inside && `<button aria-expanded="false" ${SUBMENU_BUTTON_ATTRIBUTE}=""></button><ul ${SUBMENU_ATTRIBUTE}="">${inside}</ul>`}</li>`;
+    const start = () => {
+      const page = open(
+        `<nav><ul>${item("about", item("staff", item("pastor")) + item("history"))}${item("news", item("archive"))}</ul></nav><input>`,
+        [menuScript(), menuScript()],
+      );
+      const arrow = (name: string) => page.find(`#${name} > button`);
+      const opened = () =>
+        [...page.document.querySelectorAll("[aria-expanded=true]")].map((button) => button.parentElement?.id);
+      const press = (key: string) =>
+        page.document.dispatchEvent(new page.window.KeyboardEvent("keydown", { key, bubbles: true }));
+      return { ...page, arrow, opened, press };
+    };
+
+    it("and close them again, or as another opens", () => {
+      const { document, arrow, opened } = start();
+      // For the styles, which open submenus on focus only where this hasn't run.
+      expect(document.documentElement.hasAttribute("data-gf-menus")).toBe(true);
+      arrow("about").click();
+      arrow("staff").click();
+      expect(opened()).toEqual(["about", "staff"]);
+      arrow("staff").click();
+      expect(opened()).toEqual(["about"]);
+      arrow("news").click();
+      expect(opened()).toEqual(["news"]);
+      document.body.click();
+      expect(opened()).toEqual([]);
+    });
+
+    it("until focus goes elsewhere, or a link in them is followed", () => {
+      const { find, arrow, opened } = start();
+      arrow("about").click();
+      find("#history > a").focus();
+      expect(opened()).toEqual(["about"]);
+      find("input").focus();
+      expect(opened()).toEqual([]);
+      arrow("about").click();
+      find("#history > a").click();
+      expect(opened()).toEqual([]);
+    });
+
+    it("closing one level on Escape, with focus back on its arrow", () => {
+      const { document, find, arrow, opened, press } = start();
+      arrow("about").click();
+      arrow("staff").click();
+      find("#pastor > a").focus();
+      press("Escape");
+      expect(opened()).toEqual(["about"]);
+      expect(document.activeElement).toBe(arrow("staff"));
+      press("Escape");
+      expect(opened()).toEqual([]);
+      expect(document.activeElement).toBe(arrow("about"));
+    });
+
+    it("hiding on Escape one that's open only for the pointer, until it leaves", () => {
+      const { window, document, find, press } = start();
+      const about = find("#about");
+      const all = document.querySelectorAll.bind(document);
+      document.querySelectorAll = ((selector: string) =>
+        selector === "li:hover" ? [about] : all(selector)) as typeof document.querySelectorAll;
+      press("Escape");
+      expect(about.hasAttribute("data-gf-dismissed")).toBe(true);
+      const leave = (to: unknown) =>
+        find("#about > a").dispatchEvent(
+          new window.PointerEvent("pointerout", { bubbles: true, relatedTarget: to } as never),
+        );
+      leave(find("#history"));
+      expect(about.hasAttribute("data-gf-dismissed")).toBe(true);
+      leave(find("#news"));
+      expect(about.hasAttribute("data-gf-dismissed")).toBe(false);
+    });
+
+    it("moved to fit where they'd go past the screen's edge", () => {
+      const { document, find, arrow } = start();
+      const list = find("#news > ul");
+      Object.defineProperty(document.documentElement, "clientWidth", { value: 360 });
+      const place = (left: number, right: number) => {
+        list.getBoundingClientRect = () => ({ left, right }) as never;
+        arrow("news").click();
+        const { translate } = list.style as unknown as { translate: string };
+        arrow("news").click();
+        return translate;
+      };
+      expect(place(250, 442)).toBe("-90px");
+      expect(place(20, 212)).toBe("");
+      expect(place(-50, 142)).toBe("58px");
+      // One wider than the screen starts at its left edge.
+      expect(place(20, 500)).toBe("-12px");
+    });
+  });
+
+  it("swipe between a Gallery's larger pictures, leaving scrolling and zooming to the browser", async () => {
+    const item = (name: string) =>
+      `<li><figure><a href="/${name}.jpg" ${LIGHTBOX_ITEM_ATTRIBUTE}=""><img src="/${name}.jpg" alt="${name}"></a></figure></li>`;
+    const { window, document, find } = open(
+      `<figure ${LIGHTBOX_ATTRIBUTE}=""><ul>${item("a")}${item("b")}${item("c")}</ul>
+      <dialog ${LIGHTBOX_DIALOG_ATTRIBUTE}=""><figure><img alt="" data-gf-lightbox-image=""></figure></dialog></figure>`,
+      [],
+    );
+    const viewport = { scale: 1 };
+    Object.defineProperty(window, "visualViewport", { value: viewport });
+    window.eval(lightboxScript());
+    const dialog = find<HTMLElement & { open: boolean }>("dialog");
+    const image = find<HTMLElement & { alt: string }>("[data-gf-lightbox-image]");
+    const pointer = (type: string, clientX: number, clientY: number, more = {}) =>
+      image.dispatchEvent(
+        new window.PointerEvent(type, { bubbles: true, isPrimary: true, clientX, clientY, ...more } as never),
+      );
+    const swipe = (x: number, y = 0, more = {}) => {
+      pointer("pointerdown", 200, 200, more);
+      pointer("pointerup", 200 + x, 200 + y, more);
+      return image.alt;
+    };
+    find(`[${LIGHTBOX_ITEM_ATTRIBUTE}]`).click();
+    expect(swipe(-100)).toBe("b");
+    // The click a swipe ends in, on what's outside the picture by then, doesn't close it.
+    dialog.click();
+    expect(dialog.open).toBe(true);
+    expect(swipe(100)).toBe("a");
+    expect(swipe(-20)).toBe("a");
+    expect(swipe(-60, 200)).toBe("a");
+    expect(swipe(-100, 0, { isPrimary: false })).toBe("a");
+    pointer("pointerdown", 200, 200);
+    pointer("pointercancel", 200, 200);
+    pointer("pointerup", 50, 200);
+    expect(image.alt).toBe("a");
+    viewport.scale = 2;
+    expect(swipe(-100)).toBe("a");
+    await settle();
+    dialog.click();
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement).toBe(find(`[${LIGHTBOX_ITEM_ATTRIBUTE}]`));
   });
 
   it("open a Gallery's pictures larger, move between them, and give the focus back when closed", () => {

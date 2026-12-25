@@ -161,6 +161,10 @@
     bottom: 1rem;
     z-index: 50;
     max-width: 40rem;
+    /* A long message scrolls on a small or zoomed screen, so its buttons are always in reach. */
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     margin-inline: auto;
     display: flex;
     flex-direction: column;
@@ -283,13 +287,13 @@
   }
 }
 
+/*
+ * For visitors who ask for less motion. What moves says so itself, with
+ * `motion-reduce:` classes, so colors and fades, which don't, still change
+ * gently for them.
+ */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  ::before,
-  ::after {
+  :root {
     scroll-behavior: auto;
-    transition-duration: 0.01ms;
-    animation-duration: 0.01ms;
-    animation-iteration-count: 1;
   }
 }

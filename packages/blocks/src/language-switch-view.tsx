@@ -40,7 +40,10 @@ export function LanguageList({ links, display, label, className }: LanguageListP
             )}
           >
             {current?.name}
-            <span aria-hidden="true" className="text-xs transition-transform group-open:rotate-180">
+            <span
+              aria-hidden="true"
+              className="text-xs transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            >
               ▾
             </span>
           </summary>

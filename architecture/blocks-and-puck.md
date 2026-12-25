@@ -120,24 +120,29 @@ Detailed reference for Puck integration and built-in blocks. Read
   It shows nothing on the home page or without a `path`, as in a Next.js layout.
 - **Menus on phones:** Menu's `menuButton` (`MenuButton` in `links.ts`: `never`, `sm`, `md`, `lg`, `always`, from
   `MENU_BUTTON`'s complete classes) shows every level of its links in a `<details>` panel, with no JavaScript, below the
-  breakpoint chosen, since submenus open on hover; a menu across the page with submenus (`hasSubmenus()`) that never has
-  it says so in the editor (`MENU_BUTTON_NOTICE`). Its native version has the button below the same breakpoint, and on
-  phones for any menu with submenus.
+  breakpoint chosen. Its native version has the button below the same breakpoint, and on phones for any menu with
+  submenus (`hasSubmenus()`).
+- **Submenus** of a menu across the page open while the pointer is over their link, where it can hover, or with the
+  arrow beside it (`SubmenuButton`, named by its link). `menuScript()` sets its `aria-expanded`, closes others, and
+  answers Escape; the blocks' `styles.css` shows the list right after it (`data-gf-submenu`) by that, so keep the two
+  side by side. `<html data-gf-menus>` says the script ran; without it, submenus open on focus.
+- **Less motion:** what moves, turns, or resizes in a block has `motion-reduce:` classes of its own (tested). Nothing
+  turns off every transition, so colors and fades stay.
 - **Built-in blocks never need React in visitors' browsers,** those there are and any added later: they render plain
   HTML, and what they do in the browser beyond HTML and CSS (`<details>`, `:hover`, `:focus-within`) is a small script
-  of its own in core's `block-scripts.ts` (`copyScript()`, `darkModeScript()`, `searchScript()`, `lightboxScript()`,
-  `announcementScript()`), with no imports but constants, listening on the whole document rather than on its elements
-  and doing nothing a second time, so it works on what Next.js's navigations add, and never moving or removing the
-  page's elements, which Next.js's React may take over before or after it runs (`suppressHydrationWarning` on what it
-  changes). Each is marked by an attribute (`BLOCK_SCRIPTS`), and `goodfellow build` adds a script only to pages with
-  its attribute (`blockScriptsFor()`), while Next.js's layout, which can't know the page, has them all (`BlockScripts`).
-  Where a script needs an address, a `data-gf-base` attribute carries the site's, which `applyBasePath()` gives the base
-  path. The only Client Component left, the Language switch in a Next.js layout (`language-switch-client.tsx`), runs
-  only where Next.js has React anyway. A new built-in block adds its script there, with a test in
-  `block-scripts.test.ts`. The one script a block renders itself is `announcementHideScript()`, which a closable
-  Announcement bar puts just before itself where pages are built, so a bar the visitor closed (remembered by
-  `announcementHash()` of its message and link, in `ANNOUNCEMENT_STORAGE_KEY`) is hidden before it shows; it reads only
-  hashes back from storage.
+  of its own in core's `block-scripts.ts` (`copyScript()`, `darkModeScript()`, `searchScript()`, `menuScript()`,
+  `lightboxScript()`, `announcementScript()`), with no imports but constants, listening on the whole document rather
+  than on its elements and doing nothing a second time, so it works on what Next.js's navigations add, and never moving
+  or removing the page's elements, which Next.js's React may take over before or after it runs
+  (`suppressHydrationWarning` on what it changes). Each is marked by an attribute (`BLOCK_SCRIPTS`), and `goodfellow
+  build` adds a script only to pages with its attribute (`blockScriptsFor()`), while Next.js's layout, which can't know
+  the page, has them all (`BlockScripts`). Where a script needs an address, a `data-gf-base` attribute carries the
+  site's, which `applyBasePath()` gives the base path. The only Client Component left, the Language switch in a Next.js
+  layout (`language-switch-client.tsx`), runs only where Next.js has React anyway. A new built-in block adds its script
+  there, with a test in `block-scripts.test.ts`. The one script a block renders itself is `announcementHideScript()`,
+  which a closable Announcement bar puts just before itself where pages are built, so a bar the visitor closed
+  (remembered by `announcementHash()` of its message and link, in `ANNOUNCEMENT_STORAGE_KEY`) is hidden before it shows;
+  it reads only hashes back from storage.
 - **Interactive parts** of sites', registries', and plugins' blocks can go in a Client Component, a file starting with
   `"use client"`, which may use any hooks; pass it plain values and content (`children`) only. They run in the browser
   with Next.js and `goodfellow build` alike (see Islands). A page with one loads React, so avoid them where HTML and CSS

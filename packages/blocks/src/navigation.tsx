@@ -1,10 +1,9 @@
-import { type PageTree, pageTree } from "@goodfellow-cms/core";
-import { classNameField, SiteImage, SiteLink, useParts, useSite, withParts } from "@goodfellow-cms/react";
+import { type PageTree, pageTree, SUBMENU_ATTRIBUTE, SUBMENU_BUTTON_ATTRIBUTE } from "@goodfellow-cms/core";
+import { classNameField, cx, SiteImage, SiteLink, useParts, useSite, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig } from "@puckeditor/core";
 import {
   BREADCRUMB_SEPARATORS,
   type BreadcrumbSeparator,
-  hasSubmenus,
   isCurrentLink,
   type MenuButton,
   pageBreadcrumbs,
@@ -36,10 +35,6 @@ const MENU_BUTTON: Record<MenuButton, { toggle: string; list: string }> = {
   always: { toggle: "", list: "hidden" },
 };
 
-/** What the editor says about a menu across the page whose submenus phones can't open. */
-export const MENU_BUTTON_NOTICE =
-  "This menu's submenus open when the pointer is over them, which phones and tablets don't have, so their links can't be reached there. Choose when to show the menu button (☰) to show every link on them.";
-
 /** Each of the menu's colors' classes, written out so Tailwind finds them. */
 const MENU_COLORS = {
   page: {
@@ -63,8 +58,40 @@ const MENU_COLORS = {
 } as const;
 
 /**
+ * The arrow after a link that has a submenu, which opens it with a tap, a click, or the keyboard (`menuScript()`).
+ * It's named by its link, and screen readers say whether what it opens is open. The submenu comes right after it.
+ */
+function SubmenuButton({ label, look, turn = "" }: { label: string; look: string; turn?: string }) {
+  const part = useParts();
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-expanded="false"
+      className={part("gf-menu-submenu-button", ["rounded-md p-2 pointer-coarse:p-3", look])}
+      {...{ [SUBMENU_BUTTON_ATTRIBUTE]: "" }}
+      suppressHydrationWarning
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={cx("size-4", turn)}
+      >
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </button>
+  );
+}
+
+/**
  * Shows one of the site's menus (edited in Site Settings → Menus). Submenus open
- * on hover or keyboard focus, without JavaScript; those near the menu's right
+ * on hover, or with the arrow beside their link (`SubmenuButton`); without
+ * JavaScript, on keyboard focus too (styles.css). Those near the menu's right
  * end open leftwards, so they stay on the page. With `subpages`, a submenu
  * link to a page with pages under it opens them as another level. With
  * `menuButton`, a button (☰, a `<details>`, so it needs no JavaScript either)
@@ -82,8 +109,7 @@ function MenuView({
   menuButton = "never",
   buttonLabel,
   className,
-  isEditing = false,
-}: MenuProps & { isEditing?: boolean }) {
+}: MenuProps) {
   const { menus, path, pages } = useSite();
   const part = useParts();
   const items = menus[menu] ?? [];
@@ -94,25 +120,13 @@ function MenuView({
   const shown = MENU_BUTTON[menuButton] ?? MENU_BUTTON.never;
   const linkClass = part("gf-menu-link", ["block rounded-md px-3 py-2", look.link, "data-current:font-semibold"]);
   const sublinkClass = part("gf-menu-link", ["block rounded-md px-3 py-2", look.sublink, "data-current:font-semibold"]);
-  // A submenu link with pages under it, beside the arrow that says so.
-  const parentLinkClass = part("gf-menu-link", [
-    "flex items-center gap-4 rounded-md px-3 py-2",
-    look.sublink,
-    "data-current:font-semibold",
-  ]);
   const current = (href: string) => ({
     "data-current": isCurrentLink(href, path) ? "" : undefined,
     "aria-current": href === path ? ("page" as const) : undefined,
   });
-  const unreachable = isEditing && !vertical && menuButton === "never" && hasSubmenus(items);
 
   return (
     <nav aria-label={menu} className={part("gf-menu", look.menu, className)} data-gf-menu="">
-      {unreachable && (
-        <p className="mb-2 rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
-          {MENU_BUTTON_NOTICE}
-        </p>
-      )}
       {menuButton !== "never" && (
         <details className={part("gf-menu-toggle", "group/menu relative", shown.toggle)}>
           <summary
@@ -197,18 +211,26 @@ function MenuView({
             // On the menu's right half, the pages under submenu links open leftwards.
             const opensLeft = index >= Math.floor(items.length / 2);
             return (
-              <li key={`${item.label}-${item.href}`} className={part("gf-menu-item", "group relative")}>
+              <li
+                key={`${item.label}-${item.href}`}
+                className={part("gf-menu-item", ["group relative", !vertical && !!item.children?.length && "flex"])}
+              >
                 <SiteLink href={item.href} className={linkClass} {...current(item.href)}>
                   {item.label}
                 </SiteLink>
+                {!vertical && item.children && item.children.length > 0 && (
+                  <SubmenuButton label={item.label} look={look.link} />
+                )}
                 {item.children && item.children.length > 0 && (
                   <ul
+                    {...(!vertical && { [SUBMENU_ATTRIBUTE]: "" })}
+                    suppressHydrationWarning
                     className={part(
                       "gf-menu-submenu",
                       vertical
                         ? "ml-4 flex flex-col"
                         : [
-                            "invisible absolute top-full z-10 min-w-48 rounded-md p-1 opacity-0 transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100",
+                            "absolute top-full z-10 min-w-48 rounded-md p-1 transition-opacity",
                             look.submenu,
                             index === items.length - 1 ? "right-0" : "left-0",
                           ],
@@ -219,27 +241,43 @@ function MenuView({
                       return (
                         <li
                           key={`${child.label}-${child.href}`}
-                          className={part("gf-menu-item", under.length > 0 && "group/sub relative")}
+                          className={part("gf-menu-item", [
+                            under.length > 0 && "group/sub relative",
+                            // The arrow is on the side the pages open to.
+                            !vertical && under.length > 0 && "flex flex-wrap items-center",
+                            !vertical && under.length > 0 && opensLeft && "md:flex-row-reverse",
+                          ])}
                         >
                           <SiteLink
                             href={child.href}
-                            className={vertical ? linkClass : under.length > 0 ? parentLinkClass : sublinkClass}
+                            className={cx(
+                              vertical ? linkClass : sublinkClass,
+                              !vertical && under.length > 0 && "flex-1",
+                            )}
                             {...current(child.href)}
                           >
-                            {!vertical && opensLeft && under.length > 0 && <span aria-hidden="true">‹</span>}
-                            <span className="flex-1">{child.label}</span>
-                            {!vertical && !opensLeft && under.length > 0 && <span aria-hidden="true">›</span>}
+                            {child.label}
                           </SiteLink>
+                          {!vertical && under.length > 0 && (
+                            <SubmenuButton
+                              label={child.label}
+                              look={look.sublink}
+                              turn={opensLeft ? "md:rotate-90" : "md:-rotate-90"}
+                            />
+                          )}
                           {under.length > 0 && (
                             <ul
+                              {...(!vertical && { [SUBMENU_ATTRIBUTE]: "" })}
+                              suppressHydrationWarning
                               className={part(
                                 "gf-menu-submenu",
                                 vertical
                                   ? "ml-4 flex flex-col"
                                   : [
-                                      "invisible absolute top-0 z-10 min-w-48 rounded-md p-1 opacity-0 transition group-hover/sub:visible group-hover/sub:opacity-100 group-focus-within/sub:visible group-focus-within/sub:opacity-100",
+                                      // Beside its link where there's room, and under it on phones.
+                                      "z-10 min-w-48 basis-full rounded-md p-1 transition-opacity md:absolute md:top-0",
                                       look.submenu,
-                                      opensLeft ? "right-full" : "left-full",
+                                      opensLeft ? "md:right-full" : "md:left-full",
                                     ],
                               )}
                             >
@@ -305,7 +343,7 @@ export const Menu: ComponentConfig<MenuProps> = withParts(
       buttonLabel: "Menu",
       className: "",
     },
-    render: ({ puck, ...props }) => <MenuView {...props} isEditing={puck.isEditing} />,
+    render: (props) => <MenuView {...props} />,
   },
   MENU_PARTS,
 );

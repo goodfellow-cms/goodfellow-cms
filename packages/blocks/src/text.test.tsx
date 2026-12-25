@@ -228,7 +228,7 @@ describe("Section's cover options", () => {
       },
     ]);
     expect(html).toContain(
-      '<section class="gf-section bg-cover bg-top relative isolate flex min-h-screen flex-col justify-center py-12 text-white"',
+      '<section class="gf-section bg-cover bg-top relative isolate flex min-h-svh flex-col justify-center py-12 text-white"',
     );
     expect(html).toContain(
       '<span aria-hidden="true" class="gf-section-overlay absolute inset-0 -z-10 bg-black/70"></span>',

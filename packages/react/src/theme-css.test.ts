@@ -81,6 +81,17 @@ describe("theme.css", () => {
     expect(focus).toMatch(/box-shadow:[^;]*var\(--color-background\)[^;]*var\(--color-foreground\)/);
   });
 
+  it("keeps the notice's buttons in reach on a small screen, however long its message is", () => {
+    const notice = rule("  .gf-consent");
+    expect(notice).toContain("max-height: calc(100dvh - 2rem);");
+    expect(notice).toContain("overflow-y: auto;");
+  });
+
+  it("leaves transitions and animations to what draws them, for visitors who ask for less motion", () => {
+    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(reduced).not.toMatch(/(transition|animation)-duration|\*/);
+  });
+
   it("gives the notice's other buttons the accent's text color on hover, and keeps Allow's", () => {
     expect(rule(".gf-consent button:hover")).toContain("color: var(--color-accent-foreground)");
     expect(rule(".gf-consent [data-gf-consent-accept]:hover,\n  .gf-consent-placeholder button:hover")).toContain(

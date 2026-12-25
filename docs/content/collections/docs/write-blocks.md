@@ -56,6 +56,7 @@ export const MassTimes: ComponentConfig<MassTimesProps> = {
 - **Links and images:** render them with `SiteLink` and `SiteImage` from `@goodfellow-cms/react`, not `<a>` and `<img>`, so they follow the site's base path and use `next/link` and `next/image` in Next.js. `SiteImage` lists a media library photo's smaller copies in `srcset` where the build makes them; pass `sizes` where the image is shown narrower than the page. Other root-relative addresses, such as a CSS background, go through `withBase(url, useSite().base)`.
 - **Media fields:** a prop holding an uploaded file's address uses `mediaField()`, which adds the media library's chooser.
 - **No hooks in `render`**, other than `useSite()` and `useParts()`, which reads it: in Next.js, blocks render as Server Components. Interactive parts go in [Client Components](/docs/interactive-blocks).
+- **Less motion:** give what moves, turns, or resizes on its own Tailwind's `motion-reduce:` classes, such as `transition-transform motion-reduce:transition-none`, for visitors whose device asks for less motion. Colors and fades can stay.
 - **Labels for everyone:** fields' labels and options are for people who aren't developers: "Space above and below", not "padding-y".
 
 ## In the editor

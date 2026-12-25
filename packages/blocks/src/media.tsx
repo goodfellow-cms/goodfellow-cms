@@ -513,7 +513,8 @@ function GalleryView({
           aria-label={caption || undefined}
           className={part(
             "gf-gallery-lightbox",
-            "m-auto max-h-none max-w-none bg-transparent p-4 backdrop:bg-black/85 open:flex open:items-center open:gap-2",
+            // Sideways swipes are the script's; the browser keeps pinching to zoom.
+            "m-auto max-h-none max-w-none touch-pan-y touch-pinch-zoom bg-transparent p-4 backdrop:bg-black/85 open:flex open:items-center open:gap-2",
           )}
           {...{ [LIGHTBOX_DIALOG_ATTRIBUTE]: "" }}
         >

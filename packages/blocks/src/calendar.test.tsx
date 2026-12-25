@@ -184,6 +184,10 @@ describe("Calendar", () => {
     const grid = html.slice(html.indexOf("<ol"), html.indexOf('<time dateTime="2026-10-01"'));
     expect(grid.match(/aria-hidden="true"/g)).toHaveLength(4);
     expect(html).toMatch(/ring-primary[^>]*><time dateTime="2026-10-10"/);
+    // The grid shows a day's number alone, and screen readers say its whole date.
+    expect(html).toMatch(
+      /<time dateTime="2026-10-10"[^>]*><span class="sm:sr-only">[^<]*October 10[^<]*<\/span><span aria-hidden="true" class="hidden sm:inline">10<\/span><\/time>/,
+    );
   });
 
   it("keeps the month's name in the middle, with or without links beside it", async () => {
