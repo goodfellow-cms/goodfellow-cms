@@ -6,6 +6,11 @@
  * the computer's setting unless the admin panel's color menu chose (data-gfa-theme). */
 :root:not(.gfa-frame-render) {
   color-scheme: light dark;
+  /*
+   * The browser's own text size, which every rem here is measured from. CSS a block imports is in the editor's frame
+   * too, unlike the site's own, which stays in the canvas, and mustn't change it.
+   */
+  font-size: 100% !important;
 }
 
 :root {

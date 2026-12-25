@@ -36,9 +36,13 @@ describe("the admin panel's styles", () => {
       );
       expect(roots.length, name).toBeGreaterThan(0);
       for (const [, selector, body] of roots) {
-        expect(body?.replace("font-size: 100%;", ""), `${name}: ${selector}`).not.toMatch(/font(-size)?:/);
+        expect(body?.replace(/font-size: 100%( !important)?;/, ""), `${name}: ${selector}`).not.toMatch(/font(-size)?:/);
       }
     }
+  });
+
+  it("keeps the root's text size where a block's own CSS, which the editor's frame loads too, sets another", () => {
+    expect(rule(":root:not(.gfa-frame-render)")).toContain("font-size: 100% !important;");
   });
 
   it("draws fields' edges, and what the arrow keys chose, so they can be told from what's around them", () => {

@@ -171,7 +171,8 @@ Detailed reference for `@goodfellow-cms/admin` internals and demo mode. Read
   (`kept-focus.ts`), so focus goes to what's now in a removed row's place and follows a moved one, and names each row's
   buttons by the row ("Remove About us"). A field that listens for Enter, Escape, or the arrow keys lets go of the ones
   that are part of composing a word, as in Japanese (`isComposing()` in `composing.ts`).
-- **Text sizes** in `styles.css` and `plugin.css` are in rem, so they follow the browser's own text size (tested).
+- **Text sizes** in `styles.css` and `plugin.css` are in rem, so they follow the browser's own text size (tested). The
+  root's is fixed at the browser's, since CSS that blocks import loads in the editor's frame unscoped.
 - **The site's host:** `useOutsideHost()` (`site-host.ts`) reads the site's setup files at the loaded revision with
   `versions.readAt()`, since `read()` covers only the editable folders on GitLab, and gives `outsideHost()`'s answer,
   for the Domain screen's explanation and the media library's note on videos on Cloudflare (`isCloudflare()`: Pages or
