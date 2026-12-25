@@ -56,8 +56,8 @@
 
   /*
    * A menu's submenus, across the page: open while the pointer is over their
-   * link, or once the arrow beside it is pressed (`menuScript()`). Escape
-   * closes the one under the pointer until it leaves. Where the script hasn't
+   * link, or once the arrow beside it is pressed (`menuScript()`). Escape,
+   * and the arrow, close the one under the pointer until it comes back. Where the script hasn't
    * run, the arrow does nothing, so they open as the keyboard reaches them.
    */
   [data-gf-submenu] {
@@ -71,8 +71,9 @@
     opacity: 1;
   }
 
+  /* Turned round, whichever way it points: `rotate` is what points it to the side a submenu opens to. */
   [data-gf-submenu-button][aria-expanded="true"] > svg {
-    rotate: 180deg;
+    scale: -1;
   }
 
   @media (hover: hover) {

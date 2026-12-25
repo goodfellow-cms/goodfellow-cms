@@ -240,6 +240,8 @@ describe("built-in blocks", () => {
       const always = await render([{ type: "Menu", props: { ...props, menuButton: "always" } }]);
       expect(always).toMatch(/<details class="gf-menu-toggle group\/menu relative">/);
       expect(always).toContain('<span class="sr-only">Menu</span>');
+      // A long panel scrolls, since a header that stays in view leaves what's below the screen out of reach.
+      expect(always).toMatch(/class="gf-menu-panel [^"]*max-h-\[calc\(100dvh-7rem\)\] overflow-y-auto/);
       expect(always).not.toContain("max-md:hidden");
       expect(always.match(/class="gf-menu-list/g)).toHaveLength(1);
     } finally {
@@ -261,6 +263,12 @@ describe("built-in blocks", () => {
       );
       expect(html).toMatch(/<button type="button" aria-label="Staff"[^>]*>.*?<\/button><ul data-gf-submenu=""/);
       expect(html.match(/<button/g)).toHaveLength(2);
+      // Its menu's words say what it's for, around its link's name, whatever that has in it.
+      const named = await render([{ type: "Menu", props: { ...props, submenuLabel: "Más de {label}" } }]);
+      expect(named).toContain('aria-label="Más de About"');
+      expect(named).toContain('aria-label="Más de Staff"');
+      const nameless = await render([{ type: "Menu", props: { ...props, submenuLabel: "More" } }]);
+      expect(nameless).toContain('aria-label="About"');
       // The script comes with it, and with no menu that has nothing to open.
       const whole = await renderPage(content, {
         ...page("/", "Home"),

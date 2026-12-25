@@ -340,7 +340,7 @@ describe("the built-in blocks' scripts", () => {
       const list = find("#news > ul");
       Object.defineProperty(document.documentElement, "clientWidth", { value: 360 });
       const place = (left: number, right: number) => {
-        list.getBoundingClientRect = () => ({ left, right }) as never;
+        list.getBoundingClientRect = () => ({ left, right, width: right - left }) as never;
         arrow("news").click();
         const { translate } = list.style as unknown as { translate: string };
         arrow("news").click();
@@ -351,6 +351,46 @@ describe("the built-in blocks' scripts", () => {
       expect(place(-50, 142)).toBe("58px");
       // One wider than the screen starts at its left edge.
       expect(place(20, 500)).toBe("-12px");
+      // One that takes no space, as a closed one can, stays.
+      expect(place(0, 0)).toBe("");
+    });
+
+    it("moved to fit where the pointer opens them too, and again as the screen changes size", () => {
+      const { window, document, find, arrow } = start();
+      const list = find("#news > ul");
+      const translate = () => (list.style as unknown as { translate: string }).translate;
+      list.getBoundingClientRect = () => ({ left: 250, right: 442, width: 192 }) as never;
+      let width = 360;
+      Object.defineProperty(document.documentElement, "clientWidth", { get: () => width });
+      find("#news > a").dispatchEvent(new window.PointerEvent("pointerover", { bubbles: true }) as never);
+      expect(translate()).toBe("-90px");
+      arrow("news").click();
+      width = 800;
+      window.dispatchEvent(new window.Event("resize"));
+      expect(translate()).toBe("");
+    });
+
+    it("closing one under the pointer with its arrow, until the pointer comes back", () => {
+      const { window, find, arrow } = start();
+      const about = find("#about");
+      arrow("about").click();
+      expect(about.hasAttribute("data-gf-dismissed")).toBe(false);
+      arrow("about").click();
+      expect(about.hasAttribute("data-gf-dismissed")).toBe(true);
+      find("#about > a").dispatchEvent(new window.PointerEvent("pointerover", { bubbles: true }) as never);
+      expect(about.hasAttribute("data-gf-dismissed")).toBe(false);
+    });
+
+    it("but not on an Escape that's for a dialog", () => {
+      const { document, arrow, opened, press } = start();
+      arrow("about").click();
+      const dialog = document.createElement("dialog");
+      dialog.innerHTML = "<button>Close</button>";
+      document.body.append(dialog);
+      // As a dialog's opening moves focus, without a click elsewhere that would close the submenu.
+      Object.defineProperty(document, "activeElement", { value: dialog.firstChild });
+      press("Escape");
+      expect(opened()).toEqual(["about"]);
     });
   });
 
@@ -362,7 +402,7 @@ describe("the built-in blocks' scripts", () => {
       <dialog ${LIGHTBOX_DIALOG_ATTRIBUTE}=""><figure><img alt="" data-gf-lightbox-image=""></figure></dialog></figure>`,
       [],
     );
-    const viewport = { scale: 1 };
+    const viewport = Object.assign(new window.EventTarget(), { scale: 1 });
     Object.defineProperty(window, "visualViewport", { value: viewport });
     window.eval(lightboxScript());
     const dialog = find<HTMLElement & { open: boolean }>("dialog");
@@ -389,8 +429,18 @@ describe("the built-in blocks' scripts", () => {
     pointer("pointercancel", 200, 200);
     pointer("pointerup", 50, 200);
     expect(image.alt).toBe("a");
-    viewport.scale = 2;
+    // Zoomed in, a finger moves around the picture, sideways too, until it's zoomed out again.
+    const zoom = (scale: number) => {
+      viewport.scale = scale;
+      viewport.dispatchEvent(new window.Event("resize"));
+    };
+    zoom(1);
+    expect(dialog.style.touchAction).toBe("");
+    zoom(2);
+    expect(dialog.style.touchAction).toBe("auto");
     expect(swipe(-100)).toBe("a");
+    zoom(1);
+    expect(dialog.style.touchAction).toBe("");
     await settle();
     dialog.click();
     expect(dialog.open).toBe(false);

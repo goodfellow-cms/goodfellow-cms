@@ -33,6 +33,8 @@ describe("styles.css", () => {
     expect(focus).toHaveLength(2);
     for (const selector of focus) expect(selector).toContain(":root:not([data-gf-menus]) ");
     expect(css).toMatch(/\[data-gf-submenu-button\]\[aria-expanded="true"\] \+ \[data-gf-submenu\]/);
+    // Not with `rotate`, which the arrows of the next level set themselves.
+    expect(css).toMatch(/\[aria-expanded="true"\] > svg \{\s*scale: -1;/);
     // Where the pointer can't hover, a tap would leave one open.
     expect(css.replace(/@media [^{]*\(hover: hover\) \{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "")).not.toContain("li:hover");
   });

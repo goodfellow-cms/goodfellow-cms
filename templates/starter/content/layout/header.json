@@ -35,7 +35,8 @@
                       "className": "",
                       "menu": "main",
                       "menuButton": "md",
-                      "orientation": "horizontal"
+                      "orientation": "horizontal",
+                      "submenuLabel": "More under {label}"
                     }
                   }
                 ],

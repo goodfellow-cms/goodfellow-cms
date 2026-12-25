@@ -23,6 +23,8 @@ export interface MenuProps {
   menuButton?: MenuButton;
   /** The menu button's name, for screen readers. Stored blocks may predate it. */
   buttonLabel?: string;
+  /** What screen readers call the arrow beside a link that opens its submenu, with `{label}` for the link. Stored blocks may predate it. */
+  submenuLabel?: string;
   className: string;
 }
 
@@ -59,14 +61,26 @@ const MENU_COLORS = {
 
 /**
  * The arrow after a link that has a submenu, which opens it with a tap, a click, or the keyboard (`menuScript()`).
- * It's named by its link, and screen readers say whether what it opens is open. The submenu comes right after it.
+ * It's named by its link, in the words its menu has for it, and screen readers say whether what it opens is open.
+ * The submenu comes right after it.
  */
-function SubmenuButton({ label, look, turn = "" }: { label: string; look: string; turn?: string }) {
+function SubmenuButton({
+  label,
+  words,
+  look,
+  turn = "",
+}: {
+  label: string;
+  /** Its name, with `{label}` where the link's goes. Without any, it has the link's own. */
+  words: string | undefined;
+  look: string;
+  turn?: string;
+}) {
   const part = useParts();
   return (
     <button
       type="button"
-      aria-label={label}
+      aria-label={words?.includes("{label}") ? words.replace("{label}", () => label) : label}
       aria-expanded="false"
       className={part("gf-menu-submenu-button", ["rounded-md p-2 pointer-coarse:p-3", look])}
       {...{ [SUBMENU_BUTTON_ATTRIBUTE]: "" }}
@@ -108,6 +122,7 @@ function MenuView({
   subpages = false,
   menuButton = "never",
   buttonLabel,
+  submenuLabel,
   className,
 }: MenuProps) {
   const { menus, path, pages } = useSite();
@@ -162,10 +177,12 @@ function MenuView({
           <div
             className={part("gf-menu-panel", [
               "absolute right-0 top-full z-20 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-md p-2",
+              // In a header that stays in view, scrolling the page wouldn't reach what's below the screen.
+              "max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain",
               look.submenu,
             ])}
           >
-            {/* Every level, one under another, since a tap can't open a submenu. */}
+            {/* Every level, one under another, so nothing here has to be opened in turn. */}
             <ul className={part("gf-menu-list", "flex flex-col gap-1")}>
               {items.map((item) => (
                 <li key={`${item.label}-${item.href}`} className={part("gf-menu-item")}>
@@ -219,7 +236,7 @@ function MenuView({
                   {item.label}
                 </SiteLink>
                 {!vertical && item.children && item.children.length > 0 && (
-                  <SubmenuButton label={item.label} look={look.link} />
+                  <SubmenuButton label={item.label} words={submenuLabel} look={look.link} />
                 )}
                 {item.children && item.children.length > 0 && (
                   <ul
@@ -261,6 +278,7 @@ function MenuView({
                           {!vertical && under.length > 0 && (
                             <SubmenuButton
                               label={child.label}
+                              words={submenuLabel}
                               look={look.sublink}
                               turn={opensLeft ? "md:rotate-90" : "md:-rotate-90"}
                             />
@@ -332,6 +350,12 @@ export const Menu: ComponentConfig<MenuProps> = withParts(
         }),
       },
       buttonLabel: { type: "text", label: "Menu button's name, for screen readers" },
+      submenuLabel: {
+        type: "text",
+        label: "Name for screen readers of the arrow that opens a submenu ({label} is its link)",
+        // Menus saved before these words keep the link's own name, rather than English on a site in another language.
+        metadata: { noDefault: true },
+      },
       className: classNameField,
     },
     defaultProps: {
@@ -341,6 +365,7 @@ export const Menu: ComponentConfig<MenuProps> = withParts(
       subpages: false,
       menuButton: "never",
       buttonLabel: "Menu",
+      submenuLabel: "More under {label}",
       className: "",
     },
     render: (props) => <MenuView {...props} />,

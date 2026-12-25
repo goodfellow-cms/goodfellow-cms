@@ -176,18 +176,23 @@ d.querySelectorAll("["+B+"] input").forEach(function(i){if(i.value)search(box(i)
  * again, for touch screens, which can't point without pressing, and the
  * keyboard. One closes as another opens, as focus or a press goes elsewhere,
  * once a link in it is followed, and on Escape, which gives focus back to its
- * arrow, and also hides one that's only open because the pointer is over it.
- * One that would open past the screen's edge is moved to fit.
+ * arrow. Escape and the arrow also hide one that's open because the pointer
+ * is over it, or was, as a tap leaves it, until the pointer comes back.
+ * Escape in a dialog is the dialog's. One that would open past the screen's
+ * edge is moved to fit, and again as the screen changes size.
  */
 export function menuScript(): string {
   return `(function(){if(window.__gfMenu)return;window.__gfMenu=1;var d=document,B=${q(SUBMENU_BUTTON_ATTRIBUTE)},M=${q(SUBMENU_ATTRIBUTE)},X="data-gf-dismissed";d.documentElement.setAttribute("data-gf-menus","");
 function near(t,a){return t&&t.closest?t.closest("["+a+"]"):null}
-function set(b,o){b.setAttribute("aria-expanded",o?"true":"false");var u=b.nextElementSibling;if(!u)return;u.style.translate="";if(!o)return;var r=u.getBoundingClientRect(),w=d.documentElement.clientWidth,x=Math.min(0,w-8-r.right);x=Math.max(x,8-r.left);if(x)u.style.translate=x+"px"}
+function fit(u){u.style.translate="";var r=u.getBoundingClientRect(),w=d.documentElement.clientWidth,x=Math.min(0,w-8-r.right);x=Math.max(x,8-r.left);if(x&&r.width)u.style.translate=x+"px"}
+function set(b,o){b.setAttribute("aria-expanded",o?"true":"false");var u=b.nextElementSibling;if(u){if(o)fit(u);else u.style.translate=""}}
 function close(keep){d.querySelectorAll("["+B+"][aria-expanded=true]").forEach(function(b){if(!keep||!b.parentNode.contains(keep))set(b,false)})}
-d.addEventListener("click",function(e){var b=near(e.target,B);if(b){var o=b.getAttribute("aria-expanded")!=="true";close(b);set(b,o)}else close(near(e.target,M)&&e.target.closest("a")?null:e.target)});
+d.addEventListener("click",function(e){var b=near(e.target,B);if(b){var o=b.getAttribute("aria-expanded")!=="true";close(b);set(b,o);if(o)b.parentNode.removeAttribute(X);else b.parentNode.setAttribute(X,"")}else close(near(e.target,M)&&e.target.closest("a")?null:e.target)});
 d.addEventListener("focusin",function(e){close(e.target)});
-d.addEventListener("keydown",function(e){if(e.key!=="Escape")return;var f=d.activeElement,b=near(f,B),u=near(f,M);if(!b||b.getAttribute("aria-expanded")!=="true")b=u&&u.previousElementSibling;if(b&&b.hasAttribute(B)){set(b,false);b.focus()}else close();d.querySelectorAll("li:hover").forEach(function(l){if(l.querySelector("["+M+"]"))l.setAttribute(X,"")})});
-d.addEventListener("pointerout",function(e){var l=near(e.target,X);while(l){if(!l.contains(e.relatedTarget))l.removeAttribute(X);l=near(l.parentNode,X)}})})();`;
+d.addEventListener("keydown",function(e){var f=d.activeElement;if(e.key!=="Escape"||e.defaultPrevented||f&&f.closest&&f.closest("dialog"))return;var b=near(f,B),u=near(f,M);if(!b||b.getAttribute("aria-expanded")!=="true")b=u&&u.previousElementSibling;if(b&&b.hasAttribute(B)){set(b,false);b.focus()}else close();d.querySelectorAll("li:hover").forEach(function(l){if(l.querySelector("["+M+"]"))l.setAttribute(X,"")})});
+function crossed(e){var t=e.target,l=t&&t.closest?t.closest("li"):null;while(l&&!l.contains(e.relatedTarget)){l.removeAttribute(X);var u=l.querySelector(":scope>["+M+"]");if(u&&e.type==="pointerover")fit(u);l=l.parentNode.closest("li")}}
+d.addEventListener("pointerover",crossed);d.addEventListener("pointerout",crossed);
+addEventListener("resize",function(){d.querySelectorAll("["+B+"][aria-expanded=true]").forEach(function(b){set(b,true)})})})();`;
 }
 
 /**
@@ -210,6 +215,8 @@ if(!open)return;if(t.closest("[data-gf-lightbox-close]")||t===open.dl)open.dl.cl
 d.addEventListener("keydown",function(e){if(!open||!open.dl.open)return;if(e.key==="ArrowLeft")show(open,open.i-1);else if(e.key==="ArrowRight")show(open,open.i+1)});
 d.addEventListener("close",function(e){if(open&&e.target===open.dl){var f=open.from;open=null;if(f&&f.focus)f.focus()}},true);
 var x=null,y=0,v=window.visualViewport;function drop(){x=null}
+// Zoomed in, a finger moves around the picture any way it likes.
+if(v)v.addEventListener("resize",function(){if(open)open.dl.style.touchAction=v.scale>1.01?"auto":""});
 d.addEventListener("pointerdown",function(e){x=e.isPrimary!==false&&open&&open.dl.contains(e.target)&&!(v&&v.scale>1.01)?e.clientX:null;y=e.clientY});
 d.addEventListener("pointercancel",drop);
 d.addEventListener("pointerup",function(e){if(x===null||!open)return;var dx=e.clientX-x,dy=e.clientY-y;x=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){swiped=true;setTimeout(function(){swiped=false},50);show(open,open.i+(dx<0?1:-1))}})})();`;

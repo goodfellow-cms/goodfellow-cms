@@ -44,7 +44,8 @@
                             "className": "max-xl:hidden",
                             "menu": "main",
                             "menuButton": "never",
-                            "orientation": "horizontal"
+                            "orientation": "horizontal",
+                            "submenuLabel": "More under {label}"
                           }
                         },
                         {
@@ -92,7 +93,8 @@
                             "className": "xl:hidden",
                             "menu": "main",
                             "menuButton": "always",
-                            "orientation": "horizontal"
+                            "orientation": "horizontal",
+                            "submenuLabel": "More under {label}"
                           }
                         }
                       ],

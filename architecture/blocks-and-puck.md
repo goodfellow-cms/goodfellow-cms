@@ -123,9 +123,9 @@ Detailed reference for Puck integration and built-in blocks. Read
   breakpoint chosen. Its native version has the button below the same breakpoint, and on phones for any menu with
   submenus (`hasSubmenus()`).
 - **Submenus** of a menu across the page open while the pointer is over their link, where it can hover, or with the
-  arrow beside it (`SubmenuButton`, named by its link). `menuScript()` sets its `aria-expanded`, closes others, and
-  answers Escape; the blocks' `styles.css` shows the list right after it (`data-gf-submenu`) by that, so keep the two
-  side by side. `<html data-gf-menus>` says the script ran; without it, submenus open on focus.
+  arrow beside it (`SubmenuButton`, named by `submenuLabel` and its link). `menuScript()` sets its `aria-expanded`,
+  closes others, and answers Escape; the blocks' `styles.css` shows the list right after it (`data-gf-submenu`) by that,
+  so keep the two side by side. `<html data-gf-menus>` says the script ran; without it, submenus open on focus.
 - **Less motion:** what moves, turns, or resizes in a block has `motion-reduce:` classes of its own (tested). Nothing
   turns off every transition, so colors and fades stay.
 - **Built-in blocks never need React in visitors' browsers,** those there are and any added later: they render plain

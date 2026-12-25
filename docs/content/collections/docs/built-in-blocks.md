@@ -136,7 +136,7 @@ A menu across the page opens a submenu when the pointer is over its link, or wit
 - **Always**, at every width.
 - **Never**, for menus that fit on a phone as they are, such as a footer's menu down the page.
 
-**Menu button's name, for screen readers** is what screen readers call the button; translate it on a site in [several languages](/docs/languages). The button needs no JavaScript, so it works for visitors without it too. In apps made with [Expo](/docs/apps) the menu follows the same choice, except that a menu with submenus has the button on phones whatever it's set to, since an app can't open them otherwise.
+**Menu button's name, for screen readers** is what screen readers call the button; and **Name for screen readers of the arrow that opens a submenu** is what they call the arrow, with `{label}` where its link's name goes; translate both on a site in [several languages](/docs/languages). The button needs no JavaScript, so it works for visitors without it too. In apps made with [Expo](/docs/apps) the menu follows the same choice, except that a menu with submenus has the button on phones whatever it's set to, since an app can't open them otherwise.
 
 ## Dark mode switch
 
