@@ -1,0 +1,87 @@
+import { type Page, type SiteContent, siteSettingsSchema } from "@goodfellow-cms/core";
+import { createPageRenderer } from "@goodfellow-cms/react/server";
+import { describe, expect, it } from "vitest";
+import { blocks, categories } from "./index.js";
+
+const renderPage = createPageRenderer({ blocks, categories });
+
+const content: SiteContent = {
+  settings: siteSettingsSchema.parse({ version: 1, title: "St. Joseph", url: "https://parish.example.org" }),
+  menus: {},
+  header: { version: 1, data: { root: { props: {} }, content: [] } },
+  footer: { version: 1, data: { root: { props: {} }, content: [] } },
+  pages: [],
+  collections: [],
+  customCss: "",
+};
+
+let ids = 0;
+const block = (type: string, props: object) => {
+  ids += 1;
+  return { type, props: { id: `b${ids}`, className: "", ...props } };
+};
+const image = (src: string) => block("Image", { src, alt: "" });
+const text = (length: number) => block("Text", { content: `<p>${"a".repeat(length)}</p>`, align: "left" });
+
+/** The pictures a page loads first, and the ones it leaves until they're near the screen. */
+async function loading(blocksData: unknown[], options = {}) {
+  const data = { root: { props: {} }, content: blocksData };
+  const page = { path: "/", file: "", content: { version: 1, data } } as unknown as Page;
+  const html = await renderPage(content, page, {}, options);
+  const images = html.match(/<img [^>]*>/g) ?? [];
+  const src = (tag: string) => /src="\/media\/([^"]*)"/.exec(tag)?.[1];
+  return {
+    first: images.filter((tag) => tag.includes('fetchPriority="high"') && !tag.includes('loading="lazy"')).map(src),
+    later: images.filter((tag) => tag.includes('loading="lazy"')).map(src),
+  };
+}
+
+describe("the picture at the top of a page", () => {
+  it("is loaded first, and the others as they come near the screen", async () => {
+    const heading = block("Heading", { text: "Welcome", level: "h1", align: "left" });
+    expect(await loading([heading, image("/media/church.jpg"), image("/media/hall.jpg")])).toEqual({
+      first: ["church.jpg"],
+      later: ["hall.jpg"],
+    });
+  });
+
+  it("is a Section's background before what's in it, and what's in it before what's after", async () => {
+    const section = (backgroundImage: string) =>
+      block("Section", { backgroundImage, content: [image("/media/inside.jpg")] });
+    expect((await loading([section("/media/behind.jpg"), image("/media/after.jpg")])).first).toEqual(["behind.jpg"]);
+    expect((await loading([section(""), image("/media/after.jpg")])).first).toEqual(["inside.jpg"]);
+  });
+
+  it("isn't one that a screenful of words or many blocks come before", async () => {
+    expect((await loading([text(100), image("/media/church.jpg")])).first).toEqual(["church.jpg"]);
+    expect(await loading([text(1000), image("/media/church.jpg")])).toEqual({ first: [], later: ["church.jpg"] });
+    const spaces = Array.from({ length: 20 }, () => block("Space", { size: "md" }));
+    expect((await loading([...spaces, image("/media/church.jpg")])).first).toEqual([]);
+  });
+
+  it("leaves the rest to download as wide as their columns, where the build makes copies of them", async () => {
+    const photo = { width: 2000, height: 1500 };
+    const sizes = async (one: unknown) => {
+      const data = { root: { props: {} }, content: [image("/media/first.jpg"), one] };
+      const page = { path: "/", file: "", content: { version: 1, data } } as unknown as Page;
+      const media = { "/media/a.jpg": photo };
+      const html = await renderPage(content, page, {}, { media, imageWidths: [480, 800] });
+      return /<img [^>]*src="\/media\/a.jpg"[^>]*>/.exec(html)?.[0].match(/ sizes="([^"]*)"/)?.[1];
+    };
+    const picture = { src: "/media/a.jpg", alt: "", caption: "" };
+    const text = { media: "/media/a.jpg", alt: "", content: [] };
+    expect(await sizes(image("/media/a.jpg"))).toBe("auto, 100vw");
+    expect(await sizes(block("Gallery", { images: [picture], columns: "4" }))).toBe(
+      "auto, (min-width: 48rem) 25vw, 50vw",
+    );
+    expect(await sizes(block("MediaText", { ...text, width: "third" }))).toBe("auto, (min-width: 48rem) 33vw, 100vw");
+    expect(await sizes(block("Section", { backgroundImage: "/media/a.jpg", content: [] }))).toBe("auto, 100vw");
+  });
+
+  it("isn't an icon beside the words, where its size is known", async () => {
+    const media = { "/media/icon.png": { width: 64, height: 64 }, "/media/church.jpg": { width: 2000, height: 900 } };
+    expect((await loading([image("/media/icon.png"), image("/media/church.jpg")], { media })).first).toEqual([
+      "church.jpg",
+    ]);
+  });
+});

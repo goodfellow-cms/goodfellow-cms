@@ -14,6 +14,7 @@ import {
   madeFrom,
   mainLanguage,
   markdownHeadings,
+  mediaKind,
   normalizeBase,
   type Page,
   type PageHeading,
@@ -36,7 +37,7 @@ import type { Config, Data } from "@puckeditor/core";
 // The server entry works everywhere and has no browser-only code, so Server Components can prepare pages too.
 import { migrate, resolveAllData } from "@puckeditor/core/rsc";
 import { applyEntry, expandEntryLoops } from "./entry.js";
-import { blockHeading, blockStructuredData, createPuckConfig } from "./puck-config.js";
+import { blockHeading, blockLeadImage, blockStructuredData, createPuckConfig, mediaFieldKind } from "./puck-config.js";
 import { type SiteContextValue, siteMetadata } from "./site-types.js";
 
 /** How the page will be rendered, for renderers that don't rewrite the finished HTML. */
@@ -295,6 +296,78 @@ export function pageHeadings(data: Data, config: Config, taken: Iterable<string>
   return headingAnchors(found, taken);
 }
 
+/** How many characters of a page's words, and how many of its blocks, can come before a picture at its top. */
+const LEAD_TEXT = 600;
+const LEAD_BLOCKS = 12;
+
+/** Pictures smaller than this are icons and faces beside words, not what a page's visitors wait for. */
+const LEAD_WIDTH = 300;
+
+/**
+ * The address of the picture at the top of the page: the first its content
+ * shows, unless so much comes before it that it's likely below the screen.
+ * `SiteImage` loads it at once and ahead of others, since the picture there
+ * is usually what's largest on the screen, and loads the rest as they come
+ * near it. The blocks say which pictures they show: their image fields, in
+ * order, or `withLeadImage()`.
+ */
+export function leadImage(data: Data, config: Config, site: SiteContextValue): string | undefined {
+  let words = 0;
+  let blocks = 0;
+  const large = (address: string) => {
+    const size = site.media && Object.hasOwn(site.media, address) ? site.media[address] : undefined;
+    return mediaKind(address) === "image" && (!size || size.width >= LEAD_WIDTH);
+  };
+  /** The first picture in a value, or what `undefined` says there's none; slots come after the block's own. */
+  const visitField = (value: unknown, field: FieldLike, slots: unknown[]): string | undefined => {
+    if (field?.type === "slot") {
+      slots.push(value);
+    } else if (typeof value === "string") {
+      const kind = mediaFieldKind(field as { metadata?: unknown } | undefined);
+      // A field for any file can hold a picture too, as Media and text's does.
+      if (kind === "image" || kind === "file") return large(value) ? value : undefined;
+      if (field?.type === "text" || field?.type === "textarea" || field?.type === "richtext") {
+        words += value.replace(/<[^>]*>/g, "").length;
+      }
+    } else if (Array.isArray(value)) {
+      for (const item of value) {
+        const found = isRecord(item) ? visitFields(item, field?.arrayFields, slots) : undefined;
+        if (found) return found;
+      }
+    } else if (isRecord(value)) {
+      return visitFields(value, field?.objectFields, slots);
+    }
+    return undefined;
+  };
+  const visitFields = (value: Record<string, unknown>, fields: FieldsLike | undefined, slots: unknown[]) => {
+    for (const [name, field] of Object.entries(fields ?? {})) {
+      const found = visitField(value[name], field, slots);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const visitBlocks = (content: unknown): string | undefined => {
+    for (const block of Array.isArray(content) ? content : []) {
+      if (!isRecord(block) || !isRecord(block.props)) continue;
+      const component = typeof block.type === "string" ? config.components[block.type] : undefined;
+      if (!component) continue;
+      blocks += 1;
+      if (words > LEAD_TEXT || blocks > LEAD_BLOCKS) return undefined;
+      const slots: unknown[] = [];
+      const describe = blockLeadImage(component);
+      const own = visitFields(block.props, component.fields as FieldsLike | undefined, slots);
+      const found = describe ? describe(block.props, site) : own;
+      if (found && (!describe || large(found))) return found;
+      for (const slot of slots) {
+        const inside = visitBlocks(slot);
+        if (inside) return inside;
+      }
+    }
+    return undefined;
+  };
+  return visitBlocks(data.content);
+}
+
 /** What the blocks in prepared data tell search engines (`withStructuredData()`), in the order they're shown. */
 function blocksData(data: Data, config: Config): StructuredData[] {
   const found: StructuredData[] = [];
@@ -366,6 +439,8 @@ export async function preparePage(
   // What the images it shows look like, for those whose blocks leave it empty.
   const descriptions = pageDescriptions(content, [data, header, footer], settings.language);
   const focus = pageFocus(content, [data, header, footer]);
+  // The picture at the top, which browsers load first.
+  const lead = leadImage(data, pageConfig, site);
   // Its headings' link names, beside those of an item's Markdown headings, which its text already has.
   const body = found?.collection.settings.markdown?.body;
   const markdown = body ? found?.entry.content.fields[body] : undefined;
@@ -388,6 +463,7 @@ export async function preparePage(
       ...(Object.keys(descriptions).length > 0 && { descriptions }),
       ...(Object.keys(focus).length > 0 && { focus }),
       ...(headings.length > 0 && { headings }),
+      ...(lead && { leadImage: lead }),
     },
     page: applied,
     pageConfig,

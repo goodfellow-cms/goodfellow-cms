@@ -25,7 +25,15 @@ export function ImageCarousel({
           // biome-ignore lint/suspicious/noArrayIndexKey: pictures have no ids of their own
           <CarouselItem key={index}>
             <figure>
-              <SiteImage src={slide.image} alt={slide.alt} className={classes.image} />
+              <SiteImage
+                src={slide.image}
+                alt={slide.alt}
+                loading="lazy"
+                // The others are out of sight at first, so what's on the screen comes before them.
+                fetchPriority={index === 0 ? undefined : "low"}
+                sizes="(min-width: 56rem) 56rem, 100vw"
+                className={classes.image}
+              />
               {slide.caption && <figcaption className={classes.caption}>{slide.caption}</figcaption>}
             </figure>
           </CarouselItem>

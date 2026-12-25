@@ -484,6 +484,10 @@ describe("the parish site's blocks", () => {
     expect(html).toMatch(
       /<img[^>]*aria-hidden="true"[^>]*src="\/media\/b.jpg"|<img[^>]*src="\/media\/b.jpg"[^>]*aria-hidden="true"/,
     );
+    // The first picture is what visitors wait for, and the ones that show later come after everything else.
+    const [first, second] = html.match(/<img [^>]*>/g) ?? [];
+    expect(first).not.toMatch(/loading=|fetchPriority="low"/);
+    expect(second).toMatch(/loading="lazy"[^>]*fetchPriority="low"|fetchPriority="low"[^>]*loading="lazy"/);
   });
 
   it("names each social network for screen readers", async () => {

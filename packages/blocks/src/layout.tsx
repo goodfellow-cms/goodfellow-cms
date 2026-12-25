@@ -1,5 +1,5 @@
 import { cssUrl, withBase } from "@goodfellow-cms/core";
-import { classNameField, mediaField, useParts, useSite, withParts } from "@goodfellow-cms/react";
+import { classNameField, mediaField, SiteImage, useParts, useSite, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig, Slot, SlotComponent } from "@puckeditor/core";
 import { type Gap, gapClasses, gapLabels, options, yesNo } from "./options.js";
 import { COLUMNS_PARTS, ROW_PARTS, SECTION_PARTS, SPACE_PARTS } from "./parts.js";
@@ -78,7 +78,19 @@ const focusClasses: Record<Focus, string> = {
   right: "bg-right",
 };
 
-/** A Section's band, with its background image at the site's own address. */
+/**
+ * Tailwind's classes for how a CSS background is placed, such as `bg-fixed`, which a Section's own style can have.
+ * A picture that isn't a CSS background can't follow them.
+ */
+const PLACES_BACKGROUND =
+  /(^|[\s:!])bg-(fixed|local|scroll|auto|cover|contain|(no-)?repeat(-\w+)?|center|(top|bottom|left|right)(-\w+)*|(size|position)-\S+|clip-\S+|origin-\S+|blend-\S+)(?=\s|$)/;
+
+/**
+ * A Section's band, with its background image at the site's own address. The
+ * image is an `<img>` behind the content, cut to fit as a CSS background is,
+ * so phones download a smaller copy of it, and pages load it in its turn. A
+ * Section whose own style places a CSS background keeps one.
+ */
 function SectionView({
   content: Content,
   width,
@@ -97,17 +109,18 @@ function SectionView({
   // in it is left out, since CSS and the URL parser read it differently (cssUrl()).
   const url = backgroundImage ? cssUrl(withBase(backgroundImage, base)) : undefined;
   const image = url && backgroundImage;
+  const asBackground = image && PLACES_BACKGROUND.test(className ?? "");
   // The media library's focal point, where the Section's own "Keep in view" is left in the middle.
-  const position = image && focus === "center" ? focalPoints?.[backgroundImage] : undefined;
+  const position = asBackground && focus === "center" ? focalPoints?.[backgroundImage] : undefined;
   const tinted = overlay !== "none";
   return (
     <section
       className={part(
         "gf-section",
         [
-          image && "bg-cover",
-          image && focusClasses[focus],
-          tinted && "relative isolate",
+          asBackground && "bg-cover",
+          asBackground && focusClasses[focus],
+          (tinted || image) && "relative isolate",
           minHeightClasses[minHeight],
           padding === "md" && paddingClasses.md,
         ],
@@ -116,8 +129,19 @@ function SectionView({
         tinted && overlayTextClasses[overlay],
         className,
       )}
-      style={image ? { backgroundImage: url, ...(position && { backgroundPosition: position }) } : undefined}
+      style={asBackground ? { backgroundImage: url, ...(position && { backgroundPosition: position }) } : undefined}
     >
+      {image && !asBackground && (
+        <SiteImage
+          src={image}
+          alt=""
+          aria-hidden
+          loading="lazy"
+          // `SiteImage` keeps the media library's focal point in view where this doesn't say what to.
+          style={focus === "center" ? undefined : { objectPosition: focus }}
+          className={part("gf-section-image", "absolute inset-0 -z-20 size-full rounded-[inherit] object-cover")}
+        />
+      )}
       {tinted && (
         <span
           aria-hidden="true"

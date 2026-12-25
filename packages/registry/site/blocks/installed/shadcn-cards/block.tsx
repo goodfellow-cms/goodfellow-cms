@@ -36,6 +36,13 @@ const columnClasses: Record<Columns, string> = {
   "4": "sm:grid-cols-2 lg:grid-cols-4",
 };
 
+/** How wide a card is in the window, for each number of columns. */
+const cardSizes: Record<Columns, string> = {
+  "2": "(min-width: 40rem) 50vw, 100vw",
+  "3": "(min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw",
+  "4": "(min-width: 64rem) 25vw, (min-width: 40rem) 50vw, 100vw",
+};
+
 /** A grid of cards, each with a picture, a heading, text, and a link. */
 const Cards: ComponentConfig<CardsProps> = withParts(
   {
@@ -110,6 +117,8 @@ const Cards: ComponentConfig<CardsProps> = withParts(
                   <SiteImage
                     src={card.image}
                     alt={card.imageAlt}
+                    loading="lazy"
+                    sizes={cardSizes[columns] ?? cardSizes["3"]}
                     className={part("gf-shadcn-cards-image", "aspect-video w-full object-cover")}
                   />
                 )}

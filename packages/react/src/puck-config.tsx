@@ -15,6 +15,7 @@ import {
 } from "@goodfellow-cms/core";
 import type { ComponentConfig, Config, CustomField, Fields, TextField } from "@puckeditor/core";
 import type { ReactNode } from "react";
+import type { SiteContextValue } from "./site-types.js";
 
 /**
  * The field every block gets for its look: alignment, font size, colors,
@@ -252,6 +253,26 @@ export function withHeading<T extends object>(component: T, describe: BlockHeadi
 /** What a heading block says about itself, from `withHeading()`. */
 export function blockHeading(component: object): BlockHeading | undefined {
   return (component as { [HEADING]?: BlockHeading })[HEADING];
+}
+
+const LEAD_IMAGE = Symbol.for("goodfellow.leadImage");
+
+/** The address of the first picture a block shows, from its props and the site, if it shows one. */
+export type BlockLeadImage = (props: Record<string, unknown>, site: SiteContextValue) => string | undefined;
+
+/**
+ * Says which picture a block shows first, for a block whose pictures aren't
+ * in its own `mediaField()`s, such as a list of a collection's items, so
+ * `preparePage()` can have browsers load it at once where it's at the top of
+ * the page (`leadImage()`).
+ */
+export function withLeadImage<T extends object>(component: T, describe: BlockLeadImage): T {
+  return Object.assign(component, { [LEAD_IMAGE]: describe });
+}
+
+/** Which picture a block shows first, from `withLeadImage()`. */
+export function blockLeadImage(component: object): BlockLeadImage | undefined {
+  return (component as { [LEAD_IMAGE]?: BlockLeadImage })[LEAD_IMAGE];
 }
 
 const STRUCTURED_DATA = Symbol.for("goodfellow.structuredData");

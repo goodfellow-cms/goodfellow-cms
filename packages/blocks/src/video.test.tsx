@@ -21,7 +21,7 @@ const content: SiteContent = {
   customCss: "",
 };
 
-async function render(props: Partial<VideoProps>, site = content): Promise<string> {
+async function render(props: Partial<VideoProps>, site = content, options = {}): Promise<string> {
   const page: Page = {
     path: "/",
     file: "content/pages/index.json",
@@ -33,7 +33,7 @@ async function render(props: Partial<VideoProps>, site = content): Promise<strin
       },
     },
   };
-  const html = await renderPage(site, page);
+  const html = await renderPage(site, page, {}, options);
   return html.slice(html.indexOf("<main"), html.indexOf("</main>"));
 }
 
@@ -67,12 +67,24 @@ describe("Video", () => {
     expect(html).toContain("<figcaption");
   });
 
+  it("keeps its space on the page before it loads, by its own size where the build knows it", async () => {
+    const props = { source: "upload", file: "/media/welcome.mp4" } as const;
+    expect(await render(props)).toMatch(/<video [^>]*style="aspect-ratio:auto 16 \/ 9"/);
+    const media = { "/media/welcome.mp4": { width: 1080, height: 1920 } };
+    expect(await render(props, content, { media })).toMatch(/<video [^>]*width="1080" height="1920"/);
+    // In a shape of the editor's choosing, it fills that instead.
+    expect(await render({ ...props, shape: "wide" }, content, { media })).not.toMatch(/<video [^>]*width="1080"/);
+  });
+
   it("plays on its own without sound, as browsers require", async () => {
     const html = await render({ source: "upload", file: "/media/loop.webm", autoplay: true, loop: true });
     const video = /<video [^>]*>/.exec(html)?.[0] ?? "";
     expect(video).toContain("autoPlay");
     expect(video).toContain("muted");
     expect(video).toContain("loop");
+    // The script this marks it for holds it for visitors who ask for less motion.
+    expect(video).toContain('data-gf-autoplay=""');
+    expect(await render({ source: "upload", file: "/media/loop.webm" })).not.toContain("data-gf-autoplay");
   });
 
   it("shows YouTube's privacy-enhanced player from any of a video's addresses", async () => {

@@ -42,6 +42,7 @@ export const SECTION_PARTS: BlockParts = {
   "gf-section": "Section",
   "gf-section-content": "Section's content",
   "gf-section-overlay": "Section's overlay",
+  "gf-section-image": "Section's background image",
 };
 
 export const COLUMNS_PARTS: BlockParts = { "gf-columns": "Columns" };

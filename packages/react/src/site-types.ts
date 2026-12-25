@@ -92,7 +92,7 @@ export interface SiteContextValue {
    * library's, wherever they're served.
    */
   mediaStorage?: string;
-  /** The sizes of the site's images, by address (`/media/photo.jpg`), where they're known. */
+  /** The sizes of the site's images and videos, by address (`/media/photo.jpg`), where they're known. */
   media?: Record<string, ImageSize>;
   /**
    * The widths the build makes smaller copies of the media library's photos
@@ -128,6 +128,13 @@ export interface SiteContextValue {
    * in view wherever they're cut to fit.
    */
   focus?: Record<string, string>;
+  /**
+   * The address of the picture at the top of the page, which `SiteImage`
+   * loads at once, ahead of the page's others, since it's most likely the
+   * largest thing visitors wait for. Unset where the page starts with words
+   * (`leadImage()`), and in the editor.
+   */
+  leadImage?: string;
   /**
    * In the admin panel's editor only: the site's synced blocks, which the
    * Synced block block offers and draws. Where pages are built, each is put

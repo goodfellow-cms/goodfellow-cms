@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SiteImage, SiteLink } from "./links.js";
 import { SiteProvider } from "./site-context.js";
-import type { SiteComponents, SiteContextValue } from "./site-types.js";
+import type { SiteComponents, SiteContextValue, SiteImageProps } from "./site-types.js";
 
 const site: SiteContextValue = {
   settings: siteSettingsSchema.parse({ version: 1 }),
@@ -154,6 +154,34 @@ describe("SiteImage with smaller copies of photos", () => {
     expect(html).toContain(
       '<img width="1000" height="500" src="/repo/media/photo.jpg" alt="Hall" sizes="50vw" srcSet="/repo/media-sizes/480/photo.jpg.webp 480w, /repo/media-sizes/800/photo.jpg.webp 800w, /repo/media/photo.jpg 1000w"/>',
     );
+  });
+
+  it("lets a lazy image take its width from the page where the browser can, and the block's sizes where it can't", () => {
+    const shown = (image: React.ReactElement) => render({ media, imageWidths: [480] }, image);
+    // Its own size goes in its style, since browsers lay out an `auto` image as if they didn't know it.
+    expect(shown(<SiteImage src="/media/photo.jpg" alt="" loading="lazy" sizes="50vw" />)).toContain(
+      'loading="lazy" sizes="auto, 50vw" style="contain-intrinsic-size:1000px 500px"',
+    );
+    expect(shown(<SiteImage src="/media/photo.jpg" alt="" loading="lazy" />)).toContain('sizes="auto, 100vw"');
+    // An exact width needs no help, and `auto` works only for lazy images.
+    expect(shown(<SiteImage src="/media/photo.jpg" alt="" loading="lazy" sizes="8rem" />)).toContain('sizes="8rem"');
+    expect(shown(<SiteImage src="/media/photo.jpg" alt="" sizes="50vw" />)).toContain('sizes="50vw"');
+  });
+
+  it("loads the picture at the top of the page at once, whatever its block asks for", () => {
+    const site = { media, imageWidths: [480], leadImage: "/media/photo.jpg" };
+    const lazy = <SiteImage src="/media/photo.jpg" alt="" loading="lazy" sizes="50vw" />;
+    const first = render(site, lazy);
+    expect(first).toContain('fetchPriority="high"');
+    expect(first).toContain('sizes="50vw"');
+    expect(first).not.toContain("lazy");
+    expect(render(site, <SiteImage src="/media/logo.svg" alt="" loading="lazy" />)).toContain('loading="lazy"');
+    // A block that says what comes later, such as a slideshow's pictures it isn't showing, is right about it.
+    const hidden = render(site, <SiteImage src="/media/photo.jpg" alt="" loading="lazy" fetchPriority="low" />);
+    expect(hidden).toContain('loading="lazy"');
+    expect(hidden).toContain('fetchPriority="low"');
+    const Image = ({ loading, fetchPriority }: SiteImageProps) => <i>{`${loading} ${fetchPriority}`}</i>;
+    expect(render({ media, leadImage: "/media/photo.jpg", components: { Image } }, lazy)).toBe("<i>undefined high</i>");
   });
 
   it("leaves images the build makes no copies of to the renderer, as before", () => {

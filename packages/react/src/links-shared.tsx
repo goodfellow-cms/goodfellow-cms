@@ -1,9 +1,40 @@
-import { imageSrcSet, isExternalLink, isScriptUrl, NEW_TAB, pageLink, withBase } from "@goodfellow-cms/core";
+import {
+  type ImageSize,
+  imageSrcSet,
+  isExternalLink,
+  isScriptUrl,
+  NEW_TAB,
+  pageLink,
+  withBase,
+} from "@goodfellow-cms/core";
 import type { SiteContextValue, SiteImageProps, SiteLinkProps } from "./site-types.js";
 
 /** What `record` holds for `key` itself, never what every object has by inheritance, such as `constructor`. */
 function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T | undefined {
   return record && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+/** How wide an image is shown, where a block that knows says so exactly: one length, such as `8rem`. */
+const EXACT_WIDTH = /^[\d.]+(px|rem)$/;
+
+/**
+ * An image's props with how it loads. The picture at the top of the page
+ * (`leadImage`) loads at once and ahead of others, even where its block asks
+ * for `loading="lazy"`, since a block can't know where on the page it is. A
+ * lazy one takes its width from the page as it's laid out where the browser
+ * can (`sizes="auto"`), and from the block's `sizes`, or the whole window's
+ * width, elsewhere; `size` is given only where there are copies to choose
+ * from. Browsers lay out an `auto` image as if they didn't know its size, so
+ * its own is given in its style, and nothing moves.
+ */
+function loadingProps(props: SiteImageProps, leads: boolean, size?: ImageSize): SiteImageProps {
+  if (leads) return { ...props, loading: undefined, fetchPriority: "high" };
+  if (!size || props.loading !== "lazy" || EXACT_WIDTH.test(props.sizes ?? "")) return props;
+  return {
+    ...props,
+    sizes: `auto, ${props.sizes ?? "100vw"}`,
+    style: { ...props.style, containIntrinsicSize: `${size.width}px ${size.height}px` },
+  };
 }
 
 /** Whether a link goes to one of the site's own pages, rather than a file, another site, or a new tab. */
@@ -50,11 +81,13 @@ export function createSiteLinks(useSite: () => SiteContextValue) {
    * such as Next.js's `next/image`, with their size filled in. Where the build
    * makes smaller copies of the media library's photos (`imageWidths`), it
    * lists them in `srcset` instead, in both renderers alike: give it `sizes`
-   * where the image is narrower than the page. Any other image the build knows
+   * where the image is narrower than the page, and `loading="lazy"` unless
+   * it's always at the top, which it leaves out itself for the picture that
+   * is (`loadingProps()`). Any other image the build knows
    * the size of, such as an SVG logo, gets its `width` and `height` too.
    */
   function SiteImage(given: SiteImageProps) {
-    const { base, components, media, imageWidths, descriptions, focus } = useSite();
+    const { base, components, media, imageWidths, descriptions, focus, leadImage } = useSite();
     // An empty description takes the media library's, unless the image is only there to look nice.
     const hidden = given["aria-hidden"] === true || given["aria-hidden"] === "true" || given.role === "presentation";
     const described = given.alt === "" && !hidden ? own(descriptions, given.src) : undefined;
@@ -66,6 +99,8 @@ export function createSiteLinks(useSite: () => SiteContextValue) {
         ? { ...given, ...(described && { alt: described }), ...(placed && { style: placed }) }
         : given;
     const size = own(media, props.src);
+    // Where a block sets its image's priority itself, as a slideshow does for the pictures it isn't showing, that stays.
+    const leads = props.src === leadImage && props.fetchPriority === undefined;
     const src = withBase(props.src, base);
     const srcSet = imageWidths && imageSrcSet(props.src, size, imageWidths);
     if (srcSet && size) {
@@ -75,17 +110,25 @@ export function createSiteLinks(useSite: () => SiteContextValue) {
         .join(", ");
       return (
         // biome-ignore lint/a11y/useAltText: the alt text is in props, which TypeScript requires
-        <img width={size.width} height={size.height} {...props} src={src} srcSet={candidates} />
+        <img
+          width={size.width}
+          height={size.height}
+          {...loadingProps(props, leads, size)}
+          src={src}
+          srcSet={candidates}
+        />
       );
     }
     const Image = components?.Image;
     if (Image && size) {
-      const { width: _width, height: _height, ...rest } = props;
+      const { width: _width, height: _height, ...rest } = loadingProps(props, leads, size);
       return <Image {...rest} src={src} width={size.width} height={size.height} />;
     }
+    // With no copies to choose from, `sizes` says nothing, and Next.js's image component leaves it out too.
+    const plain = props.srcSet ? props : { ...props, sizes: undefined };
     // Its size, where the build knows it, so the browser keeps its space before it loads.
     // biome-ignore lint/a11y/useAltText: the alt text is in props, which TypeScript requires
-    return <img width={size?.width} height={size?.height} {...props} src={src} />;
+    return <img width={size?.width} height={size?.height} {...loadingProps(plain, leads)} src={src} />;
   }
 
   return { SiteLink, SiteImage };

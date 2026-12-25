@@ -89,7 +89,7 @@ describe("WordPress's media blocks", () => {
     ]);
     expect(left).toContain('class="gf-media-text grid grid-cols-1 gap-6 md:gap-10 md:grid-cols-[1fr_2fr] items-start"');
     expect(left).toMatch(
-      /<img src="\/media\/church\.jpg" alt="The church" loading="lazy" class="gf-media-text-media w-full object-cover rounded-lg"\/><div class="gf-media-text-content[^"]*">.*Welcome/s,
+      /<img src="\/media\/church\.jpg" alt="The church" class="gf-media-text-media w-full object-cover rounded-lg" fetchPriority="high"\/><div class="gf-media-text-content[^"]*">.*Welcome/s,
     );
     const right = await render([
       {
@@ -109,7 +109,7 @@ describe("WordPress's media blocks", () => {
     ]);
     expect(right).toContain("md:grid-cols-[2fr_1fr]");
     expect(right).toMatch(
-      /<video controls="" preload="metadata" src="\/media\/welcome\.mp4" class="gf-media-text-media w-full object-cover rounded-none md:order-last">/,
+      /<video controls="" preload="metadata" src="\/media\/welcome\.mp4" style="aspect-ratio:auto 16 \/ 9" class="gf-media-text-media w-full object-cover rounded-none md:order-last">/,
     );
   });
 
@@ -136,8 +136,10 @@ describe("WordPress's media blocks", () => {
     expect(html.match(/<li class="gf-gallery-item">/g)).toHaveLength(2);
     expect(html).not.toContain("Not chosen yet");
     expect(html).toContain(
-      '<img src="/media/a.jpg" alt="Altar" loading="lazy" class="gf-gallery-picture w-full aspect-square object-cover rounded-none"/><figcaption class="gf-gallery-item-caption mt-1 text-sm text-muted-foreground">The altar</figcaption>',
+      '<img src="/media/a.jpg" alt="Altar" class="gf-gallery-picture w-full aspect-square object-cover rounded-none" fetchPriority="high"/><figcaption class="gf-gallery-item-caption mt-1 text-sm text-muted-foreground">The altar</figcaption>',
     );
+    // Only the first picture is waited for.
+    expect(html).toContain('<img src="/media/b.jpg" alt="Choir" loading="lazy"');
     expect(html).toMatch(/<figcaption class="gf-gallery-caption[^"]*">Easter<\/figcaption><\/figure>/);
   });
 
