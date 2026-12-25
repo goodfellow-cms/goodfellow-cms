@@ -108,8 +108,8 @@ Detailed reference for Puck integration and built-in blocks. Read
   loading order. It's a CSS background only where the Section's own classes place one (`PLACES_BACKGROUND`, such as
   `bg-fixed`), which an image can't follow.
 - **Uploaded videos** keep their space with `videoSpace()`: the size `readMediaSizes()` reads from the file (core's
-  `video-size.ts`), or 16 to 9 until the browser knows. `autoplayScript()` holds one that plays on its own
-  (`AUTOPLAY_ATTRIBUTE`) for visitors who ask for less motion.
+  `video-size.ts`), or 16 to 9 until the browser knows (Media and text passes its shape in `--gf-video-shape`).
+  `autoplayScript()` holds one that plays on its own (`AUTOPLAY_ATTRIBUTE`) for visitors who ask for less motion.
 - **Headings:** blocks that are a page's headings say so with `withHeading()` in `@goodfellow-cms/react` (the Heading
   block's text, level, and optional `anchor`), and `pageHeadings()` gives each a link name unique on the page
   (`headingAnchors()` in core's `content/page-headings.ts`, beside an item's Markdown headings' ids), which

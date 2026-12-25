@@ -303,6 +303,18 @@ const LEAD_BLOCKS = 12;
 /** Pictures smaller than this are icons and faces beside words, not what a page's visitors wait for. */
 const LEAD_WIDTH = 300;
 
+/** How many characters of a text show on the page, without its HTML's tags. */
+function shownLength(text: string): number {
+  let length = 0;
+  let inTag = false;
+  for (const char of text) {
+    if (char === "<") inTag = true;
+    else if (char === ">") inTag = false;
+    else if (!inTag) length += 1;
+  }
+  return length;
+}
+
 /**
  * The address of the picture at the top of the page: the first its content
  * shows, unless so much comes before it that it's likely below the screen.
@@ -327,7 +339,7 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
       // A field for any file can hold a picture too, as Media and text's does.
       if (kind === "image" || kind === "file") return large(value) ? value : undefined;
       if (field?.type === "text" || field?.type === "textarea" || field?.type === "richtext") {
-        words += value.replace(/<[^>]*>/g, "").length;
+        words += shownLength(value);
       }
     } else if (Array.isArray(value)) {
       for (const item of value) {

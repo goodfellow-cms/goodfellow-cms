@@ -16,9 +16,9 @@ const content: SiteContent = {
   customCss: "",
 };
 
-async function render(blocksData: unknown[]) {
+async function render(blocksData: unknown[], options = {}) {
   const page = { path: "/", file: "", content: { version: 1, data: { root: { props: {} }, content: blocksData } } };
-  const html = await renderPage(content, page as Page);
+  const html = await renderPage(content, page as Page, {}, options);
   return html.slice(html.indexOf("<main"), html.indexOf("</main>"));
 }
 
@@ -109,8 +109,18 @@ describe("WordPress's media blocks", () => {
     ]);
     expect(right).toContain("md:grid-cols-[2fr_1fr]");
     expect(right).toMatch(
-      /<video controls="" preload="metadata" src="\/media\/welcome\.mp4" style="aspect-ratio:auto 16 \/ 9" class="gf-media-text-media w-full object-cover rounded-none md:order-last">/,
+      /<video controls="" preload="metadata" src="\/media\/welcome\.mp4" class="gf-media-text-media w-full object-cover \[aspect-ratio:auto_var\(--gf-video-shape,16\/9\)\] rounded-none md:order-last">/,
     );
+  });
+
+  it("keeps a video's space in its own shape, where the build knows it", async () => {
+    const block = {
+      type: "MediaText",
+      props: { id: "m", media: "/media/tall.mp4", alt: "", content: [], className: "" },
+    };
+    const media = { "/media/tall.mp4": { width: 1080, height: 1920 } };
+    expect(await render([block], { media })).toContain('style="--gf-video-shape:1080/1920"');
+    expect(await render([block])).not.toContain("--gf-video-shape:");
   });
 
   it("shows a gallery's pictures in a grid, with their captions and the gallery's", async () => {

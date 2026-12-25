@@ -17,10 +17,10 @@ import {
   withParts,
 } from "@goodfellow-cms/react";
 import type { ComponentConfig, Slot, SlotComponent } from "@puckeditor/core";
+import type { CSSProperties } from "react";
 import { type DocumentProps, documentAddress, documentHeight, isFramedDocument } from "./media-data.js";
 import { options, yesNo } from "./options.js";
 import { AUDIO_PARTS, DOCUMENT_PARTS, FILE_PARTS, GALLERY_PARTS, MEDIA_TEXT_PARTS } from "./parts.js";
-import { videoSpace } from "./video-data.js";
 
 export type { DocumentProps } from "./media-data.js";
 
@@ -262,9 +262,13 @@ function MediaTextView({
   const part = useParts();
   const defaultCorners = rounded ? "rounded-lg" : "";
   const chosenCorners = rounded ? "" : "rounded-none";
+  const video = mediaKind(media) === "video";
+  const size = video && sizes && Object.hasOwn(sizes, media) ? sizes[media] : undefined;
   const mediaClass = part(
     "gf-media-text-media",
-    ["w-full object-cover", defaultCorners],
+    // A video keeps its space before it loads: its own shape's where the build knows it (`--gf-video-shape`), or a
+    // wide one's until the browser does.
+    ["w-full object-cover", defaultCorners, video && "[aspect-ratio:auto_var(--gf-video-shape,16/9)]"],
     chosenCorners,
     position === "right" && "md:order-last",
   );
@@ -277,6 +281,7 @@ function MediaTextView({
         verticalAlignClasses[align],
         className,
       )}
+      style={size && ({ "--gf-video-shape": `${size.width}/${size.height}` } as CSSProperties)}
     >
       {!media ? (
         isEditing ? (
@@ -289,15 +294,9 @@ function MediaTextView({
             )}
           />
         ) : null
-      ) : mediaKind(media) === "video" ? (
-        // An uploaded video's captions are the Video block's to add.
-        <video
-          controls
-          preload="metadata"
-          src={withBase(media, base)}
-          {...videoSpace(media, sizes)}
-          className={mediaClass}
-        />
+      ) : video ? (
+        // biome-ignore lint/a11y/useMediaCaption: an uploaded video's captions are the Video block's to add
+        <video controls preload="metadata" src={withBase(media, base)} className={mediaClass} />
       ) : (
         <SiteImage src={media} alt={alt} loading="lazy" sizes={mediaTextSizes[width]} className={mediaClass} />
       )}
