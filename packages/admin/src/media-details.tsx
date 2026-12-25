@@ -39,6 +39,7 @@ import { useKeptFocus } from "./kept-focus.js";
 import { fileName, isStoredMedia, mediaKind, mediaPath } from "./media.js";
 import { useUploadMedia } from "./media-library.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
+import { sameValues } from "./same-values.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { Button, Dialog, ErrorMessage } from "./ui.js";
 
@@ -228,7 +229,7 @@ export function MediaDetailsDialog({
   const [focus, setFocus] = useState<MediaFocus | undefined>(content.focus?.[url]);
   const [tags, setTags] = useState<string[]>(content.mediaTags?.[url] ?? []);
   const [opened] = useState({ texts, focus, tags });
-  const changed = texts !== opened.texts || focus !== opened.focus || tags !== opened.tags;
+  const changed = !sameValues({ texts, focus, tags }, opened);
   const allTags = useMemo(() => mediaTags(content.mediaTags), [content.mediaTags]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);

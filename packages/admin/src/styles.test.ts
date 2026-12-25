@@ -24,6 +24,23 @@ describe("the admin panel's styles", () => {
     expect(read(name).match(/font(?:-size)?:[^;{}]*\d(?:px|pt)\b[^;{}]*;/g)).toBeNull();
   });
 
+  it("leaves the root's text size to the browser, which every rem is measured from", () => {
+    for (const name of ["styles.css", "plugin.css"]) {
+      const rules = [
+        ...read(name)
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+      ];
+      const roots = rules.filter(([, selector]) =>
+        selector?.split(",").some((part) => /^(html|:root)(\W|$)/.test(part.trim()) && !/\s/.test(part.trim())),
+      );
+      expect(roots.length, name).toBeGreaterThan(0);
+      for (const [, selector, body] of roots) {
+        expect(body?.replace("font-size: 100%;", ""), `${name}: ${selector}`).not.toMatch(/font(-size)?:/);
+      }
+    }
+  });
+
   it("draws fields' edges, and what the arrow keys chose, so they can be told from what's around them", () => {
     for (const selector of [".gfa-puck-input", ".gfa-goto input"]) {
       expect(rule(selector), selector).toContain("border: 1px solid var(--gfa-input-border);");

@@ -21,9 +21,9 @@ const START: Menus = {
   ],
 };
 
-async function draw() {
+async function draw(start = START) {
   function Editor() {
-    const [menus, setMenus] = useState(START);
+    const [menus, setMenus] = useState(start);
     return <MenusEditor menus={menus} onChange={setMenus} />;
   }
   const container = document.createElement("div");
@@ -42,6 +42,13 @@ async function press(name: string) {
   await act(async () => button.focus());
   await act(async () => button.click());
 }
+
+describe("menus' tabs", () => {
+  it("show where the first menu has no name", async () => {
+    await draw({ "": [], main: [] });
+    expect([...document.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).toEqual(["", "main"]);
+  });
+});
 
 describe("focus in a menu's links", () => {
   it("follows a link as it's moved, and goes to its other button at the end of the list", async () => {

@@ -7,6 +7,7 @@ import {
 } from "@goodfellow-cms/core";
 import { useId, useMemo, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
+import { sameValues } from "./same-values.js";
 import { useStrings } from "./strings.js";
 import { Button, Dialog, TextField } from "./ui.js";
 
@@ -197,8 +198,10 @@ function LimitsEditor({
   const languages = [{ code: mainLanguage(content.settings), name: undefined }, ...(content.settings.languages ?? [])];
   const set = (change: Partial<EditorLimits>) => setLimits((current) => ({ ...current, ...change }));
 
+  const changed = !sameValues(cleaned(limits), cleaned(initial));
+
   return (
-    <Dialog title={t("permissions.editTitle", { name: login })} onClose={onClose} changed={limits !== initial}>
+    <Dialog title={t("permissions.editTitle", { name: login })} onClose={onClose} changed={changed}>
       <p>{t("permissions.editIntro")}</p>
       <fieldset className="gfa-fieldset" aria-describedby={`${id}-pages`}>
         <legend>{t("permissions.pages")}</legend>

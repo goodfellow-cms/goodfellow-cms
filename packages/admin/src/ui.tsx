@@ -316,7 +316,8 @@ function KeepChanges({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () 
   const keep = useRef<HTMLButtonElement>(null);
   const before = useRef<Element | null>(null);
   useEffect(() => {
-    before.current = document.activeElement;
+    // Once: React's Strict Mode runs this again while developing, with focus on the button by then.
+    before.current ??= document.activeElement;
     keep.current?.focus();
     keep.current?.scrollIntoView?.({ block: "nearest" });
   }, []);

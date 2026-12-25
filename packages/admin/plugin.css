@@ -67,11 +67,19 @@
   color-scheme: dark;
 }
 
+html {
+  /* The browser's own, which rem follows. */
+  font-size: 100%;
+}
+
 html,
 body {
   margin: 0;
   background: var(--gfa-bg);
   color: var(--gfa-text);
+}
+
+body {
   font:
     0.875rem / 1.5 ui-sans-serif,
     system-ui,

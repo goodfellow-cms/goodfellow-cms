@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useState } from "react";
+import { act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dialog } from "./ui.js";
@@ -144,6 +144,27 @@ describe("Escape in a dialog", () => {
     await pressEscape();
     await click("Close and lose changes");
     expect(document.querySelector("dialog")).toBeNull();
+  });
+
+  it("goes back to the field in React's Strict Mode too, which runs effects twice", async () => {
+    // Browsers say a dialog closed a moment after it did, by when Strict Mode has opened it again.
+    vi.spyOn(HTMLDialogElement.prototype, "close").mockImplementation(function close(this: HTMLDialogElement) {
+      this.removeAttribute("open");
+      setTimeout(() => this.dispatchEvent(new Event("close")), 0);
+    });
+    await draw(
+      <StrictMode>
+        <Screen />
+      </StrictMode>,
+    );
+    await click("Open");
+    await settle();
+    const text = document.querySelector("textarea") as HTMLTextAreaElement;
+    text.focus();
+    await type("textarea");
+    await pressEscape();
+    await click("Keep editing");
+    expect(document.activeElement).toBe(text);
   });
 
   it("asks where the dialog says it has changes", async () => {

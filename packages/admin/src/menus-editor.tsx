@@ -87,7 +87,7 @@ export function MenusEditor({ menus, onChange }: { menus: Menus; onChange: (menu
     <div ref={root} className="gfa-menus">
       <p className="gfa-hint">{t("menus.intro")}</p>
 
-      {current ? (
+      {names.length > 0 ? (
         <Tabs
           label={t("menus.tabs")}
           tabs={names.map((name) => ({ name, label: name }))}
