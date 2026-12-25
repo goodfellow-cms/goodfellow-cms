@@ -92,7 +92,15 @@ const focusClasses: Record<Focus, string> = {
  * the theme's for every Section. A picture that isn't a CSS background can't follow them.
  */
 const PLACES_BACKGROUND =
-  /(^|[\s:!])bg-(fixed|local|scroll|auto|cover|contain|(no-)?repeat(-\w+)?|center|(top|bottom|left|right)(-\w+)*|(size|position)-\S+|clip-\S+|origin-\S+|blend-\S+)!?(?=\s|$)/;
+  /^bg-(((fixed|local|scroll|auto|cover|contain|(no-)?repeat(-\w+)?|center|(top|bottom|left|right)(-\w+)*)!?$)|(size|position|clip|origin|blend)-)/;
+
+/** Whether any of some classes places a CSS background, after its variants, such as `md:`, or `!`. */
+function placesBackground(classes: string): boolean {
+  return classes.split(/\s/).some((name) => {
+    const start = name.search(/(^|[:!])bg-/);
+    return start >= 0 && PLACES_BACKGROUND.test(name.slice(start).replace(/^[:!]/, ""));
+  });
+}
 
 /** How tall a Section is at least, for how large a copy of its background image to load. */
 const minHeights: Record<MinHeight, string> = {
@@ -119,7 +127,7 @@ function sectionBackground(
   const url = image ? cssUrl(withBase(image, base)) : undefined;
   return {
     url,
-    as: !url ? undefined : PLACES_BACKGROUND.test(classes) ? ("css" as const) : ("image" as const),
+    as: !url ? undefined : placesBackground(classes) ? ("css" as const) : ("image" as const),
   };
 }
 
