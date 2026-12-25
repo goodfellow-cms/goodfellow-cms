@@ -36,7 +36,9 @@ describe("the admin panel's styles", () => {
       );
       expect(roots.length, name).toBeGreaterThan(0);
       for (const [, selector, body] of roots) {
-        expect(body?.replace(/font-size: 100%( !important)?;/, ""), `${name}: ${selector}`).not.toMatch(/font(-size)?:/);
+        expect(body?.replace(/font-size: 100%( !important)?;/, ""), `${name}: ${selector}`).not.toMatch(
+          /font(-size)?:/,
+        );
       }
     }
   });

@@ -10,6 +10,7 @@
    * The browser's own text size, which every rem here is measured from. CSS a block imports is in the editor's frame
    * too, unlike the site's own, which stays in the canvas, and mustn't change it.
    */
+  /* biome-ignore lint/complexity/noImportantStyles: another rule for the root, in CSS that comes later, would win. */
   font-size: 100% !important;
 }
 
