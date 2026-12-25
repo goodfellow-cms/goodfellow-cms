@@ -14,7 +14,6 @@ import {
   madeFrom,
   mainLanguage,
   markdownHeadings,
-  mediaKind,
   normalizeBase,
   type Page,
   type PageHeading,
@@ -340,11 +339,8 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
       slots.push(value);
     } else if (typeof value === "string") {
       const kind = mediaFieldKind(field as { metadata?: unknown } | undefined);
-      // A field for any file can hold a picture too, as Media and text's does.
-      if (kind === "image" || kind === "file") {
-        const picture = kind === "image" || mediaKind(value) === "image";
-        return ownPictures && picture && leads(value) ? value : undefined;
-      }
+      // A field for any file can hold a picture too, but only the block knows whether it shows it or links to it.
+      if (kind === "image") return ownPictures && leads(value) ? value : undefined;
       if (field?.type === "richtext") words += shownLength(value);
       else if (field?.type === "text" || field?.type === "textarea") words += value.length;
     } else if (Array.isArray(value)) {

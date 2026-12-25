@@ -101,9 +101,9 @@ Detailed reference for Puck integration and built-in blocks. Read
   table beside the one of its column classes. `SiteImage` puts `auto` before a lazy image's `sizes`, so browsers that
   can measure it do, with the photo's own size in `contain-intrinsic-size`, which keeps the layout as it was. The page's
   first picture loads at once with `fetchpriority="high"` instead: `leadImage()` in `prepare.ts` finds it in the blocks'
-  image fields, in order, or through `withLeadImage()` (CollectionList's cards, EntryField, Section's background),
-  unless a screenful of words comes first, and `SiteImage` knows it from `useSite().leadImage`. Pictures out of sight at
-  first, such as a slideshow's later ones, pass `fetchPriority="low"`, which wins.
+  image fields, in order, or through `withLeadImage()` (CollectionList's cards, EntryField, MediaText, Section's
+  background), unless a screenful of words comes first, and `SiteImage` knows it from `useSite().leadImage`. Pictures
+  out of sight at first, such as a slideshow's later ones, pass `fetchPriority="low"`, which wins.
 - **Section's background** is a decorative `SiteImage` behind its content, so it gets smaller copies and a place in the
   loading order. It's a CSS background only where the Section's own classes or the theme's place one
   (`PLACES_BACKGROUND`, such as `bg-fixed`), which an image can't follow. It's cut to fill the Section, so its `sizes`

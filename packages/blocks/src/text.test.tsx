@@ -264,7 +264,13 @@ describe("Section's cover options", () => {
     const fixedTop = await renderPage(focused, page("/about/staff", "Here", [section("top", "bg-fixed")]));
     expect(fixedTop).toContain("bg-cover bg-top");
     expect(fixedTop).not.toContain("background-position");
-    for (const placed of ["md:bg-fixed!", "!bg-left-top", "bg-no-repeat", "bg-size-[length:10rem_auto]"]) {
+    for (const placed of [
+      "md:bg-fixed!",
+      "!bg-left-top",
+      "bg-no-repeat",
+      "bg-size-[10rem_auto]",
+      "bg-[length:10rem_auto]!",
+    ]) {
       const html = await renderPage(focused, page("/about/staff", "Here", [section("center", placed)]));
       expect(html).not.toContain("gf-section-image");
     }
@@ -277,7 +283,7 @@ describe("Section's cover options", () => {
     // A color of its own places nothing.
     const colored = await renderPage(
       focused,
-      page("/about/staff", "Here", [section("center", "bg-primary md:bg-topaz-500")]),
+      page("/about/staff", "Here", [section("center", "bg-primary md:bg-topaz-500 bg-[#123456]")]),
     );
     expect(colored).toContain("gf-section-image");
   });
