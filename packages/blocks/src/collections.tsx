@@ -115,14 +115,12 @@ function MarkdownBody({
   copyLabel,
   copiedLabel,
   codeLabel,
-  tableLabel,
   className,
 }: {
   parts: MarkdownPart[];
   copyLabel: string;
   copiedLabel?: string;
   codeLabel?: string;
-  tableLabel?: string;
   className: string;
 }) {
   const part = useParts();
@@ -144,9 +142,7 @@ function MarkdownBody({
             key={index}
             className="contents"
             // biome-ignore lint/security/noDangerouslySetInnerHtml: markdownParts() escapes HTML and leaves out unsafe addresses, and only what it made here is used
-            dangerouslySetInnerHTML={{
-              __html: withFocusableScrolling(piece.html, codeLabel || "Code", tableLabel || "Table"),
-            }}
+            dangerouslySetInnerHTML={{ __html: piece.html }}
           />
         ),
       )}
@@ -210,11 +206,14 @@ function EntryFieldView({
         : [];
     return (
       <MarkdownBody
-        parts={parts}
+        parts={parts.map((piece) =>
+          piece.kind === "code"
+            ? piece
+            : { ...piece, html: withFocusableScrolling(piece.html, codeLabel || "Code", tableLabel || "Table") },
+        )}
         copyLabel={copyLabel}
         copiedLabel={copiedLabel}
         codeLabel={codeLabel}
-        tableLabel={tableLabel}
         className={className}
       />
     );
