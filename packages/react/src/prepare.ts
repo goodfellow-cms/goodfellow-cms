@@ -328,9 +328,11 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
   let blocks = 0;
   /** Off while a block that says which picture it shows is read, for its words and what's in its slots. */
   let ownPictures = true;
-  const large = (address: string) => {
+  /** Whether a picture here could be the one: not after a screenful of words, nor known to be small. */
+  const leads = (address: string) => {
+    if (!address || words > LEAD_TEXT) return false;
     const size = site.media && Object.hasOwn(site.media, address) ? site.media[address] : undefined;
-    return mediaKind(address) === "image" && (!size || size.width >= LEAD_WIDTH);
+    return !size || size.width >= LEAD_WIDTH;
   };
   /** The first picture in a value, or what `undefined` says there's none; slots come after the block's own. */
   const visitField = (value: unknown, field: FieldLike, slots: unknown[]): string | undefined => {
@@ -339,7 +341,10 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
     } else if (typeof value === "string") {
       const kind = mediaFieldKind(field as { metadata?: unknown } | undefined);
       // A field for any file can hold a picture too, as Media and text's does.
-      if (kind === "image" || kind === "file") return ownPictures && large(value) ? value : undefined;
+      if (kind === "image" || kind === "file") {
+        const picture = kind === "image" || mediaKind(value) === "image";
+        return ownPictures && picture && leads(value) ? value : undefined;
+      }
       if (field?.type === "text" || field?.type === "textarea" || field?.type === "richtext") {
         words += shownLength(value);
       }
@@ -372,7 +377,11 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
       ownPictures = !describe;
       const own = visitFields(block.props, component.fields as FieldsLike | undefined, slots);
       const found = describe ? describe(block.props, site) : own;
-      if (found && (!describe || large(found))) return found;
+      if (typeof found === "string") {
+        if (leads(found)) return found;
+      } else if (found) {
+        words += shownLength(found.text);
+      }
       for (const slot of slots) {
         const inside = visitBlocks(slot);
         if (inside) return inside;

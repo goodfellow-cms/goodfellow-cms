@@ -436,6 +436,13 @@ export const EntryField = withLeadImage(templateOnly(withParts(entryField, ENTRY
   const field = collection?.settings.fields.find((candidate) => candidate.name === props.field);
   const value = entry && field && entry.content.fields[field.name];
   if (field?.type === "images") return imagesOf(value)[0];
+  // Shown as the field's own value, or as Markdown made from it, rather than from this block's `value`.
+  if (
+    typeof value === "string" &&
+    (field?.type === "textarea" || collection?.settings.markdown?.body === field?.name)
+  ) {
+    return { text: value };
+  }
   return field?.type === "image" && !isEmptyValue(value) ? String(value) : undefined;
 });
 
@@ -703,8 +710,9 @@ export const CollectionList = withLeadImage(
   (props, site) => {
     // A row's picture is small, so only cards' are waited for.
     if (props.layout !== "cards" || typeof props.imageField !== "string" || !props.imageField) return undefined;
-    const first = currentListing(props as Partial<ListingProps> & { id?: string }, site)?.entries[0];
-    const value = first?.content.fields[props.imageField];
-    return isEmptyValue(value) ? undefined : String(value);
+    const { imageField } = props;
+    const { entries = [] } = currentListing(props as Partial<ListingProps> & { id?: string }, site) ?? {};
+    const first = entries.find((entry) => !isEmptyValue(entry.content.fields[imageField]));
+    return first && String(first.content.fields[imageField]);
   },
 );

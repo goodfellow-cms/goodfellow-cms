@@ -14,6 +14,6 @@ Pages show their pictures sooner, and phones download smaller ones:
 
 An uploaded video that plays on its own waits to be played for visitors whose device asks for less motion.
 
-A Section whose style has a class that places its background, such as `bg-fixed`, looks as it did. Custom CSS that changes the background image of `.gf-section` can style `.gf-section-image` instead.
+A Section whose style, or the theme's for every Section, has a class that places its background, such as `bg-fixed`, looks as it did. Custom CSS that changes the background image of `.gf-section` can style `.gf-section-image` instead. Which part of it stays in view comes from the Section's "Keep in view" setting or the picture's focal point in the media library, and CSS only changes that with `!important`.
 
 For blocks of your own, `SiteImage` handles `loading="lazy"` and `sizes` better, and `withLeadImage()` says which picture a block shows first.

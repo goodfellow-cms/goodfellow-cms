@@ -105,9 +105,10 @@ Detailed reference for Puck integration and built-in blocks. Read
   unless a screenful of words comes first, and `SiteImage` knows it from `useSite().leadImage`. Pictures out of sight at
   first, such as a slideshow's later ones, pass `fetchPriority="low"`, which wins.
 - **Section's background** is a decorative `SiteImage` behind its content, so it gets smaller copies and a place in the
-  loading order. It's a CSS background only where the Section's own classes place one (`PLACES_BACKGROUND`, such as
-  `bg-fixed`), which an image can't follow. It's cut to fill the Section, so its `sizes` is a `max()` of the window's
-  width and what the Section's least height makes of its shape, which `SiteImage` doesn't put `auto` before.
+  loading order. It's a CSS background only where the Section's own classes or the theme's place one
+  (`PLACES_BACKGROUND`, such as `bg-fixed`), which an image can't follow. It's cut to fill the Section, so its `sizes`
+  is a `max()` of the window's width and what the Section's least height makes of its shape, which `SiteImage` doesn't
+  put `auto` before.
 - **Uploaded videos** keep their space with `videoSpace()`: the size `readMediaSizes()` reads from the file (core's
   `video-size.ts`), or 16 to 9 until the browser knows (Media and text passes its shape in `--gf-video-shape`).
   `autoplayScript()` holds one that plays on its own (`AUTOPLAY_ATTRIBUTE`) for visitors who ask for less motion.

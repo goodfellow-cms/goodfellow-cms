@@ -2,6 +2,7 @@ import { cssUrl, withBase } from "@goodfellow-cms/core";
 import {
   classNameField,
   mediaField,
+  type SiteContextValue,
   SiteImage,
   useParts,
   useSite,
@@ -87,11 +88,11 @@ const focusClasses: Record<Focus, string> = {
 };
 
 /**
- * Tailwind's classes for how a CSS background is placed, such as `bg-fixed`, which a Section's own style can have.
- * A picture that isn't a CSS background can't follow them.
+ * Tailwind's classes for how a CSS background is placed, such as `bg-fixed`, which a Section's own style can have, or
+ * the theme's for every Section. A picture that isn't a CSS background can't follow them.
  */
 const PLACES_BACKGROUND =
-  /(^|[\s:!])bg-(fixed|local|scroll|auto|cover|contain|(no-)?repeat(-\w+)?|center|(top|bottom|left|right)(-\w+)*|(size|position)-\S+|clip-\S+|origin-\S+|blend-\S+)(?=\s|$)/;
+  /(^|[\s:!])bg-(fixed|local|scroll|auto|cover|contain|(no-)?repeat(-\w+)?|center|(top|bottom|left|right)(-\w+)*|(size|position)-\S+|clip-\S+|origin-\S+|blend-\S+)!?(?=\s|$)/;
 
 /** How tall a Section is at least, for how large a copy of its background image to load. */
 const minHeights: Record<MinHeight, string> = {
@@ -104,15 +105,21 @@ const minHeights: Record<MinHeight, string> = {
 };
 
 /**
- * Whether a Section shows its background image, and how: as a picture behind its content, or, where its own style
- * places a CSS background, as one. As CSS reads the address back, so the picture loaded is the one the setting names;
- * an address with a control character in it is left out, since CSS and the URL parser read it differently (cssUrl()).
+ * Whether a Section shows its background image, and how: as a picture behind its content, or, where its own style or
+ * the theme's places a CSS background, as one. As CSS reads the address back, so the picture loaded is the one the
+ * setting names; an address with a control character in it is left out, since CSS and the URL parser read it
+ * differently (cssUrl()).
  */
-function sectionBackground(image: string | undefined, className: string | undefined, base?: string) {
+function sectionBackground(
+  image: string | undefined,
+  className: string | undefined,
+  { base, settings }: Partial<Pick<SiteContextValue, "base" | "settings">>,
+) {
+  const classes = `${settings?.theme?.parts?.["gf-section"] ?? ""} ${className ?? ""}`;
   const url = image ? cssUrl(withBase(image, base)) : undefined;
   return {
     url,
-    as: !url ? undefined : PLACES_BACKGROUND.test(className ?? "") ? ("css" as const) : ("image" as const),
+    as: !url ? undefined : PLACES_BACKGROUND.test(classes) ? ("css" as const) : ("image" as const),
   };
 }
 
@@ -120,7 +127,7 @@ function sectionBackground(image: string | undefined, className: string | undefi
  * A Section's band, with its background image at the site's own address. The
  * image is an `<img>` behind the content, cut to fit as a CSS background is,
  * so phones download a smaller copy of it, and pages load it in its turn. A
- * Section whose own style places a CSS background keeps one.
+ * Section whose own style, or the theme's, places a CSS background keeps one.
  */
 function SectionView({
   content: Content,
@@ -134,9 +141,10 @@ function SectionView({
   minHeight = "none",
   className,
 }: Omit<SectionProps, "content"> & { content: SlotComponent }) {
-  const { base, focus: focalPoints, media } = useSite();
+  const site = useSite();
+  const { focus: focalPoints, media } = site;
   const part = useParts();
-  const { url, as } = sectionBackground(backgroundImage, className, base);
+  const { url, as } = sectionBackground(backgroundImage, className, site);
   const image = as && backgroundImage;
   const asBackground = as === "css";
   // It's cut to fill the Section, so where the Section is tall, it's wider than the Section.
@@ -256,9 +264,9 @@ export const Section: ComponentConfig<SectionProps> = withLeadImage(
     SECTION_PARTS,
   ),
   // A CSS background loads as the browser finds it, so what's in the Section is looked at instead.
-  ({ backgroundImage, className }, { base }) =>
+  ({ backgroundImage, className }, site) =>
     typeof backgroundImage === "string" &&
-    sectionBackground(backgroundImage, typeof className === "string" ? className : "", base).as === "image"
+    sectionBackground(backgroundImage, typeof className === "string" ? className : "", site).as === "image"
       ? backgroundImage
       : undefined,
 );

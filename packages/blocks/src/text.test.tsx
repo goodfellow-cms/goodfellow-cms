@@ -264,6 +264,14 @@ describe("Section's cover options", () => {
     const fixedTop = await renderPage(focused, page("/about/staff", "Here", [section("top", "bg-fixed")]));
     expect(fixedTop).toContain("bg-cover bg-top");
     expect(fixedTop).not.toContain("background-position");
+    const important = await renderPage(focused, page("/about/staff", "Here", [section("center", "md:bg-fixed!")]));
+    expect(important).not.toContain("gf-section-image");
+    // So does one that the theme's classes for every Section place.
+    const theme = { ...focused.settings.theme, parts: { "gf-section": "bg-fixed" } };
+    const themed = { ...focused, settings: { ...focused.settings, theme } };
+    const byTheme = await renderPage(themed, page("/about/staff", "Here", [section("center")]));
+    expect(byTheme).toContain("background-image:url(");
+    expect(byTheme).not.toContain("gf-section-image");
     // A color of its own places nothing.
     const colored = await renderPage(focused, page("/about/staff", "Here", [section("center", "bg-primary")]));
     expect(colored).toContain("gf-section-image");

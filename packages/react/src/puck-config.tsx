@@ -257,8 +257,15 @@ export function blockHeading(component: object): BlockHeading | undefined {
 
 const LEAD_IMAGE = Symbol.for("goodfellow.leadImage");
 
-/** The address of the first picture a block shows, from its props and the site, if it shows one. */
-export type BlockLeadImage = (props: Record<string, unknown>, site: SiteContextValue) => string | undefined;
+/**
+ * The address of the first picture a block shows, from its props and the site,
+ * if it shows one. Or the text it shows, where that isn't in its own fields,
+ * since a picture after a long text isn't at the top of the page.
+ */
+export type BlockLeadImage = (
+  props: Record<string, unknown>,
+  site: SiteContextValue,
+) => string | { text: string } | undefined;
 
 /**
  * Says which picture a block shows first, for a block whose pictures aren't
