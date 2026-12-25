@@ -163,6 +163,9 @@ describe("SiteImage with smaller copies of photos", () => {
       'loading="lazy" sizes="auto, 50vw" style="contain-intrinsic-size:1000px 500px"',
     );
     expect(shown(<SiteImage src="/media/photo.jpg" alt="" loading="lazy" />)).toContain('sizes="auto, 100vw"');
+    // One cut to fill a taller shape is wider than its place on the page, so the browser isn't left to measure that.
+    const cut = "max(100vw, 2.00 * 100vh)";
+    expect(shown(<SiteImage src="/media/photo.jpg" alt="" loading="lazy" sizes={cut} />)).toContain(`sizes="${cut}"`);
     // An exact width needs no help, and `auto` works only for lazy images.
     expect(shown(<SiteImage src="/media/photo.jpg" alt="" loading="lazy" sizes="8rem" />)).toContain('sizes="8rem"');
     expect(shown(<SiteImage src="/media/photo.jpg" alt="" sizes="50vw" />)).toContain('sizes="50vw"');

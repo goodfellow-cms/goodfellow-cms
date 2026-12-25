@@ -56,6 +56,8 @@ async function mp4Size(read: ReadBytes): Promise<ImageSize | undefined> {
       const next = length === 0 ? end : at + length;
       if (next < at + start) return undefined;
       const last = Math.min(next, end);
+      // Cut short by what it's in, before its own header ends.
+      if (last < at + start) return undefined;
       if (inside === "file" && type === "moov") return find(at + start, last, "moov");
       if (inside === "moov" && type === "trak") {
         const size = await find(at + start, last, "trak");
@@ -80,7 +82,7 @@ const WEBM = {
   height: 0xba,
   shownWidth: 0x54b0,
   shownHeight: 0x54ba,
-  /** Its shown size's unit, which is pixels where it's missing or 0. */
+  /** Its shown size's unit: pixels where it's missing or 0, and otherwise one that only says its shape. */
   shownUnit: 0x54b2,
 } as const;
 
@@ -117,10 +119,16 @@ function webmSize(bytes: Uint8Array): ImageSize | undefined {
         const size = find(length.next, next, inner);
         if (size) return size;
         if (name.value === WEBM.video) {
-          const pixels = !inner.get(WEBM.shownUnit);
-          const width = (pixels && inner.get(WEBM.shownWidth)) || inner.get(WEBM.width);
-          const height = (pixels && inner.get(WEBM.shownHeight)) || inner.get(WEBM.height);
-          return width && height ? shown(width, height) : undefined;
+          const width = inner.get(WEBM.width);
+          const height = inner.get(WEBM.height);
+          const shownWidth = inner.get(WEBM.shownWidth);
+          const shownHeight = inner.get(WEBM.shownHeight);
+          if (!width || !height) return undefined;
+          if (inner.get(WEBM.shownUnit)) {
+            // Centimeters, inches, or a ratio, such as 16 by 9.
+            return shownWidth && shownHeight ? shown(width, (width * shownHeight) / shownWidth) : shown(width, height);
+          }
+          return shown(shownWidth || width, shownHeight || height);
         }
       } else if (length.value <= 4) {
         let value = 0;

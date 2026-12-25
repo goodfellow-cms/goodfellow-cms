@@ -59,7 +59,8 @@ function VideoView({ isEditing, ...props }: VideoProps & { isEditing: boolean })
         {...(shape === "auto" && videoSpace(props.file, media))}
         autoPlay={props.autoplay}
         // Visitors who ask for less motion play it themselves (`autoplayScript()`).
-        {...(props.autoplay && { [AUTOPLAY_ATTRIBUTE]: "" })}
+        // It may have, before React takes over a Next.js page, which leaves it as it is.
+        {...(props.autoplay && { [AUTOPLAY_ATTRIBUTE]: "", suppressHydrationWarning: true })}
         // Browsers only play videos on their own without sound.
         muted={props.muted || props.autoplay}
         loop={props.loop}

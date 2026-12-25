@@ -14,8 +14,11 @@ function own<T>(record: Readonly<Record<string, T>> | undefined, key: string): T
   return record && Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
-/** How wide an image is shown, where a block that knows says so exactly: one length, such as `8rem`. */
-const EXACT_WIDTH = /^[\d.]+(px|rem)$/;
+/**
+ * How wide an image is shown, where a block that knows says so exactly: one length, such as `8rem`, or `max()` of
+ * several, for one that's cut to fill a shape taller than its own, and so is wider than its place on the page.
+ */
+const EXACT_WIDTH = /^([\d.]+(px|rem)|max\([^;]+\))$/;
 
 /**
  * An image's props with how it loads. The picture at the top of the page

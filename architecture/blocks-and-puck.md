@@ -99,14 +99,15 @@ Detailed reference for Puck integration and built-in blocks. Read
   root-relative address, such as a CSS background, goes through `withBase(url, useSite().base)`.
 - **How images load:** blocks pass `SiteImage` `loading="lazy"` and the `sizes` their layout shows the image at, as a
   table beside the one of its column classes. `SiteImage` puts `auto` before a lazy image's `sizes`, so browsers that
-  can measure it do, with the photo's own size in `contain-intrinsic-size`, which keeps the layout as it was. The
-  page's first picture loads at once with `fetchpriority="high"` instead: `leadImage()` in `prepare.ts` finds it in the
-  blocks' image fields, in order, or through `withLeadImage()` (CollectionList's cards, EntryField), unless a screenful
-  of words comes first, and `SiteImage` knows it from `useSite().leadImage`. Pictures out of sight at first, such as a
-  slideshow's later ones, pass `fetchPriority="low"`, which wins.
+  can measure it do, with the photo's own size in `contain-intrinsic-size`, which keeps the layout as it was. The page's
+  first picture loads at once with `fetchpriority="high"` instead: `leadImage()` in `prepare.ts` finds it in the blocks'
+  image fields, in order, or through `withLeadImage()` (CollectionList's cards, EntryField, Section's background),
+  unless a screenful of words comes first, and `SiteImage` knows it from `useSite().leadImage`. Pictures out of sight at
+  first, such as a slideshow's later ones, pass `fetchPriority="low"`, which wins.
 - **Section's background** is a decorative `SiteImage` behind its content, so it gets smaller copies and a place in the
   loading order. It's a CSS background only where the Section's own classes place one (`PLACES_BACKGROUND`, such as
-  `bg-fixed`), which an image can't follow.
+  `bg-fixed`), which an image can't follow. It's cut to fill the Section, so its `sizes` is a `max()` of the window's
+  width and what the Section's least height makes of its shape, which `SiteImage` doesn't put `auto` before.
 - **Uploaded videos** keep their space with `videoSpace()`: the size `readMediaSizes()` reads from the file (core's
   `video-size.ts`), or 16 to 9 until the browser knows (Media and text passes its shape in `--gf-video-shape`).
   `autoplayScript()` holds one that plays on its own (`AUTOPLAY_ATTRIBUTE`) for visitors who ask for less motion.

@@ -28,6 +28,8 @@ function file(...parts: number[][]) {
     read,
     size: () =>
       videoSize(async (start, length) => {
+        // As a buffer of that many bytes would be.
+        if (length < 0) throw new RangeError("Invalid typed array length");
         const found = bytes.subarray(start, start + length);
         read.total += found.length;
         return found;
@@ -70,7 +72,9 @@ describe("videoSize", () => {
     expect(await file(EBML, segment(video(...shown))).size()).toEqual({ width: 853, height: 480 });
     // A shape rather than a size, such as 16 to 9.
     const shape = [...pixels, element([0x54, 0xb0], [16]), element([0x54, 0xba], [9]), element([0x54, 0xb2], [3])];
-    expect(await file(EBML, segment(video(...shape))).size()).toEqual({ width: 640, height: 480 });
+    expect(await file(EBML, segment(video(...shape))).size()).toEqual({ width: 640, height: 360 });
+    const unit = element([0x54, 0xb2], [3]);
+    expect(await file(EBML, segment(video(...pixels, unit))).size()).toEqual({ width: 640, height: 480 });
     // One whose length wasn't known as it was written.
     const open = [0x18, 0x53, 0x80, 0x67, 0x01, ...Array<number>(7).fill(0xff), ...video(...pixels)];
     expect(await file(EBML, open).size()).toEqual({ width: 640, height: 480 });
@@ -81,6 +85,10 @@ describe("videoSize", () => {
     expect(await file([]).size()).toBeUndefined();
     expect(await file(box("moov", track(1920, 1080)).slice(0, 60)).size()).toBeUndefined();
     expect(await file(EBML).size()).toBeUndefined();
+    // A box cut short by the one it's in, in the middle of its own long header.
+    const long = [...u32(1), ...text("tkhd"), ...u32(0), ...u32(200)];
+    const cut = box("moov", [...u32(20), ...text("trak"), ...long.slice(0, 12)], long.slice(12), zeros(100));
+    expect(await file(box("ftyp"), cut).size()).toBeUndefined();
     // Boxes that say they're shorter than their own headers would be read forever.
     expect(await file([...u32(4), ...text("free"), ...zeros(100)]).size()).toBeUndefined();
     expect(await videoSize(async () => Uint8Array.from([...u32(8), ...text("free"), ...zeros(8)]))).toBeUndefined();

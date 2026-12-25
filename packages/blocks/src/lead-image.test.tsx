@@ -52,6 +52,18 @@ describe("the picture at the top of a page", () => {
     expect((await loading([section(""), image("/media/after.jpg")])).first).toEqual(["inside.jpg"]);
   });
 
+  it("isn't a Section's background that no picture is drawn for", async () => {
+    const section = (props: object) => block("Section", { content: [image("/media/inside.jpg")], ...props });
+    const fixed = section({ backgroundImage: "/media/behind.jpg", className: "bg-fixed" });
+    expect((await loading([fixed])).first).toEqual(["inside.jpg"]);
+    const unsafe = section({ backgroundImage: "/media/be\u0001hind.jpg" });
+    expect((await loading([unsafe])).first).toEqual(["inside.jpg"]);
+    // Nor is one too small to wait for.
+    const media = { "/media/dots.png": { width: 16, height: 16 } };
+    const small = section({ backgroundImage: "/media/dots.png" });
+    expect((await loading([small], { media })).first).toEqual(["inside.jpg"]);
+  });
+
   it("isn't one that a screenful of words or many blocks come before", async () => {
     expect((await loading([text(100), image("/media/church.jpg")])).first).toEqual(["church.jpg"]);
     expect(await loading([text(1000), image("/media/church.jpg")])).toEqual({ first: [], later: ["church.jpg"] });
@@ -75,7 +87,11 @@ describe("the picture at the top of a page", () => {
       "auto, (min-width: 48rem) 25vw, 50vw",
     );
     expect(await sizes(block("MediaText", { ...text, width: "third" }))).toBe("auto, (min-width: 48rem) 33vw, 100vw");
-    expect(await sizes(block("Section", { backgroundImage: "/media/a.jpg", content: [] }))).toBe("auto, 100vw");
+    // It's cut to fill the Section, so where that's tall, it's as wide as its shape makes it.
+    const section = (props: object) =>
+      sizes(block("Section", { backgroundImage: "/media/a.jpg", content: [], ...props }));
+    expect(await section({ minHeight: "screen" })).toBe("max(100vw, 1.33 * 100vh)");
+    expect(await section({})).toBe("max(100vw, 1.33 * 24rem)");
   });
 
   it("isn't an icon beside the words, where its size is known", async () => {

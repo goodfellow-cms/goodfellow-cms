@@ -1,5 +1,13 @@
 import { cssUrl, withBase } from "@goodfellow-cms/core";
-import { classNameField, mediaField, SiteImage, useParts, useSite, withParts } from "@goodfellow-cms/react";
+import {
+  classNameField,
+  mediaField,
+  SiteImage,
+  useParts,
+  useSite,
+  withLeadImage,
+  withParts,
+} from "@goodfellow-cms/react";
 import type { ComponentConfig, Slot, SlotComponent } from "@puckeditor/core";
 import { type Gap, gapClasses, gapLabels, options, yesNo } from "./options.js";
 import { COLUMNS_PARTS, ROW_PARTS, SECTION_PARTS, SPACE_PARTS } from "./parts.js";
@@ -85,6 +93,29 @@ const focusClasses: Record<Focus, string> = {
 const PLACES_BACKGROUND =
   /(^|[\s:!])bg-(fixed|local|scroll|auto|cover|contain|(no-)?repeat(-\w+)?|center|(top|bottom|left|right)(-\w+)*|(size|position)-\S+|clip-\S+|origin-\S+|blend-\S+)(?=\s|$)/;
 
+/** How tall a Section is at least, for how large a copy of its background image to load. */
+const minHeights: Record<MinHeight, string> = {
+  // Its content decides, which on a phone is often about this tall.
+  none: "24rem",
+  small: "16rem",
+  medium: "24rem",
+  large: "36rem",
+  screen: "100vh",
+};
+
+/**
+ * Whether a Section shows its background image, and how: as a picture behind its content, or, where its own style
+ * places a CSS background, as one. As CSS reads the address back, so the picture loaded is the one the setting names;
+ * an address with a control character in it is left out, since CSS and the URL parser read it differently (cssUrl()).
+ */
+function sectionBackground(image: string | undefined, className: string | undefined, base?: string) {
+  const url = image ? cssUrl(withBase(image, base)) : undefined;
+  return {
+    url,
+    as: !url ? undefined : PLACES_BACKGROUND.test(className ?? "") ? ("css" as const) : ("image" as const),
+  };
+}
+
 /**
  * A Section's band, with its background image at the site's own address. The
  * image is an `<img>` behind the content, cut to fit as a CSS background is,
@@ -103,13 +134,16 @@ function SectionView({
   minHeight = "none",
   className,
 }: Omit<SectionProps, "content"> & { content: SlotComponent }) {
-  const { base, focus: focalPoints } = useSite();
+  const { base, focus: focalPoints, media } = useSite();
   const part = useParts();
-  // As CSS reads it back, so the picture loaded is the one the setting names; an address with a control character
-  // in it is left out, since CSS and the URL parser read it differently (cssUrl()).
-  const url = backgroundImage ? cssUrl(withBase(backgroundImage, base)) : undefined;
-  const image = url && backgroundImage;
-  const asBackground = image && PLACES_BACKGROUND.test(className ?? "");
+  const { url, as } = sectionBackground(backgroundImage, className, base);
+  const image = as && backgroundImage;
+  const asBackground = as === "css";
+  // It's cut to fill the Section, so where the Section is tall, it's wider than the Section.
+  const size = media && Object.hasOwn(media, backgroundImage) ? media[backgroundImage] : undefined;
+  const sizes = size
+    ? `max(100vw, ${(size.width / size.height).toFixed(2)} * ${minHeights[minHeight] ?? minHeights.none})`
+    : undefined;
   // The media library's focal point, where the Section's own "Keep in view" is left in the middle.
   const position = asBackground && focus === "center" ? focalPoints?.[backgroundImage] : undefined;
   const tinted = overlay !== "none";
@@ -137,6 +171,7 @@ function SectionView({
           alt=""
           aria-hidden
           loading="lazy"
+          sizes={sizes}
           // `SiteImage` keeps the media library's focal point in view where this doesn't say what to.
           style={focus === "center" ? undefined : { objectPosition: focus }}
           className={part("gf-section-image", "absolute inset-0 -z-20 size-full rounded-[inherit] object-cover")}
@@ -154,70 +189,78 @@ function SectionView({
 }
 
 /** A full-width band of the page that centers its content. */
-export const Section: ComponentConfig<SectionProps> = withParts(
-  {
-    label: "Section",
-    fields: {
-      content: { type: "slot" },
-      width: {
-        type: "select",
-        label: "Content width",
-        options: options({ narrow: "Narrow", normal: "Normal", wide: "Wide", full: "Full width" }),
+export const Section: ComponentConfig<SectionProps> = withLeadImage(
+  withParts(
+    {
+      label: "Section",
+      fields: {
+        content: { type: "slot" },
+        width: {
+          type: "select",
+          label: "Content width",
+          options: options({ narrow: "Narrow", normal: "Normal", wide: "Wide", full: "Full width" }),
+        },
+        padding: {
+          type: "select",
+          label: "Space above and below",
+          options: options({ none: "None", sm: "Small", md: "Medium", lg: "Large" }),
+        },
+        background: {
+          type: "select",
+          label: "Background color",
+          options: options({ none: "None", muted: "Subtle", primary: "Primary", secondary: "Secondary" }),
+        },
+        backgroundImage: mediaField("Background image"),
+        focus: {
+          type: "select",
+          label: "Part of the picture to keep in view",
+          options: options({ center: "Middle", top: "Top", bottom: "Bottom", left: "Left", right: "Right" }),
+        },
+        overlay: {
+          type: "select",
+          label: "Color over the background",
+          options: options({ none: "None", dark: "Dark", light: "Light", primary: "Primary" }),
+        },
+        overlayStrength: {
+          type: "radio",
+          label: "How strong a color",
+          options: options({ light: "Light", medium: "Medium", strong: "Strong" }),
+        },
+        minHeight: {
+          type: "select",
+          label: "Height at least",
+          options: options({
+            none: "As tall as its content",
+            small: "Small",
+            medium: "Medium",
+            large: "Large",
+            screen: "The whole screen",
+          }),
+        },
+        className: classNameField,
       },
-      padding: {
-        type: "select",
-        label: "Space above and below",
-        options: options({ none: "None", sm: "Small", md: "Medium", lg: "Large" }),
+      defaultProps: {
+        content: [],
+        width: "normal",
+        padding: "md",
+        background: "none",
+        backgroundImage: "",
+        focus: "center",
+        overlay: "none",
+        overlayStrength: "medium",
+        minHeight: "none",
+        className: "",
       },
-      background: {
-        type: "select",
-        label: "Background color",
-        options: options({ none: "None", muted: "Subtle", primary: "Primary", secondary: "Secondary" }),
-      },
-      backgroundImage: mediaField("Background image"),
-      focus: {
-        type: "select",
-        label: "Part of the picture to keep in view",
-        options: options({ center: "Middle", top: "Top", bottom: "Bottom", left: "Left", right: "Right" }),
-      },
-      overlay: {
-        type: "select",
-        label: "Color over the background",
-        options: options({ none: "None", dark: "Dark", light: "Light", primary: "Primary" }),
-      },
-      overlayStrength: {
-        type: "radio",
-        label: "How strong a color",
-        options: options({ light: "Light", medium: "Medium", strong: "Strong" }),
-      },
-      minHeight: {
-        type: "select",
-        label: "Height at least",
-        options: options({
-          none: "As tall as its content",
-          small: "Small",
-          medium: "Medium",
-          large: "Large",
-          screen: "The whole screen",
-        }),
-      },
-      className: classNameField,
+      render: (props) => <SectionView {...props} />,
     },
-    defaultProps: {
-      content: [],
-      width: "normal",
-      padding: "md",
-      background: "none",
-      backgroundImage: "",
-      focus: "center",
-      overlay: "none",
-      overlayStrength: "medium",
-      minHeight: "none",
-      className: "",
-    },
-    render: (props) => <SectionView {...props} />,
-  },
-  SECTION_PARTS,
+    SECTION_PARTS,
+  ),
+  // A CSS background loads as the browser finds it, so what's in the Section is looked at instead.
+  ({ backgroundImage, className }, { base }) =>
+    typeof backgroundImage === "string" &&
+    sectionBackground(backgroundImage, typeof className === "string" ? className : "", base).as === "image"
+      ? backgroundImage
+      : undefined,
 );
 
 type Columns = "1" | "2" | "3" | "4";

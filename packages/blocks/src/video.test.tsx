@@ -84,6 +84,8 @@ describe("Video", () => {
     expect(video).toContain("loop");
     // The script this marks it for holds it for visitors who ask for less motion.
     expect(video).toContain('data-gf-autoplay=""');
+    // React's own, for a page it takes over, which never reaches the HTML.
+    expect(video).not.toContain("suppress");
     expect(await render({ source: "upload", file: "/media/loop.webm" })).not.toContain("data-gf-autoplay");
   });
 

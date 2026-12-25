@@ -326,6 +326,8 @@ function shownLength(text: string): number {
 export function leadImage(data: Data, config: Config, site: SiteContextValue): string | undefined {
   let words = 0;
   let blocks = 0;
+  /** Off while a block that says which picture it shows is read, for its words and what's in its slots. */
+  let ownPictures = true;
   const large = (address: string) => {
     const size = site.media && Object.hasOwn(site.media, address) ? site.media[address] : undefined;
     return mediaKind(address) === "image" && (!size || size.width >= LEAD_WIDTH);
@@ -337,7 +339,7 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
     } else if (typeof value === "string") {
       const kind = mediaFieldKind(field as { metadata?: unknown } | undefined);
       // A field for any file can hold a picture too, as Media and text's does.
-      if (kind === "image" || kind === "file") return large(value) ? value : undefined;
+      if (kind === "image" || kind === "file") return ownPictures && large(value) ? value : undefined;
       if (field?.type === "text" || field?.type === "textarea" || field?.type === "richtext") {
         words += shownLength(value);
       }
@@ -367,6 +369,7 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
       if (words > LEAD_TEXT || blocks > LEAD_BLOCKS) return undefined;
       const slots: unknown[] = [];
       const describe = blockLeadImage(component);
+      ownPictures = !describe;
       const own = visitFields(block.props, component.fields as FieldsLike | undefined, slots);
       const found = describe ? describe(block.props, site) : own;
       if (found && (!describe || large(found))) return found;

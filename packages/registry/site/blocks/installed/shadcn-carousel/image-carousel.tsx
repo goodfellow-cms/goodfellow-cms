@@ -28,8 +28,9 @@ export function ImageCarousel({
               <SiteImage
                 src={slide.image}
                 alt={slide.alt}
-                loading="lazy"
-                // The others are out of sight at first, so what's on the screen comes before them.
+                // The others are out of sight at first, so what's on the screen comes before them. They don't wait to
+                // be near it, since a slide only is as it comes into view, and would come in empty.
+                loading={index === 0 ? "lazy" : undefined}
                 fetchPriority={index === 0 ? undefined : "low"}
                 sizes="(min-width: 56rem) 56rem, 100vw"
                 className={classes.image}
