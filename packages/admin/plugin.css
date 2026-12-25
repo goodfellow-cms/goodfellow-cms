@@ -73,7 +73,7 @@ body {
   background: var(--gfa-bg);
   color: var(--gfa-text);
   font:
-    14px / 1.5 ui-sans-serif,
+    0.875rem / 1.5 ui-sans-serif,
     system-ui,
     -apple-system,
     "Segoe UI",
@@ -109,16 +109,16 @@ html:not(.gfa-plugin-editor) {
 }
 
 :where(html:not(.gfa-plugin-editor)) h1 {
-  font-size: 24px;
+  font-size: 1.5rem;
   margin-bottom: 16px;
 }
 
 :where(html:not(.gfa-plugin-editor)) h2 {
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 
 :where(html:not(.gfa-plugin-editor)) h3 {
-  font-size: 15px;
+  font-size: 0.9375rem;
   margin-top: 1.25rem;
 }
 
@@ -184,7 +184,7 @@ html:not(.gfa-plugin-editor) {
 :where(html:not(.gfa-plugin-editor)) .gfa-hint {
   display: block;
   color: var(--gfa-muted);
-  font-size: 13px;
+  font-size: 0.8125rem;
   margin-top: 0.25rem;
   max-width: 40rem;
 }
@@ -203,7 +203,7 @@ html:not(.gfa-plugin-editor) {
 :where(html:not(.gfa-plugin-editor)) code,
 :where(html:not(.gfa-plugin-editor)) pre {
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 :where(html:not(.gfa-plugin-editor)) pre {

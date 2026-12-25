@@ -198,7 +198,7 @@ function LimitsEditor({
   const set = (change: Partial<EditorLimits>) => setLimits((current) => ({ ...current, ...change }));
 
   return (
-    <Dialog title={t("permissions.editTitle", { name: login })} onClose={onClose}>
+    <Dialog title={t("permissions.editTitle", { name: login })} onClose={onClose} changed={limits !== initial}>
       <p>{t("permissions.editIntro")}</p>
       <fieldset className="gfa-fieldset" aria-describedby={`${id}-pages`}>
         <legend>{t("permissions.pages")}</legend>

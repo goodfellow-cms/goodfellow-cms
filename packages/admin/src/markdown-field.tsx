@@ -3,6 +3,7 @@ import { AutoField, FieldLabel, RichTextMenu, type RichtextField } from "@pucked
 import { useRef, useState } from "react";
 import { editedMarkdown, formattedHtml } from "./markdown-text.js";
 import { useStrings } from "./strings.js";
+import { Tabs } from "./ui.js";
 
 /**
  * Puck's formatted editor, without what Markdown can't store: underlining and
@@ -71,47 +72,43 @@ export function MarkdownField({
   return (
     // A div, not Puck's usual label: clicking anywhere in a label would focus its first button, the tabs.
     <FieldLabel label={label} el="div">
-      <div className="gfa-markdown-tabs" role="tablist" aria-label={label}>
-        {(["formatted", "markdown"] as const).map((name) => (
-          <button
-            key={name}
-            type="button"
-            role="tab"
-            className="gfa-tab"
-            aria-selected={current === name}
-            disabled={name === "formatted" && !formattable}
-            onClick={() => choose(name)}
-          >
-            {t(name === "formatted" ? "markdown.formatted" : "markdown.source")}
-          </button>
-        ))}
-      </div>
-      {current === "formatted" ? (
-        <div className="gfa-markdown-formatted">
-          <AutoField
-            id={id}
-            field={formattedField}
-            value={html}
-            onChange={(next: unknown) => {
-              const nextHtml = typeof next === "string" ? next : "";
-              setHtml(nextHtml);
-              onChange(editedMarkdown(start.current, nextHtml));
-            }}
-          />
-        </div>
-      ) : (
-        <>
-          <textarea
-            id={id}
-            aria-label={label}
-            className="gfa-puck-input gfa-markdown-source"
-            value={value}
-            spellCheck
-            onChange={(event) => onChange(event.target.value)}
-          />
-          {!formattable && <p className="gfa-puck-hint">{t("markdown.sourceOnly")}</p>}
-        </>
-      )}
+      <Tabs
+        label={label}
+        tabs={[
+          { name: "formatted", label: t("markdown.formatted"), disabled: !formattable },
+          { name: "markdown", label: t("markdown.source") },
+        ]}
+        selected={current}
+        onSelect={choose}
+        className="gfa-markdown-tabs"
+      >
+        {current === "formatted" ? (
+          <div className="gfa-markdown-formatted">
+            <AutoField
+              id={id}
+              field={formattedField}
+              value={html}
+              onChange={(next: unknown) => {
+                const nextHtml = typeof next === "string" ? next : "";
+                setHtml(nextHtml);
+                onChange(editedMarkdown(start.current, nextHtml));
+              }}
+            />
+          </div>
+        ) : (
+          <>
+            <textarea
+              id={id}
+              aria-label={label}
+              className="gfa-puck-input gfa-markdown-source"
+              value={value}
+              spellCheck
+              onChange={(event) => onChange(event.target.value)}
+            />
+            {!formattable && <p className="gfa-puck-hint">{t("markdown.sourceOnly")}</p>}
+          </>
+        )}
+      </Tabs>
       {hint && <p className="gfa-puck-hint">{hint}</p>}
     </FieldLabel>
   );

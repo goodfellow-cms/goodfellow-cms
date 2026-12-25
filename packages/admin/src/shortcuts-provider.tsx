@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useAdmin, useCanChangeSettings } from "./admin-context.js";
+import { isComposing } from "./composing.js";
 import { navigate } from "./router.js";
 import { SETTINGS_ITEMS } from "./settings-sidebar.js";
 import {
@@ -192,6 +193,7 @@ function GoToDialog({ onClose }: { onClose: () => void }) {
             setActive(0);
           }}
           onKeyDown={(event) => {
+            if (isComposing(event)) return;
             if (event.key === "ArrowDown") {
               event.preventDefault();
               setActive(Math.min(current + 1, found.length - 1));
@@ -231,6 +233,9 @@ function GoToDialog({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         )}
+        <div className="gfa-dialog-actions">
+          <Button onClick={onClose}>{t("action.close")}</Button>
+        </div>
       </div>
     </Dialog>
   );

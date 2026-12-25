@@ -18,6 +18,7 @@ import {
 import { type KeyboardEvent, type PointerEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useAdmin, useSiteContent } from "./admin-context.js";
 import { mediaFileChange } from "./changes.js";
+import { isComposing } from "./composing.js";
 import {
   CROP_SHAPES,
   type CropBox,
@@ -34,6 +35,7 @@ import {
   type Turn,
   turnedSize,
 } from "./crop.js";
+import { useKeptFocus } from "./kept-focus.js";
 import { fileName, isStoredMedia, mediaKind, mediaPath } from "./media.js";
 import { useUploadMedia } from "./media-library.js";
 import { type Failure, PublishFailure } from "./publish-failure.js";
@@ -81,8 +83,11 @@ function TagInput({
     setText("");
     onChange(cleanTags([...value, ...added]));
   };
+  const root = useRef<HTMLDivElement>(null);
+  useKeptFocus(root);
+
   return (
-    <div className="gfa-tags">
+    <div ref={root} className="gfa-tags">
       {value.length > 0 && (
         <ul className="gfa-tag-list">
           {value.map((tag) => (
@@ -118,7 +123,7 @@ function TagInput({
           }
         }}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && text.trim()) {
+          if (event.key === "Enter" && text.trim() && !isComposing(event)) {
             event.preventDefault();
             add();
           }
@@ -222,6 +227,8 @@ export function MediaDetailsDialog({
   );
   const [focus, setFocus] = useState<MediaFocus | undefined>(content.focus?.[url]);
   const [tags, setTags] = useState<string[]>(content.mediaTags?.[url] ?? []);
+  const [opened] = useState({ texts, focus, tags });
+  const changed = texts !== opened.texts || focus !== opened.focus || tags !== opened.tags;
   const allTags = useMemo(() => mediaTags(content.mediaTags), [content.mediaTags]);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure>(null);
@@ -258,7 +265,7 @@ export function MediaDetailsDialog({
   };
 
   return (
-    <Dialog title={t("media.detailsTitle", { name })} onClose={onClose}>
+    <Dialog title={t("media.detailsTitle", { name })} onClose={onClose} changed={changed}>
       <div className="gfa-form">
         {image && (
           <div className="gfa-field">
@@ -352,7 +359,11 @@ export function TagFilesDialog({ urls, onClose }: { urls: string[]; onClose: (do
   };
 
   return (
-    <Dialog title={t("media.tagFilesTitle", { count })} onClose={() => onClose()}>
+    <Dialog
+      title={t("media.tagFilesTitle", { count })}
+      onClose={() => onClose()}
+      changed={added.length > 0 || removed.length > 0}
+    >
       <div className="gfa-form">
         <div className="gfa-field">
           <label htmlFor={`${id}-add`} className="gfa-label">
@@ -599,7 +610,7 @@ export function CropDialog({ url, onClose }: { url: string; onClose: (saved?: st
 
   const changed = changesPicture(box, turn);
   return (
-    <Dialog title={t("media.cropTitle", { name })} onClose={() => onClose()}>
+    <Dialog title={t("media.cropTitle", { name })} onClose={() => onClose()} changed={changed}>
       <div className="gfa-form">
         {unreadable ? (
           <ErrorMessage message={t("media.cropUnreadable")} />

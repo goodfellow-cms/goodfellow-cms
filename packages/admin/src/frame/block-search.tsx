@@ -9,6 +9,7 @@ import { blockKeywords } from "@goodfellow-cms/react";
 import { type Config, Drawer } from "@puckeditor/core";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { StatusMessage } from "../announce.js";
+import { isComposing } from "../composing.js";
 import { useStrings } from "../strings.js";
 import { AddBlockHint } from "./keyboard.js";
 
@@ -106,7 +107,7 @@ export function BlockSearch({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") setQuery("");
+            if (event.key === "Escape" && !isComposing(event)) setQuery("");
           }}
         />
       </div>
