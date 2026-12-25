@@ -303,7 +303,7 @@ const LEAD_BLOCKS = 12;
 /** Pictures smaller than this are icons and faces beside words, not what a page's visitors wait for. */
 const LEAD_WIDTH = 300;
 
-/** How many characters of a text show on the page, without its HTML's tags. */
+/** How many characters of formatted text show on the page, without its HTML's tags. */
 function shownLength(text: string): number {
   let length = 0;
   let inTag = false;
@@ -345,9 +345,8 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
         const picture = kind === "image" || mediaKind(value) === "image";
         return ownPictures && picture && leads(value) ? value : undefined;
       }
-      if (field?.type === "text" || field?.type === "textarea" || field?.type === "richtext") {
-        words += shownLength(value);
-      }
+      if (field?.type === "richtext") words += shownLength(value);
+      else if (field?.type === "text" || field?.type === "textarea") words += value.length;
     } else if (Array.isArray(value)) {
       for (const item of value) {
         const found = isRecord(item) ? visitFields(item, field?.arrayFields, slots) : undefined;
@@ -380,7 +379,7 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
       if (typeof found === "string") {
         if (leads(found)) return found;
       } else if (found) {
-        words += shownLength(found.text);
+        words += found.text.length;
       }
       for (const slot of slots) {
         const inside = visitBlocks(slot);

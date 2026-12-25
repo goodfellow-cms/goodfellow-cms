@@ -259,7 +259,7 @@ const LEAD_IMAGE = Symbol.for("goodfellow.leadImage");
 
 /**
  * The address of the first picture a block shows, from its props and the site,
- * if it shows one. Or the text it shows, where that isn't in its own fields,
+ * if it shows one. Or the plain text it shows, where that isn't in its own fields,
  * since a picture after a long text isn't at the top of the page.
  */
 export type BlockLeadImage = (

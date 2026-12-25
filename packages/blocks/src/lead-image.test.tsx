@@ -103,7 +103,7 @@ describe("the picture at the top of a page", () => {
         ],
       }),
       entries: [
-        entry("a", { title: "A", body: "a".repeat(length) }),
+        entry("a", { title: "A", body: `1 < 2 ${"a".repeat(length)}` }),
         entry("b", { title: "B", photo: "/media/b.jpg" }),
         entry("c", { title: "C", photo: "/media/c.jpg" }),
       ],
