@@ -385,6 +385,17 @@ describe("the built-in blocks' scripts", () => {
       expect(about.hasAttribute("data-gf-dismissed")).toBe(false);
     });
 
+    it("and keep one that focus is in, however it was opened, until Escape", () => {
+      const { document, find, opened, press } = start();
+      find("#pastor > a").focus();
+      expect(opened()).toEqual(["about", "staff"]);
+      press("Escape");
+      expect(opened()).toEqual(["about"]);
+      expect(document.activeElement).toBe(find("#staff > button"));
+      find("input").focus();
+      expect(opened()).toEqual([]);
+    });
+
     it("but not on an Escape that's for a dialog", () => {
       const { document, arrow, opened, press } = start();
       arrow("about").click();
@@ -449,6 +460,10 @@ describe("the built-in blocks' scripts", () => {
     dialog.click();
     expect(dialog.open).toBe(false);
     expect(document.activeElement).toBe(find(`[${LIGHTBOX_ITEM_ATTRIBUTE}]`));
+    // On a page that was zoomed in already.
+    viewport.scale = 2;
+    find(`[${LIGHTBOX_ITEM_ATTRIBUTE}]`).click();
+    expect(dialog.style.touchAction).toBe("auto");
   });
 
   it("open a Gallery's pictures larger, move between them, and give the focus back when closed", () => {

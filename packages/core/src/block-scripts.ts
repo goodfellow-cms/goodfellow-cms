@@ -198,7 +198,8 @@ function fit(u){u.style.translate="";var r=u.getBoundingClientRect(),w=d.documen
 function set(b,o){b.setAttribute("aria-expanded",o?"true":"false");var u=b.nextElementSibling;if(u){if(o)fit(u);else u.style.translate=""}}
 function close(keep){d.querySelectorAll("["+B+"][aria-expanded=true]").forEach(function(b){if(!keep||!b.parentNode.contains(keep))set(b,false)})}
 d.addEventListener("click",function(e){var b=near(e.target,B);if(b){var o=b.getAttribute("aria-expanded")!=="true";close(b);set(b,o);if(o)b.parentNode.removeAttribute(X);else b.parentNode.setAttribute(X,"")}else close(near(e.target,M)&&e.target.closest("a")?null:e.target)});
-d.addEventListener("focusin",function(e){close(e.target)});
+// One the pointer opened stays once the keyboard is in it, wherever the pointer goes.
+d.addEventListener("focusin",function(e){close(e.target);for(var u=near(e.target,M);u;u=near(u.parentNode,M)){var b=u.previousElementSibling;if(b&&b.hasAttribute(B)&&b.getAttribute("aria-expanded")!=="true")set(b,true)}});
 d.addEventListener("keydown",function(e){var f=d.activeElement;if(e.key!=="Escape"||e.defaultPrevented||f&&f.closest&&f.closest("dialog"))return;var b=near(f,B),u=near(f,M);if(!b||b.getAttribute("aria-expanded")!=="true")b=u&&u.previousElementSibling;if(b&&b.hasAttribute(B)){set(b,false);b.focus()}else close();d.querySelectorAll("li:hover").forEach(function(l){if(l.querySelector("["+M+"]"))l.setAttribute(X,"")})});
 function crossed(e){var t=e.target,l=t&&t.closest?t.closest("li"):null;while(l&&!l.contains(e.relatedTarget)){l.removeAttribute(X);var u=l.querySelector(":scope>["+M+"]");if(u&&e.type==="pointerover")fit(u);l=l.parentNode.closest("li")}}
 d.addEventListener("pointerover",crossed);d.addEventListener("pointerout",crossed);
@@ -219,14 +220,15 @@ export function lightboxScript(): string {
 function items(g){return Array.prototype.slice.call(g.querySelectorAll("["+I+"]"))}
 function part(dl,n){return dl.querySelector("[data-gf-lightbox-"+n+"]")}
 function show(o,i){var l=items(o.g);if(!l.length)return;o.i=(i+l.length)%l.length;var a=l[o.i],im=a.querySelector("img"),f=a.closest("figure"),c=f&&f.querySelector("figcaption"),pi=part(o.dl,"image"),pc=part(o.dl,"caption");pi.src=a.href;pi.alt=im?im.alt:"";pi.removeAttribute("aria-hidden");var nm=pi.alt||(c?c.textContent:"");if(nm)o.dl.setAttribute("aria-label",nm);if(pc){pc.textContent=c?c.textContent:"";pc.hidden=!c}var p=part(o.dl,"previous"),n=part(o.dl,"next");if(p)p.hidden=l.length<2;if(n)n.hidden=l.length<2}
-function start(a){var g=a.closest("["+G+"]"),dl=g&&g.querySelector("dialog["+D+"]");if(!dl||!dl.showModal)return false;open={g:g,dl:dl,from:a,i:0};show(open,items(g).indexOf(a));if(!dl.open)dl.showModal();return true}
+function start(a){var g=a.closest("["+G+"]"),dl=g&&g.querySelector("dialog["+D+"]");if(!dl||!dl.showModal)return false;open={g:g,dl:dl,from:a,i:0};show(open,items(g).indexOf(a));zoom();if(!dl.open)dl.showModal();return true}
 d.addEventListener("click",function(e){var t=e.target;if(swiped||!t||!t.closest)return;var a=t.closest("["+I+"]");if(a&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.button===0){if(start(a))e.preventDefault();return}
 if(!open)return;if(t.closest("[data-gf-lightbox-close]")||t===open.dl)open.dl.close();else if(t.closest("[data-gf-lightbox-previous]"))show(open,open.i-1);else if(t.closest("[data-gf-lightbox-next]"))show(open,open.i+1)});
 d.addEventListener("keydown",function(e){if(!open||!open.dl.open)return;if(e.key==="ArrowLeft")show(open,open.i-1);else if(e.key==="ArrowRight")show(open,open.i+1)});
 d.addEventListener("close",function(e){if(open&&e.target===open.dl){var f=open.from;open=null;if(f&&f.focus)f.focus()}},true);
 var x=null,y=0,v=window.visualViewport;function drop(){x=null}
 // Zoomed in, a finger moves around the picture any way it likes.
-if(v)v.addEventListener("resize",function(){if(open)open.dl.style.touchAction=v.scale>1.01?"auto":""});
+function zoom(){if(open)open.dl.style.touchAction=v&&v.scale>1.01?"auto":""}
+if(v)v.addEventListener("resize",zoom);
 d.addEventListener("pointerdown",function(e){x=e.isPrimary!==false&&open&&open.dl.contains(e.target)&&!(v&&v.scale>1.01)?e.clientX:null;y=e.clientY});
 d.addEventListener("pointercancel",drop);
 d.addEventListener("pointerup",function(e){if(x===null||!open)return;var dx=e.clientX-x,dy=e.clientY-y;x=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)){swiped=true;setTimeout(function(){swiped=false},50);show(open,open.i+(dx<0?1:-1))}})})();`;

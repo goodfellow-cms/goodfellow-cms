@@ -340,7 +340,8 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
     } else if (typeof value === "string") {
       const kind = mediaFieldKind(field as { metadata?: unknown } | undefined);
       // A field for any file can hold a picture too, but only the block knows whether it shows it or links to it.
-      if (kind === "image") return ownPictures && leads(value) ? value : undefined;
+      // Nor is its address, or a video's, words the page shows.
+      if (kind) return kind === "image" && ownPictures && leads(value) ? value : undefined;
       if (field?.type === "richtext") words += shownLength(value);
       else if (field?.type === "text" || field?.type === "textarea") words += value.length;
     } else if (Array.isArray(value)) {
