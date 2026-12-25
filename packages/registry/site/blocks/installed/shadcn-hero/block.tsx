@@ -137,6 +137,7 @@ const Hero: ComponentConfig<HeroProps> = withParts(
               <SiteImage
                 src={image}
                 alt={imageAlt}
+                sizes={beside ? "(min-width: 48rem) 50vw, 100vw" : "(min-width: 56rem) 56rem, 100vw"}
                 className={part(
                   "gf-shadcn-hero-image",
                   "w-full rounded-xl object-cover",

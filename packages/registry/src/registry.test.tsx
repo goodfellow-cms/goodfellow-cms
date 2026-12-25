@@ -484,6 +484,10 @@ describe("the parish site's blocks", () => {
     expect(html).toMatch(
       /<img[^>]*aria-hidden="true"[^>]*src="\/media\/b.jpg"|<img[^>]*src="\/media\/b.jpg"[^>]*aria-hidden="true"/,
     );
+    // The first picture is what visitors wait for, and the ones that show later come after everything else.
+    const [first, second] = html.match(/<img [^>]*>/g) ?? [];
+    expect(first).not.toMatch(/loading=|fetchPriority="low"/);
+    expect(second).toMatch(/loading="lazy"[^>]*fetchPriority="low"|fetchPriority="low"[^>]*loading="lazy"/);
   });
 
   it("names each social network for screen readers", async () => {
@@ -594,6 +598,13 @@ describe("people, numbers, timelines, countdowns, and comments", () => {
     expect(tabs).toContain("h-auto min-h-9 flex-wrap");
     const emptyCarousel = await render("shadcn-carousel", { slides: [{ image: "", alt: "", caption: "" }] });
     expect(emptyCarousel).not.toContain("gf-shadcn-carousel");
+    // Its later slides are asked for with the page, though last, so none slides in empty.
+    const slides = ["a", "b"].map((name) => ({ image: `/media/${name}.jpg`, alt: "", caption: "" }));
+    const carousel = await render("shadcn-carousel", { slides });
+    expect(carousel).toMatch(/<img [^>]*src="\/media\/b\.jpg"/);
+    const later = /<img [^>]*src="\/media\/b\.jpg"[^>]*>/.exec(carousel)?.[0];
+    expect(later).toContain('fetchPriority="low"');
+    expect(later).not.toContain("loading=");
     const infoNotice = await render("shadcn-notice", { kind: "info", title: "Note", text: "<p>Hi</p>" });
     expect(infoNotice).toContain('role="note"');
     const urgentNotice = await render("shadcn-notice", { kind: "urgent", title: "Closed", text: "<p>Today</p>" });

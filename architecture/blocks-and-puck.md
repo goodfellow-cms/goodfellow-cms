@@ -97,6 +97,21 @@ Detailed reference for Puck integration and built-in blocks. Read
   `<img>`, so they follow the site's base path and use the renderer's components (`next/link`, `next/image`). `SiteLink`
   leaves out an address `isScriptUrl()` finds, keeping the link's words, whatever the checks let through. Any other
   root-relative address, such as a CSS background, goes through `withBase(url, useSite().base)`.
+- **How images load:** blocks pass `SiteImage` `loading="lazy"` and the `sizes` their layout shows the image at, as a
+  table beside the one of its column classes. `SiteImage` puts `auto` before a lazy image's `sizes`, so browsers that
+  can measure it do, with the photo's own size in `contain-intrinsic-size`, which keeps the layout as it was. The page's
+  first picture loads at once with `fetchpriority="high"` instead: `leadImage()` in `prepare.ts` finds it in the blocks'
+  image fields, in order, or through `withLeadImage()` (CollectionList's cards, EntryField, Section's background),
+  unless a screenful of words comes first, and `SiteImage` knows it from `useSite().leadImage`. Pictures out of sight at
+  first, such as a slideshow's later ones, pass `fetchPriority="low"`, which wins.
+- **Section's background** is a decorative `SiteImage` behind its content, so it gets smaller copies and a place in the
+  loading order. It's a CSS background only where the Section's own classes or the theme's place one
+  (`PLACES_BACKGROUND`, such as `bg-fixed`), which an image can't follow. It's cut to fill the Section, so its `sizes`
+  is a `max()` of the window's width and what the Section's least height makes of its shape, which `SiteImage` doesn't
+  put `auto` before.
+- **Uploaded videos** keep their space with `videoSpace()`: the size `readMediaSizes()` reads from the file (core's
+  `video-size.ts`), or 16 to 9 until the browser knows (Media and text passes its shape in `--gf-video-shape`).
+  `autoplayScript()` holds one that plays on its own (`AUTOPLAY_ATTRIBUTE`) for visitors who ask for less motion.
 - **Headings:** blocks that are a page's headings say so with `withHeading()` in `@goodfellow-cms/react` (the Heading
   block's text, level, and optional `anchor`), and `pageHeadings()` gives each a link name unique on the page
   (`headingAnchors()` in core's `content/page-headings.ts`, beside an item's Markdown headings' ids), which
@@ -126,18 +141,18 @@ Detailed reference for Puck integration and built-in blocks. Read
 - **Built-in blocks never need React in visitors' browsers,** those there are and any added later: they render plain
   HTML, and what they do in the browser beyond HTML and CSS (`<details>`, `:hover`, `:focus-within`) is a small script
   of its own in core's `block-scripts.ts` (`copyScript()`, `darkModeScript()`, `searchScript()`, `lightboxScript()`,
-  `announcementScript()`), with no imports but constants, listening on the whole document rather than on its elements
-  and doing nothing a second time, so it works on what Next.js's navigations add, and never moving or removing the
-  page's elements, which Next.js's React may take over before or after it runs (`suppressHydrationWarning` on what it
-  changes). Each is marked by an attribute (`BLOCK_SCRIPTS`), and `goodfellow build` adds a script only to pages with
-  its attribute (`blockScriptsFor()`), while Next.js's layout, which can't know the page, has them all (`BlockScripts`).
-  Where a script needs an address, a `data-gf-base` attribute carries the site's, which `applyBasePath()` gives the base
-  path. The only Client Component left, the Language switch in a Next.js layout (`language-switch-client.tsx`), runs
-  only where Next.js has React anyway. A new built-in block adds its script there, with a test in
-  `block-scripts.test.ts`. The one script a block renders itself is `announcementHideScript()`, which a closable
-  Announcement bar puts just before itself where pages are built, so a bar the visitor closed (remembered by
-  `announcementHash()` of its message and link, in `ANNOUNCEMENT_STORAGE_KEY`) is hidden before it shows; it reads only
-  hashes back from storage.
+  `autoplayScript()`, `announcementScript()`), with no imports but constants, listening on the whole document rather
+  than on its elements and doing nothing a second time, so it works on what Next.js's navigations add, and never moving
+  or removing the page's elements, which Next.js's React may take over before or after it runs
+  (`suppressHydrationWarning` on what it changes). Each is marked by an attribute (`BLOCK_SCRIPTS`), and `goodfellow
+  build` adds a script only to pages with its attribute (`blockScriptsFor()`), while Next.js's layout, which can't know
+  the page, has them all (`BlockScripts`). Where a script needs an address, a `data-gf-base` attribute carries the
+  site's, which `applyBasePath()` gives the base path. The only Client Component left, the Language switch in a Next.js
+  layout (`language-switch-client.tsx`), runs only where Next.js has React anyway. A new built-in block adds its script
+  there, with a test in `block-scripts.test.ts`. The one script a block renders itself is `announcementHideScript()`,
+  which a closable Announcement bar puts just before itself where pages are built, so a bar the visitor closed
+  (remembered by `announcementHash()` of its message and link, in `ANNOUNCEMENT_STORAGE_KEY`) is hidden before it shows;
+  it reads only hashes back from storage.
 - **Interactive parts** of sites', registries', and plugins' blocks can go in a Client Component, a file starting with
   `"use client"`, which may use any hooks; pass it plain values and content (`children`) only. They run in the browser
   with Next.js and `goodfellow build` alike (see Islands). A page with one loads React, so avoid them where HTML and CSS
