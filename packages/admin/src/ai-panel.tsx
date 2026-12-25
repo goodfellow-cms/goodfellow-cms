@@ -38,6 +38,7 @@ import { allowedProviders, onForgetAiKeys, useAiSettings, useStockPhotoChoice } 
 import { StatusMessage } from "./announce.js";
 import { mediaFileChange, pageTitle } from "./changes.js";
 import { inSentence } from "./collection-screen.js";
+import { isComposing } from "./composing.js";
 import type { EditorChange } from "./frame/protocol.js";
 import { allMedia, fileName, siteImages } from "./media.js";
 import { findStockPhotos, stockPhotoChanges } from "./stock-photos.js";
@@ -252,7 +253,7 @@ export function ServiceSettings({
   // Enter asks with the value as it is, and holds that while typing goes on; an Enter that only ends an input method's
   // composing is part of the typing.
   const commitOnEnter = (field: "baseUrl" | "apiKey") => (event: React.KeyboardEvent) => {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key !== "Enter" || isComposing(event)) return;
     setHeld({ field, value: settings[field] });
   };
   const { provider } = settings;

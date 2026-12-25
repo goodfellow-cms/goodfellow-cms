@@ -306,6 +306,13 @@ export const defaultStrings = {
   "unsaved.leave": "Leave and lose changes",
   "unsaved.stay": "Stay on this page",
   "unsaved.label": "Unpublished changes",
+  "dialog.changes": "Close without keeping your changes here?",
+  "dialog.keep": "Keep editing",
+  "dialog.discard": "Close and lose changes",
+  "rows.moveUp": "Move {name} up",
+  "rows.moveDown": "Move {name} down",
+  "rows.remove": "Remove {name}",
+  "rows.number": "number {number}",
 
   "pages.title": "Pages",
   "pages.new": "New page",
@@ -2647,6 +2654,7 @@ export const defaultStrings = {
   "menus.ownMenus": "{language} has menus of its own",
   "menus.sameAsMain":
     "Pages in {language} show the main language's menus. Give it menus of its own to translate their links' names and point them at its pages.",
+  "menus.tabs": "Menus",
   "menus.newLink": "New link",
 
   "redirects.intro":

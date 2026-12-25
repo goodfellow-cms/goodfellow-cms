@@ -6,7 +6,8 @@ import {
   redirectFrom,
   redirectProblems,
 } from "@goodfellow-cms/core";
-import { useId } from "react";
+import { useId, useRef } from "react";
+import { useKeptFocus } from "./kept-focus.js";
 import { type StringKey, useStrings } from "./strings.js";
 import { Button, TextField } from "./ui.js";
 
@@ -54,6 +55,8 @@ export function RedirectsEditor({
 }) {
   const t = useStrings();
   const pagesList = useId();
+  const root = useRef<HTMLDivElement>(null);
+  useKeptFocus(root);
   // Empty rows have no problems: they're left out when publishing.
   const filled = redirects.flatMap((redirect, index) => (isFilled(redirect) ? [index] : []));
   const filledProblems = redirectProblems(filled.map((index) => redirects[index] as Redirect));
@@ -62,7 +65,7 @@ export function RedirectsEditor({
     onChange(redirects.map((existing, i) => (i === index ? redirect : existing)));
 
   return (
-    <div className="gfa-menus">
+    <div ref={root} className="gfa-menus">
       <p className="gfa-hint">{t("redirects.intro")}</p>
       {redirects.length === 0 && <p>{t("redirects.empty")}</p>}
       <datalist id={pagesList}>
@@ -92,7 +95,13 @@ export function RedirectsEditor({
                 onChange={(value) => update(index, { ...redirect, to: value })}
               />
               <div className="gfa-link-row-actions">
-                <Button variant="ghost" onClick={() => onChange(redirects.filter((_, i) => i !== index))}>
+                <Button
+                  variant="ghost"
+                  aria-label={t("rows.remove", {
+                    name: redirect.from.trim() || t("rows.number", { number: String(index + 1) }),
+                  })}
+                  onClick={() => onChange(redirects.filter((_, i) => i !== index))}
+                >
                   {t("redirects.remove")}
                 </Button>
               </div>
