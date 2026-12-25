@@ -69,6 +69,8 @@ const Testimonials: ComponentConfig<TestimonialsProps> = withParts(
                     <SiteImage
                       src={item.photo}
                       alt=""
+                      loading="lazy"
+                      sizes="2.5rem"
                       className={part("gf-shadcn-testimonials-photo", "size-10 shrink-0 rounded-full object-cover")}
                     />
                   )}

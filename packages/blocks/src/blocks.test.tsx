@@ -158,19 +158,22 @@ describe("built-in blocks", () => {
   });
 
   it("writes a section's background as CSS reads it back, and leaves out one with a control character", async () => {
-    const section = (backgroundImage: string) => ({
+    const section = (backgroundImage: string, className = "") => ({
       type: "Section",
-      props: { id: "s", width: "wide", padding: "md", background: "none", backgroundImage, className: "", content: [] },
+      props: { id: "s", width: "wide", padding: "md", background: "none", backgroundImage, className, content: [] },
     });
-    const html = await render([section('/media/a"b\\c.jpg')]);
+    const html = await render([section('/media/a"b\\c.jpg', "bg-fixed")]);
     // A quote and a backslash escaped as CSS reads them, which React writes into the attribute as &quot;.
     expect(html).toContain("background-image:url(&quot;/media/a\\&quot;b\\\\c.jpg&quot;)");
     // CSS reads JSON's \r as the letter r, and \b and \f as hexadecimal numbers, and the URL parser drops tabs and
     // line breaks, so an address holding one shows no picture rather than another than the one it names.
     for (const address of ["https://fonts.gst\ratic.com/p.png", "https://x\ba.tracker.example/p", "/media/a\tb.jpg"]) {
-      const shown = await render([section(address)]);
-      expect(shown, JSON.stringify(address)).not.toContain("background-image");
-      expect(shown).not.toContain("bg-cover");
+      for (const className of ["", "bg-fixed"]) {
+        const shown = await render([section(address, className)]);
+        expect(shown, JSON.stringify(address)).not.toContain("background-image");
+        expect(shown).not.toContain("bg-cover");
+        expect(shown).not.toContain("<img");
+      }
     }
   });
 
@@ -525,10 +528,8 @@ describe("built-in blocks", () => {
         className: "",
       },
     });
-    expect(await render([image(false)])).toContain('<img src="/media/border.svg" alt="A border" loading="lazy"');
-    expect(await render([image(true)])).toContain(
-      '<img src="/media/border.svg" alt="" aria-hidden="true" loading="lazy"',
-    );
+    expect(await render([image(false)])).toContain('<img src="/media/border.svg" alt="A border"');
+    expect(await render([image(true)])).toContain('<img src="/media/border.svg" alt="" aria-hidden="true"');
   });
 
   it("lists a collection's entries as cards linking to their pages", async () => {
@@ -555,7 +556,7 @@ describe("built-in blocks", () => {
     expect(html.indexOf("Parish picnic")).toBeLessThan(html.indexOf("Fish fry"));
     expect(html).not.toContain("Undated");
     expect(html).toContain(
-      '<img src="/media/picnic.jpg" alt="" aria-hidden="true" loading="lazy" class="gf-card-image aspect-video w-full object-cover"/>',
+      '<img src="/media/picnic.jpg" alt="" aria-hidden="true" class="gf-card-image aspect-video w-full object-cover" fetchPriority="high"/>',
     );
     expect(html).toContain(
       '<time dateTime="2026-07-12" class="gf-card-date text-sm text-muted-foreground">July 12, 2026</time>',
@@ -644,7 +645,7 @@ describe("built-in blocks", () => {
     expect(main).toContain("Join us");
     expect(main).not.toContain("<script");
     expect(main).toContain(
-      '<img src="/media/picnic.jpg" alt="Parish picnic" class="gf-entry-field w-full rounded-lg"/>',
+      '<img src="/media/picnic.jpg" alt="Parish picnic" class="gf-entry-field w-full rounded-lg" fetchPriority="high"/>',
     );
   });
 

@@ -1,10 +1,10 @@
-import { languageName, withBase } from "@goodfellow-cms/core";
+import { AUTOPLAY_ATTRIBUTE, languageName, withBase } from "@goodfellow-cms/core";
 import { ConsentFrame, classNameField, cx, mediaField, useParts, useSite, withParts } from "@goodfellow-cms/react";
 import type { ComponentConfig, Fields } from "@puckeditor/core";
 import type { ReactNode } from "react";
 import { options, yesNo } from "./options.js";
 import { VIDEO_PARTS } from "./parts.js";
-import { playerAddress, type VideoProps, type VideoShape, type VideoSource } from "./video-data.js";
+import { playerAddress, type VideoProps, type VideoShape, type VideoSource, videoSpace } from "./video-data.js";
 
 export type { VideoProps } from "./video-data.js";
 
@@ -35,7 +35,7 @@ function Notice({ text, className }: { text: string; className: string }) {
 }
 
 function VideoView({ isEditing, ...props }: VideoProps & { isEditing: boolean }) {
-  const { settings, base } = useSite();
+  const { settings, base, media } = useSite();
   const { source, shape, caption, rounded, className } = props;
   const part = useParts();
   // Default rounded corners belong in `own` so themes can override them; square corners are a choice so they win.
@@ -56,7 +56,11 @@ function VideoView({ isEditing, ...props }: VideoProps & { isEditing: boolean })
         controls
         preload="metadata"
         playsInline
+        {...(shape === "auto" && videoSpace(props.file, media))}
         autoPlay={props.autoplay}
+        // Visitors who ask for less motion play it themselves (`autoplayScript()`).
+        // It may have, before React takes over a Next.js page, which leaves it as it is.
+        {...(props.autoplay && { [AUTOPLAY_ATTRIBUTE]: "", suppressHydrationWarning: true })}
         // Browsers only play videos on their own without sound.
         muted={props.muted || props.autoplay}
         loop={props.loop}

@@ -1,12 +1,12 @@
 # AGENTS.md
 
-Guidance for human contributors and coding agents changing this repository. Read [README.md](README.md) first for what
+Guidance for people and coding agents changing this repository. Read [README.md](README.md) first for what
 Goodfellow is. Package invariants live in nested `AGENTS.md` files and detailed notes live in `architecture/` (see
 [Subsystem guides](#subsystem-guides)). Update the relevant guide when adding a tool, script, or subsystem.
 
 ## Architecture rules
 
-These hold across the whole codebase. Breaking one needs an explicit decision from the maintainer, not a workaround.
+These hold across the whole codebase; breaking one needs the maintainer's decision, not a workaround.
 
 1. **No server at runtime.** Deployed sites are static files only; the admin panel calls the GitHub, GitLab, or
    Bitbucket API from the browser. Server code is out of scope apart from
@@ -27,7 +27,7 @@ These hold across the whole codebase. Breaking one needs an explicit decision fr
    gets `adminSite()` instead (see [architecture/admin-sandbox.md](architecture/admin-sandbox.md)).
 5. **Blocks are configured in code; content is edited in the admin panel.** Everything an admin changes lives under
    `content/` or `public/media/` (including collection schemas and templates) without needing a rebuild. The sole
-   exception is adding or removing registry blocks, which commits code and takes effect on rebuild.
+   exception is adding or removing registry blocks, which commits code and needs a rebuild.
 6. **Site data is separate from layout.** Menus, logo, contact details, and site settings live in `content/site.json`
    and `content/menus.json`. Header and footer blocks read them via `useSite()` instead of storing copies.
 7. **No library-specific code in shared packages.** `@goodfellow-cms/blocks` works with Tailwind alone. Component
@@ -54,8 +54,8 @@ The admin panel is for people who have never used git.
 
 - **No git jargon in the UI.** Say "Publish" (not commit or push), "Submit for review" (not pull or merge request),
   "Someone else changed this page" (not merge conflict), and "Version history" (not commit log).
-- **Errors** explain what happened and what to do next in plain language, with technical details behind "Details".
-- **Admin settings** have sensible defaults so new sites work without configuration.
+- **Errors** explain what happened and what to do next in plain words, with technical details behind "Details".
+- **Admin settings** have sensible defaults so new sites need no configuration.
 - **UI text** goes through Puck's dictionary or `useStrings()` (`packages/admin/src/strings.tsx`), never hard-coded.
 
 ## Content files
@@ -69,8 +69,8 @@ Content files are the product's data format; treat shape changes like API change
   migration test.
 - **Formatting is owned by the serializer.** Biome ignores `content/**/*.json` and `*.md`. Re-save hand-edited starter
   and example content files with `serializeContent()` (checked by tests).
-- **Atomic saves.** Multi-file saves are a single commit from the starting revision so concurrent edits trigger conflict
-  resolution instead of silently overwriting.
+- **Atomic saves.** Multi-file saves are one commit from the starting revision, so concurrent edits conflict instead of
+  overwriting.
 
 ## Tooling
 
@@ -101,8 +101,7 @@ pnpm test:e2e
   (`http://localhost:4321` and `/admin`).
 - **Line endings and TS:** LF everywhere (`.gitattributes`). tsdown's TS 7 warning is expected; `templates/next` stays
   on TS 5.9 (commit `tsconfig.json` updates from `next dev`/`next build`).
-- **CI, setup, overrides, and reviews:** see [architecture/tooling-and-ci.md](architecture/tooling-and-ci.md) and
-  [e2e/AGENTS.md](e2e/AGENTS.md).
+- **CI, setup, overrides, and reviews:** see [architecture/tooling-and-ci.md](architecture/tooling-and-ci.md).
 
 ## Repository layout
 
@@ -142,7 +141,7 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
   [Puck and blocks](architecture/blocks-and-puck.md), [islands, code, and search](architecture/islands-and-search.md),
   [Next.js and full-stack](architecture/nextjs.md), [themes and plugins](architecture/plugins-and-themes.md), and
   [component libraries](architecture/component-libraries.md).
-- **Services, backends, and repo:** [backends and hosting](architecture/backends.md),
+- **Services and repo:** [backends and hosting](architecture/backends.md),
   [sign-in worker](architecture/sign-in-worker.md), [Claude connector](architecture/claude-connector.md),
   [token broker](architecture/token-broker.md), [company example](architecture/company-example.md),
   [starters, docs, and sponsors](architecture/starters-and-docs.md), and
@@ -150,34 +149,37 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
 
 ## Conventions
 
+- **Front-end changes:** check every change to HTML, CSS, or browser code against Google's `modern-web-guidance` skill,
+  before writing it and again before pushing. Without the skill, run
+  `npx -y modern-web-guidance@latest search "<goal>"`, then `retrieve "<id>"`
+  ([how](architecture/tooling-and-ci.md#modern-web-guidance)).
 - **Agent docs and line length:** wrap prose in `AGENTS.md` and `architecture/*.md` at 120 characters (excluding tables,
   code blocks, and the Turborepo block). Keep root `AGENTS.md` ≤ 16 KB, each nested `AGENTS.md` ≤ 8 KB, and any
-  root-to-nested chain ≤ 24 KB (`packages/core/src/agent-docs.test.ts` enforces limits, wrapping, and links).
+  root-to-nested chain ≤ 24 KB (enforced, with links, by `agent-docs.test.ts`).
 - **Programs and long text:** spawn commands via `commandToRun()` or `npmCommand()` (never `shell: true` with an arg
   list), normalize globs with `slashes()`, avoid polynomial regexes on long text (`slow-patterns.test.ts`), and escape
   inline script values (`jsString()`, `scriptString()`, `scriptValue()`) instead of raw `JSON.stringify()`.
-- **Exports and dependencies:** use named exports from `src/index.ts`. Keep runtime dependencies small (especially in
-  browser bundles and `@goodfellow-cms/react`).
-- **Lists:** use the Oxford comma in English ("pages, items, and media"), including generated lists from three items up
-  (`a, b, c, and 2 more`); translations follow their own rules (e.g., Spanish omits the comma before "y"/"o"); leave
-  external text alone.
-- **Actions:** pin this repo's workflow actions to commit SHAs with version comments. Sites' workflows use GitHub's own
-  actions by major tag (`actions/checkout@v5`) and no third-party actions (`site-actions.test.ts`).
+- **Exports and dependencies:** use named exports from `src/index.ts`. Keep runtime dependencies few, above all in
+  browser bundles and `@goodfellow-cms/react`.
+- **Lists:** use the Oxford comma in English, generated lists of three or more included (`a, b, c, and 2 more`);
+  translations follow their own rules (Spanish omits it); leave external text alone.
+- **Actions:** pin this repo's workflow actions to commit SHAs with version comments. Sites' workflows use only GitHub's
+  own, by major tag (`actions/checkout@v5`; `site-actions.test.ts`).
 - **Changesets:** any change to a published package needs one (`pnpm changeset`); see [RELEASING.md](RELEASING.md).
-- **Pull request size:** at most 100 files (CodeRabbit's limit); split larger ones into self-contained PRs that pass CI
-  with their own changeset.
+- **Pull request size:** at most 100 files (CodeRabbit's limit); split larger ones into PRs that each pass CI with their
+  own changeset.
 - **Review before pushing:** before every push, review the whole diff and fix each problem's whole class (or accept it
   per Review rounds): alternate encodings/spellings, other routes or renderers, concurrent races (prefer DB guarantees
-  over check-then-write), timing leaks, and new surface opened by the fix. Give each code fix a test that fails at the
-  fixed step with the fix undone; read full check output.
-- **[Review rounds](architecture/tooling-and-ci.md#review-rounds):** CodeRabbit reviews one push an hour per author, so
+  over check-then-write), timing leaks, and new surface opened by the fix. Give each code fix a test that fails with
+  the fix undone; read full check output.
+- **[Review rounds](architecture/tooling-and-ci.md#review-rounds):** CodeRabbit reviews a push an hour per author, so
   add nothing unrelated, rethink fixes needing a second mechanism, and accept only unlikely findings outside security,
   privacy, and data loss.
-- **The name:** use **Goodfellow CMS** where search engines and registries look (docs site name/home page, README first
-  line, npm descriptions, Desktop extension, structured data); use **Goodfellow** everywhere else.
+- **The name:** **Goodfellow CMS** where search engines and registries look (docs home page and site name, README's
+  first line, npm descriptions, Desktop extension, structured data); **Goodfellow** elsewhere.
 - **Docs and forms:** keep `README.md` and `CONTRIBUTING.md` short, add new subsystems to `.github/ISSUE_TEMPLATE/`'s
   bug form ("Where is the problem?"), update `docs/content/collections/docs/` for user-visible changes, and search all
-  docs and READMEs (`AGENTS.md` and `architecture/` too) for stale mentions or promises ("will", "yet", "planned").
+  docs, READMEs, `AGENTS.md`, and `architecture/` for stale mentions or promises ("will", "yet", "planned").
 
 ## Terminology
 
@@ -195,7 +197,7 @@ Read the relevant `architecture/` guide before changing a cross-cutting feature:
 
 ## Agents only
 
-Human contributors can skip this section. The block below is managed automatically by `turbo` for coding agents.
+Human contributors can skip this section. `turbo` manages the block below.
 
 <!-- BEGIN:turborepo-agent-rules -->
 

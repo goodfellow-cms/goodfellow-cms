@@ -59,10 +59,10 @@ function LogosView({ heading, logos, size, gray, className, puck }: LogosProps &
           <li key={index} className={part("gf-logos-logo", "flex items-center")}>
             {logo.link ? (
               <SiteLink href={logo.link} className="group inline-flex rounded-sm">
-                <SiteImage src={logo.image} alt={logo.name} className={imageClass} />
+                <SiteImage src={logo.image} alt={logo.name} loading="lazy" sizes="10rem" className={imageClass} />
               </SiteLink>
             ) : (
-              <SiteImage src={logo.image} alt={logo.name} className={imageClass} />
+              <SiteImage src={logo.image} alt={logo.name} loading="lazy" sizes="10rem" className={imageClass} />
             )}
           </li>
         ))}

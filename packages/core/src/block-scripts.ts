@@ -1,8 +1,8 @@
 /**
  * What makes the built-in blocks that do something in the browser work: the
  * Code block's copy button, the Dark mode switch, the Search box, a menu's
- * submenus, the Gallery's lightbox and the Announcement bar's close button. Each is
- * a small script of its own rather than a React component, so a page that
+ * submenus, the Gallery's lightbox, videos that play on their own, and the
+ * Announcement bar's close button. Each is a small script of its own rather than a React component, so a page that
  * uses them loads no React. The blocks render plain HTML marked with these
  * attributes, and `goodfellow build` adds a script only to the pages with
  * its attribute (`blockScriptsFor()`); Next.js sites, whose layout can't know
@@ -74,6 +74,9 @@ export const LIGHTBOX_ITEM_ATTRIBUTE = "data-gf-lightbox-item";
 
 /** On the Gallery's `<dialog>` that shows a picture larger. */
 export const LIGHTBOX_DIALOG_ATTRIBUTE = "data-gf-lightbox-dialog";
+
+/** On a video that plays on its own, which it doesn't for visitors who ask for less motion. */
+export const AUTOPLAY_ATTRIBUTE = "data-gf-autoplay";
 
 /**
  * On an Announcement bar visitors can close, with what it says as a hash, so
@@ -223,6 +226,19 @@ d.addEventListener("pointerup",function(e){if(x===null||!open)return;var dx=e.cl
 }
 
 /**
+ * Videos that play on their own: for visitors who ask for less motion, they
+ * wait to be played instead. HTML can't say that itself. `loadstart` comes
+ * before a video plays, so ones Next.js's navigations add never start, and
+ * the videos already on the page when this runs are stopped where they are.
+ */
+export function autoplayScript(): string {
+  return `(function(){if(window.__gfAutoplay)return;window.__gfAutoplay=1;var A=${q(AUTOPLAY_ATTRIBUTE)},m=matchMedia("(prefers-reduced-motion: reduce)");
+function hold(v){if(m.matches&&v&&v.autoplay&&v.hasAttribute(A)){v.autoplay=false;v.pause()}}
+document.addEventListener("loadstart",function(e){hold(e.target)},true);
+document.querySelectorAll("video["+A+"]").forEach(hold)})();`;
+}
+
+/**
  * The Announcement bar's close button: hides the bar and remembers it closed,
  * by its hash, which `announcementHideScript()` reads before the next page
  * shows.
@@ -250,6 +266,7 @@ export const BLOCK_SCRIPTS: readonly { attribute: string; script: () => string }
   { attribute: SEARCH_BOX_ATTRIBUTE, script: searchScript },
   { attribute: SUBMENU_BUTTON_ATTRIBUTE, script: menuScript },
   { attribute: LIGHTBOX_ATTRIBUTE, script: lightboxScript },
+  { attribute: AUTOPLAY_ATTRIBUTE, script: autoplayScript },
   { attribute: ANNOUNCEMENT_CLOSE_ATTRIBUTE, script: announcementScript },
 ];
 

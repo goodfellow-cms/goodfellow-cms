@@ -25,6 +25,25 @@ describe("readMediaSizes", () => {
     expect(await readMediaSizes(root)).toEqual({ "/media/logos/mark.svg": { width: 64, height: 32 } });
   });
 
+  it("lists videos too, so pages keep their space", async () => {
+    const site = await mkdtemp(join(tmpdir(), "goodfellow-video-"));
+    await mkdir(join(site, "public/media"), { recursive: true });
+    const track = Buffer.alloc(92);
+    track.writeUInt32BE(92, 0);
+    track.write("tkhd", 4);
+    track.writeUInt32BE(1280 * 65536, 84);
+    track.writeUInt32BE(720 * 65536, 88);
+    const inside = (type: string, content: Buffer) => {
+      const header = Buffer.alloc(8);
+      header.writeUInt32BE(content.length + 8, 0);
+      header.write(type, 4);
+      return Buffer.concat([header, content]);
+    };
+    await writeFile(join(site, "public/media/welcome.mp4"), inside("moov", inside("trak", track)));
+    expect(await readMediaSizes(site)).toEqual({ "/media/welcome.mp4": { width: 1280, height: 720 } });
+    await rm(site, { recursive: true, force: true });
+  });
+
   it("returns nothing for a site without media", async () => {
     expect(await readMediaSizes(join(root, "missing"))).toEqual({});
   });

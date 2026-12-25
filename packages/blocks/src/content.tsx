@@ -260,6 +260,7 @@ export const Image: ComponentConfig<ImageProps> = withParts(
               src={src}
               alt={decorative ? "" : alt}
               aria-hidden={decorative || undefined}
+              // The page's first picture loads at once all the same: `SiteImage` knows which that is.
               loading="lazy"
               className={part("gf-image-picture", ["w-full", defaultCorners], aspectClasses[aspect], chosenCorners)}
             />

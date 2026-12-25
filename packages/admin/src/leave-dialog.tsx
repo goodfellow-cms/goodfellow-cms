@@ -19,15 +19,7 @@ export function LeaveDialog() {
     <Dialog title={t("unsaved.title")} onClose={() => setLeave(undefined)}>
       <p>{t("unsaved.body")}</p>
       <div className="gfa-dialog-actions">
-        <Button
-          onClick={(event) => {
-            const dialog = event.currentTarget.closest("dialog");
-            if (dialog?.open) dialog.close();
-            else setLeave(undefined);
-          }}
-        >
-          {t("unsaved.stay")}
-        </Button>
+        <Button onClick={() => setLeave(undefined)}>{t("unsaved.stay")}</Button>
         <Button
           variant="danger"
           onClick={() => {

@@ -163,6 +163,16 @@ Detailed reference for `@goodfellow-cms/admin` internals and demo mode. Read
   no longer on screen. A message drawn in the same render as a region uses it; where no live region is listening once a
   message is first drawn, as in unit tests, it keeps `role="status"`. End-to-end tests find messages with
   `statusMessages()` and their words with `shown()`, which leaves out the live regions' copies.
+- **Dialogs:** draw every modal with `Dialog` (`ui.tsx`), whose buttons can take it off the page by changing state. It
+  closes itself as it goes, since browsers give focus back only when a dialog closes, and puts focus on the screen's
+  heading (`focusScreenHeading()`) where what opened it went too. Escape asks before losing typed text; pass `changed`
+  for changes that aren't typed. Every dialog has a button that closes it, since touch screens have no Escape.
+- **Keyboards:** draw tabs with `Tabs` (`ui.tsx`). A list whose rows can be removed or moved calls `useKeptFocus()`
+  (`kept-focus.ts`), so focus goes to what's now in a removed row's place and follows a moved one, and names each row's
+  buttons by the row ("Remove About us"). A field that listens for Enter, Escape, or the arrow keys lets go of the ones
+  that are part of composing a word, as in Japanese (`isComposing()` in `composing.ts`).
+- **Text sizes** in `styles.css` and `plugin.css` are in rem, so they follow the browser's own text size (tested). The
+  root's is fixed at the browser's, since CSS that blocks import loads in the editor's frame unscoped.
 - **The site's host:** `useOutsideHost()` (`site-host.ts`) reads the site's setup files at the loaded revision with
   `versions.readAt()`, since `read()` covers only the editable folders on GitLab, and gives `outsideHost()`'s answer,
   for the Domain screen's explanation and the media library's note on videos on Cloudflare (`isCloudflare()`: Pages or

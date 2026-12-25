@@ -68,7 +68,7 @@ The Video block shows a video from one of four places, chosen in **Video from**:
 - **Vimeo**: paste the video's address, including an unlisted video's, or its embed code. It plays with Vimeo's "do not track" on.
 - **Another site's player**: paste the player's embed address, or the whole embed code the other site gives. It's shown in a sandbox, with only what players need, and only from a secure (`https://`) address on another site.
 
-Give every video a description for screen readers. It can also have a caption below it, a shape (the video's own, wide, landscape, square, or tall for videos made on phones), and play on its own without sound, start with the sound off, or play again when it ends. Players load only when they're scrolled near, so they don't slow down the top of the page.
+Give every video a description for screen readers. It can also have a caption below it, a shape (the video's own, wide, landscape, square, or tall for videos made on phones), and play on its own without sound, start with the sound off, or play again when it ends. An uploaded video that plays on its own waits to be played for visitors whose device asks for less motion. Players load only when they're scrolled near, so they don't slow down the top of the page.
 
 ## Social posts
 
@@ -212,7 +212,7 @@ Every part of a built-in block has a name, which is on the part as a class, and 
 - **Pullquote:** `gf-pullquote` (Pullquote), `gf-pullquote-quote` (Quote), `gf-pullquote-citation` (Who said it).
 - **Row:** `gf-row` (Row).
 - **Search:** `gf-search` (Search), `gf-search-box` (Search box), `gf-search-input` (Search field), `gf-search-results` (Results), `gf-search-result` (Result), `gf-search-result-title` (Result's title), `gf-search-result-excerpt` (Result's excerpt), `gf-search-message` (Search message).
-- **Section:** `gf-section` (Section), `gf-section-content` (Section's content), `gf-section-overlay` (Section's overlay).
+- **Section:** `gf-section` (Section), `gf-section-content` (Section's content), `gf-section-overlay` (Section's overlay), `gf-section-image` (Section's background image).
 - **Separator:** `gf-separator` (Separator).
 - **Site name and logo:** `gf-site-brand` (Site name and logo), `gf-site-brand-logo` (Logo), `gf-site-brand-name` (Site name), `gf-site-brand-text` (Name and tagline), `gf-site-brand-tagline` (Tagline).
 - **Space:** `gf-space` (Space).

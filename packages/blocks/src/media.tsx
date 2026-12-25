@@ -17,6 +17,7 @@ import {
   withParts,
 } from "@goodfellow-cms/react";
 import type { ComponentConfig, Slot, SlotComponent } from "@puckeditor/core";
+import type { CSSProperties } from "react";
 import { type DocumentProps, documentAddress, documentHeight, isFramedDocument } from "./media-data.js";
 import { options, yesNo } from "./options.js";
 import { AUDIO_PARTS, DOCUMENT_PARTS, FILE_PARTS, GALLERY_PARTS, MEDIA_TEXT_PARTS } from "./parts.js";
@@ -239,6 +240,13 @@ const verticalAlignClasses: Record<VerticalAlign, string> = {
   bottom: "items-end",
 };
 
+/** How wide the picture is in the window: its column's share of it, or all of it on phones. */
+const mediaTextSizes: Record<MediaWidth, string> = {
+  third: "(min-width: 48rem) 33vw, 100vw",
+  half: "(min-width: 48rem) 50vw, 100vw",
+  "two-thirds": "(min-width: 48rem) 67vw, 100vw",
+};
+
 function MediaTextView({
   media,
   alt,
@@ -250,13 +258,17 @@ function MediaTextView({
   className,
   isEditing,
 }: Omit<MediaTextProps, "content"> & { content: SlotComponent; isEditing: boolean }) {
-  const { base } = useSite();
+  const { base, media: sizes } = useSite();
   const part = useParts();
   const defaultCorners = rounded ? "rounded-lg" : "";
   const chosenCorners = rounded ? "" : "rounded-none";
+  const video = mediaKind(media) === "video";
+  const size = video && sizes && Object.hasOwn(sizes, media) ? sizes[media] : undefined;
   const mediaClass = part(
     "gf-media-text-media",
-    ["w-full object-cover", defaultCorners],
+    // A video keeps its space before it loads: its own shape's where the build knows it (`--gf-video-shape`), or a
+    // wide one's until the browser does.
+    ["w-full object-cover", defaultCorners, video && "[aspect-ratio:auto_var(--gf-video-shape,16/9)]"],
     chosenCorners,
     position === "right" && "md:order-last",
   );
@@ -269,6 +281,7 @@ function MediaTextView({
         verticalAlignClasses[align],
         className,
       )}
+      style={size && ({ "--gf-video-shape": `${size.width}/${size.height}` } as CSSProperties)}
     >
       {!media ? (
         isEditing ? (
@@ -281,11 +294,11 @@ function MediaTextView({
             )}
           />
         ) : null
-      ) : mediaKind(media) === "video" ? (
+      ) : video ? (
         // biome-ignore lint/a11y/useMediaCaption: an uploaded video's captions are the Video block's to add
         <video controls preload="metadata" src={withBase(media, base)} className={mediaClass} />
       ) : (
-        <SiteImage src={media} alt={alt} loading="lazy" className={mediaClass} />
+        <SiteImage src={media} alt={alt} loading="lazy" sizes={mediaTextSizes[width]} className={mediaClass} />
       )}
       <Content className={part("gf-media-text-content", "flex flex-col gap-4")} />
     </div>
@@ -359,6 +372,13 @@ const galleryColumns: Record<GalleryColumns, string> = {
   "2": "grid-cols-2",
   "3": "grid-cols-2 md:grid-cols-3",
   "4": "grid-cols-2 md:grid-cols-4",
+};
+
+/** How wide a picture is in the window, for each number of columns, as `galleryColumns` lays them out. */
+const gallerySizes: Record<GalleryColumns, string> = {
+  "2": "50vw",
+  "3": "(min-width: 48rem) 33vw, 50vw",
+  "4": "(min-width: 48rem) 25vw, 50vw",
 };
 
 /** Pictures in a grid, each with an optional caption, as WordPress's Gallery block shows them. */
@@ -460,6 +480,7 @@ function GalleryView({
               src={image.src}
               alt={image.alt}
               loading="lazy"
+              sizes={gallerySizes[columns]}
               className={part(
                 "gf-gallery-picture",
                 ["w-full", defaultCorners],

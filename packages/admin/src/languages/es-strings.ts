@@ -308,6 +308,13 @@ export const strings: Strings = {
   "unsaved.leave": "Salir y perder los cambios",
   "unsaved.stay": "Quedarme en esta página",
   "unsaved.label": "Cambios sin publicar",
+  "dialog.changes": "¿Cerrar sin conservar los cambios que has hecho aquí?",
+  "dialog.keep": "Seguir editando",
+  "dialog.discard": "Cerrar y perder los cambios",
+  "rows.moveUp": "Subir {name}",
+  "rows.moveDown": "Bajar {name}",
+  "rows.remove": "Quitar {name}",
+  "rows.number": "el número {number}",
   "pages.title": "Páginas",
   "pages.new": "Página nueva",
   "pages.empty": "Este sitio todavía no tiene páginas. Elige Página nueva para añadir la primera.",
@@ -2563,6 +2570,7 @@ export const strings: Strings = {
   "menus.ownMenus": "{language} tiene menús propios",
   "menus.sameAsMain":
     "Las páginas en {language} muestran los menús del idioma principal. Dale menús propios para traducir los nombres de sus enlaces y dirigirlos a sus páginas.",
+  "menus.tabs": "Menús",
   "menus.newLink": "Enlace nuevo",
   "redirects.intro":
     "Envía a los visitantes de una dirección antigua a otra nueva, como cuando una página se ha movido o este sitio sustituye a uno anterior. Los buscadores pasan el puesto de la dirección antigua en sus resultados a la nueva.",

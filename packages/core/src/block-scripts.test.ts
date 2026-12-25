@@ -4,8 +4,10 @@ import {
   ANNOUNCEMENT_ATTRIBUTE,
   ANNOUNCEMENT_CLOSE_ATTRIBUTE,
   ANNOUNCEMENT_STORAGE_KEY,
+  AUTOPLAY_ATTRIBUTE,
   announcementHideScript,
   announcementScript,
+  autoplayScript,
   BLOCK_SCRIPTS,
   blockScriptsFor,
   COPY_ATTRIBUTE,
@@ -477,6 +479,29 @@ describe("the built-in blocks' scripts", () => {
     // A click with a key held, to open the file elsewhere, is the browser's.
     links[1]?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true }));
     expect(dialog.open).toBe(false);
+  });
+
+  it("hold videos that play on their own for visitors who ask for less motion, until they play them", () => {
+    const clip = `<video ${AUTOPLAY_ATTRIBUTE}="" autoplay></video>`;
+    for (const reduce of [true, false]) {
+      const { window, document } = open(`${clip}<video id="other" autoplay></video>`, []);
+      window.matchMedia = (() => ({ matches: reduce })) as unknown as typeof window.matchMedia;
+      const paused: unknown[] = [];
+      window.HTMLMediaElement.prototype.pause = function pause() {
+        paused.push(this);
+      };
+      window.eval(autoplayScript());
+      window.eval(autoplayScript());
+      // One that a navigation adds after the page loaded.
+      document.body.insertAdjacentHTML("beforeend", clip);
+      const videos = [...document.querySelectorAll("video")];
+      videos[2]?.dispatchEvent(new window.Event("loadstart"));
+      expect(videos.map((video) => video.autoplay)).toEqual([!reduce, true, !reduce]);
+      expect(paused).toEqual(reduce ? [videos[0], videos[2]] : []);
+      // Once a visitor plays one, it's theirs.
+      videos[0]?.dispatchEvent(new window.Event("loadstart"));
+      expect(paused).toHaveLength(reduce ? 2 : 0);
+    }
   });
 
   it("close an Announcement bar and keep it closed on the next page, until its message changes", async () => {

@@ -68,6 +68,9 @@ export function SlideshowPictures({
           alt={index === shown ? slide.alt : ""}
           // Pictures not shown, and ones without a description, are only there to look at.
           aria-hidden={index === shown && slide.alt ? undefined : true}
+          // The first is what visitors wait for; the others show later, so they come after everything else.
+          loading={index === 0 ? undefined : "lazy"}
+          fetchPriority={index === 0 ? undefined : "low"}
           className={`${classes.picture} ${index === shown ? "opacity-100" : "opacity-0"}`}
         />
       ))}

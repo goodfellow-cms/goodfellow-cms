@@ -61,9 +61,9 @@ Detailed reference for `@goodfellow-cms/next` static and full-stack Next.js site
   `useSite().base` unset; Next.js can't rewrite its output, so pages get `base` and blocks add it through `SiteLink`,
   `SiteImage`, and `withBase`. `next/link` adds the base path itself; `next/image` doesn't, so `SiteImage` passes it the
   full address.
-- **Images:** `readMediaSizes()` (cached by modification time) gives `next/image` each image's size. Without a custom
-  loader, `withGoodfellow()` sets `images.unoptimized`, since a static export can't optimize images, and lists the
-  smaller copies `goodfellow-next finish` writes (see Media's Smaller copies).
+- **Images:** `readMediaSizes()` (cached by modification time) gives `next/image` each image's size, and the Video block
+  each uploaded video's. Without a custom loader, `withGoodfellow()` sets `images.unoptimized`, since a static export
+  can't optimize images, and lists the smaller copies `goodfellow-next finish` writes (see Media's Smaller copies).
 - **Routes:** the page route leaves `dynamicParams` on, so `next dev` shows pages created in the admin panel at once;
   the export only contains `generateStaticParams`' pages.
 

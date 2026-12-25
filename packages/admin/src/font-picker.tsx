@@ -1,5 +1,6 @@
 import type { CustomFont, FontCategory } from "@goodfellow-cms/core";
 import { Fragment, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { isComposing } from "./composing.js";
 import { type StringKey, useStrings } from "./strings.js";
 
 export type { FontCategory };
@@ -175,6 +176,7 @@ export function FontPicker({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (isComposing(event)) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (!open) return openList();

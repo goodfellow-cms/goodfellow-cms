@@ -274,6 +274,7 @@ export function EventField({ id, label, hint, value, onChange, language, timeZon
                           <button
                             type="button"
                             className="gfa-button gfa-button-ghost"
+                            aria-label={t("rows.remove", { name: formatDate(date, language, "medium") })}
                             onClick={() => updateRepeat({ skip: (repeat.skip ?? []).filter((d) => d !== date) })}
                           >
                             {t("menus.remove")}

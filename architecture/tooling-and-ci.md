@@ -244,6 +244,24 @@ These rules keep that from happening.
   else—the admin panel, its string table, and running text—it's Goodfellow; package and command names (`goodfellow`,
   `create-goodfellow`, `@goodfellow-cms/*`) and the logo stay Goodfellow.
 
+## Modern Web Guidance
+
+[Modern Web Guidance](https://developer.chrome.com/docs/modern-web-guidance) is the Google Chrome team's set of guides
+to building for the web, made for coding agents. Goodfellow's blocks, themes, and admin panel follow it, so every
+front-end change (HTML, CSS, or code that runs in the browser, in a block, a theme, the admin panel, or a starter) is
+checked against it.
+
+- **With the skill:** use `modern-web-guidance`. `npx modern-web-guidance@latest install` installs it for most agents.
+  In Claude Code, run `claude plugin marketplace add GoogleChrome/modern-web-guidance`, then
+  `claude plugin install modern-web-guidance@googlechrome`.
+- **Without it:** `npx -y modern-web-guidance@latest search "<what you're making>"` finds guides,
+  `npx -y modern-web-guidance@latest list` lists them all, and `npx -y modern-web-guidance@latest retrieve "<id>"`
+  prints one (several ids go together, with commas). Read the guide before writing the code, and check the finished
+  change against it before pushing.
+- **Which browsers:** where a guide's feature isn't Baseline Widely available, follow the fallback the guide gives.
+- **Where they disagree:** this repository's architecture rules come first, such as built-in blocks sending visitors no
+  React. Say in the pull request which part of a guide a change leaves out, and why.
+
 ## Releases
 
 - **Changesets:** any change to a published package needs one (`pnpm changeset`). Every package in `packages/` is in one

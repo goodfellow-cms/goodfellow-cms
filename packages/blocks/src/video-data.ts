@@ -1,6 +1,7 @@
 import {
   type EmbedProblem,
   embedPlayerUrl,
+  type ImageSize,
   type PlayerOptions,
   vimeoPlayerUrl,
   vimeoVideo,
@@ -36,6 +37,18 @@ export interface VideoProps {
   caption: string;
   rounded: boolean;
   className: string;
+}
+
+/**
+ * What keeps an uploaded video's space on the page before the browser has read any of it: its size, which builds
+ * read from the file (`readMediaSizes()`), or a wide shape until the browser knows its own.
+ */
+export function videoSpace(
+  file: string,
+  sizes: Readonly<Record<string, ImageSize>> | undefined,
+): { width: number; height: number } | { style: { aspectRatio: string } } {
+  const size = sizes && Object.hasOwn(sizes, file) ? sizes[file] : undefined;
+  return size ? { width: size.width, height: size.height } : { style: { aspectRatio: "auto 16 / 9" } };
 }
 
 export const embedProblems: Record<EmbedProblem, string> = {

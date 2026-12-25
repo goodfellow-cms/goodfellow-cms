@@ -228,7 +228,10 @@ describe("Section's cover options", () => {
       },
     ]);
     expect(html).toContain(
-      '<section class="gf-section bg-cover bg-top relative isolate flex min-h-svh flex-col justify-center py-12 text-white"',
+      '<section class="gf-section relative isolate flex min-h-svh flex-col justify-center py-12 text-white"',
+    );
+    expect(html).toContain(
+      '<img src="/media/church.jpg" alt="" aria-hidden="true" style="object-position:top" class="gf-section-image absolute inset-0 -z-20 size-full rounded-[inherit] object-cover"',
     );
     expect(html).toContain(
       '<span aria-hidden="true" class="gf-section-overlay absolute inset-0 -z-10 bg-black/70"></span>',
@@ -236,7 +239,7 @@ describe("Section's cover options", () => {
   });
 
   it("keeps the media library's focal point of its background in view, unless it keeps a part of its own", async () => {
-    const section = (focus: string) => ({
+    const section = (focus: string, className = "") => ({
       type: "Section",
       props: {
         id: "s",
@@ -246,14 +249,37 @@ describe("Section's cover options", () => {
         background: "none",
         backgroundImage: "/media/church.jpg",
         focus,
-        className: "",
+        className,
       },
     });
     const focused = { ...content, focus: { "/media/church.jpg": { x: 20, y: 75 } } };
     const centred = await renderPage(focused, page("/about/staff", "Here", [section("center")]));
-    expect(centred).toContain("background-image:url(&quot;/media/church.jpg&quot;);background-position:20% 75%");
+    expect(centred).toContain('style="object-position:20% 75%"');
     const top = await renderPage(focused, page("/about/staff", "Here", [section("top")]));
-    expect(top).not.toContain("background-position");
+    expect(top).toContain('style="object-position:top"');
+    // One whose own style places its background, which only a CSS background follows, keeps one.
+    const fixed = await renderPage(focused, page("/about/staff", "Here", [section("center", "mt-4 md:bg-fixed")]));
+    expect(fixed).toContain("background-image:url(&quot;/media/church.jpg&quot;);background-position:20% 75%");
+    expect(fixed).not.toContain("gf-section-image");
+    const fixedTop = await renderPage(focused, page("/about/staff", "Here", [section("top", "bg-fixed")]));
+    expect(fixedTop).toContain("bg-cover bg-top");
+    expect(fixedTop).not.toContain("background-position");
+    for (const placed of ["md:bg-fixed!", "!bg-left-top", "bg-no-repeat", "bg-size-[length:10rem_auto]"]) {
+      const html = await renderPage(focused, page("/about/staff", "Here", [section("center", placed)]));
+      expect(html).not.toContain("gf-section-image");
+    }
+    // So does one that the theme's classes for every Section place.
+    const theme = { ...focused.settings.theme, parts: { "gf-section": "bg-fixed" } };
+    const themed = { ...focused, settings: { ...focused.settings, theme } };
+    const byTheme = await renderPage(themed, page("/about/staff", "Here", [section("center")]));
+    expect(byTheme).toContain("background-image:url(");
+    expect(byTheme).not.toContain("gf-section-image");
+    // A color of its own places nothing.
+    const colored = await renderPage(
+      focused,
+      page("/about/staff", "Here", [section("center", "bg-primary md:bg-topaz-500")]),
+    );
+    expect(colored).toContain("gf-section-image");
   });
 
   it("draws sections stored before the cover options as they were", async () => {
@@ -271,7 +297,7 @@ describe("Section's cover options", () => {
         },
       },
     ]);
-    expect(html).toContain('<section class="gf-section bg-cover bg-center py-12"');
+    expect(html).toContain('<section class="gf-section relative isolate py-12"');
     expect(html).not.toContain("gf-section-overlay");
   });
 });

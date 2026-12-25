@@ -190,6 +190,7 @@ const PUBLISHED = [
   "gf-search-results",
   "gf-section",
   "gf-section-content",
+  "gf-section-image",
   "gf-section-overlay",
   "gf-separator",
   "gf-share",
