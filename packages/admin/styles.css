@@ -3715,3 +3715,14 @@ body,
   border-radius: 4px;
   background: var(--gfa-bg);
 }
+
+/*
+ * iPhones zoom the page in on a field whose text is smaller than 1rem when it's tapped, and don't zoom back out, so
+ * on touch screens what's typed or chosen is at least that size.
+ */
+@media (pointer: coarse) {
+  :is(.gfa-app, .gfa-sign-in, .gfa-dialog)
+    :is(input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]), select, textarea, .cm-content) {
+    font-size: max(1rem, 1em);
+  }
+}

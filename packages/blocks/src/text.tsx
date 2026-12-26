@@ -95,6 +95,8 @@ export const Pullquote: ComponentConfig<PullquoteProps> = withParts(
 
 export interface PreformattedProps {
   text: string;
+  /** The text's name for screen readers. "Text" where it's missing. */
+  label?: string;
   className: string;
 }
 
@@ -104,14 +106,24 @@ export const Preformatted: ComponentConfig<PreformattedProps> = withParts(
     label: "Preformatted text",
     fields: {
       text: { type: "textarea", label: "Text" },
+      label: { type: "text", label: "The text's name for screen readers, such as Schedule" },
       className: classNameField,
     },
-    defaultProps: { text: "", className: "" },
-    render: ({ text, className }) => {
+    defaultProps: { text: "", label: "Text", className: "" },
+    render: ({ text, label, className }) => {
       const part = useParts();
       return (
+        // biome-ignore lint/a11y/useSemanticElements: a named group, as code is (`CodeView`)
         <pre
-          className={part("gf-preformatted", "overflow-x-auto rounded-md bg-muted p-4 font-mono text-sm", className)}
+          className={part(
+            "gf-preformatted",
+            "overflow-x-auto rounded-md bg-muted p-4 font-mono text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+            className,
+          )}
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: wide text scrolls, which keyboard users can only do once it has focus
+          tabIndex={0}
+          role="group"
+          aria-label={label || "Text"}
         >
           {text}
         </pre>

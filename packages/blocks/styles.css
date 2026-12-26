@@ -24,7 +24,7 @@
   }
 
   /* Puck wraps rich text in its own elements, so match the content tags rather than direct children. */
-  .gf-prose :where(p, ul, ol, blockquote, pre, hr, h2, h3, h4, table):not(:first-child) {
+  .gf-prose :where(p, ul, ol, blockquote, pre, hr, h2, h3, h4, table, [data-gf-scroll]):not(:first-child) {
     margin-top: 1em;
   }
 
@@ -211,6 +211,28 @@
     overflow-x: auto;
     border-collapse: collapse;
     font-size: 0.95em;
+  }
+
+  /*
+   * In Markdown, a table's own box scrolls, which keyboard users can focus, and the table stays a table to screen readers.
+   * So does highlighted code in a list or a quote, which has no box of its own around it, as other highlighted code does.
+   */
+  .gf-prose [data-gf-scroll],
+  .gf-prose pre.shiki[role="group"] {
+    overflow-x: auto;
+  }
+
+  .gf-prose [data-gf-scroll] > table {
+    display: table;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    overflow: visible;
+  }
+
+  .gf-prose :is(pre, [data-gf-scroll]):focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
   }
 
   .gf-prose :where(th, td) {

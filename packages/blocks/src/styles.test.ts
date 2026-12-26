@@ -21,6 +21,10 @@ describe("the blocks' classes", () => {
 });
 
 describe("styles.css", () => {
+  it("lets highlighted code in Markdown's lists and quotes scroll, since the keyboard can focus it", () => {
+    expect(css).toMatch(/\.gf-prose pre\.shiki\[role="group"\] \{\s*overflow-x: auto;/);
+  });
+
   it("keeps right-aligned text's shorter lines against the right edge", () => {
     const capped = /\.gf-prose :where\(([^)]+)\) \{\s*max-width:/.exec(css)?.[1];
     expect(capped).toBeDefined();

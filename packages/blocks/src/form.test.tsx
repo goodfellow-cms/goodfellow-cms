@@ -1,4 +1,4 @@
-import { type Page, type SiteContent, siteSettingsSchema } from "@goodfellow-cms/core";
+import { blockScriptsFor, oneOfScript, type Page, type SiteContent, siteSettingsSchema } from "@goodfellow-cms/core";
 import { createPageRenderer } from "@goodfellow-cms/react/server";
 import { describe, expect, it } from "vitest";
 import { answerNames, type FormField, type FormProps } from "./form.js";
@@ -127,6 +127,39 @@ describe("Form", () => {
     expect(html).toMatch(/<input type="radio" required="" [^>]*name="Ministry" value="Choir"\/>/);
     expect(html).toMatch(/<input type="checkbox" [^>]*name="Help with: Set-up" value="Yes"\/>/);
     expect(html).toMatch(/<input type="checkbox" required="" [^>]*name="I agree to be contacted" value="Yes"\/>/);
+  });
+
+  it("asks for a name in a way that browsers can fill in", async () => {
+    const html = await render(site({ accessKey: KEY }), {});
+    expect(html).toMatch(/<input id="contact-0" type="text" required="" autoComplete="name" [^>]*name="Name"/);
+    expect(html).toMatch(/<input id="contact-1" type="email" required="" autoComplete="email" /);
+  });
+
+  it("says that one of several choices must be picked, and marks the question for the script that checks it", async () => {
+    const fields = [field("Help with", "checkboxes", { choices: "Set-up\nTidying", required: true })];
+    const html = await render(site({ accessKey: KEY }), { fields }, true);
+    expect(html).toContain(
+      '<fieldset class="gf-form-question space-y-2" aria-describedby="contact-0-pick" data-gf-one-of="Choose at least one">',
+    );
+    expect(html).toMatch(/<legend class="gf-form-label font-medium">Help with<span aria-hidden="true"/);
+    expect(html).toContain(
+      '<p id="contact-0-pick" class="gf-form-hint text-sm text-muted-foreground">Choose at least one</p>',
+    );
+    expect(blockScriptsFor(html)).toEqual([oneOfScript()]);
+
+    // A form saved before the words is still checked, in the browser's own.
+    const old = await render(site({ accessKey: KEY }), { fields, pickText: undefined }, true);
+    expect(old).toContain('<fieldset class="gf-form-question space-y-2" data-gf-one-of="">');
+    // Where none needs to be picked, there's nothing to check.
+    const free = await render(site({ accessKey: KEY }), { fields: [field("Help with", "checkboxes")] }, true);
+    expect(blockScriptsFor(free)).toEqual([]);
+  });
+
+  it("keeps its text at least 1rem on touch screens, so iPhones don't zoom in on it", async () => {
+    const html = await render(site({ accessKey: KEY }), {});
+    const inputs = html.match(/<(?:input|textarea|select)[^>]*class="gf-form-input[^"]*"/g) ?? [];
+    expect(inputs).toHaveLength(3);
+    for (const input of inputs) expect(input).toContain("pointer-coarse:text-[length:max(1rem,1em)]");
   });
 
   it("names answers by their questions, with the first email address as the one to reply to", () => {

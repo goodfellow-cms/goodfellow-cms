@@ -25,9 +25,11 @@ test("a visitor sends a form to Web3Forms, which sends them back to the thank-yo
             { label: "Name", type: "text", required: true, choices: "", hint: "" },
             { label: "Email", type: "email", required: true, choices: "", hint: "" },
             { label: "Mass", type: "select", required: false, choices: "Saturday 5 pm\nSunday 9 am", hint: "" },
+            { label: "Help with", type: "checkboxes", required: true, choices: "Set-up\nTidying", hint: "" },
           ],
           submitLabel: "Send",
           thankYou: "/thank-you",
+          pickText: "Choose at least one",
           google: "",
           height: 800,
           className: "",
@@ -57,6 +59,13 @@ test("a visitor sends a form to Web3Forms, which sends them back to the thank-yo
   await browser.getByLabel("Email").fill("maria@example.org");
   await browser.getByLabel("Mass").selectOption("Sunday 9 am");
   await browser.getByRole("button", { name: "Send" }).click();
+  // One of several boxes must be ticked, which the browser says at the first of them.
+  const setUp = browser.getByLabel("Set-up");
+  await expect(setUp).toBeFocused();
+  expect(await setUp.evaluate((box: HTMLInputElement) => box.validationMessage)).toBe("Choose at least one");
+  expect(sent).toBeUndefined();
+  await browser.getByLabel("Tidying").check();
+  await browser.getByRole("button", { name: "Send" }).click();
 
   await expect(browser.getByRole("heading", { name: "Thank you" })).toBeVisible();
   expect(Object.fromEntries(sent ?? [])).toEqual({
@@ -67,6 +76,7 @@ test("a visitor sends a form to Web3Forms, which sends them back to the thank-yo
     Name: "Maria Example",
     email: "maria@example.org",
     Mass: "Sunday 9 am",
+    "Help with: Tidying": "Yes",
   });
 });
 

@@ -88,7 +88,8 @@ describe("theme.css", () => {
   });
 
   it("leaves transitions and animations to what draws them, for visitors who ask for less motion", () => {
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    const reduced = css.split(/@media \(prefers-reduced-motion:\s*reduce\)/)[1] ?? "";
+    expect(reduced).toContain("scroll-behavior: auto");
     expect(reduced).not.toMatch(/(transition|animation)-duration|\*/);
   });
 

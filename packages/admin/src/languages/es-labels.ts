@@ -27,6 +27,11 @@ export const labels: Record<string, string> = {
   "The code's name for screen readers, when it has no title":
     "Nombre del código para lectores de pantalla, si no tiene título",
   "The name for screen readers of code in Markdown": "Nombre para lectores de pantalla del código en Markdown",
+  "The name for screen readers of tables in Markdown": "Nombre para lectores de pantalla de las tablas en Markdown",
+  "The text's name for screen readers, such as Schedule": "Nombre del texto para lectores de pantalla, como Horario",
+  "What a question with tick boxes says when at least one must be ticked":
+    "Lo que dice una pregunta con casillas cuando hay que marcar al menos una",
+  "A person's name": "El nombre de una persona",
   "The table's name for screen readers, when it has no caption":
     "Nombre de la tabla para lectores de pantalla, si no tiene leyenda",
   "What screen readers hear after each link, which opens a new tab":

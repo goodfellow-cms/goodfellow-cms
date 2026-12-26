@@ -56,7 +56,7 @@
                 "failedText": "Your answers couldn't be sent. Check your connection and try again.",
                 "fields": [
                   {
-                    "type": "text",
+                    "type": "name",
                     "choices": "",
                     "hint": "",
                     "label": "Your name",

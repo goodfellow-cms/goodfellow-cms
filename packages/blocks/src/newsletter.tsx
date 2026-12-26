@@ -9,6 +9,7 @@ import {
   withParts,
 } from "@goodfellow-cms/react";
 import type { ComponentConfig, Fields } from "@puckeditor/core";
+import { TOUCH_TEXT } from "./inputs.js";
 import {
   NEWSLETTER_SERVICE_NAMES,
   type NewsletterProps,
@@ -25,8 +26,7 @@ export {
   newsletterTarget,
 } from "./newsletter-data.js";
 
-const INPUT_CLASSES =
-  "block w-full min-w-0 rounded-md border border-field bg-background px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
+const INPUT_CLASSES = `block w-full min-w-0 rounded-md border border-field bg-background px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${TOUCH_TEXT}`;
 
 function Notice({ text, link }: { text: string; link?: AdminLinkProps }) {
   return (
@@ -59,7 +59,7 @@ function NewsletterView({ isEditing, id, ...stored }: NewsletterProps & { isEdit
   const row = props.layout !== "stacked";
   const centered = props.align === "center";
   const askName = props.askName && "name" in target && Boolean(target.name);
-  const labelClass = part("gf-newsletter-label", row ? "sr-only" : "block font-medium");
+  const labelClass = part("gf-newsletter-label", "block font-medium");
 
   return (
     <div
@@ -120,7 +120,6 @@ function NewsletterView({ isEditing, id, ...stored }: NewsletterProps & { isEdit
               name={target.name}
               type="text"
               autoComplete="given-name"
-              placeholder={row ? props.nameLabel || "First name" : undefined}
               className={part("gf-newsletter-input", INPUT_CLASSES)}
             />
           </div>
@@ -135,7 +134,6 @@ function NewsletterView({ isEditing, id, ...stored }: NewsletterProps & { isEdit
             type="email"
             required
             autoComplete="email"
-            placeholder={row ? props.emailLabel || "Email address" : undefined}
             className={part("gf-newsletter-input", INPUT_CLASSES)}
           />
         </div>

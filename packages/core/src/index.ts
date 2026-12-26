@@ -96,6 +96,8 @@ export {
   LIGHTBOX_ITEM_ATTRIBUTE,
   lightboxScript,
   menuScript,
+  ONE_OF_ATTRIBUTE,
+  oneOfScript,
   SEARCH_BOX_ATTRIBUTE,
   SUBMENU_ATTRIBUTE,
   SUBMENU_BUTTON_ATTRIBUTE,

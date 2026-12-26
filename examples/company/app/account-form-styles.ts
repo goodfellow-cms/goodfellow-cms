@@ -5,7 +5,8 @@
  * so that it stands out at 3:1 or more against the page (about 3.7:1 with this site's colors), unless the site's CSS
  * sets `--input` itself.
  */
-export const fieldClass = "rounded-md border border-input bg-background px-3 py-2 text-foreground";
+export const fieldClass =
+  "rounded-md border border-input bg-background px-3 py-2 text-foreground pointer-coarse:text-base";
 export const labelClass = "grid gap-1 text-sm font-medium";
 export const submitClass =
   "rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground transition hover:opacity-90 disabled:opacity-50";

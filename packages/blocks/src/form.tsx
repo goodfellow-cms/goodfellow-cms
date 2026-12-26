@@ -5,6 +5,7 @@ import {
   formTarget,
   type GoogleFormProblem,
   googleFormUrl,
+  ONE_OF_ATTRIBUTE,
   WEB3FORMS_SCRIPT,
 } from "@goodfellow-cms/core";
 import {
@@ -19,6 +20,7 @@ import {
 import type { ComponentConfig, Fields } from "@puckeditor/core";
 import type { ReactNode } from "react";
 import { answerNames, choicesOf, type FormField, type FormFieldType, type FormProps } from "./form-data.js";
+import { TOUCH_TEXT } from "./inputs.js";
 import { options, yesNo } from "./options.js";
 import { FORM_PARTS } from "./parts.js";
 
@@ -27,6 +29,7 @@ export { answerNames, choicesOf, type FormField, type FormFieldType, type FormPr
 const fieldTypeLabels: Record<FormFieldType, string> = {
   text: "Short answer",
   textarea: "Long answer",
+  name: "A person's name",
   email: "Email address",
   phone: "Phone number",
   number: "Number",
@@ -39,13 +42,14 @@ const fieldTypeLabels: Record<FormFieldType, string> = {
 
 const inputTypes: Partial<Record<FormFieldType, string>> = {
   text: "text",
+  name: "text",
   email: "email",
   phone: "tel",
   number: "number",
   date: "date",
 };
 
-const autoComplete: Partial<Record<FormFieldType, string>> = { email: "email", phone: "tel" };
+const autoComplete: Partial<Record<FormFieldType, string>> = { name: "name", email: "email", phone: "tel" };
 
 /** Google Forms gets what a form needs: its scripts, sending, and links that open in a new tab. */
 const GOOGLE_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox";
@@ -70,8 +74,7 @@ function Notice({ children }: { children: ReactNode }) {
   return <p className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">{children}</p>;
 }
 
-const INPUT_CLASSES =
-  "block w-full rounded-md border border-field bg-background px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
+const INPUT_CLASSES = `block w-full rounded-md border border-field bg-background px-3 py-2 text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${TOUCH_TEXT}`;
 
 function Required() {
   const part = useParts();
@@ -83,7 +86,20 @@ function Required() {
   );
 }
 
-function Question({ field, name, id, choose }: { field: FormField; name: string; id: string; choose: string }) {
+function Question({
+  field,
+  name,
+  id,
+  choose,
+  pick,
+}: {
+  field: FormField;
+  name: string;
+  id: string;
+  choose: string;
+  /** What a question that must have at least one of its choices chosen says, if anything. */
+  pick: string;
+}) {
   const part = useParts();
   const inputClass = part("gf-form-input", INPUT_CLASSES);
   const choiceClass = part("gf-form-choice", "flex items-start gap-2");
@@ -120,13 +136,25 @@ function Question({ field, name, id, choose }: { field: FormField; name: string;
   }
 
   if (field.type === "radio" || field.type === "checkboxes") {
+    // HTML can't say that one of several checkboxes must be ticked, so a small script does (`oneOfScript()`).
+    const oneOf = field.type === "checkboxes" && field.required;
+    const pickId = oneOf && pick ? `${id}-pick` : undefined;
     return (
-      <fieldset className={part("gf-form-question", "space-y-2")} aria-describedby={hintId}>
+      <fieldset
+        className={part("gf-form-question", "space-y-2")}
+        aria-describedby={[hintId, pickId].filter(Boolean).join(" ") || undefined}
+        {...(oneOf && { [ONE_OF_ATTRIBUTE]: pick })}
+      >
         <legend className={part("gf-form-label", "font-medium")}>
           {label}
-          {field.required && field.type === "radio" && <Required />}
+          {field.required && <Required />}
         </legend>
         {hint}
+        {pickId && (
+          <p id={pickId} className={part("gf-form-hint", "text-sm text-muted-foreground")}>
+            {pick}
+          </p>
+        )}
         {choices.map((choice) =>
           field.type === "radio" ? (
             <label key={choice} className={choiceClass}>
@@ -251,7 +279,7 @@ function FormView({ isEditing, id, ...stored }: FormProps & { isEditing: boolean
   // Stored props can leave settings out, such as an AI assistant's answer.
   const given = Object.fromEntries(Object.entries(stored).filter(([, value]) => value !== undefined));
   // Not the words that a form saved before them goes without (see `formFields`).
-  const { requiredText: _note, chooseText: _choose, ...defaults } = Form.defaultProps as FormProps;
+  const { requiredText: _note, chooseText: _choose, pickText: _pick, ...defaults } = Form.defaultProps as FormProps;
   const props = { ...defaults, ...given, fields: stored.fields ?? [] } as FormProps;
   const { className } = props;
 
@@ -341,6 +369,7 @@ function FormView({ isEditing, id, ...stored }: FormProps & { isEditing: boolean
             name={names[index] ?? ""}
             id={`${id}-${index}`}
             choose={props.chooseText || "—"}
+            pick={(props.pickText ?? "").trim()}
           />
         ))}
         {"captcha" in target &&
@@ -405,6 +434,11 @@ const formFields: Fields<FormProps> = {
     metadata: { noDefault: true },
   },
   chooseText: { type: "text", label: "A list's first choice, before one is picked", metadata: { noDefault: true } },
+  pickText: {
+    type: "text",
+    label: "What a question with tick boxes says when at least one must be ticked",
+    metadata: { noDefault: true },
+  },
   google: {
     type: "textarea",
     label: "The Google form's embed code (in Google Forms: Send, then the <> tab)",
@@ -425,7 +459,7 @@ export const Form: ComponentConfig<FormProps> = withParts(
       source: "fields",
       title: "Contact form",
       fields: [
-        { label: "Name", type: "text", required: true, choices: "", hint: "" },
+        { label: "Name", type: "name", required: true, choices: "", hint: "" },
         { label: "Email", type: "email", required: true, choices: "", hint: "" },
         { label: "Message", type: "textarea", required: true, choices: "", hint: "" },
       ],
@@ -435,6 +469,7 @@ export const Form: ComponentConfig<FormProps> = withParts(
       failedText: "Your answers couldn't be sent. Check your connection and try again.",
       requiredText: "* Required",
       chooseText: "Choose one",
+      pickText: "Choose at least one",
       google: "",
       height: 800,
       className: "",
@@ -449,6 +484,7 @@ export const Form: ComponentConfig<FormProps> = withParts(
         delete resolved.failedText;
         delete resolved.requiredText;
         delete resolved.chooseText;
+        delete resolved.pickText;
         resolved.title = { type: "text", label: "The form's name, for screen readers" };
         // The embed code says how tall the form is.
         const form = googleFormUrl(props.google ?? "");

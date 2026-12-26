@@ -340,7 +340,8 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
     } else if (typeof value === "string") {
       const kind = mediaFieldKind(field as { metadata?: unknown } | undefined);
       // A field for any file can hold a picture too, but only the block knows whether it shows it or links to it.
-      if (kind === "image") return ownPictures && leads(value) ? value : undefined;
+      // Nor is its address, or a video's, words the page shows.
+      if (kind) return kind === "image" && ownPictures && leads(value) ? value : undefined;
       if (field?.type === "richtext") words += shownLength(value);
       else if (field?.type === "text" || field?.type === "textarea") words += value.length;
     } else if (Array.isArray(value)) {
@@ -369,14 +370,13 @@ export function leadImage(data: Data, config: Config, site: SiteContextValue): s
       if (words > LEAD_TEXT || blocks > LEAD_BLOCKS) return undefined;
       const slots: unknown[] = [];
       const describe = blockLeadImage(component);
+      const shown = describe?.(block.props, site);
+      // Before the block's own words, which are often the picture's description, count against it.
+      if (typeof shown === "string" && leads(shown)) return shown;
       ownPictures = !describe;
       const own = visitFields(block.props, component.fields as FieldsLike | undefined, slots);
-      const found = describe ? describe(block.props, site) : own;
-      if (typeof found === "string") {
-        if (leads(found)) return found;
-      } else if (found) {
-        words += found.text.length;
-      }
+      if (own) return own;
+      if (shown && typeof shown !== "string") words += shown.text.length;
       for (const slot of slots) {
         const inside = visitBlocks(slot);
         if (inside) return inside;

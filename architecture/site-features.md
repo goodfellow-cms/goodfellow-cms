@@ -78,6 +78,12 @@ checks, and media. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   explain; a form with a problem isn't shown on the site. `formRedirect()` makes the thank-you page's full address from
   the Site address, as services need. Formspree sets its thank-you page in its own settings, on paid plans, so it gets
   no `_next`.
+- **At least one of several choices:** HTML can't require one of several checkboxes, so a "checkboxes" question that
+  must be answered carries `ONE_OF_ATTRIBUTE`, with what it says (`pickText`), and `oneOfScript()` makes its first box a
+  required one while none is ticked, just before the browser checks the form. The words are under the question too,
+  since a group of checkboxes has no way to tell screen readers it's required.
+- **Text at least 1rem on touch screens** (`TOUCH_TEXT` in `inputs.ts`), in every built-in field, since iPhones zoom in
+  on smaller fields and stay zoomed. `packages/admin/styles.css` does the same for the admin panel's.
 - **Answers' names** are their questions' wording (`answerNames()`), with the first email address as `email`, which
   services reply to, and never a name a service reads itself. Each of "Any of several choices" is its own answer, since
   services show repeated names differently.
@@ -389,22 +395,23 @@ checks, and media. See [AGENTS.md](../AGENTS.md) for repo-wide rules.
   (`MEDIA_SIZES_DIR`, `imageVariantPath()`), with `writeImageSizes()` in `@goodfellow-cms/core/node`, given sharp's
   resizer (`sharpImageResizer()`, which writes WebP, shared by both builds' `sharpResizer()`), copying the photo as it
   is where sharp can't load or read it (browsers read an image by its bytes, not its name), so every address a page
-  lists is there (`buildNotes()` says which). `SiteImage` lists them in `srcset` (`imageSrcSet()`) only where the site's
-  context has `imageWidths`, which only builds that write them set: `goodfellow build`, and Next.js static exports whose
-  images aren't optimized, where `withGoodfellow()` sets `IMAGE_SIZES_ENV` and leaves `IMAGE_SIZES_MARK` in `.next/` for
-  `goodfellow-next finish` (`writeImageFiles()`). It then renders a plain `<img>` in both renderers, since `next/image`
-  drops `srcset` when unoptimized and pages' HTML must stay the same. Dev servers, the editor, and full-stack sites
-  never list them. Builds keep the copies they make in a cache (`ImageSizesCache`), each by a hash of the photo's bytes,
-  its width, and the resizer's `key` (sharp's and libvips' releases and the settings), and copy from there what an
-  earlier build made, never caching a photo copied as it is, and taking out copies the build didn't use, and ones a
-  stopped build left half written, that are older than it: `node_modules/.cache/goodfellow/images/` for
-  `goodfellow build`, `.next/cache/goodfellow/images/` for Next.js, or in a folder of each site's own, named by a hash
-  of where it is, under `GOODFELLOW_CACHE_DIR` (`CACHE_DIR_VARIABLE` in core's `build-cache.ts`, `buildCacheDir()`), so
-  sites sharing it never take out each other's copies. The starters' GitHub Pages builds restore and save the folder
-  with `actions/cache` after `npm ci` (`githubBuildCacheStep()`, `.next/cache` whole for Next.js, saved only by their
-  own runs on the main branch), and their GitLab Pages job sets `GOODFELLOW_CACHE_DIR` to `GITLAB_BUILD_CACHE` in a
-  cache of its own (`prefix: pages`), since GitLab restores it before `npm ci` empties `node_modules` and every job
-  sharing a key replaces it; content repositories' setups do the same.
+  lists is there (`buildNotes()` says which). `SiteImage`, and the Item field block for Markdown's pictures
+  (`withSizedPictures()`), list them in `srcset` (`imageSrcSet()`) only where the site's context has `imageWidths`,
+  which only builds that write them set: `goodfellow build`, and Next.js static exports whose images aren't optimized,
+  where `withGoodfellow()` sets `IMAGE_SIZES_ENV` and leaves `IMAGE_SIZES_MARK` in `.next/` for `goodfellow-next finish`
+  (`writeImageFiles()`). `SiteImage` then renders a plain `<img>` in both renderers, since `next/image` drops `srcset`
+  when unoptimized and pages' HTML must stay the same. Dev servers, the editor, and full-stack sites never list them.
+  Builds keep the copies they make in a cache (`ImageSizesCache`), each by a hash of the photo's bytes, its width, and
+  the resizer's `key` (sharp's and libvips' releases and the settings), and copy from there what an earlier build made,
+  never caching a photo copied as it is, and taking out copies the build didn't use, and ones a stopped build left half
+  written, that are older than it: `node_modules/.cache/goodfellow/images/` for `goodfellow build`,
+  `.next/cache/goodfellow/images/` for Next.js, or in a folder of each site's own, named by a hash of where it is, under
+  `GOODFELLOW_CACHE_DIR` (`CACHE_DIR_VARIABLE` in core's `build-cache.ts`, `buildCacheDir()`), so sites sharing it never
+  take out each other's copies. The starters' GitHub Pages builds restore and save the folder with `actions/cache` after
+  `npm ci` (`githubBuildCacheStep()`, `.next/cache` whole for Next.js, saved only by their own runs on the main branch),
+  and their GitLab Pages job sets `GOODFELLOW_CACHE_DIR` to `GITLAB_BUILD_CACHE` in a cache of its own
+  (`prefix: pages`), since GitLab restores it before `npm ci` empties `node_modules` and every job sharing a key
+  replaces it; content repositories' setups do the same.
 - **Descriptions:** `content/media.json`'s `descriptions` (`mediaDescriptionSchema`: `text` in the main language,
   `translations` by code, at most `MAX_DESCRIPTION_LENGTH`) say what images show, written on the Media screen
   (`DescribeMediaDialog` in `media-library.tsx`). `preparePage()` and `prepareLayout()` give `useSite().descriptions`

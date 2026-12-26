@@ -154,7 +154,11 @@ describe("Newsletter", () => {
       'action="https://parish.us21.list-manage.com/subscribe/post?u=0a1b2c3d4e5f&amp;id=9f8e7d6c5b&amp;f_id=00a1b2e1f0" method="post"',
     );
     expect(html).toMatch(/<input type="text" class="hidden" [^>]*name="b_0a1b2c3d4e5f_9f8e7d6c5b"/);
-    expect(html).toContain('<label for="news-email" class="gf-newsletter-label sr-only">Email address</label>');
+    expect(html).toContain(
+      '<label for="news-email" class="gf-newsletter-label block font-medium">Email address</label>',
+    );
+    // The label stays when someone starts typing, which a placeholder doesn't.
+    expect(html).not.toContain("placeholder");
     expect(html).toMatch(/<input id="news-email" type="email" required="" autoComplete="email" [^>]*name="EMAIL"/);
     expect(html).toMatch(/<input id="news-name" type="text" autoComplete="given-name" [^>]*name="FNAME"/);
     expect(html).toContain('<h2 class="gf-newsletter-heading');
@@ -163,7 +167,7 @@ describe("Newsletter", () => {
     expect(html).not.toMatch(/<script(?! type="application\/ld\+json")/);
   });
 
-  it("shows visible labels when the button is under the box, and asks for no name where Buttondown takes none", async () => {
+  it("puts the button under the box, and asks for no name where Buttondown takes none", async () => {
     const html = await render(site(), { service: "buttondown", form: "stjoseph", askName: true, layout: "stacked" });
     expect(html).toContain(
       '<label for="news-email" class="gf-newsletter-label block font-medium">Email address</label>',
