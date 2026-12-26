@@ -1,5 +1,48 @@
 # @goodfellow-cms/blocks
 
+## 0.18.2
+
+### Patch Changes
+
+- c728e72: Forms are easier to fill in, and wide text can be scrolled from the keyboard:
+  
+  - The Form block has a new kind of answer, **A person's name**, which browsers offer to fill in. New forms use it for their Name question.
+  - A question with **Any of several choices** that must be answered now is: the form isn't sent until at least one box is ticked. New forms say "Choose at least one" under it, which the block's settings can change.
+  - The Newsletter signup's boxes keep their labels above them when the button is beside the box, rather than only a placeholder that goes away as visitors type.
+  - iPhones no longer zoom the page in when visitors tap a form's boxes, the Search box, or the Dark mode switch's menu, or when editors tap a field in the admin panel.
+  - Preformatted text, tables and code in Markdown, and code in formatted text can be scrolled sideways from the keyboard, code in Markdown's lists and quotes included, and screen readers hear what they are. The Preformatted text and Item field blocks have settings for the names.
+  - Pictures from the media library in Markdown keep their space before they load, come in smaller copies where the site's build makes them, and load as they come near the screen, apart from the first.
+  - In the item editor, the buttons beside each of a field's images say which image they're for, and the keyboard keeps its place as images and linked items are moved, added, or taken out.
+- d280280: Menus, calendars, and pictures work better on phones, from the keyboard, and with a screen reader:
+  
+  - A menu's link that has a submenu has an arrow beside it, which opens the submenu on touch screens and from the keyboard. Escape closes it. The Menu block's settings have its name for screen readers. Submenus still open when the pointer is over their link, and no longer as Tab reaches it. Themes can style the arrow as `gf-menu-submenu-button`.
+  - A long menu behind a menu button scrolls, so all its links can be reached in a header that stays in view.
+  - Swiping moves between a Gallery's larger pictures on phones, and doesn't close them.
+  - Screen readers say a day's whole date in a calendar's month, not only its number.
+  - The Search box's results close as you tab past them, and screen readers hear how many pages were found, not only how many are listed.
+  - The notice that asks visitors about cookies scrolls where it's taller than the screen, so its buttons can be reached.
+  - A Section as tall as the whole screen fits a phone's, with the browser's bars showing.
+  
+  For visitors whose device asks for less motion, only what moves is turned off, and colors and fades still change gently. A block of your own that moves something can add Tailwind's `motion-reduce:` classes, such as `motion-reduce:animate-none`, since themes no longer turn off every animation for those visitors.
+- 1234490: Pages show their pictures sooner, and phones download smaller ones:
+  
+  - The picture at the top of a page loads at once, ahead of the page's others.
+  - Pictures in galleries, cards, lists, and beside text download at the size they're shown, not the page's whole width. So does a Section's background image, which phones got at its full size before.
+  - Uploaded MP4 and WebM videos keep their space on the page as it loads, so what's under them doesn't move.
+  - The Slideshow with quick links and the Image carousel load the pictures they aren't showing yet after everything else. Sites get this by updating the block on the Blocks screen.
+  
+  An uploaded video that plays on its own waits to be played for visitors whose device asks for less motion.
+  
+  A Section whose style, or the theme's for every Section, has a class that places its background, such as `bg-fixed`, looks as it did. Custom CSS that changes the background image of `.gf-section` can style `.gf-section-image` instead. Which part of it stays in view comes from the Section's "Keep in view" setting or the picture's focal point in the media library, and where either is set, CSS only changes that with `!important`.
+  
+  For blocks of your own, `SiteImage` handles `loading="lazy"` and `sizes` better, and `withLeadImage()` says which picture a block shows first.
+- Updated dependencies [c728e72]
+- Updated dependencies [d280280]
+- Updated dependencies [1234490]
+  - @goodfellow-cms/core@0.18.2
+  - @goodfellow-cms/react@0.18.2
+  - @goodfellow-cms/expo@0.18.2
+
 ## 0.18.1
 
 ### Patch Changes
