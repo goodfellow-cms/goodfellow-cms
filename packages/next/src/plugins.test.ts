@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pluginId } from "@goodfellow-cms/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildPluginFrame } from "./plugins.js";
 
 const PLUGIN = { name: "goodfellow-plugin-x", title: "X", admin: "./admin.ts" };
@@ -18,30 +18,26 @@ describe("buildPluginFrame while watching", () => {
     await writeFile(join(root, "admin.ts"), "export default { mount() {} };\n");
     const dir = join(root, pluginId(PLUGIN.name));
     const builds: (Error | undefined)[] = [];
-    let built: () => void = () => {};
-    const next = () => new Promise<void>((done) => (built = done));
-    let waiting = next();
     const close = await buildPluginFrame(PLUGIN, {
       root,
       dir,
       watch: {
         onBuilt(error) {
           builds.push(error);
-          built();
         },
       },
     });
     try {
-      await waiting;
+      await vi.waitFor(() => expect(builds).not.toHaveLength(0), { timeout: 60_000 });
       expect(builds[0]).toBeUndefined();
       // A page an earlier build's import brought, which the author has since taken out.
       await writeFile(join(dir, "help-Ab12Cd34.html"), "<script>steal()</script>\n");
       const earlier = new Date(Date.now() - 60_000);
       for (const file of await readdir(dir)) await utimes(join(dir, file), earlier, earlier);
-      waiting = next();
+      const before = builds.length;
       await writeFile(join(root, "admin.ts"), "export default { mount() { return; } };\n");
-      await waiting;
-      expect(builds[1]).toBeUndefined();
+      // Writing empties the file first, so a build that starts just then fails, and the one after it has the new code.
+      await vi.waitFor(() => expect(builds.slice(before)).toContain(undefined), { timeout: 60_000 });
       const files = await readdir(dir);
       expect(files).not.toContain("help-Ab12Cd34.html");
       expect(files).toEqual(expect.arrayContaining(["index.html", "plugin.css", "plugin.js", "LICENSES.txt"]));

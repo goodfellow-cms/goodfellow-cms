@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildPluginFrame, devPluginFrames } from "./plugin-frames.js";
 
 describe("buildPluginFrame", () => {
@@ -42,9 +42,6 @@ describe("buildPluginFrame", () => {
       'import help from "./help.html?url";\nexport default { help, mount() {} };\n',
     );
     const builds: (Error | undefined)[] = [];
-    let built: () => void = () => {};
-    const next = () => new Promise<void>((done) => (built = done));
-    let first = next();
     const frame = await buildPluginFrame(plugin, {
       root,
       base: "/",
@@ -52,21 +49,20 @@ describe("buildPluginFrame", () => {
       watch: {
         onBuilt(error) {
           builds.push(error);
-          built();
         },
       },
     });
     try {
-      await first;
+      await vi.waitFor(() => expect(builds).not.toHaveLength(0), { timeout: 60_000 });
       expect(builds[0]?.message).toMatch(/help-[\w-]+\.html/);
       // The first build's files, as they'd be once the author has fixed the import, seconds later.
       const folder = join(root, "dist/admin/plugins/goodfellow-plugin-x");
       const earlier = new Date(Date.now() - 60_000);
       for (const file of await readdir(folder)) await utimes(join(folder, file), earlier, earlier);
-      first = next();
+      const before = builds.length;
       await writeFile(join(root, "admin.ts"), "export default { mount() {} };\n");
-      await first;
-      expect(builds[1]).toBeUndefined();
+      // Writing empties the file first, so a build that starts just then fails, and the one after it has the new code.
+      await vi.waitFor(() => expect(builds.slice(before)).toContain(undefined), { timeout: 60_000 });
       const files = await readdir(join(root, "dist/admin/plugins/goodfellow-plugin-x"));
       expect(files).toContain("index.html");
       expect(files.some((file) => file.endsWith(".html") && file !== "index.html")).toBe(false);
