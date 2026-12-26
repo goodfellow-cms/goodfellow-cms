@@ -54,6 +54,53 @@
     text-underline-offset: 2px;
   }
 
+  /*
+   * A menu's submenus, across the page: open while the pointer is over their
+   * link, or once the arrow beside it is pressed (`menuScript()`). Escape,
+   * and the arrow, close the one under the pointer until it comes back. Where the script hasn't
+   * run, the arrow does nothing, so they open as the keyboard reaches them.
+   */
+  [data-gf-submenu] {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  [data-gf-submenu-button][aria-expanded="true"] + [data-gf-submenu],
+  :root:not([data-gf-menus]) li:focus-within > [data-gf-submenu] {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  /* Turned round, whichever way it points: `rotate` is what points it to the side a submenu opens to. */
+  [data-gf-submenu-button][aria-expanded="true"] > svg {
+    scale: -1;
+  }
+
+  @media (hover: hover) {
+    li:hover:not([data-gf-dismissed]) > [data-gf-submenu] {
+      visibility: visible;
+      opacity: 1;
+    }
+  }
+
+  /* On phones the pages under a submenu's link open under it, so while closed they take no space. */
+  @media (width < 48rem) {
+    [data-gf-submenu] [data-gf-submenu] {
+      display: none;
+    }
+
+    [data-gf-submenu] [data-gf-submenu-button][aria-expanded="true"] + [data-gf-submenu],
+    :root:not([data-gf-menus]) [data-gf-submenu] li:focus-within > [data-gf-submenu] {
+      display: block;
+    }
+  }
+
+  @media (width < 48rem) and (hover: hover) {
+    [data-gf-submenu] li:hover:not([data-gf-dismissed]) > [data-gf-submenu] {
+      display: block;
+    }
+  }
+
   /* The theme's muted text color, before a Section set to the main color changes it. */
   :root {
     --gf-theme-muted-foreground: var(--muted-foreground);

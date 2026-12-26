@@ -274,6 +274,8 @@ export const labels: Record<string, string> = {
   Medium: "Mediano",
   Menu: "Menú",
   "Menu button's name, for screen readers": "Nombre del botón de menú, para lectores de pantalla",
+  "Name for screen readers of the arrow that opens a submenu ({label} is its link)":
+    "Nombre para lectores de pantalla de la flecha que abre un submenú ({label} es su enlace)",
   "Menu name": "Nombre del menú",
   "Menu the links come from": "Menú del que salen los enlaces",
   Message: "Mensaje",

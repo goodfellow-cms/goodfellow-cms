@@ -101,9 +101,9 @@ Detailed reference for Puck integration and built-in blocks. Read
   table beside the one of its column classes. `SiteImage` puts `auto` before a lazy image's `sizes`, so browsers that
   can measure it do, with the photo's own size in `contain-intrinsic-size`, which keeps the layout as it was. The page's
   first picture loads at once with `fetchpriority="high"` instead: `leadImage()` in `prepare.ts` finds it in the blocks'
-  image fields, in order, or through `withLeadImage()` (CollectionList's cards, EntryField, Section's background),
-  unless a screenful of words comes first, and `SiteImage` knows it from `useSite().leadImage`. Pictures out of sight at
-  first, such as a slideshow's later ones, pass `fetchPriority="low"`, which wins.
+  image fields, in order, or through `withLeadImage()` (CollectionList's cards, EntryField, MediaText, Section's
+  background), unless a screenful of words comes first, and `SiteImage` knows it from `useSite().leadImage`. Pictures
+  out of sight at first, such as a slideshow's later ones, pass `fetchPriority="low"`, which wins.
 - **Section's background** is a decorative `SiteImage` behind its content, so it gets smaller copies and a place in the
   loading order. It's a CSS background only where the Section's own classes or the theme's place one
   (`PLACES_BACKGROUND`, such as `bg-fixed`), which an image can't follow. It's cut to fill the Section, so its `sizes`
@@ -135,13 +135,19 @@ Detailed reference for Puck integration and built-in blocks. Read
   It shows nothing on the home page or without a `path`, as in a Next.js layout.
 - **Menus on phones:** Menu's `menuButton` (`MenuButton` in `links.ts`: `never`, `sm`, `md`, `lg`, `always`, from
   `MENU_BUTTON`'s complete classes) shows every level of its links in a `<details>` panel, with no JavaScript, below the
-  breakpoint chosen, since submenus open on hover; a menu across the page with submenus (`hasSubmenus()`) that never has
-  it says so in the editor (`MENU_BUTTON_NOTICE`). Its native version has the button below the same breakpoint, and on
-  phones for any menu with submenus.
+  breakpoint chosen. Its native version has the button below the same breakpoint, and on phones for any menu with
+  submenus (`hasSubmenus()`).
+- **Submenus** of a menu across the page open while the pointer is over their link, where it can hover, or with the
+  arrow beside it (`SubmenuButton`, named by `submenuLabel` and its link). `menuScript()` sets its `aria-expanded`,
+  closes others, and answers Escape; the blocks' `styles.css` shows the list right after it (`data-gf-submenu`) by that,
+  so keep the two side by side. `<html data-gf-menus>` says the script ran; without it, submenus open on focus.
+- **Less motion:** what moves, turns, or resizes in a block has `motion-reduce:` classes of its own (tested). Nothing
+  turns off every transition, so colors and fades stay.
 - **Built-in blocks never need React in visitors' browsers,** those there are and any added later: they render plain
   HTML, and what they do in the browser beyond HTML and CSS (`<details>`, `:hover`, `:focus-within`) is a small script
-  of its own in core's `block-scripts.ts` (`copyScript()`, `darkModeScript()`, `searchScript()`, `lightboxScript()`,
-  `autoplayScript()`, `announcementScript()`), with no imports but constants, listening on the whole document rather
+  of its own in core's `block-scripts.ts` (`copyScript()`, `darkModeScript()`, `searchScript()`, `menuScript()`,
+  `lightboxScript()`, `autoplayScript()`, `announcementScript()`), with no imports but constants, listening on the
+  whole document rather
   than on its elements and doing nothing a second time, so it works on what Next.js's navigations add, and never moving
   or removing the page's elements, which Next.js's React may take over before or after it runs
   (`suppressHydrationWarning` on what it changes). Each is marked by an attribute (`BLOCK_SCRIPTS`), and `goodfellow

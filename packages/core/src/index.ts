@@ -95,7 +95,10 @@ export {
   LIGHTBOX_DIALOG_ATTRIBUTE,
   LIGHTBOX_ITEM_ATTRIBUTE,
   lightboxScript,
+  menuScript,
   SEARCH_BOX_ATTRIBUTE,
+  SUBMENU_ATTRIBUTE,
+  SUBMENU_BUTTON_ATTRIBUTE,
   searchScript,
 } from "./block-scripts.js";
 export {

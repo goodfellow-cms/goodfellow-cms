@@ -76,7 +76,7 @@ const minHeightClasses: Record<MinHeight, string> = {
   small: "flex min-h-64 flex-col justify-center",
   medium: "flex min-h-96 flex-col justify-center",
   large: "flex min-h-[36rem] flex-col justify-center",
-  screen: "flex min-h-screen flex-col justify-center",
+  screen: "flex min-h-svh flex-col justify-center",
 };
 
 const focusClasses: Record<Focus, string> = {
@@ -92,7 +92,7 @@ const focusClasses: Record<Focus, string> = {
  * the theme's for every Section. A picture that isn't a CSS background can't follow them.
  */
 const PLACES_BACKGROUND =
-  /^bg-(((fixed|local|scroll|auto|cover|contain|(no-)?repeat(-\w+)?|center|(top|bottom|left|right)(-\w+)*)!?$)|(size|position|clip|origin|blend)-)/;
+  /^bg-(((fixed|local|scroll|auto|cover|contain|(no-)?repeat(-\w+)?|center|(top|bottom|left|right)(-\w+)*)!?$)|(size|position|clip|origin|blend)-|\[(length|size|percentage|position):)/;
 
 /** Whether any of some classes places a CSS background, after its variants, such as `md:`, or `!`. */
 function placesBackground(classes: string): boolean {

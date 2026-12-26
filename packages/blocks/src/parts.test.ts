@@ -153,6 +153,7 @@ const PUBLISHED = [
   "gf-menu-list",
   "gf-menu-panel",
   "gf-menu-submenu",
+  "gf-menu-submenu-button",
   "gf-menu-toggle",
   "gf-newsletter",
   "gf-newsletter-field",

@@ -320,8 +320,11 @@ function MonthView({
               )}
             >
               <time dateTime={date} className={part("gf-calendar-month-date", "text-sm font-semibold")}>
-                <span className="sm:hidden">{formatDate(date, language)}</span>
-                <span className="hidden sm:inline">{Number(date.slice(8))}</span>
+                {/* In the grid, only the day's number shows, and screen readers still say the whole date. */}
+                <span className="sm:sr-only">{formatDate(date, language)}</span>
+                <span aria-hidden="true" className="hidden sm:inline">
+                  {Number(date.slice(8))}
+                </span>
               </time>
               {dayItems.length > 0 && (
                 <ul className={part("gf-calendar-month-events", "flex flex-col gap-1 text-sm")}>

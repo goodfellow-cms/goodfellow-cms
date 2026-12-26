@@ -292,8 +292,9 @@ function ConsentAsk({ content }: { content: SiteContent }) {
 }
 
 /**
- * What the built-in blocks need in the browser (copying code, the Dark mode
- * switch, search), each a small script that works on what navigations add.
+ * What the built-in blocks need in the browser (`BLOCK_SCRIPTS`, such as
+ * search and menus' submenus), each a small script that works on what
+ * navigations add.
  * `goodfellow build` adds each only to pages that use it; a layout can't know
  * the page, so it has them all, but the Dark mode switch's only where the
  * site has dark mode, since it shows nothing otherwise.
