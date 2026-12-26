@@ -53,7 +53,7 @@ describe("buildPluginFrame", () => {
       },
     });
     try {
-      await vi.waitFor(() => expect(builds).not.toHaveLength(0), { timeout: 60_000 });
+      await vi.waitFor(() => expect(builds).not.toHaveLength(0), { timeout: 45_000 });
       expect(builds[0]?.message).toMatch(/help-[\w-]+\.html/);
       // The first build's files, as they'd be once the author has fixed the import, seconds later.
       const folder = join(root, "dist/admin/plugins/goodfellow-plugin-x");
@@ -61,14 +61,21 @@ describe("buildPluginFrame", () => {
       for (const file of await readdir(folder)) await utimes(join(folder, file), earlier, earlier);
       const before = builds.length;
       await writeFile(join(root, "admin.ts"), "export default { mount() {} };\n");
-      // Writing empties the file first, so a build that starts just then fails, and the one after it has the new code.
-      await vi.waitFor(() => expect(builds.slice(before)).toContain(undefined), { timeout: 60_000 });
-      const files = await readdir(join(root, "dist/admin/plugins/goodfellow-plugin-x"));
-      expect(files).toContain("index.html");
-      expect(files.some((file) => file.endsWith(".html") && file !== "index.html")).toBe(false);
-      expect(files.some((file) => file.endsWith(".js"))).toBe(true);
-      // The bundle's source maps are among what it wrote, so they stay.
-      expect(files.some((file) => file.endsWith(".js.map"))).toBe(true);
+      // Writing empties the file first, so a build can fail on the empty file, or another can start after the first
+      // that succeeds: this waits for the folder to be as the new code's build leaves it.
+      await vi.waitFor(
+        async () => {
+          expect(builds.length).toBeGreaterThan(before);
+          expect(builds.at(-1)).toBeUndefined();
+          const files = await readdir(folder);
+          expect(files).toContain("index.html");
+          expect(files.some((file) => file.endsWith(".html") && file !== "index.html")).toBe(false);
+          expect(files.some((file) => file.endsWith(".js"))).toBe(true);
+          // The bundle's source maps are among what it wrote, so they stay.
+          expect(files.some((file) => file.endsWith(".js.map"))).toBe(true);
+        },
+        { timeout: 45_000, interval: 250 },
+      );
     } finally {
       await frame.close();
     }
