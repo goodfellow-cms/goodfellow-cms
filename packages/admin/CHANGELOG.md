@@ -1,5 +1,46 @@
 # @goodfellow-cms/admin
 
+## 0.18.2
+
+### Patch Changes
+
+- c728e72: Forms are easier to fill in, and wide text can be scrolled from the keyboard:
+  
+  - The Form block has a new kind of answer, **A person's name**, which browsers offer to fill in. New forms use it for their Name question.
+  - A question with **Any of several choices** that must be answered now is: the form isn't sent until at least one box is ticked. New forms say "Choose at least one" under it, which the block's settings can change.
+  - The Newsletter signup's boxes keep their labels above them when the button is beside the box, rather than only a placeholder that goes away as visitors type.
+  - iPhones no longer zoom the page in when visitors tap a form's boxes, the Search box, or the Dark mode switch's menu, or when editors tap a field in the admin panel.
+  - Preformatted text, tables and code in Markdown, and code in formatted text can be scrolled sideways from the keyboard, code in Markdown's lists and quotes included, and screen readers hear what they are. The Preformatted text and Item field blocks have settings for the names.
+  - Pictures from the media library in Markdown keep their space before they load, come in smaller copies where the site's build makes them, and load as they come near the screen, apart from the first.
+  - In the item editor, the buttons beside each of a field's images say which image they're for, and the keyboard keeps its place as images and linked items are moved, added, or taken out.
+- d280280: Menus, calendars, and pictures work better on phones, from the keyboard, and with a screen reader:
+  
+  - A menu's link that has a submenu has an arrow beside it, which opens the submenu on touch screens and from the keyboard. Escape closes it. The Menu block's settings have its name for screen readers. Submenus still open when the pointer is over their link, and no longer as Tab reaches it. Themes can style the arrow as `gf-menu-submenu-button`.
+  - A long menu behind a menu button scrolls, so all its links can be reached in a header that stays in view.
+  - Swiping moves between a Gallery's larger pictures on phones, and doesn't close them.
+  - Screen readers say a day's whole date in a calendar's month, not only its number.
+  - The Search box's results close as you tab past them, and screen readers hear how many pages were found, not only how many are listed.
+  - The notice that asks visitors about cookies scrolls where it's taller than the screen, so its buttons can be reached.
+  - A Section as tall as the whole screen fits a phone's, with the browser's bars showing.
+  
+  For visitors whose device asks for less motion, only what moves is turned off, and colors and fades still change gently. A block of your own that moves something can add Tailwind's `motion-reduce:` classes, such as `motion-reduce:animate-none`, since themes no longer turn off every animation for those visitors.
+- ad6980c: The admin panel is easier to use from the keyboard, and with a screen reader:
+  
+  - Closing a dialog with one of its buttons puts you back where you were, as Escape did, instead of at the top of the page.
+  - Escape asks before closing a dialog with changes in it.
+  - The tabs over menus and Markdown fields move with the arrow keys, and "More actions" menus opened from the keyboard start on their first action.
+  - After removing or moving a menu link, a tag, a redirect, or a collection's field, you stay in the list, and each row's buttons say which row they're for.
+  - Pressing Enter to confirm a word in Japanese, Chinese, or Korean no longer sends a message, adds a tag, or opens a screen.
+  
+  The edges of the editor's fields, and the choice the arrow keys are on in lists, are easier to see, and the admin panel's text follows the text size chosen in the browser.
+- Updated dependencies [c728e72]
+- Updated dependencies [d280280]
+- Updated dependencies [1234490]
+  - @goodfellow-cms/core@0.18.2
+  - @goodfellow-cms/react@0.18.2
+  - @goodfellow-cms/registry@0.18.2
+  - @goodfellow-cms/ai@0.18.2
+
 ## 0.18.1
 
 ### Patch Changes

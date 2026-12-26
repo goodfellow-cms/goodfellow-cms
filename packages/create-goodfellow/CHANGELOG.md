@@ -1,5 +1,15 @@
 # create-goodfellow
 
+## 0.18.2
+
+### Patch Changes
+
+- b6f8dc7: New full-stack sites, which start from the company example, mark the sign-in form's email box as the user name, which password managers look for, and iPhones no longer zoom the page in when readers tap a box in the site's account forms.
+- Updated dependencies [c728e72]
+- Updated dependencies [d280280]
+- Updated dependencies [1234490]
+  - @goodfellow-cms/core@0.18.2
+
 ## 0.18.1
 
 ### Patch Changes
