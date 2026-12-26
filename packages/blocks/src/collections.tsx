@@ -9,6 +9,7 @@ import {
   formatFieldValue,
   type GroupField,
   groupRows,
+  imageSrcSet,
   imagesOf,
   isDateValue,
   isEmptyValue,
@@ -29,6 +30,7 @@ import {
 import {
   classNameField,
   cx,
+  type SiteContextValue,
   SiteImage,
   SiteLink,
   templateOnly,
@@ -113,6 +115,35 @@ function withFocusableScrolling(html: string, codeLabel: string, tableLabel: str
   );
 }
 
+/**
+ * Markdown's HTML, a part at a time, with its pictures from the media library drawn as `SiteImage` draws a block's:
+ * their size, so nothing moves as they load, and the smaller copies the build makes. All but the text's first load as
+ * they come near the screen.
+ */
+function withSizedPictures({ base, media = {}, imageWidths }: SiteContextValue): (html: string) => string {
+  const prefix = normalizeBase(base).slice(0, -1);
+  let first = true;
+  return (html) =>
+    html.replace(/<img src="([^"]*)"/g, (tag, address: string) => {
+      const lazy = !first;
+      first = false;
+      const loading = lazy ? ' loading="lazy"' : "";
+      // Its address is under the base path by now where the site has one, and the media library's sizes aren't.
+      const under = prefix && address.startsWith(`${prefix}/`) ? prefix : "";
+      const src = address.slice(under.length);
+      const size = Object.hasOwn(media, src) ? media[src] : undefined;
+      if (!size) return tag + loading;
+      const sized = `${tag} width="${size.width}" height="${size.height}"${loading}`;
+      const copies = imageWidths && imageSrcSet(src, size, imageWidths);
+      if (!copies) return sized;
+      const srcSet = copies.replace(/(^|, )\//g, (_start, comma: string) => `${comma}${under}/`);
+      const sizes = lazy ? "auto, 100vw" : "100vw";
+      // As `SiteImage` does, since browsers lay out an `auto` picture as if they didn't know its size.
+      const style = lazy ? ` style="contain-intrinsic-size:${size.width}px ${size.height}px"` : "";
+      return `${sized} srcset="${escapedHtml(srcSet)}" sizes="${sizes}"${style}`;
+    });
+}
+
 /** Markdown rendered by `markdownParts()`, which escapes HTML and leaves out unsafe addresses. */
 function MarkdownBody({
   parts,
@@ -175,7 +206,8 @@ function EntryFieldView({
   tableLabel,
   className,
 }: EntryFieldProps) {
-  const { collection, entry, settings, base } = useSite();
+  const site = useSite();
+  const { collection, entry, settings, base } = site;
   const part = useParts();
   const definition: CollectionField | undefined = collection?.settings.fields.find(
     (candidate) => candidate.name === field,
@@ -208,12 +240,16 @@ function EntryFieldView({
             externalLinks: { newTab: settings.externalLinksInNewTab === true, siteUrl: settings.url },
           }).map((piece) => ({ ...piece, html: preparedLinks(piece.html, settings, base) }))
         : [];
+    const pictures = withSizedPictures(site);
     return (
       <MarkdownBody
         parts={parts.map((piece) =>
           piece.kind === "code"
             ? piece
-            : { ...piece, html: withFocusableScrolling(piece.html, codeLabel || "Code", tableLabel || "Table") },
+            : {
+                ...piece,
+                html: withFocusableScrolling(pictures(piece.html), codeLabel || "Code", tableLabel || "Table"),
+              },
         )}
         copyLabel={copyLabel}
         copiedLabel={copiedLabel}

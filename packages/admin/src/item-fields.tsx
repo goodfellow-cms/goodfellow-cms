@@ -4,7 +4,8 @@
  * to, order, and take out.
  */
 import { type Collection, entryTitle } from "@goodfellow-cms/core";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { useKeptFocus } from "./kept-focus.js";
 import { MediaChooser, MediaThumb } from "./media-library.js";
 import { useStrings } from "./strings.js";
 import { Button } from "./ui.js";
@@ -37,6 +38,8 @@ export function ItemPicker({
   const t = useStrings();
   const listId = useId();
   const [search, setSearch] = useState("");
+  const root = useRef<HTMLDivElement>(null);
+  useKeptFocus(root);
   const items = linkableItems(collection);
   const chosen = typeof value === "string" ? (value ? [value] : []) : Array.isArray(value) ? value.map(String) : [];
   const name = collection?.settings.name ?? "";
@@ -50,7 +53,7 @@ export function ItemPicker({
   if (!collection) return <p className="gfa-puck-hint">{t("editEntry.items.missing")}</p>;
   if (items.length === 0) return <p className="gfa-puck-hint">{t("editEntry.items.empty", { name })}</p>;
   return (
-    <div className="gfa-item-picker">
+    <div ref={root} className="gfa-item-picker">
       {chosen.length > 0 && (
         <ul className="gfa-item-picker-chosen">
           {chosen.map((slug) => (
@@ -105,45 +108,58 @@ export function ImagesField({ value, onChange }: { value: unknown; onChange: (va
   const t = useStrings();
   const images = Array.isArray(value) ? value.filter((item): item is string => typeof item === "string" && !!item) : [];
   const set = (next: string[]) => onChange(next.length > 0 ? next : undefined);
-  const move = (index: number, by: number) => {
+  const root = useRef<HTMLDivElement>(null);
+  const follow = useKeptFocus(root);
+  const move = (index: number, by: -1 | 1) => {
+    // Focus stays on the button that moved it, or goes to its other one where that's as far as it goes.
+    const row = `[data-row="${index + by}"]`;
+    follow(`${row} [data-move="${by}"]:not(:disabled)`, `${row} [data-move]:not(:disabled)`);
     const next = [...images];
     const [moved] = next.splice(index, 1);
     next.splice(index + by, 0, moved as string);
     set(next);
   };
   return (
-    <div className="gfa-images-field">
+    <div ref={root} className="gfa-images-field">
       {images.length > 0 && (
         <ul>
-          {images.map((src, index) => (
-            <li key={src} className="gfa-chosen-row">
-              <MediaThumb url={src} className="gfa-images-field-thumb" />
-              <span className="gfa-chosen-row-name">{src.slice(src.lastIndexOf("/") + 1)}</span>
-              <Button
-                variant="ghost"
-                disabled={index === 0}
-                aria-label={t("editEntry.images.up")}
-                onClick={() => move(index, -1)}
-              >
-                ↑
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={index === images.length - 1}
-                aria-label={t("editEntry.images.down")}
-                onClick={() => move(index, 1)}
-              >
-                ↓
-              </Button>
-              <Button
-                variant="ghost"
-                aria-label={t("editEntry.images.remove")}
-                onClick={() => set(images.filter((_, other) => other !== index))}
-              >
-                ×
-              </Button>
-            </li>
-          ))}
+          {images.map((src, index) => {
+            const name = src.slice(src.lastIndexOf("/") + 1);
+            return (
+              <li key={src} data-row={index} className="gfa-chosen-row">
+                <MediaThumb url={src} className="gfa-images-field-thumb" />
+                <span className="gfa-chosen-row-name">{name}</span>
+                <Button
+                  variant="ghost"
+                  data-move="-1"
+                  disabled={index === 0}
+                  aria-label={t("rows.moveUp", { name })}
+                  title={t("editEntry.images.up")}
+                  onClick={() => move(index, -1)}
+                >
+                  ↑
+                </Button>
+                <Button
+                  variant="ghost"
+                  data-move="1"
+                  disabled={index === images.length - 1}
+                  aria-label={t("rows.moveDown", { name })}
+                  title={t("editEntry.images.down")}
+                  onClick={() => move(index, 1)}
+                >
+                  ↓
+                </Button>
+                <Button
+                  variant="ghost"
+                  aria-label={t("rows.remove", { name })}
+                  title={t("editEntry.images.remove")}
+                  onClick={() => set(images.filter((_, other) => other !== index))}
+                >
+                  ×
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       )}
       <MediaChooser value="" kind="image" onChange={(src) => src && !images.includes(src) && set([...images, src])} />

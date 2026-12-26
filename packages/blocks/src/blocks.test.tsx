@@ -781,7 +781,7 @@ describe("built-in blocks", () => {
             version: 1,
             fields: {
               title: "Install",
-              body: "## Install it\n\nSee [the guide](/docs/install).\n\n```sh\nnpm i goodfellow\n```\n\n| Host | Free |\n|---|---|\n| GitLab | Yes |\n\n<script>alert(1)</script> [x](javascript:alert(1))\n\n- Then:\n\n  ```sh\n  npm start\n  ```\n",
+              body: '## Install it\n\nSee [the guide](/docs/install).\n\n```sh\nnpm i goodfellow\n```\n\n| Host | Free |\n|---|---|\n| GitLab | Yes |\n\n<script>alert(1)</script> [x](javascript:alert(1))\n\n- Then:\n\n  ```sh\n  npm start\n  ```\n\n![Shell](/media/shell.jpg)\n\n![Logo](/media/logo.svg "Our logo") ![Host](/media/host.jpg)\n\n![Elsewhere](https://example.com/a.jpg)\n',
             },
           },
         },
@@ -797,9 +797,24 @@ describe("built-in blocks", () => {
       },
       // Preparing the page rewrites the Markdown's links, with the base path, after the block made its HTML.
       {},
-      { base: "/site/" },
+      {
+        base: "/site/",
+        media: {
+          "/media/shell.jpg": { width: 1000, height: 500 },
+          "/media/host.jpg": { width: 600, height: 400 },
+          "/media/logo.svg": { width: 90, height: 30 },
+        },
+        imageWidths: [480, 800],
+      },
     );
     const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+    // The first picture loads at once, and the others as they come near the screen, each no larger than it's shown.
+    expect(main.match(/<img[^>]*>/g)).toEqual([
+      '<img src="/site/media/shell.jpg" width="1000" height="500" srcset="/site/media-sizes/480/shell.jpg.webp 480w, /site/media-sizes/800/shell.jpg.webp 800w, /site/media/shell.jpg 1000w" sizes="100vw" alt="Shell">',
+      '<img src="/site/media/logo.svg" width="90" height="30" loading="lazy" alt="Logo" title="Our logo">',
+      '<img src="/site/media/host.jpg" width="600" height="400" loading="lazy" srcset="/site/media-sizes/480/host.jpg.webp 480w, /site/media/host.jpg 600w" sizes="auto, 100vw" style="contain-intrinsic-size:600px 400px" alt="Host">',
+      '<img src="https://example.com/a.jpg" loading="lazy" alt="Elsewhere">',
+    ]);
     expect(main).toContain('<h2 id="install-it">Install it</h2>');
     expect(main).toContain('href="/site/docs/install/"');
     expect(main).toContain("<td>GitLab</td>");
