@@ -101,13 +101,16 @@ export interface EntryFieldProps {
  */
 function withFocusableScrolling(html: string, codeLabel: string, tableLabel: string): string {
   const group = (label: string) => `tabindex="0" role="group" aria-label="${escapedHtml(label)}"`;
-  return html
-    .replace(/<pre\b([^<>]*)>/g, (_tag, attributes: string) => {
-      const others = attributes.replace(/ tabindex="[^"]*"/, "");
-      return `<pre${others} ${group(codeLabel)}>`;
-    })
-    .replaceAll("<table>", `<div data-gf-scroll="" ${group(tableLabel)}><table>`)
-    .replaceAll("</table>", "</table></div>");
+  return (
+    html
+      .replace(/<pre\b([^<>]*)>/g, (_tag, attributes: string) => {
+        const others = attributes.replace(/ tabindex="[^"]*"/, "");
+        return `<pre${others} ${group(codeLabel)}>`;
+      })
+      // By a function, since a string's own "$&", as a name with "$'" escapes to, would stand for the tag.
+      .replaceAll("<table>", () => `<div data-gf-scroll="" ${group(tableLabel)}><table>`)
+      .replaceAll("</table>", "</table></div>")
+  );
 }
 
 /** Markdown rendered by `markdownParts()`, which escapes HTML and leaves out unsafe addresses. */

@@ -73,10 +73,10 @@ describe("the picture at the top of a page", () => {
   });
 
   it("is Media and text's picture, but not one a File only links to", async () => {
-    const media = block("MediaText", { media: "/media/church.jpg", alt: "", content: [] });
+    const media = block("MediaText", { media: "/media/church.jpg", alt: "The church's front doors", content: [] });
     const file = block("File", { file: "/media/map.jpg", label: "Map", button: true, buttonLabel: "Download" });
     expect((await loading([file, media, image("/media/hall.jpg")])).first).toEqual(["church.jpg"]);
-    // Its address isn't words the page shows.
+    // Its address and description aren't words that come before it.
     expect((await loading([text(590), media])).first).toEqual(["church.jpg"]);
     const video = block("MediaText", { media: "/media/tour.mp4", alt: "", content: [] });
     expect((await loading([video, image("/media/hall.jpg")])).first).toEqual(["hall.jpg"]);

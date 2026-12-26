@@ -764,7 +764,7 @@ describe("built-in blocks", () => {
                 copyLabel: "Copy",
                 copiedLabel: "Copied to the clipboard",
                 codeLabel: "Shell command",
-                tableLabel: "Prices & hosts",
+                tableLabel: "$'s & hosts",
                 className: "",
               },
             },
@@ -810,7 +810,7 @@ describe("built-in blocks", () => {
     expect(main).toContain('data-gf-copied-label="Copied to the clipboard"');
     expect(main).toContain('aria-label="Shell command"');
     // What scrolls sideways can be focused, to scroll with the keyboard, and has a name: tables, and code in lists.
-    expect(main).toContain('<div data-gf-scroll="" tabindex="0" role="group" aria-label="Prices &#38; hosts"><table>');
+    expect(main).toContain('<div data-gf-scroll="" tabindex="0" role="group" aria-label="$&#39;s &#38; hosts"><table>');
     expect(main).toContain("</table></div>");
     const inList = main.slice(main.indexOf("<li>"));
     expect(inList).toMatch(/<pre class="shiki[^>]* tabindex="0" role="group" aria-label="Shell command">/);
