@@ -113,7 +113,7 @@ describe("sites' overrides", () => {
       overrides: {
         "@puckeditor/core": "0.24.1",
         cacache: { glob: "^14.0.6" },
-        "@tufjs/models": { minimatch: "^11.0.8" },
+        "@tufjs/models": { minimatch: "^11.0.25" },
         "happy-dom": { ws: "^8.23.0" },
         miniflare: { ws: "^8.23.0" },
         "@cloudflare/vite-plugin": { ws: "^8.23.0" },
@@ -159,13 +159,16 @@ describe("sites' overrides", () => {
   it("moves the lowest releases earlier releases gave to today's, which fix newer advisories", () => {
     const site = { cacache: { glob: "^14.0.2" }, "@tufjs/models": { minimatch: "^11.0.1" } };
     const { overrides, added } = withSiteOverrides(site);
-    expect(overrides).toMatchObject({ cacache: { glob: "^14.0.6" }, "@tufjs/models": { minimatch: "^11.0.8" } });
+    expect(overrides).toMatchObject({ cacache: { glob: "^14.0.6" }, "@tufjs/models": { minimatch: "^11.0.25" } });
     expect(added).toEqual(
       expect.arrayContaining([
         ["cacache", "glob"],
         ["@tufjs/models", "minimatch"],
       ]),
     );
+    // The release before today's, too.
+    const latest = withSiteOverrides({ "@tufjs/models": { minimatch: "^11.0.8" } });
+    expect(latest.overrides).toMatchObject({ "@tufjs/models": { minimatch: "^11.0.25" } });
   });
 
   it("keeps a list of earlier values beside every override, without today's", () => {

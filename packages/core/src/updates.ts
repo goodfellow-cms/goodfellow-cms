@@ -37,8 +37,9 @@ export const PUCK_CLI = "0.25.0-canary.8b6e0f33";
  * or admin panel runs (it's only `npx @puckeditor/core`'s). Sigstore, which
  * checks plugins' early updates, brings cacache, which asks for glob 13 (14.0.6
  * fixes GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c), and `@tufjs/models`,
- * which asks for minimatch 10 (11.0.8 fixes GHSA-g3hv-75wg-m249,
- * GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75).
+ * which asks for minimatch 10 (11.0.25 fixes GHSA-p9q2-3w37-w9wr, and
+ * GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and
+ * GHSA-hqmv-qgp3-jx75 before it).
  * happy-dom asks for ws 8.21.0 and up, which new sites take at a fixed
  * release, but an older site's lockfile keeps the one it has; and full-stack
  * sites' wrangler tools pin it, miniflare at 8.21.0 and
@@ -58,7 +59,7 @@ export const PUCK_CLI = "0.25.0-canary.8b6e0f33";
 export const SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "@puckeditor/core": { "happy-dom": "^21.0.4", "@puckeditor/cli": PUCK_CLI },
   cacache: { glob: "^14.0.6" },
-  "@tufjs/models": { minimatch: "^11.0.8" },
+  "@tufjs/models": { minimatch: "^11.0.25" },
   "happy-dom": { ws: "^8.23.0" },
   miniflare: { ws: "^8.23.0" },
   "@cloudflare/vite-plugin": { ws: "^8.23.0" },
@@ -80,7 +81,7 @@ export const SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, str
 export const EARLIER_SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   "@puckeditor/core": { "happy-dom": [], "@puckeditor/cli": ["0.25.0-canary.7c155274"] },
   cacache: { glob: ["^14.0.2"] },
-  "@tufjs/models": { minimatch: ["^11.0.1"] },
+  "@tufjs/models": { minimatch: ["^11.0.1", "^11.0.8"] },
   "happy-dom": { ws: [] },
   miniflare: { ws: [] },
   "@cloudflare/vite-plugin": { ws: [] },
