@@ -35,14 +35,19 @@ export const PUCK_CLI = "0.25.0-canary.8b6e0f33";
  * installed without a lockfile would take whatever it was that day: it's pinned
  * to the one that was `latest` when 0.24.3 was published, which no page, build
  * or admin panel runs (it's only `npx @puckeditor/core`'s). Sigstore, which
- * checks plugins' early updates, brings cacache, which asks for glob 13 (14.0.6
- * fixes GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c), and `@tufjs/models`,
- * which asks for minimatch 10 (11.0.8 fixes GHSA-g3hv-75wg-m249,
- * GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75).
+ * checks plugins' early updates, brings cacache, which asks for glob 13 or 14
+ * (15.0.5 fixes GHSA-ph72-6qx5-m2gq, which no glob 14 does, and
+ * GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c2rc-mfgr-7g6v, and
+ * GHSA-hp5p-9wvv-f553 before it), and `@tufjs/models`, which asks for minimatch
+ * 10 or 11 (11.0.25 fixes GHSA-p9q2-3w37-w9wr, and GHSA-g3hv-75wg-m249,
+ * GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75 before it).
+ * glob 15.0.5 asks for minimatch 11.0.13 and up, which new sites take at a
+ * fixed release, but an older site's lockfile keeps the one it has.
  * happy-dom asks for ws 8.21.0 and up, which new sites take at a fixed
  * release, but an older site's lockfile keeps the one it has; and full-stack
  * sites' wrangler tools pin it, miniflare at 8.21.0 and
- * `@cloudflare/vite-plugin` at 8.22.0 (8.23.0 fixes GHSA-37g9-w4hg-h9qr).
+ * `@cloudflare/vite-plugin` at 8.22.0 (8.23.2 fixes GHSA-rx28-c24h-x234
+ * and GHSA-w7p6-25gg-jppr, and GHSA-37g9-w4hg-h9qr before them).
  * satori, which vinext's Open Graph images bring them, asks for fflate 0.7.3
  * (0.7.5 fixes GHSA-px8p-9vwx-vf98). sharp, which Next.js, wrangler and
  * Goodfellow's image resizing bring sites, asks for semver 7.8.5 and up
@@ -57,11 +62,11 @@ export const PUCK_CLI = "0.25.0-canary.8b6e0f33";
  */
 export const SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "@puckeditor/core": { "happy-dom": "^21.0.4", "@puckeditor/cli": PUCK_CLI },
-  cacache: { glob: "^14.0.6" },
-  "@tufjs/models": { minimatch: "^11.0.8" },
-  "happy-dom": { ws: "^8.23.0" },
-  miniflare: { ws: "^8.23.0" },
-  "@cloudflare/vite-plugin": { ws: "^8.23.0" },
+  cacache: { glob: "^15.0.5", minimatch: "^11.0.25" },
+  "@tufjs/models": { minimatch: "^11.0.25" },
+  "happy-dom": { ws: "^8.23.2" },
+  miniflare: { ws: "^8.23.2" },
+  "@cloudflare/vite-plugin": { ws: "^8.23.2" },
   satori: { fflate: "^0.7.5" },
   sharp: { semver: "^7.8.6" },
   htmlparser2: { domutils: "^4.1.0" },
@@ -79,11 +84,11 @@ export const SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, str
  */
 export const EARLIER_SITE_OVERRIDES: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
   "@puckeditor/core": { "happy-dom": [], "@puckeditor/cli": ["0.25.0-canary.7c155274"] },
-  cacache: { glob: ["^14.0.2"] },
-  "@tufjs/models": { minimatch: ["^11.0.1"] },
-  "happy-dom": { ws: [] },
-  miniflare: { ws: [] },
-  "@cloudflare/vite-plugin": { ws: [] },
+  cacache: { glob: ["^14.0.2", "^14.0.6"], minimatch: [] },
+  "@tufjs/models": { minimatch: ["^11.0.1", "^11.0.8"] },
+  "happy-dom": { ws: ["^8.23.0"] },
+  miniflare: { ws: ["^8.23.0"] },
+  "@cloudflare/vite-plugin": { ws: ["^8.23.0"] },
   satori: { fflate: [] },
   sharp: { semver: [] },
   htmlparser2: { domutils: [] },

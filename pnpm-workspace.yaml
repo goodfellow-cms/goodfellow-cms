@@ -25,17 +25,19 @@ overrides:
   # GHSA-h7mg-cq63-vhpq, GHSA-3gg2-335m-rxc6, and GHSA-fchq-xxfc-3c5m, and is never run here for the same reason.
   "hono@<4.13.26": "^4.13.26"
   # Sigstore's packages (cacache and @tufjs/models) and Expo's tools ask for glob 13
-  # and minimatch 10; glob 14.0.6 fixes GHSA-3g3m-2fjr-6pw4 and GHSA-qxr8-q827-836c, and minimatch 11.0.8 fixes
-  # GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75, and both keep the
-  # functions they call.
-  "glob@<14.0.6": "^14.0.6"
-  "minimatch@<11.0.8": "^11.0.8"
+  # and minimatch 10; glob 15.0.5 fixes GHSA-ph72-6qx5-m2gq, which no glob 14 does, and the four before it
+  # (GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c2rc-mfgr-7g6v, and GHSA-hp5p-9wvv-f553), and minimatch 11.0.25
+  # fixes GHSA-p9q2-3w37-w9wr and the four before it (GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4,
+  # and GHSA-hqmv-qgp3-jx75), and both keep the functions they call. glob 15 has no `globStream`, which only an
+  # `anyMatchAsync` in @expo/cli that nothing calls uses.
+  "glob@<15.0.5": "^15.0.5"
+  "minimatch@<11.0.25": "^11.0.25"
   # The MCP SDK, React Native's tools, and Expo's ask for cross-spawn 7.0; 7.1.0 fixes GHSA-ghv9-86vm-4v8m.
   "cross-spawn@^7.0.0": "^7.1.0"
-  # React Native's tools ask for ws 7, and miniflare, happy-dom, and others for ws 8 below 8.23.0; 7.5.14 and
-  # 8.23.0 fix GHSA-37g9-w4hg-h9qr.
-  "ws@^7.0.0": "^7.5.14"
-  "ws@^8.0.0": "^8.23.0"
+  # React Native's tools ask for ws 7, and miniflare, happy-dom, and others for ws 8 below 8.23.0; 7.5.15 and
+  # 8.23.2 fix GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr, and GHSA-37g9-w4hg-h9qr before them.
+  "ws@^7.0.0": "^7.5.15"
+  "ws@^8.0.0": "^8.23.2"
   # sharp (which Next.js, wrangler and the CLI's image resizing bring), Changesets, npm's fs helpers, and React
   # Native's tools ask for semver 7 below 7.8.6, and Babel's compilation targets (which Metro uses) for semver 6
   # below 6.3.2; 7.8.6 and 6.3.2 fix GHSA-rfgr-cjwv-66j6. Sites and the repository's own npm installs take the
