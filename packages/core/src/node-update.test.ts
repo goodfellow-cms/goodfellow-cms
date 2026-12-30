@@ -273,6 +273,29 @@ describe("goodfellow update", () => {
     ]);
   });
 
+  it("installs a dependency's dependency again though the package between them stays", async () => {
+    await site();
+    const lock = {
+      name: "parish",
+      lockfileVersion: 3,
+      packages: {
+        "": { name: "parish" },
+        // A glob the override takes, which asks for minimatch by a range its older copy is in.
+        "node_modules/cacache": { version: "21.0.1", dependencies: { glob: "^14.0.3" } },
+        "node_modules/glob": { version: "14.0.6", dependencies: { minimatch: "^11.0.5" } },
+        "node_modules/minimatch": { version: "11.0.10" },
+      },
+    };
+    await writeFile(join(root, "package-lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
+    const { run } = commands();
+    await update({ root, fetchJson, run, registry: REGISTRY, log: () => {}, env: {} });
+    expect(Object.keys(JSON.parse(await read("package-lock.json")).packages)).toEqual([
+      "",
+      "node_modules/cacache",
+      "node_modules/glob",
+    ]);
+  });
+
   it("only commits the update, for a job that runs none of the site's code to publish", async () => {
     await site();
     const { ran, run } = commands();

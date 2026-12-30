@@ -86,6 +86,7 @@ describe("sites' overrides", () => {
         ["@puckeditor/core", "happy-dom"],
         ["@puckeditor/core", "@puckeditor/cli"],
         ["cacache", "glob"],
+        ["cacache", "minimatch"],
         ["@tufjs/models", "minimatch"],
         ["happy-dom", "ws"],
         ["miniflare", "ws"],
@@ -98,7 +99,7 @@ describe("sites' overrides", () => {
     const own = {
       react: "19.3.0",
       "@puckeditor/core": { "happy-dom": "^22.0.0", "@puckeditor/cli": "0.25.0", tslib: "2.8.0" },
-      cacache: { glob: "^15.0.0" },
+      cacache: { glob: "^15.0.0", minimatch: "^12.0.0" },
       "@tufjs/models": { minimatch: "^12.0.0" },
       "happy-dom": { ws: "^9.0.0" },
       miniflare: { ws: "^9.0.0" },
@@ -112,7 +113,7 @@ describe("sites' overrides", () => {
     expect(withSiteOverrides({ "@puckeditor/core": "0.24.1" })).toEqual({
       overrides: {
         "@puckeditor/core": "0.24.1",
-        cacache: { glob: "^14.0.6" },
+        cacache: { glob: "^14.0.6", minimatch: "^11.0.25" },
         "@tufjs/models": { minimatch: "^11.0.25" },
         "happy-dom": { ws: "^8.23.0" },
         miniflare: { ws: "^8.23.0" },
@@ -123,6 +124,7 @@ describe("sites' overrides", () => {
       },
       added: [
         ["cacache", "glob"],
+        ["cacache", "minimatch"],
         ["@tufjs/models", "minimatch"],
         ["happy-dom", "ws"],
         ["miniflare", "ws"],
@@ -143,6 +145,7 @@ describe("sites' overrides", () => {
       added: [
         ["@puckeditor/core", "@puckeditor/cli"],
         ["cacache", "glob"],
+        ["cacache", "minimatch"],
         ["@tufjs/models", "minimatch"],
         ["happy-dom", "ws"],
         ["miniflare", "ws"],
@@ -163,6 +166,7 @@ describe("sites' overrides", () => {
     expect(added).toEqual(
       expect.arrayContaining([
         ["cacache", "glob"],
+        ["cacache", "minimatch"],
         ["@tufjs/models", "minimatch"],
       ]),
     );
