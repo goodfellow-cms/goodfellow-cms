@@ -240,7 +240,7 @@ describe("goodfellow update", () => {
         "node_modules/ws": { version: "7.5.10" },
         // happy-dom's own ws, already at a release the override takes.
         "node_modules/happy-dom": { version: "21.0.4", dependencies: { ws: "^8.21.0" } },
-        "node_modules/happy-dom/node_modules/ws": { version: "8.23.1" },
+        "node_modules/happy-dom/node_modules/ws": { version: "8.23.2" },
       },
     };
     await writeFile(join(root, "package-lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
@@ -282,8 +282,8 @@ describe("goodfellow update", () => {
         "": { name: "parish" },
         // A glob the override takes, which asks for minimatch by a range its older copy is in.
         "node_modules/cacache": { version: "21.0.1", dependencies: { glob: "^14.0.3" } },
-        "node_modules/glob": { version: "14.0.6", dependencies: { minimatch: "^11.0.5" } },
-        "node_modules/minimatch": { version: "11.0.10" },
+        "node_modules/glob": { version: "15.0.5", dependencies: { minimatch: "^11.0.13" } },
+        "node_modules/minimatch": { version: "11.0.20" },
       },
     };
     await writeFile(join(root, "package-lock.json"), `${JSON.stringify(lock, null, 2)}\n`);
