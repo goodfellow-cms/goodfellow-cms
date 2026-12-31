@@ -78,7 +78,7 @@ The other differences are about who it's for. Tina's content model, its collecti
 
 ## What Goodfellow can't do (yet)
 
-- **It's early.** Goodfellow is new, so it has fewer themes, plugins, and ready-made blocks than older systems, and fewer people who know it. Moving from WordPress, and back to it, [works already](/docs/move-from-wordpress).
+- **It's new.** Goodfellow has fewer themes, plugins, and ready-made blocks than older systems, and fewer people who know it. Moving from WordPress, and back to it, [works already](/docs/move-from-wordpress).
 - **Sites are static.** Shops and member logins need a service of their own, or a developer who makes the site part of a [Next.js app with a server](/docs/full-stack-nextjs). Contact forms work through a form service; see [Forms](/docs/forms). Comments go through a service of their own: Giscus, where visitors write with a GitHub account, Disqus, which lets guests comment, or Garrul, which you run yourself; see [Comments](/docs/comments).
 - **Publishing takes a minute or two**, while the host rebuilds the site. The editor shows changes at once, but visitors see them after the rebuild.
 - **Editors need a GitHub, GitLab, or Bitbucket account** with permission to change the site's repository, except on [full-stack Next.js sites](/docs/full-stack-nextjs), where they sign in with the app's own accounts.

@@ -10,7 +10,7 @@ Goodfellow CMS (Goodfellow for short) is a website builder for people who aren't
 
 Goodfellow is free and open source, and its core always will be. [Goodfellow Cloud](/docs/goodfellow-cloud), a hosted service that would run the parts site owners put online themselves today, is planned for the future.
 
-> Goodfellow is in early development. Everything these pages describe works today, and the [open issues](https://github.com/goodfellow-cms/goodfellow-cms/issues) show what's planned. If something doesn't work, or you'd like it to do something it doesn't, [open an issue](https://github.com/goodfellow-cms/goodfellow-cms/issues/new/choose).
+> Goodfellow is ready for production use. Everything these pages describe works today, and the [open issues](https://github.com/goodfellow-cms/goodfellow-cms/issues) show what's planned. If something doesn't work, or you'd like it to do something it doesn't, [open an issue](https://github.com/goodfellow-cms/goodfellow-cms/issues/new/choose).
 
 ## How it works
 
